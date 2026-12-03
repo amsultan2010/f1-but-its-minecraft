@@ -189,10 +189,12 @@ export function buildCar(gltf) {
   const chassis = new THREE.Group(); root.add(chassis);
   const body = new THREE.Group(); chassis.add(body);
   const mats = new Set();
-  const prep = (o) => {
+
+  const prep = (o, isWheel) => {
     o.traverse((m) => {
       if (!m.isMesh) return;
-      m.castShadow = true; m.receiveShadow = true;
+      m.castShadow = true;
+      m.receiveShadow = true;
       const list = Array.isArray(m.material) ? m.material : [m.material];
       for (const mat of list) {
         if (mats.has(mat)) continue;
