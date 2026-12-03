@@ -56,17 +56,17 @@ export function pickStructure(world, gx, gz) {
       else type = r < 0.28 ? 'lavaspire' : r < 0.54 ? 'nether_fortress_arch' : r < 0.76 ? 'obsidian_spire' : r < 0.92 ? 'basalt_cluster' : 'bridge';
       break;
     case 'shore':
-      if (c.fluid === 1) type = c.h < world.water - 2 ? (r < 0.34 ? 'sailboat' : r < 0.54 ? 'buoy' : r < 0.76 ? 'sea_stack' : r < 0.90 ? 'reef' : 'shipwreck') : (r < 0.5 ? 'sea_stack' : 'buoy');
-      else type = r < 0.34 ? 'lighthouse' : r < 0.72 ? 'rock_spire' : 'boulder';
+      if (c.fluid === 1) type = c.h < world.water - 2 ? (r < 0.36 ? 'sailboat' : r < 0.54 ? 'buoy' : r < 0.76 ? 'sea_stack' : r < 0.90 ? 'reef' : 'shipwreck') : (r < 0.5 ? 'sea_stack' : 'buoy');
+      else type = r < 0.32 ? 'lighthouse' : r < 0.56 ? 'waterfall_cliff' : r < 0.80 ? 'rock_spire' : 'mossy_arch';
       break;
     case 'ocean':
-      type = r < 0.34 ? 'reef' : r < 0.58 ? 'prismarine_arch' : r < 0.74 ? 'ruins' : r < 0.88 ? 'shipwreck' : 'monument';
+      type = r < 0.28 ? 'coral_arch' : r < 0.52 ? 'reef' : r < 0.72 ? 'prismarine_arch' : r < 0.84 ? 'ruins' : r < 0.92 ? 'shipwreck' : 'monument';
       break;
     case 'darkforest':
-      type = c.fluid ? null : r < 0.42 ? 'shroom_grove' : r < 0.68 ? 'stone_ruin' : r < 0.88 ? 'mossy_arch' : 'boulder';
+      type = c.fluid ? null : r < 0.46 ? 'shroom_grove' : r < 0.72 ? 'stone_ruin' : r < 0.92 ? 'mossy_arch' : 'fallen_giant';
       break;
     case 'cherry':
-      type = c.fluid ? null : r < 0.38 ? 'torii_shrine' : r < 0.72 ? 'cherry_pond' : r < 0.90 ? 'mossy_arch' : 'boulder';
+      type = c.fluid ? null : r < 0.36 ? 'torii_shrine' : r < 0.64 ? 'cherry_pond' : r < 0.84 ? 'waterfall_cliff' : 'mossy_arch';
       break;
     case 'meadow':
       type = c.fluid ? null : r < 0.32 ? 'windmill' : r < 0.60 ? 'stone_ruin' : r < 0.82 ? 'mossy_arch' : 'boulder';
