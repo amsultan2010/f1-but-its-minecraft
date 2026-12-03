@@ -1770,8 +1770,71 @@ const ghostSys = (() => {
   }
   scene.add(root);
 
+  let data = null;     // { n, time, era, t, x, y, z, yaw, pitch, roll }
+  let rec = [];        // flat quantized [t_ms, x10, y10, z10, yaw1000, pitch1000, roll1000]
+  let recNextT = 0;
+  let cursor = 0;
   const pose = { active: false, x: 0, y: 0, z: 0, yaw: 0 };
-  return { root, pose };
+
+  function unpack(raw) {
+    if (!raw || !Array.isArray(raw.pts) || raw.pts.length < 14) return null;
+    const n = Math.floor(raw.pts.length / 7);
+    const t = new Float32Array(n), x = new Float32Array(n), y = new Float32Array(n), z = new Float32Array(n);
+    const yaw = new Float32Array(n), pitch = new Float32Array(n), roll = new Float32Array(n);
+    const p = raw.pts;
+    for (let i = 0; i < n; i++) {
+      const o = i * 7;
+      t[i] = p[o] * 0.001;
+      x[i] = p[o + 1] * 0.1;
+      y[i] = p[o + 2] * 0.1;
+      z[i] = p[o + 3] * 0.1;
+      yaw[i] = p[o + 4] * 0.001;
+      pitch[i] = p[o + 5] * 0.001;
+      roll[i] = p[o + 6] * 0.001;
+    }
+    return { n, time: raw.time || t[n - 1], era: raw.era || '', t, x, y, z, yaw, pitch, roll };
+  }
+
+  return {
+    root,
+    pose,
+    hasData() { return !!(data && data.n >= 2); },
+    load(biome) {
+      data = unpack(store.get('ghost.' + biome, null));
+      cursor = 0;
+      pose.active = false;
+      root.visible = false;
+      syncGhostHudBadge();
+    },
+    resetRec() {
+      rec.length = 0;
+      recNextT = 0;
+      cursor = 0;
+    },
+    sampleRec(lapT, x, y, z, yaw, pitch, roll, force = false) {
+      if (!force && lapT < recNextT) return;
+      if (rec.length >= 2100 * 7) return;
+      rec.push(
+        Math.round(lapT * 1000),
+        Math.round(x * 10), Math.round(y * 10), Math.round(z * 10),
+        Math.round(yaw * 1000), Math.round(pitch * 1000), Math.round(roll * 1000),
+      );
+      recNextT = lapT + 0.15;
+    },
+    saveRec(biome, era, lapTime, sectors) {
+      if (rec.length < 14) return false;
+      const payload = { era, time: +lapTime.toFixed(3), sectors, pts: rec.slice() };
+      store.set('ghost.' + biome, payload);
+      data = unpack(payload);
+      cursor = 0;
+      syncGhostHudBadge();
+      return true;
+    },
+    hide() {
+      root.visible = false;
+      pose.active = false;
+    },
+  };
 })();
 
 // ---------------------------------------------------------------- race flow
