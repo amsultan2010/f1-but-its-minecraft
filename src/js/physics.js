@@ -130,9 +130,26 @@ export class Vehicle {
       } else { thr = brk * 0.3 * clamp((this.u + 7) / 2.5, 0, 1); brk = 0; }   // gentle reverse, tops out around 25 km/h
     }
 
+    // ---- aero & high-speed ground-effect venturi floor downforce
+    const q = 0.5 * RHO * this.u * this.u;
+    if (P.mode === 'active') {
+      const wantX = thr > 0.95 && brk < 0.02 && Math.abs(ins.steer) < 0.12 && uAbs > 42;
+      // back to full-downforce mode instantly when braking or turning
+      this.aeroMode += clamp((wantX ? 1 : 0) - this.aeroMode, -dt / (brk > 0.05 || Math.abs(ins.steer) > 0.2 ? 0.035 : 0.14), dt / 0.32);
+    } else if (P.mode === 'drs') {
+      if (brk > 0.05 || thr < 0.5) this.drs = false;
+      else if (this.drsReq && uAbs > 25) this.drs = true;
+      this.aeroMode += clamp((this.drs ? 1 : 0) - this.aeroMode, -dt / 0.12, dt / 0.25);
+    }
+    const venturiRamp = clamp((uAbs - 36) / 46, 0, 1);
+    const claZEff = P.claZ * (1 + 0.07 * venturiRamp);
+    const cla = lerp(claZEff, P.claX * (1 + 0.02 * venturiRamp), this.aeroMode);
+    const cda = lerp(P.cdaZ, P.cdaX, this.aeroMode);
+    const down = q * cla, drag = q * cda;
+
     // ---- steering. Full input asks for roughly the lock the tyres can use at this speed
     // (like the F1 games' steering linearity); without assist you get more lock than grip.
-    const qd = 0.5 * RHO * this.u * this.u * P.claZ;
+    const qd = q * claZEff;
     const gripAcc = P.mu * (m * G + qd) / m;
     const geoLock = this.L * gripAcc / Math.max(this.u * this.u, 1);
     let want = geoLock * this.tune.lockK + this.alphaPk * (ins.pad ? this.tune.lockA + 0.1 : this.tune.lockA);
@@ -157,20 +174,6 @@ export class Vehicle {
     const rate = returning ? baseRate * 1.32 : baseRate;
     this.delta += clamp(target - this.delta, -rate * dt, rate * dt);
     const d = this.delta;
-
-    // ---- aero
-    const q = 0.5 * RHO * this.u * this.u;
-    if (P.mode === 'active') {
-      const wantX = thr > 0.95 && brk < 0.02 && Math.abs(ins.steer) < 0.12 && uAbs > 42;
-      // back to full-downforce mode instantly when braking or turning
-      this.aeroMode += clamp((wantX ? 1 : 0) - this.aeroMode, -dt / (brk > 0.05 || Math.abs(ins.steer) > 0.2 ? 0.04 : 0.15), dt / 0.35);
-    } else if (P.mode === 'drs') {
-      if (brk > 0.05 || thr < 0.5) this.drs = false;
-      else if (this.drsReq && uAbs > 25) this.drs = true;
-      this.aeroMode += clamp((this.drs ? 1 : 0) - this.aeroMode, -dt / 0.12, dt / 0.25);
-    }
-    const cla = lerp(P.claZ, P.claX, this.aeroMode), cda = lerp(P.cdaZ, P.cdaX, this.aeroMode);
-    const down = q * cla, drag = q * cda;
 
     // ---- surface classification & smooth grip transition
     const airF = isAirSurf(surfF), airR = isAirSurf(surfR);
