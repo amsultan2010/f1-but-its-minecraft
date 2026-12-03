@@ -28,12 +28,21 @@ export class TilePool {
     this.gen++; this.world = world;
     this.opts = { ...this.opts, ...opts };
     this.jobs.clear();
-    for (const w of this.workers) { w.busy = 0; w.postMessage({ type: 'init', gen: this.gen, biome, track, A, opts }); }
+    for (const w of this.workers) { w.busy = 0; w.postMessage({ type: 'init', gen: this.gen, biome, track, A, opts: this.opts }); }
+  }
+  // update quality/detail options across all workers without recreating the world
+  setOptions(opts = {}) {
+    this.opts = { ...this.opts, ...opts };
+    if (!this.ok) return;
+    for (const w of this.workers) w.postMessage({ type: 'opts', gen: this.gen, opts: this.opts });
+  }
+  setQuality(level) {
+    this.setOptions(typeof level === 'string' ? { quality: level } : level);
   }
   request(world, key, ox, oz, S) {
     if (!this.ok || world !== this.world) return false;
     let best = null;
-    for (const w of this.workers) if (w.busy < 3 && (!best || w.busy < best.busy)) best = w;
+    for (const w of this.workers) if (w.busy < 4 && (!best || w.busy < best.busy)) best = w;
     if (!best) return false;
     best.busy++;
     best.postMessage({ type: 'job', gen: this.gen, key, ox, oz, S });
