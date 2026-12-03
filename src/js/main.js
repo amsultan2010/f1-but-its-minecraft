@@ -1504,10 +1504,32 @@ function renderGarage() {
 
 function optBtn(label, get, cycle) {
   const b = document.createElement('button'); b.className = 'mcb';
-  const upd = () => (b.textContent = label + ': ' + get());
-  b.onclick = () => { cycle(); upd(); };
+  const lbl = document.createElement('span'); lbl.className = 'optLbl'; lbl.textContent = label;
+  const val = document.createElement('b'); val.className = 'optVal';
+  b.append(lbl, val);
+  const upd = () => {
+    const v = String(get());
+    val.textContent = v;
+    val.className = 'optVal' + (v === 'On' ? ' on' : v === 'Off' ? ' off' : '');
+  };
+  b.onclick = () => { cycle(); upd(); syncOptionsSummary(); };
   upd();
   return b;
+}
+function syncOptionsSummary() {
+  const Q = QUALITY[settings.q];
+  const badge = $('optPresetBadge');
+  if (badge) badge.textContent = `RTX ${Q.name.toUpperCase()}`;
+  const rtxTag = $('optRtxTag');
+  if (rtxTag) rtxTag.textContent = Q.pbr ? (Q.postQ > 0 ? 'VIBRANT RTX + BLOOM' : 'VIBRANT SHADERS') : 'FAST VOXEL';
+  const sum = $('optGfxSummary');
+  if (sum) {
+    const sh = SHADOW_SIZES[settings.shadows] || 0;
+    const dpr = getBaseDPR().toFixed(2);
+    sum.innerHTML = `<div class="optStat"><span>SHADOW MAP</span><b>${sh ? sh + 'px' : 'Off'}</b></div>
+      <div class="optStat"><span>HORIZON</span><b>${getRenderRange()}m</b></div>
+      <div class="optStat"><span>RENDER DPR</span><b>${dpr}x</b></div>`;
+  }
 }
 const CAMS = ['Pro Chase', 'TV Pod', 'Cockpit', 'Nose', 'Far Chase'];
 const isChaseCam = (cm) => cm === 0 || cm === 4;
@@ -1526,14 +1548,6 @@ function renderOptions() {
         settings.shadows = (settings.shadows + 1) % SHADOW_SIZES.length;
         store.set('shadows', settings.shadows); applyQuality();
       }),
-      optBtn('Clouds', () => (settings.clouds ? 'On' : 'Off'), () => {
-        settings.clouds = !settings.clouds;
-        store.set('clouds', settings.clouds); applyQuality();
-      }),
-      optBtn('Particles', () => (settings.particles ? 'On' : 'Off'), () => {
-        settings.particles = !settings.particles;
-        store.set('particles', settings.particles); applyQuality();
-      }),
       optBtn('Render Distance', () => DIST_LABELS[settings.dist], () => {
         settings.dist = (settings.dist + 1) % DIST_RANGES.length;
         store.set('dist', settings.dist); applyFogDensity();
@@ -1541,6 +1555,14 @@ function renderOptions() {
       optBtn('Resolution', () => RES_LABELS[settings.resScale], () => {
         settings.resScale = (settings.resScale + 1) % RES_SCALES.length;
         store.set('resScale', settings.resScale); resize();
+      }),
+      optBtn('Clouds', () => (settings.clouds ? 'On' : 'Off'), () => {
+        settings.clouds = !settings.clouds;
+        store.set('clouds', settings.clouds); applyQuality();
+      }),
+      optBtn('Particles', () => (settings.particles ? 'On' : 'Off'), () => {
+        settings.particles = !settings.particles;
+        store.set('particles', settings.particles); applyQuality();
       }),
       optBtn('FPS / RTX HUD', () => (settings.fps ? 'On' : 'Off'), () => {
         settings.fps = !settings.fps;
@@ -1554,17 +1576,21 @@ function renderOptions() {
     );
   }
   const g = $('optGrid'); g.innerHTML = '';
+  const soundBtn = optBtn('Sound', () => (settings.sound ? 'On' : 'Off'), () => setSound(!settings.sound));
+  soundBtn.classList.add('full');
   g.append(
-    optBtn('Camera', () => CAMS[settings.cam], () => cycleCam()),
-    optBtn('Ghost Car', () => (settings.ghost ? 'On' : 'Off'), () => setGhostEnabled(!settings.ghost)),
     optBtn('Traction Control', () => ['Off', 'Medium', 'High'][settings.tc], () => { settings.tc = (settings.tc + 1) % 3; store.set('tc', settings.tc); syncAssists(); }),
     optBtn('ABS', () => (settings.abs ? 'On' : 'Off'), () => { settings.abs = !settings.abs; store.set('abs', settings.abs); syncAssists(); }),
     optBtn('Steering Assist', () => (settings.steer ? 'On' : 'Off'), () => { settings.steer = !settings.steer; store.set('steer', settings.steer); syncAssists(); }),
-    optBtn('Sound', () => (settings.sound ? 'On' : 'Off'), () => setSound(!settings.sound)),
     optBtn('Racing Line', () => (settings.line ? 'On' : 'Off'), () => { settings.line = !settings.line; store.set('line', settings.line); }),
+    optBtn('Ghost Car', () => (settings.ghost ? 'On' : 'Off'), () => setGhostEnabled(!settings.ghost)),
     optBtn('Track Walls', () => (settings.walls ? 'On' : 'Off'), () => { settings.walls = !settings.walls; store.set('walls', settings.walls); }),
+    optBtn('Camera', () => CAMS[settings.cam], () => cycleCam()),
     optBtn('Speed Units', () => (settings.units === 'kmh' ? 'km/h' : 'mph'), () => { settings.units = settings.units === 'kmh' ? 'mph' : 'kmh'; store.set('units', settings.units); }),
+    soundBtn,
   );
+  syncOptionsSummary();
+  drawVol();
 }
 function syncAssists() { if (veh) veh.assist = { tc: settings.tc, abs: settings.abs, steer: settings.steer }; }
 function cycleCam() {
@@ -1632,28 +1658,40 @@ function setSound(on) {
 }
 function drawVol() {
   const v = settings.vol;
-  $('volFill').style.width = (v * 100) + '%';
-  $('volKnob').style.left = (v * 100) + '%';
+  const pct = (v * 100) + '%';
+  $('volFill').style.width = pct;
+  $('volKnob').style.left = pct;
   $('volTxt').textContent = settings.sound ? 'Volume: ' + Math.round(v * 100) + '%' : 'Muted';
   $('vol').classList.toggle('muted', !settings.sound);
+  const ovFill = $('optVolFill'), ovKnob = $('optVolKnob'), ovVal = $('optVolVal');
+  if (ovFill) ovFill.style.width = pct;
+  if (ovKnob) ovKnob.style.left = pct;
+  if (ovVal) {
+    ovVal.textContent = settings.sound ? Math.round(v * 100) + '%' : 'MUTED';
+    ovVal.style.color = settings.sound ? '#80ff20' : '#ff7878';
+  }
 }
 {
-  const bar = $('volBar');
-  let id = null;
-  const setFrom = (e) => {
-    const r = bar.getBoundingClientRect();
-    // the app may be turned sideways on phones: measure along the bar's own axis
-    const f = view.rot ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
-    settings.vol = Math.round(clamp(f, 0, 1) * 100) / 100;
-    store.set('vol', settings.vol);
-    if (!settings.sound && settings.vol > 0) setSound(true);
-    audio.init().then(() => { audio.setVolume(settings.vol); audio.resume(); });
-    drawVol();
+  const bindVolSlider = (bar) => {
+    if (!bar) return;
+    let id = null;
+    const setFrom = (e) => {
+      const r = bar.getBoundingClientRect();
+      // the app may be turned sideways on phones: measure along the bar's own axis
+      const f = view.rot ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
+      settings.vol = Math.round(clamp(f, 0, 1) * 100) / 100;
+      store.set('vol', settings.vol);
+      if (!settings.sound && settings.vol > 0) setSound(true);
+      audio.init().then(() => { audio.setVolume(settings.vol); audio.resume(); });
+      drawVol();
+    };
+    bar.addEventListener('pointerdown', (e) => { id = e.pointerId; bar.setPointerCapture(id); setFrom(e); e.preventDefault(); e.stopPropagation(); });
+    bar.addEventListener('pointermove', (e) => { if (e.pointerId === id) setFrom(e); });
+    const end = (e) => { if (e.pointerId === id) id = null; };
+    bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
   };
-  bar.addEventListener('pointerdown', (e) => { id = e.pointerId; bar.setPointerCapture(id); setFrom(e); e.preventDefault(); e.stopPropagation(); });
-  bar.addEventListener('pointermove', (e) => { if (e.pointerId === id) setFrom(e); });
-  const end = (e) => { if (e.pointerId === id) id = null; };
-  bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+  bindVolSlider($('volBar'));
+  bindVolSlider($('optVolBar'));
   $('volIco').onclick = (e) => { setSound(!settings.sound); e.currentTarget.blur(); };
   drawVol();
 }

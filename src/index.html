@@ -417,30 +417,109 @@ img,canvas.px{image-rendering:pixelated}
 .garageBtns{display:flex;gap:10px;justify-content:flex-end}
 .garageBtns .mcb{height:44px;font-size:20px}
 
-/* ---------- Options & Controls (Classic Minecraft Dirt Screen) ---------- */
-.optwrap{width:min(680px,100%);display:flex;flex-direction:column;align-items:stretch;gap:14px}
-.optsec{display:flex;flex-direction:column;gap:8px}
-.optsec h4{
-  font-size:18px;font-weight:400;color:var(--mc-yellow);text-shadow:2px 2px 0 #2a2a00;
-  padding:4px 8px;background:rgba(0,0,0,.5);border:2px solid #000;border-left:4px solid var(--f1-red);
+/* ---------- Full-Viewport Options & Controls (Minecraft Stone Panels) ---------- */
+.optwrap{
+  width:100%;max-width:1560px;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch;
 }
-.optgrid{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}
-.optgrid .mcb{font-size:17px;height:40px;padding:0 12px}
-.optgrid .mcb.full{grid-column:1/3}
+.optsec,.ctrlPanel{
+  position:relative;display:flex;flex-direction:column;gap:12px;padding:18px 16px 16px;
+  background:var(--deep-bg) center/48px repeat, rgba(18,20,26,.94);border:3px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.18),inset -3px -3px 0 rgba(0,0,0,.8);
+}
+.optsec::before,.ctrlPanel::before{
+  content:'';position:absolute;left:0;right:0;top:0;height:6px;
+  background:repeating-linear-gradient(90deg,var(--f1-red) 0 16px,#f4f4f4 16px 32px);
+  border-bottom:2px solid #000;
+}
+.optHead{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:2px solid rgba(255,255,255,.12);padding-bottom:8px}
+.optsec h4,.ctrlPanel h4{
+  font-size:22px;font-weight:400;color:var(--mc-yellow);text-shadow:2px 2px 0 #1c1c00;
+}
+.optPillTag{
+  font-size:13px;padding:2px 8px;background:rgba(0,0,0,.7);border:2px solid #000;color:var(--f1-cyan);
+  text-shadow:1px 1px 0 #000;
+}
+.optgrid{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+.optgrid .mcb{
+  font-size:18px;height:48px;padding:0 12px;justify-content:space-between;
+}
+.optgrid .mcb.full{grid-column:1/3;height:52px;font-size:20px}
+.optLbl{color:#e6e6e6}
+.optVal{font-weight:400;color:var(--mc-yellow);text-shadow:2px 2px 0 #000}
+.optVal.on{color:var(--mc-green)}
+.optVal.off{color:#b0b0b0}
+.optSummary{
+  margin-top:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-top:6px;
+}
+.optStat{
+  background:rgba(12,14,20,.88);border:2px solid #000;padding:8px 10px;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.65),inset -1px -1px 0 rgba(255,255,255,.12);
+}
+.optStat span{display:block;font-size:12px;color:var(--mc-gray)}
+.optStat b{display:block;font-size:17px;font-weight:400;color:#fff;margin-top:2px;text-shadow:2px 2px 0 #000}
+
+.optVolRow{
+  margin-top:auto;display:flex;flex-direction:column;gap:6px;padding:10px 12px;
+  background:rgba(12,14,20,.88);border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.65);
+}
+.optVolTop{display:flex;justify-content:space-between;align-items:center;font-size:16px;color:#e6e6e6}
+.optVolTop b{font-weight:400;color:var(--mc-green)}
+#optVolBar{
+  position:relative;width:100%;height:26px;background:#161a14;border:2px solid #000;cursor:pointer;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.75);
+}
+#optVolFill{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(90deg,#80ff20 0 12px,#4db814 12px 15px)}
+#optVolKnob{
+  position:absolute;top:-2px;bottom:-2px;width:12px;margin-left:-6px;
+  background:var(--btn-bg) center/48px repeat, #9a9a9a;border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.45);
+}
 
 .menuopen #hud,.menuopen #touch{display:none!important}
-.ingame.mcScreen{background:rgba(0,0,0,.62)!important}
+.ingame.mcScreen{background:rgba(0,0,0,.68)!important}
 
-.ctrls{
-  width:min(640px,100%);display:flex;flex-direction:column;gap:6px;
-  font-size:18px;line-height:1.5;color:#e6e6e6;text-shadow:2px 2px 0 #000;
-  padding:14px 16px;background:rgba(0,0,0,.48);border:2px solid #000;
+.ctrlsGrid{
+  width:100%;max-width:1560px;display:grid;grid-template-columns:1.18fr 0.82fr;gap:16px;align-items:stretch;
 }
-.ctrlsRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:2px solid rgba(255,255,255,.08)}
-.ctrlsRow:last-child{border-bottom:0}
-.ctrls kbd{
-  font-size:16px;background:#555;border:2px solid #000;padding:1px 7px;color:#fff;margin-right:4px;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.35),inset -2px -2px 0 rgba(0,0,0,.5);
+.ctrlCol{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ctrlPanel{flex:1}
+.keyDeck{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-around;gap:16px;
+  padding:14px 12px;background:rgba(10,12,18,.84);border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.78);
+}
+.keyCluster{display:flex;flex-direction:column;align-items:center;gap:6px}
+.keyClusterRow{display:flex;gap:6px;justify-content:center}
+.keyClusterLbl{font-size:13px;color:var(--mc-gray);margin-top:2px;letter-spacing:.03em}
+.keyCap{
+  display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:44px;padding:0 11px;
+  font-size:19px;color:#fff;text-shadow:2px 2px 0 #1f1f1f;
+  background:var(--btn-bg) center/48px repeat, #6b6b72;border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.44),inset -2px -4px 0 rgba(0,0,0,.58),0 3px 0 #000;
+}
+.keyCap.sm{min-width:34px;height:34px;padding:0 9px;font-size:16px}
+.keyCap.wide{min-width:136px;font-size:17px}
+.keyCap.red{background-color:#9e2a25;background-blend-mode:multiply;color:#fff}
+.keyCap.gold{color:var(--mc-yellow);border-color:var(--mc-yellow)}
+.ctrlsList{display:flex;flex-direction:column;gap:7px}
+.ctrlsRow{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;
+  background:rgba(12,14,20,.78);border:2px solid #000;font-size:18px;color:#ececec;text-shadow:2px 2px 0 #000;
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.08),inset -1px -1px 0 rgba(0,0,0,.55);
+}
+.ctrlsKeys{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.padGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.padTile{
+  display:flex;align-items:center;gap:10px;padding:10px;
+  background:rgba(12,14,20,.82);border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.65);
+}
+.padTile b{display:block;font-size:17px;font-weight:400;color:#fff}
+.padTile span{display:block;font-size:13px;color:var(--mc-gray)}
+.ctrlCredits{
+  margin-top:auto;padding:10px 12px;background:rgba(10,12,16,.76);border:2px solid #000;
+  font-size:14px;line-height:1.4;color:#a8a8b2;
 }
 
 /* ---------- Loading (Classic Minecraft Dirt Loading) ---------- */
@@ -687,6 +766,7 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
   #trackList{overflow:visible}
   #trackShowcase{position:static;order:-1;height:auto}
   .scMapWrap{height:190px;flex:none}
+  .optwrap,.ctrlsGrid{grid-template-columns:1fr}
 }
 @media (max-width:760px){
   #logo{width:min(400px,calc(var(--aw,100vw) * 0.84))}
@@ -832,52 +912,125 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
   </div>
 </div>
 
-<!-- OPTIONS & GRAPHICS: Classic Minecraft Dirt Options -->
+<!-- OPTIONS & GRAPHICS: Full-Viewport 2-Column Minecraft Stone Panels -->
 <div id="options" class="screen mcScreen dirt hidden">
   <div class="hdr">
     <div class="hdrTitleGroup">
       <span class="hdrBar"></span>
       <span class="hdrTitle">Options</span>
+      <span class="hdrCount" id="optPresetBadge">RTX HIGH</span>
     </div>
   </div>
   <div class="body"><div class="optwrap">
     <div class="optsec">
-      <h4>Video &amp; Performance</h4>
+      <div class="optHead">
+        <h4>Graphics &amp; RTX Shaders</h4>
+        <span class="optPillTag" id="optRtxTag">VIBRANT RTX</span>
+      </div>
       <div class="optgrid" id="gfxGrid"></div>
+      <div class="optSummary" id="optGfxSummary"></div>
     </div>
     <div class="optsec">
-      <h4>Driving &amp; Audio</h4>
+      <div class="optHead">
+        <h4>Driving Assists &amp; Audio</h4>
+        <span class="optPillTag" id="optAssistTag">RACE SETUP</span>
+      </div>
       <div class="optgrid" id="optGrid"></div>
+      <div class="optVolRow">
+        <div class="optVolTop"><span>Engine &amp; Master Volume</span><b id="optVolVal">80%</b></div>
+        <div id="optVolBar" role="slider" aria-label="Engine and Master Volume"><div id="optVolFill"></div><div id="optVolKnob"></div></div>
+      </div>
     </div>
   </div></div>
   <div class="ftr">
     <div class="ftrActions">
-      <button class="mcb" id="oDone" style="min-width:200px">Done</button>
+      <button class="mcb primary" id="oDone" style="min-width:200px">Done<span class="kerb"></span></button>
     </div>
   </div>
 </div>
 
-<!-- CONTROLS: Classic Minecraft Dirt Controls -->
+<!-- CONTROLS: Full-Viewport 2-Column Minecraft Stone Keycaps Layout -->
 <div id="controls" class="screen mcScreen dirt hidden">
   <div class="hdr">
     <div class="hdrTitleGroup">
       <span class="hdrBar"></span>
       <span class="hdrTitle">Controls</span>
+      <span class="hdrCount">KEYBOARD · GAMEPAD · TOUCH</span>
     </div>
   </div>
-  <div class="body"><div class="ctrls">
-    <div class="ctrlsRow"><span>Throttle / Brake</span><span><kbd>W</kbd><kbd>↑</kbd> / <kbd>S</kbd><kbd>↓</kbd><kbd>Space</kbd></span></div>
-    <div class="ctrlsRow"><span>Steer</span><span><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></span></div>
-    <div class="ctrlsRow"><span>Camera</span><span><kbd>C</kbd></span></div>
-    <div class="ctrlsRow"><span>DRS / Reset / Mute / Pause</span><span><kbd>E</kbd><kbd>R</kbd><kbd>M</kbd><kbd>Esc</kbd></span></div>
-    <div class="ctrlsRow"><span>Look around (chase cam)</span><span><kbd>Right-drag</kbd></span></div>
-    <div class="ctrlsRow"><span>Gamepad</span><span>RT throttle · LT brake · Left stick steer · Y camera</span></div>
-    <div class="ctrlsRow"><span>Touch</span><span>Slide left to steer · GAS / BRAKE on right</span></div>
-    <div style="color:#a0a0a0;margin-top:6px;font-size:14px">Credits: block textures from Luanti / Minetest Game &amp; Nether mod (CC BY-SA). Circuits from bacinger/f1-circuits (MIT).</div>
+  <div class="body"><div class="ctrlsGrid">
+    <div class="ctrlCol">
+      <div class="ctrlPanel">
+        <div class="optHead">
+          <h4>Driving Controls</h4>
+          <span class="optPillTag">KEYBOARD</span>
+        </div>
+        <div class="keyDeck">
+          <div class="keyCluster">
+            <div class="keyClusterRow"><span class="keyCap gold">W</span></div>
+            <div class="keyClusterRow"><span class="keyCap">A</span><span class="keyCap red">S</span><span class="keyCap">D</span></div>
+            <span class="keyClusterLbl">WASD DRIVE</span>
+          </div>
+          <div class="keyCluster">
+            <div class="keyClusterRow"><span class="keyCap gold">&uarr;</span></div>
+            <div class="keyClusterRow"><span class="keyCap">&larr;</span><span class="keyCap red">&darr;</span><span class="keyCap">&rarr;</span></div>
+            <span class="keyClusterLbl">ARROW KEYS</span>
+          </div>
+          <div class="keyCluster">
+            <div class="keyClusterRow"><span class="keyCap wide red">SPACE</span></div>
+            <span class="keyClusterLbl">HARD BRAKE</span>
+          </div>
+        </div>
+        <div class="ctrlsList">
+          <div class="ctrlsRow"><span>Throttle</span><span class="ctrlsKeys"><span class="keyCap sm gold">W</span><span class="keyCap sm gold">&uarr;</span></span></div>
+          <div class="ctrlsRow"><span>Brake / Reverse</span><span class="ctrlsKeys"><span class="keyCap sm red">S</span><span class="keyCap sm red">&darr;</span><span class="keyCap sm red">Space</span></span></div>
+          <div class="ctrlsRow"><span>Steer Left / Right</span><span class="ctrlsKeys"><span class="keyCap sm">A</span><span class="keyCap sm">D</span><span class="keyCap sm">&larr;</span><span class="keyCap sm">&rarr;</span></span></div>
+          <div class="ctrlsRow"><span>DRS / Active Aero</span><span class="ctrlsKeys"><span class="keyCap sm gold">E</span></span></div>
+        </div>
+      </div>
+      <div class="ctrlPanel">
+        <div class="optHead">
+          <h4>Camera &amp; Race</h4>
+          <span class="optPillTag">SHORTCUTS</span>
+        </div>
+        <div class="ctrlsList">
+          <div class="ctrlsRow"><span>Cycle Camera (5 Views)</span><span class="ctrlsKeys"><span class="keyCap sm">C</span></span></div>
+          <div class="ctrlsRow"><span>Orbit Chase Camera</span><span class="ctrlsKeys"><span class="keyCap sm">Right-Drag</span></span></div>
+          <div class="ctrlsRow"><span>Reset Car to Track</span><span class="ctrlsKeys"><span class="keyCap sm">R</span></span></div>
+          <div class="ctrlsRow"><span>Mute Audio / Pause Menu</span><span class="ctrlsKeys"><span class="keyCap sm">M</span><span class="keyCap sm">Esc</span><span class="keyCap sm">P</span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="ctrlCol">
+      <div class="ctrlPanel">
+        <div class="optHead">
+          <h4>Gamepad</h4>
+          <span class="optPillTag">ANALOG SUPPORT</span>
+        </div>
+        <div class="padGrid">
+          <div class="padTile"><span class="keyCap sm gold">RT</span><div><b>Throttle</b><span>Analog trigger</span></div></div>
+          <div class="padTile"><span class="keyCap sm red">LT</span><div><b>Brake</b><span>Analog trigger</span></div></div>
+          <div class="padTile"><span class="keyCap sm">LS</span><div><b>Steer</b><span>Left stick</span></div></div>
+          <div class="padTile"><span class="keyCap sm">Y / &Delta;</span><div><b>Camera</b><span>Cycle 5 views</span></div></div>
+        </div>
+      </div>
+      <div class="ctrlPanel">
+        <div class="optHead">
+          <h4>Touch Controls</h4>
+          <span class="optPillTag">MOBILE / TABLET</span>
+        </div>
+        <div class="ctrlsList">
+          <div class="ctrlsRow"><span>Steer</span><span class="ctrlsKeys"><span class="keyCap sm">Slide Left</span></span></div>
+          <div class="ctrlsRow"><span>Accelerate / Brake</span><span class="ctrlsKeys"><span class="keyCap sm gold">GAS</span><span class="keyCap sm red">BRAKE</span></span></div>
+          <div class="ctrlsRow"><span>HUD Actions</span><span class="ctrlsKeys"><span class="keyCap sm">CAM</span><span class="keyCap sm">DRS</span><span class="keyCap sm">RESET</span></span></div>
+        </div>
+        <div class="ctrlCredits">Credits: Block textures from Luanti / Minetest Game &amp; Nether mod (CC BY-SA). Grand Prix circuits from bacinger/f1-circuits (MIT).</div>
+      </div>
+    </div>
   </div></div>
   <div class="ftr">
     <div class="ftrActions">
-      <button class="mcb" id="cDone" style="min-width:200px">Done</button>
+      <button class="mcb primary" id="cDone" style="min-width:200px">Done<span class="kerb"></span></button>
     </div>
   </div>
 </div>
