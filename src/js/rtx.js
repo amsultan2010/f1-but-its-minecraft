@@ -8,12 +8,35 @@ const COOL_SKY_FILL = new THREE.Color(0x9ecbff);
 
 // Per-biome RTX Vibrant Shaders profiles (BSL / Complementary / Minecraft RTX aesthetic)
 const BIOME_RTX = {
+  deepdark: {
+    mood: 'deepdark',
+    sunWarm: [1.08, 0.99, 0.94],
+    skyBounce: [0.76, 0.96, 1.18],
+    groundBounce: [0.10, 0.065, 0.035], // warm amber dripstone/lava floor bounce vs cool cave slate
+    hazeCol: 0x0b2230,
+    hazeAmt: 0.42,
+    emissive: 1.50,
+    specBoost: 1.05,
+    sunMul: 1.12,
+    hemiMul: 0.96,
+    exposureMul: 1.02,
+    waterDeep: 0x042632,
+    waterShallow: 0x16b09c,
+    waterClarity: 0.82,
+    waterCave: 1,
+    waterGlow: 1.0,
+    caveCaus: 0.85,
+    rays: 0.0,
+    flare: 0.0,
+    bloomMul: 1.32,
+  },
 };
 
 const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
 
 function resolveBiomeKey(B) {
   if (!B) return 'meadow';
+  if (B.cave || B.style === 'deepdark' || B.key === 'jeddah') return 'deepdark';
   const k = String(B.style || B.key || '').toLowerCase();
   if (BIOME_RTX[k]) return k;
   return 'meadow';
