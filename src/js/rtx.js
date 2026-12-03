@@ -30,6 +30,28 @@ const BIOME_RTX = {
     flare: 0.0,
     bloomMul: 1.32,
   },
+  nether: {
+    mood: 'nether',
+    sunWarm: [1.22, 0.92, 0.78],
+    skyBounce: [1.14, 0.76, 0.64],
+    groundBounce: [0.20, 0.055, 0.02],
+    hazeCol: 0x7c1f0e,
+    hazeAmt: 0.50,
+    emissive: 1.54,
+    specBoost: 0.82,
+    sunMul: 1.10,
+    hemiMul: 0.82,
+    exposureMul: 1.00,
+    waterDeep: 0x4a1004,
+    waterShallow: 0xa82e08,
+    waterClarity: 0.35,
+    waterCave: 1,
+    waterGlow: 1.2,
+    caveCaus: 0.0,
+    rays: 0.0,
+    flare: 0.0,
+    bloomMul: 1.24,
+  },
 };
 
 const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
@@ -39,6 +61,7 @@ function resolveBiomeKey(B) {
   if (B.cave || B.style === 'deepdark' || B.key === 'jeddah') return 'deepdark';
   const k = String(B.style || B.key || '').toLowerCase();
   if (BIOME_RTX[k]) return k;
+  if (k === 'vegas') return 'nether';
   return 'meadow';
 }
 
