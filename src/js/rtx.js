@@ -643,10 +643,18 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     shadowForceFrames = 4;
     smoothFwdInit = false;
 
-    waterScanPending = true;
-    waterScanTicks = 0;
-    waterScanAttempts = 0;
-    findAndUpgradeWater(extraMats?.water || curQualityCfg?.waterMat);
+    const explicitW = extraMats?.water || curQualityCfg?.waterMat;
+    if (explicitW) {
+      findAndUpgradeWater(explicitW);
+    } else if (waterMat && waterMat.userData?._rtxWater) {
+      syncWaterBiome();
+      waterScanPending = false;
+    } else {
+      waterScanPending = true;
+      waterScanTicks = 0;
+      waterScanAttempts = 0;
+      findAndUpgradeWater();
+    }
   }
 
   function updateShadowFrustum(carPos, carVel, cdt = 0.016) {
@@ -798,9 +806,10 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       }
     }
 
-    if (state.sunDir) {
+    if (state.sunDir && state.sunDir.lengthSq() > 1e-6) {
       curSunDir.copy(state.sunDir).normalize();
       fogU.uFogSun.value.copy(curSunDir);
+      if (waterMat && waterMat.uniforms?.sunDir) waterMat.uniforms.sunDir.value.copy(curSunDir);
     }
 
     // Elapsed time for animated water ripples, underwater/cave caustics, and emissive breathing pulse
