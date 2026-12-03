@@ -511,7 +511,6 @@ const FINAL_GRADE_FRAG = `
   uniform float sunVis, sat, sharp, rays, aspect, flare, contrast, bloomStr;
   uniform vec3 sunCol, shadowTint, hiTint;
   #include <tonemapping_pars_fragment>
-  #include <colorspace_pars_fragment>
   varying vec2 vUv;
   float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
   void main() {
