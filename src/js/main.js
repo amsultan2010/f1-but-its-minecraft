@@ -2103,6 +2103,13 @@ thumbsImg.src = 'thumbs.png';
 function drawMap() {
   mapCtx.clearRect(0, 0, mapCv.width, mapCv.height);
   mapCtx.drawImage(mapBase, 0, 0);
+  if (ghostSys.pose.active) {
+    const [gx, gy] = mapXf(ghostSys.pose.x, ghostSys.pose.z);
+    mapCtx.save(); mapCtx.translate(Math.round(gx), Math.round(gy)); mapCtx.rotate(-ghostSys.pose.yaw + Math.PI);
+    mapCtx.beginPath(); mapCtx.moveTo(0, -7); mapCtx.lineTo(5, 5); mapCtx.lineTo(0, 2); mapCtx.lineTo(-5, 5); mapCtx.closePath();
+    mapCtx.fillStyle = 'rgba(85, 255, 255, 0.85)'; mapCtx.fill(); mapCtx.lineWidth = 1.5; mapCtx.strokeStyle = '#002228'; mapCtx.stroke();
+    mapCtx.restore();
+  }
   const [x, y] = mapXf(veh.x, veh.z);
   mapCtx.save(); mapCtx.translate(Math.round(x), Math.round(y)); mapCtx.rotate(-veh.yaw + Math.PI);
   mapCtx.beginPath(); mapCtx.moveTo(0, -9); mapCtx.lineTo(6, 7); mapCtx.lineTo(0, 3); mapCtx.lineTo(-6, 7); mapCtx.closePath();
