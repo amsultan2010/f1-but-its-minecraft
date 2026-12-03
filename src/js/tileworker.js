@@ -2,6 +2,16 @@
 import { World } from './world.js';
 
 let world = null, gen = 0;
+
+function applyOpts(w, opts) {
+  if (!w || !opts) return;
+  if (typeof w.setQuality === 'function') {
+    if (opts.quality) w.setQuality(opts.quality);
+    if (opts.floraDensity != null || opts.aoStrength != null || opts.structMaxS != null) w.setQuality(opts);
+  }
+  if (opts.voxTreeMaxS != null) w.voxTreeMaxS = opts.voxTreeMaxS;
+}
+
 self.onmessage = (e) => {
   const m = e.data;
   try {
