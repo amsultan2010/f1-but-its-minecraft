@@ -1206,14 +1206,17 @@ function renderGarage() {
     b.onclick = async () => { sel.era = k; sel.team = 0; store.set('era', k); store.set('team', 0); renderGarage(); await ensureCar(); placeCarAt(world.track.N - 30); };
     tabs.appendChild(b);
   }
-  $('chassisName').textContent = `${ERAS[sel.era].sub} · ${ERAS[sel.era].engine}`;
+  const era = ERAS[sel.era];
+  $('chassisName').textContent = `Paddock Garage · ${era.sub}`;
+  if ($('garageEngine')) $('garageEngine').textContent = era.engine;
   const slots = $('teamSlots'); slots.innerHTML = '';
-  ERAS[sel.era].teams.forEach((t, i) => {
+  slots.style.setProperty('--cols', String(Math.min(5, Math.max(3, era.teams.length))));
+  era.teams.forEach((t, i) => {
     const b = document.createElement('button');
     b.className = 'slot' + (sel.team === i ? ' sel' : '');
-    b.style.background = `linear-gradient(125deg, ${t.base} 58%, ${t.accent} 58%)`;
     b.title = `${sel.era} ${t.name} #${t.num}`;
-    b.innerHTML = `<span class="snum">#${t.num}</span><span class="sname">${t.name}</span>`;
+    b.innerHTML = `<span class="slotSw" style="background:linear-gradient(125deg, ${t.base} 58%, ${t.accent} 58%)"><span class="snum">#${t.num}</span></span>
+      <span class="slotLbl"><span class="sname">${t.name}</span><span class="scode">${t.short}</span></span>`;
     b.onclick = async () => { sel.team = i; store.set('team', i); renderGarage(); await ensureCar(); placeCarAt(world.track.N - 30); };
     slots.appendChild(b);
   });
