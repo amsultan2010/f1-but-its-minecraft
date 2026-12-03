@@ -255,6 +255,17 @@ img,canvas.px{image-rendering:pixelated}
   font-size:13px;padding:2px 7px;border:2px solid #000;background:rgba(0,0,0,.7);
   color:var(--sc-accent,#80ff20);text-shadow:1px 1px 0 #000;
 }
+.scMapWrap{
+  position:relative;height:208px;width:100%;background:#0a0c11;border:2px solid #000;overflow:hidden;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.85),inset -2px -2px 0 rgba(255,255,255,.08);
+}
+#trackMapCv{width:100%;height:100%;display:block;image-rendering:pixelated}
+.scLegend{
+  position:absolute;left:7px;bottom:6px;display:flex;gap:8px;align-items:center;
+  padding:2px 6px;background:rgba(10,12,17,.84);border:1px solid #000;font-size:12px;color:#d6d6d6;
+}
+.scLegend span{display:inline-flex;align-items:center;gap:4px}
+.scLegend i{width:8px;height:4px;display:inline-block;border:1px solid #000}
 
 /* ---------- Classic Minecraft Inventory Garage (#c6c6c6 GUI + #100010 Purple Tooltip) ---------- */
 #garage{
