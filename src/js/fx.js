@@ -990,6 +990,8 @@ export class SunShafts {
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = false;
     this.mesh.renderOrder = -8;
     this.mesh.scale.set(500, 500, 1);
     this._fwd = new THREE.Vector3();
@@ -1023,8 +1025,14 @@ export function createSunShafts() { return new SunShafts(); }
 // ---------------------------------------------------------------- reflection probe (one face per frame)
 export class EnvProbe {
   constructor(renderer, size = 128) {
-    this.rt = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
-    this.rt.texture.generateMipmaps = false;
+    this.rt = new THREE.WebGLCubeRenderTarget(size, {
+      type: THREE.HalfFloatType,
+      generateMipmaps: false,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: true,
+      stencilBuffer: false,
+    });
     this.cam = new THREE.CubeCamera(0.5, 160, this.rt);
     this.cam.coordinateSystem = renderer.coordinateSystem;
     this.cam.updateCoordinateSystem();
@@ -1148,6 +1156,8 @@ export class Sparks {
 
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = false;
     this.mesh.visible = false;
     this.setQuality('high');
   }
@@ -1339,6 +1349,8 @@ export class TyreSmoke {
 
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = false;
     this.mesh.visible = false;
     this.pts = this.mesh; // backwards-compatible alias for main.js
     this.setQuality('high');
@@ -1533,6 +1545,8 @@ export class SkidMarks {
 
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = false;
 
     // Flat per-wheel trail state (4 wheels max, zero array allocations)
     this._lastPos = new Float32Array(4 * 3);
@@ -1762,6 +1776,8 @@ export class BiomeWeather {
 
     this.mesh = new THREE.Points(g, mat);
     this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = false;
     this.mesh.visible = false;
     this.p = this.mesh; // backwards-compatible alias for main.js
     this.setQuality('high');
