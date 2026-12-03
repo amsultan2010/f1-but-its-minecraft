@@ -474,6 +474,43 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     shadowEvery = lvl.shadowEvery;
   }
 
+  function configurePostForQuality(qualityCfg) {
+    const tier = resolveQualityTier(qualityCfg);
+    baseTierIdx = tier;
+    const postQ = qualityCfg && typeof qualityCfg.postQ === 'number'
+      ? qualityCfg.postQ
+      : (tier >= 3 ? 2 : tier >= 2 ? 1 : 0);
+    const msaa = qualityCfg && typeof qualityCfg.msaa === 'number'
+      ? qualityCfg.msaa
+      : (tier >= 3 ? 4 : tier >= 2 ? 2 : 0);
+
+    post.msaa = msaa;
+    post.setup(postQ);
+    post.setQuality(tier >= 3 ? 'ultra' : tier >= 2 ? 'high' : tier === 1 ? 'medium' : 'low');
+
+    const p = curProfile;
+    const qFx = qualityCfg?.fx;
+    const baseBloom = qFx?.bloom ?? (tier >= 3 ? 0.28 : tier >= 2 ? 0.23 : 0);
+    const baseRays = qFx?.rays ?? p.rays;
+    const baseSharp = qFx?.sharp ?? (tier >= 3 ? 0.32 : tier >= 2 ? 0.28 : 0);
+    post.fx = {
+      bloom: baseBloom,
+      rays: isNight || isDeepDark ? 0 : Math.max(baseRays, p.rays * (tier >= 2 ? 0.95 : 0)),
+      sharp: baseSharp,
+    };
+    post.noFlare = !!(isNight || isDeepDark || curBiome?.underwater || p.flare <= 0.01);
+    post.setBiomeMood(p.mood);
+    post.resize(viewW, viewH);
+
+    // Wide crisp directional shadow radius (much wider than old 52m so cliffs/mountains/trees/bridges cast shadows)
+    const shTier = qualityCfg && typeof qualityCfg.shadow === 'number' ? qualityCfg.shadow : tier;
+    baseShadowRadius = shTier >= 3 ? (tier >= 3 ? 104 : 90) : shTier === 2 ? 72 : 52;
+    shadowRadiusCur = baseShadowRadius;
+
+    // Activate RTX shader lighting patch on Medium/High/Ultra (kept super lean on Low)
+    fogU.uRtxActive.value = tier >= 1 ? 1.0 : 0.0;
+  }
+
   function render(sceneArg, cameraArg) {
     renderer.render(sceneArg || scene, cameraArg || camera);
   }
