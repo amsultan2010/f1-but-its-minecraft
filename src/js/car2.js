@@ -230,7 +230,12 @@ export function buildCar(gltf) {
   const halfWB = (front[0].base.z - rear[0].base.z) / 2;
   const halfW = Math.max(...wheels.map((w) => Math.abs(w.base.x))) + 0.18;
 
-  const shMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, opacity: 0.75, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  if (!sharedShadowGeo) sharedShadowGeo = new THREE.PlaneGeometry(1, 1);
+  const shMat = new THREE.MeshBasicMaterial({
+    map: getShadowTexture(), transparent: true, depthWrite: false, opacity: 0.75, color: 0x000000,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  });
+  const shMesh = new THREE.Mesh(sharedShadowGeo, shMat);
   shMesh.rotation.x = -Math.PI / 2;
   shMesh.scale.set(halfW * 2 + 0.5, box.max.z - box.min.z + 0.7, 1);
   shMesh.position.set(0, 0.015, (box.max.z + box.min.z) / 2);
@@ -245,11 +250,17 @@ export function buildCar(gltf) {
     trackF: Math.abs(front[0].base.x) * 2, trackR: Math.abs(rear[0].base.x) * 2,
     rFront: front[0].r, rRear: rear[0].r,
     setEnv(tex) { for (const m of mats) { m.envMap = tex; m.needsUpdate = true; } },
-    setEnvIntensity(v) { for (const m of mats) m.envMapIntensity = v; },
+    setEnvIntensity(v) { for (const m of mats) m.envMapIntensity = v * (m.userData._baseEnv ?? 1); },
     setLivery(team) { car.team = team; },
     dispose() {
-      root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
-      for (const m of mats) { for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) m[k]?.dispose?.(); m.dispose(); }
+      shMat.dispose();
+      if (!isShared) {
+        root.traverse((o) => { if (o.isMesh && o !== shMesh) o.geometry.dispose(); });
+        for (const m of mats) {
+          for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'clearcoatNormalMap']) m[k]?.dispose?.();
+          m.dispose();
+        }
+      }
     },
   };
   return car;
