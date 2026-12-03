@@ -197,19 +197,15 @@ export function buildCar(gltf) {
       m.receiveShadow = true;
       const list = Array.isArray(m.material) ? m.material : [m.material];
       for (const mat of list) {
-        if (mats.has(mat)) continue;
+        if (!mat || mats.has(mat)) continue;
         mats.add(mat);
-        if (mat.transparent) { mat.depthWrite = false; }
-        // alpha-tested decal sheets sit on top of the paint: nudge them forward in depth
-        if (mat.alphaTest > 0) { mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -1; }
-        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) if (mat[k]) mat[k].anisotropy = 16;
-        // glossy paint: keep the model's own values but make sure reflections show
-        mat.envMapIntensity = 1.0;
-        studioLit(mat);
+        polishMaterial(mat, isWheel);
       }
     });
   };
-  const scene = gltf.scene;
+
+  // Clone node hierarchy so cached gltf.scene stays immutable and reusable across switches/AI
+  const scene = gltf.scene.clone(true);
   scene.updateMatrixWorld(true);
   const wheels = [];
   const box = new THREE.Box3();
