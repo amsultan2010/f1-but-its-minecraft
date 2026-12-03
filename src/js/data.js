@@ -176,12 +176,12 @@ export const BIOMES = {
   },
   vegas: {
     name: 'Nether', track: 'Las Vegas-shaped', circuit: 'Las Vegas', seed: 53, icon: 'netherrack', style: 'nether',
-    turns: 17, badge: 'LAVA · CRIMSON NETHER', accent: '#ff5522', thumbIdx: 5,
-    sunElev: 65, sunAz: 30, sunColor: 0xff844a, sun: 2.8, night: true,
-    zenith: 0x1d0404, horizon: 0x86240e, fogDensity: 0.00175, fogColor: 0x62180c, clouds: 0, exposure: 1.45,
-    hemi: [0xffa470, 0x8a3418, 1.85],
-    base: 72, water: -999, lava: 46, grass: 'netherrack',
-    path: ['nether_brick', 'nether_brick', 'basalt_top', 'nether_brick', 'obsidian'],
+    turns: 17, badge: 'CRIMSON · WARPED · FORTRESS · BASALT', accent: '#ff5522', thumbIdx: 5,
+    sunElev: 65, sunAz: 30, sunColor: 0xff844a, sun: 2.9, night: true,
+    zenith: 0x260506, horizon: 0x8f2412, fogDensity: 0.00145, fogColor: 0x62150c, clouds: 0, exposure: 1.40,
+    hemi: [0xffa676, 0x8e3418, 1.88],
+    base: 66, water: -999, lava: 56, grass: 'netherrack',
+    path: ['blackstone', 'nether_brick', 'basalt_top', 'nether_brick', 'obsidian'],
     offGrip: 0.66, offDrag: 0.5, particle: [0.45, 0.12, 0.1],
   },
   desert: {

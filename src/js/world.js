@@ -1277,14 +1277,46 @@ export class World {
       }
     return out;
   }
+  // Las Vegas 5-Zone Authentic Minecraft Nether (~6.8 km lap):
+  //   1. fortress (26%: u >= 0.90 || u < 0.16) — Nether Fortress & Bastion Bridges over glowing lava seas
+  //   2. crimson  (22%: 0.16..0.38)            — Dense Crimson Forest, shroomlights, weeping vines & lava curtains
+  //   3. warped   (24%: 0.38..0.62)            — Vivid Cyan Warped Forest contrasting with Crimson across glowing lava lake!
+  //   4. basalt   (18%: 0.62..0.80)            — Basalt Deltas, jagged blackstone columns & magma-rimmed lava pools
+  //   5. soul     (10%: 0.80..0.90)            — Soul Sand Valley, bone fossils & flickering blue soul-fire braziers
+  netherZone(s) {
+    if (this.st !== 'nether') return 'crimson';
+    const N = this.track ? this.track.N : 6826;
+    const u = (((s % N) + N) % N) / N;
+    if (u >= 0.90 || u < 0.16) return 'fortress';
+    if (u < 0.38) return 'crimson';
+    if (u < 0.62) return 'warped';
+    if (u < 0.80) return 'basalt';
+    return 'soul';
+  }
   netherRegion(x, z) {
-    const v = this.noise3.fbm(x / 420 + 9, z / 420 - 4, 3);
-    if (v > 0.22) return 'crimson';
-    if (v < -0.25) return 'warped';
-    const s2 = this.noise2.n2(x / 34, z / 34);
-    if (s2 > 0.45) return 'soul';
-    if (s2 < -0.5) return 'basalt';
-    return 'rack';
+    if (this.st !== 'nether' || !this.track) {
+      const v = this.noise3.fbm(x / 420 + 9, z / 420 - 4, 3);
+      if (v > 0.22) return 'crimson';
+      if (v < -0.25) return 'warped';
+      return 'rack';
+    }
+    const q = this.track.near(x + 0.5, z + 0.5, false);
+    const warp = this.noise3.fbm(x / 220 + 5, z / 220 - 3, 2) * 140;
+    const N = this.track.N;
+    const s = q.d < 1e8 ? q.s + warp : (x * 2 + z * 3);
+    const u = (((s % N) + N) % N) / N;
+    if (u >= 0.90 || u < 0.16) {
+      // Fortress & Bastion zone: dark blackstone/nether-brick stronghold fringed by Crimson cliffs
+      return this.noise2.n2(x / 70, z / 70) > 0.28 ? 'crimson' : 'fortress';
+    }
+    if (u < 0.38) return 'crimson';
+    if (u < 0.62) {
+      // Iconic dual-coast lava lake contrast: cyan Warped Forest on one shore, scarlet Crimson Forest across the lava lake!
+      if (u < 0.54 && q.d < 1e8 && q.lat < -14 + 22 * this.noise2.n2(x / 95, z / 95)) return 'crimson';
+      return 'warped';
+    }
+    if (u < 0.80) return 'basalt';
+    return 'soul';
   }
   // Jeddah 7-Zone Grand Subterranean Circuit (~6.07 km lap):
   //   1. ancient_city        (18%: u >= 0.90 || u < 0.08) — Warden Portal Arch + Ancient City Ruins + Sculk
@@ -1346,9 +1378,33 @@ export class World {
     }
     return { d: Math.sqrt(bestD2), s: bestI };
   }
-  // Clean underground floor-biome minimap sampler for Jeddah/cave worlds (returns null for surface worlds).
-  // Samples smooth cavern floor biome palette & gentle terraced elevation contours — NEVER noisy ceiling static!
+  // Clean floor-biome minimap sampler for Jeddah (cave), Las Vegas (nether), and Miami (ocean).
+  // Samples smooth biome palettes & elevation contours — NEVER noisy ceiling static!
   minimapSample(x, z) {
+    if (this.st === 'nether') {
+      const q = this.track.near(x + 0.5, z + 0.5, false);
+      let d = q.d, s = q.s;
+      if (d > 1e8) { const co = this._nearestTrackCoarse(x, z); d = co.d; s = co.s; }
+      const c = this.column(Math.floor(x), Math.floor(z));
+      const kind = d < this.hw ? 1 : d < this.hw + 3.5 ? 2 : 0;
+      const outerFade = smoothstep(140, 620, d);
+      if (c.fluid === 2) {
+        // Bright glowing orange-gold lava sea
+        const gl = 0.92 + 0.10 * this.noise3.n2(x / 36, z / 36);
+        const f = lerp(1.0, 0.72, outerFade);
+        return { r: clamp(Math.round(244 * gl * f), 10, 255), g: clamp(Math.round(112 * gl * f), 10, 255), b: clamp(Math.round(22 * gl * f), 8, 255), h: this.lava, fluid: 2, kind, zone: 'lava' };
+      }
+      const reg = this.netherRegion(x, z);
+      const n2 = this.noise2.n2(x / 55, z / 55);
+      let r, g, b;
+      if (reg === 'crimson') { r = lerp(132, 186, 0.5 + 0.5 * n2); g = lerp(24, 38, 0.5 + 0.5 * n2); b = lerp(32, 46, 0.5 + 0.5 * n2); }
+      else if (reg === 'warped') { r = lerp(18, 34, 0.5 + 0.5 * n2); g = lerp(136, 186, 0.5 + 0.5 * n2); b = lerp(132, 174, 0.5 + 0.5 * n2); }
+      else if (reg === 'fortress') { r = lerp(46, 72, 0.5 + 0.5 * n2); g = lerp(34, 48, 0.5 + 0.5 * n2); b = lerp(48, 66, 0.5 + 0.5 * n2); if (n2 > 0.62) { r = 198; g = 148; b = 46; } }
+      else if (reg === 'soul') { r = lerp(74, 102, 0.5 + 0.5 * n2); g = lerp(58, 82, 0.5 + 0.5 * n2); b = lerp(52, 74, 0.5 + 0.5 * n2); if (n2 > 0.55) { r = 46; g = 196; b = 216; } }
+      else { r = lerp(58, 86, 0.5 + 0.5 * n2); g = lerp(54, 78, 0.5 + 0.5 * n2); b = lerp(66, 92, 0.5 + 0.5 * n2); }
+      const lit = lerp(1.08, 0.54, outerFade);
+      return { r: clamp(Math.round(r * lit), 8, 255), g: clamp(Math.round(g * lit), 8, 255), b: clamp(Math.round(b * lit), 8, 255), h: c.h, fluid: 0, kind, zone: reg };
+    }
     if (!this.isCave) return null;
     const q = this.track.near(x + 0.5, z + 0.5, false);
     let d = q.d, s = q.s;
@@ -1563,10 +1619,23 @@ export class World {
         break;
       }
       case 'nether': {
-        const hills = 40 * n.fbm(wx / 420, wz / 420, 4) + 16 * n.fbm(wx / 130, wz / 130, 3) + 6 * n.fbm(wx / 45, wz / 45, 2);
-        const peaks = 95 * Math.pow(n.ridge(wx / 260, wz / 260, 4), 3) * (0.2 + 0.8 * away);
-        const sea = smoothstep(-0.1, 0.3, n2.fbm(x / 520, z / 520, 3)) * away;
-        h = b + hills + peaks - sea * 48;
+        // Dramatic multi-biome Nether terrain: expansive glowing lava seas right beside the circuit,
+        // stepped Crimson & Warped nylium cliffs, Bastion ridges, and jagged Basalt Deltas!
+        const hills = 24 * n.fbm(wx / 360, wz / 360, 4) + 12 * n.fbm(wx / 120, wz / 120, 3) + 4 * n.fbm(wx / 42, wz / 42, 2);
+        const peaks = 62 * Math.pow(n.ridge(wx / 220, wz / 220, 4), 2.5) * smoothstep(55, 220, d);
+        const reg = this.netherRegion(x, z);
+        // Sculpt expansive glowing lava seas cleanly starting right past the safe circuit shoulder (hw + 11..26m)
+        const seaNoise = n2.fbm(wx / 240, wz / 240, 3);
+        const seaBias = reg === 'fortress' ? 0.14 : reg === 'warped' ? 0.10 : reg === 'basalt' ? 0.08 : -0.04;
+        const lavaSea = smoothstep(0.08 - seaBias, 0.34 - seaBias, seaNoise) * nearSide;
+        // Also carve a dramatic river-like lava channel hugging one side of the track in fortress & dual-coast warped/crimson zones
+        const rv = Math.abs(n3.n2(wx / 460, wz / 460));
+        const lavaChan = (1 - smoothstep(0.025, 0.10, rv)) * nearSide;
+        const lavaMask = Math.max(lavaSea, lavaChan);
+        // Outer vaulted cavern walls rise sharply beyond 85m so the Nether feels cavernous and monumental
+        const outerWall = smoothstep(78, 165, d) * (36 + 22 * n.ridge(wx / 140, wz / 140, 3));
+        h = b + hills + peaks + outerWall;
+        h = lerp(h, this.lava - 5.5, lavaMask * 0.96);
         break;
       }
       case 'deepdark': {
@@ -1749,12 +1818,35 @@ export class World {
       }
       case 'nether': {
         const reg = this.netherRegion(x, z);
+        const r = hash2(x, z, 68);
+        const blkT = A.blackstone ?? A.basalt;
+        const gildT = A.gilded_blackstone ?? blkT;
+        const magT = A.magma ?? A.netherrack;
         c.sub = A.netherrack; c.deep = A.netherrack; c.sideTop = A.netherrack;
-        if (reg === 'crimson') c.top = A.crimson_nylium;
-        else if (reg === 'warped') c.top = A.warped_nylium;
-        else if (reg === 'soul') { c.top = A.nether_sand; c.sideTop = A.soul_soil; c.sub = A.soul_soil; }
-        else if (reg === 'basalt') { c.top = A.basalt_top; c.sideTop = A.basalt; c.sub = A.basalt; }
-        else c.top = A.netherrack;
+        // Glowing cracked magma & dark blackstone shorelines rimming the lava seas!
+        if (H <= this.lava + 2 && c.kind === 0) {
+          c.top = r < 0.42 ? magT : r < 0.78 ? blkT : A.basalt_top;
+          c.sideTop = blkT; c.sub = A.basalt; c.deep = A.obsidian;
+          break;
+        }
+        if (reg === 'crimson') {
+          c.top = r < 0.82 ? A.crimson_nylium : A.netherrack;
+          c.sideTop = A.netherrack;
+        } else if (reg === 'warped') {
+          c.top = r < 0.84 ? A.warped_nylium : A.netherrack;
+          c.sideTop = A.netherrack; c.sub = A.netherrack;
+        } else if (reg === 'fortress') {
+          c.top = r < 0.46 ? blkT : r < 0.78 ? A.nether_brick : r < 0.88 ? gildT : A.crimson_nylium;
+          c.sideTop = blkT; c.sub = blkT; c.deep = A.obsidian;
+        } else if (reg === 'soul') {
+          c.top = r < 0.62 ? A.nether_sand : A.soul_soil;
+          c.sideTop = A.soul_soil; c.sub = A.soul_soil; c.deep = A.basalt;
+        } else if (reg === 'basalt') {
+          c.top = r < 0.48 ? A.basalt_top : r < 0.82 ? blkT : magT;
+          c.sideTop = A.basalt; c.sub = blkT; c.deep = A.obsidian;
+        } else {
+          c.top = A.netherrack;
+        }
         break;
       }
       case 'shore': {
@@ -1924,7 +2016,7 @@ export class World {
       case 'jungle': dens = 0.74 + 0.24 * smoothstep(-0.35, 0.25, fn); break;
       case 'desert': dens = 0.28; break;
       case 'arctic': dens = 0.30 + 0.50 * smoothstep(-0.25, 0.3, fn); break;
-      case 'nether': { const reg = this.netherRegion(x, z); dens = reg === 'crimson' || reg === 'warped' ? 0.88 : 0.56; break; }
+      case 'nether': { const reg = this.netherRegion(x, z); dens = reg === 'crimson' || reg === 'warped' ? 0.90 : reg === 'fortress' ? 0.34 : 0.62; break; }
       case 'shore': dens = this.inland(x, z) < 10 ? 0 : 0.28 + 0.38 * smoothstep(-0.25, 0.3, fn); break;
       case 'plains': dens = 0.16 + 0.48 * smoothstep(0.05, 0.45, fn); break;
       case 'darkforest': dens = 0.80 + 0.18 * smoothstep(-0.45, 0.15, fn); break;
@@ -1962,10 +2054,11 @@ export class World {
     else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.16 ? 'spike' : null) : c.top === A.stone ? null : rr < 0.38 ? 'tallspruce' : rr < 0.72 ? 'spruce' : 'spike';
     else if (k === 'nether') {
       const reg = this.netherRegion(x, z);
-      if (reg === 'crimson') type = rr < 0.80 ? 'crimson' : 'glow';
-      else if (reg === 'warped') type = rr < 0.80 ? 'warped' : 'glow';
-      else if (reg === 'basalt') type = rr < 0.76 ? 'pillar' : 'glow';
-      else if (reg === 'soul') type = rr < 0.42 ? 'spire' : 'glow';
+      if (reg === 'crimson') type = rr < 0.86 ? 'crimson' : 'glow';
+      else if (reg === 'warped') type = rr < 0.86 ? 'warped' : 'glow';
+      else if (reg === 'fortress') type = rr < 0.45 ? 'crimson' : rr < 0.78 ? 'soul_brazier' : 'pillar';
+      else if (reg === 'basalt') type = rr < 0.80 ? 'pillar' : 'glow';
+      else if (reg === 'soul') type = rr < 0.48 ? 'soul_brazier' : rr < 0.82 ? 'pillar' : 'spire';
       else type = rr < 0.42 ? 'pillar' : rr < 0.78 ? 'spire' : 'glow';
     }
     else if (k === 'shore') type = c.top !== A.grass ? null : rr < 0.48 ? 'palm' : rr < 0.76 ? 'oak' : rr < 0.90 ? 'birch' : 'bush';
@@ -2225,20 +2318,58 @@ export class World {
         blob(x, y + 1, z, 1.5, 1.2, A.glowstone, 0.8);
         break;
       case 'crimson': case 'warped': {
+        // Towering authentic Minecraft Crimson & Warped giant fungi with bright shroomlights tucked under wart caps + weeping vines!
         const cr = t.type === 'crimson';
-        const h = 5 + Math.floor(r * 9), stem = cr ? A.crimson_stem : A.warped_stem, wart = cr ? A.wart : A.warped_wart;
-        for (let i = 0; i < h; i++) put(x, y + i, z, stem);
-        const R = 2.4 + r * 1.6;
-        for (let dy = -2; dy <= 1; dy++) for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
-          const rr2 = dx * dx + dz * dz, rad = R * (dy === 1 ? 0.6 : 1);
-          if (rr2 > rad * rad) continue;
-          if (dy < 0 && rr2 < (rad - 1.2) * (rad - 1.2)) continue; // hollow underside
-          put(x + dx, y + h + dy, z + dz, hash2(x + dx * 3, z + dz * 5 + dy, 3) < 0.12 ? A.shroomlight : wart);
+        const h = 7 + Math.floor(r * 11), stem = cr ? A.crimson_stem : A.warped_stem, wart = cr ? A.wart : A.warped_wart;
+        const thick = r > 0.62;
+        for (let i = 0; i < h; i++) {
+          put(x, y + i, z, stem);
+          if (thick && i < h - 2) { put(x + 1, y + i, z, stem); put(x, y + i, z + 1, stem); }
         }
-        if (cr) for (let k = 0; k < 6; k++) { // weeping vines
-          const a = k * 1.05 + t.h2 * 6, vx = x + Math.round(Math.cos(a) * (R - 0.8)), vz = z + Math.round(Math.sin(a) * (R - 0.8));
-          const len = 2 + Math.floor(hash2(vx, vz, 8) * 5);
-          for (let i = 1; i <= len; i++) put(vx, y + h - 2 - i, vz, A.wart, true);
+        const R = 2.8 + r * 1.9;
+        for (let dy = -3; dy <= 2; dy++) for (let dx = -5; dx <= 5; dx++) for (let dz = -5; dz <= 5; dz++) {
+          const rr2 = dx * dx + dz * dz;
+          const rad = R * (dy === 2 ? 0.48 : dy === 1 ? 0.76 : dy === -3 ? 0.96 : 1.0);
+          if (rr2 > rad * rad) continue;
+          if (dy < 0 && rr2 < (rad - 1.35) * (rad - 1.35)) continue; // hollow skirt under cap
+          const hv = hash2(x + dx * 3, z + dz * 5 + dy * 7, 3);
+          const underGlow = (dy === -1 || dy === -2) && rr2 < (rad - 0.5) * (rad - 0.5) && hv < 0.34;
+          put(x + dx, y + h + dy, z + dz, (underGlow || hv < 0.10) ? A.shroomlight : wart);
+        }
+        // Tuck 2-3 bright golden shroomlights right under the wart cap crown so fungi glow dramatically from below!
+        put(x + 1, y + h - 1, z, A.shroomlight);
+        put(x - 1, y + h - 1, z, A.shroomlight);
+        put(x, y + h - 2, z + 1, A.shroomlight);
+        // Delicate hanging weeping vines draping from Crimson fungi caps
+        if (cr) {
+          const wvT = A.weeping_vines ?? A.wart;
+          for (let k = 0; k < 6; k++) {
+            const a = k * 1.05 + t.h2 * 6, vx = x + Math.round(Math.cos(a) * (R - 0.7)), vz = z + Math.round(Math.sin(a) * (R - 0.7));
+            const len = 2 + Math.floor(hash2(vx, vz, 8) * 5);
+            for (let i = 1; i <= len; i++) {
+              if (putCross && A.weeping_vines != null) putCross(vx, y + h - 3 - i, vz, wvT, hash2(vx, vz + i, 8), 0.42, 1.0);
+              else put(vx, y + h - 3 - i, vz, A.wart, true);
+            }
+          }
+        }
+        break;
+      }
+      case 'soul_brazier': {
+        // Blackstone/basalt Nether brazier topped with roaring cyan soul fire or warm golden lantern
+        const blkT = A.blackstone ?? A.basalt;
+        const gildT = A.gilded_blackstone ?? blkT;
+        const isSoul = this.netherRegion(x, z) === 'soul';
+        const h = 4 + Math.floor(r * 5);
+        for (let i = 0; i < h; i++) put(x, y + i, z, i === 0 || i === h - 1 ? gildT : blkT);
+        for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) put(x + ox, y, z + oz, blkT);
+        if (isSoul) {
+          put(x, y + h, z, A.soul_soil ?? blkT);
+          if (putCross && A.soul_fire != null) putCross(x, y + h + 1, z, A.soul_fire, r, 0.56, 1.8);
+          else put(x, y + h + 1, z, A.soul_lantern ?? A.glowstone);
+        } else {
+          put(x, y + h, z, A.netherrack);
+          if (putCross && A.lantern != null) putCross(x, y + h + 1, z, A.lantern, r, 0.48, 1.2);
+          else put(x, y + h + 1, z, A.shroomlight);
         }
         break;
       }
@@ -2417,8 +2548,9 @@ export class World {
       case 'pillar': return { y0: 0, y1: 4 + r * r * 22, rad: r > 0.55 ? 1 : 0.5, tile: A.basalt };
       case 'spire': return { y0: 0, y1: 10 + r * r * 30, rad: 1.8, tile: A.netherrack, cone: true };
       case 'glow': return { y0: 0, y1: 2.5, rad: 1.4, tile: A.glowstone };
-      case 'crimson': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.wart, trunk: A.crimson_stem };
-      case 'warped': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.warped_wart, trunk: A.warped_stem };
+      case 'crimson': return { y0: 5 + r * 10 - 2, y1: 7 + r * 11 + 2, rad: 3.0 + r * 1.9, tile: A.wart, trunk: A.crimson_stem };
+      case 'warped': return { y0: 5 + r * 10 - 2, y1: 7 + r * 11 + 2, rad: 3.0 + r * 1.9, tile: A.warped_wart, trunk: A.warped_stem };
+      case 'soul_brazier': return { y0: 0, y1: 5 + r * 5, rad: 1.0, tile: A.blackstone ?? A.basalt };
       case 'stalagmite': return { y0: 0, y1: 8 + r * r * 19, rad: 1.5, tile: A.dripstone ?? A.tc_brown, cone: true };
       case 'dripstone_col': return { y0: 0, y1: 32 + r * 13, rad: 2.0, tile: A.dripstone ?? A.tc_brown };
       case 'sculk_pillar': return { y0: 0, y1: 10 + r * 12, rad: 1.1, tile: A.deepslate_bricks ?? A.obsidian };
@@ -3007,6 +3139,109 @@ export class World {
     }
   }
 
+  // Real Minecraft Nether vaulted cavern roof (50-64m high, non-shadow-casting ceilGeo):
+  // studded with hanging glowstone chandeliers, delicate crimson weeping vines, tall glowing vertical
+  // lava curtains pouring into the lava seas, and overhead Nether Fortress / Bastion bridge arches!
+  buildNetherRoof(ox, oz, size, put, cPut, putCross, S) {
+    const A = this.A, n = this.noise3, n2 = this.noise2, hw = this.hw;
+    const blkT = A.blackstone ?? A.basalt;
+    const gildT = A.gilded_blackstone ?? blkT;
+    const wvT = A.weeping_vines ?? A.wart;
+    const chT = A.chain;
+    const lanT = A.lantern;
+    const step = S >= 2 ? 2 : 1;
+    const maxSpan = 86;
+    for (let z = oz; z < oz + size; z += step) for (let x = ox; x < ox + size; x += step) {
+      const q = this.track.near(x + 0.5, z + 0.5, false);
+      if (q.d > maxSpan) continue;
+      const u = clamp(q.d / maxSpan, 0, 1);
+      const h = Math.round(q.h);
+      const roofWave = 4.5 * n.n2(x / 32, z / 32) + 2.2 * n2.n2(x / 11, z / 11);
+      const ceilY = h + Math.round(58 + roofWave - 14 * u * u);
+      const reg = this.netherRegion(x, z);
+      const zone = this.netherZone(q.s);
+      const rr = hash2(x, z, 83);
+      const patch = n2.n2(x / 20, z / 20);
+      // Organic vaulted Nether roof slab into ceilGeo (castShadow = false!)
+      const roofT = (reg === 'fortress' || reg === 'basalt')
+        ? (rr < 0.55 ? blkT : rr < 0.85 ? A.netherrack : A.basalt)
+        : (patch > 0.35 && reg === 'crimson' && rr < 0.35) ? A.wart
+        : (patch > 0.38 && reg === 'warped' && rr < 0.25) ? A.warped_wart
+        : (rr < 0.80 ? A.netherrack : blkT);
+      for (let dz = 0; dz < step; dz++) for (let dx = 0; dx < step; dx++) {
+        cPut(x + dx, ceilY, z + dz, roofT);
+        if (rr < 0.26) cPut(x + dx, ceilY - 1, z + dz, roofT);
+      }
+      // 1. Multi-block hanging Glowstone clusters studding the vaulted Nether ceiling (Screenshot #1!)
+      if (rr < 0.0085 && u < 0.82) {
+        const gDepth = 3 + Math.floor(hash2(x, z, 88) * 4);
+        for (let k = 1; k <= gDepth; k++) {
+          cPut(x, ceilY - k, z, A.glowstone);
+          if (k <= 2) {
+            cPut(x + 1, ceilY - k, z, A.glowstone);
+            cPut(x - 1, ceilY - k, z, A.glowstone);
+            cPut(x, ceilY - k, z + 1, A.glowstone);
+            cPut(x, ceilY - k, z - 1, A.glowstone);
+          }
+        }
+      }
+      // 2. Delicate Crimson weeping vines draping down from the ceiling
+      if (putCross && S <= 2 && (reg === 'crimson' || reg === 'fortress') && rr > 0.962 && u < 0.86) {
+        const vlen = 4 + Math.floor(hash2(x, z, 89) * 10);
+        for (let k = 1; k <= vlen; k++) putCross(x, ceilY - k, z, wvT, hash2(x, z + k, 89), 0.44, 1.0);
+      }
+      // 3. Tall dramatic glowing vertical Lava Curtains pouring from the Nether roof down into the lava sea! (Screenshots #1 & #2)
+      if (q.d >= hw + 14 && q.d <= 74) {
+        const lPeriod = zone === 'crimson' || zone === 'fortress' ? 44 : 62;
+        const lSlot = ((q.s % lPeriod) + lPeriod) % lPeriod;
+        // Alternate sides along the lap so glowing curtains frame both sides without cluttering
+        const sideSign = (Math.floor(q.s / lPeriod) & 1) === 0 ? 1 : -1;
+        const targetDist = 26 + Math.floor(hash2(Math.floor(q.s / lPeriod), 7, 91) * 34);
+        if (lSlot < 2.2 && q.lat * sideSign > 0 && Math.abs(q.d - targetDist) < 1.35) {
+          const botY = Math.max(this.lava - 1, h - 18);
+          for (let y = botY; y <= ceilY - 1; y++) cPut(x, y, z, A.lava);
+        }
+      }
+      // 4. Monumental overhead Nether Fortress & Bastion Bridge Arches straddling the Strip in 'fortress' zone! (Screenshot #2)
+      if (zone === 'fortress' && q.d <= hw + 22) {
+        const bPeriod = 104;
+        const bSlot = ((q.s % bPeriod) + bPeriod) % bPeriod;
+        if (bSlot < 6.2) {
+          const edge = bSlot < 1.1 || bSlot > 5.1;
+          const deckY = h + 16;
+          if (q.d >= hw + 6 && q.d <= hw + 13) {
+            // Massive blackstone & nether-brick fortress bridge piers outside the track shoulders
+            for (let y = this.lava - 2; y <= deckY + 3; y++) {
+              const trim = (y === deckY + 3) || (y % 5 === 0 && edge);
+              const bt = trim ? (hash2(x, y, z) < 0.28 ? gildT : blkT) : (hash2(x, y, z) < 0.48 ? blkT : A.nether_brick);
+              put(x, y, z, bt);
+            }
+            // Flaming golden brazier / lantern on outer parapet pier top
+            if (bSlot >= 2.2 && bSlot <= 3.8 && Math.abs(q.d - (hw + 9.5)) < 1.1) {
+              put(x, deckY + 4, z, A.shroomlight);
+            }
+          } else if (q.d < hw + 18) {
+            // Overhead fortress bridge span + spiky battlements + hanging chains & glowing golden lanterns!
+            const archLift = Math.round(2.5 * (1 - clamp(q.d / (hw + 12), 0, 1) ** 2));
+            const by = deckY + archLift;
+            cPut(x, by, z, edge ? blkT : A.nether_brick);
+            cPut(x, by + 1, z, edge ? (hash2(x, z, 94) < 0.22 ? gildT : blkT) : A.nether_brick);
+            if (edge) {
+              cPut(x, by + 2, z, blkT);
+              if (((Math.floor(q.lat) & 1) === 0)) cPut(x, by + 3, z, blkT); // fortress battlement merlons!
+              // Hanging iron chains + glowing golden lanterns suspended cleanly above the track (13m+ clearance!)
+              if (putCross && S <= 2 && chT != null && lanT != null && Math.abs(Math.abs(q.lat) - (hw - 1.5)) < 0.8 && bSlot < 1.1) {
+                putCross(x, by - 1, z, chT, 0.25, 0.42, 1.0);
+                putCross(x, by - 2, z, chT, 0.25, 0.42, 1.0);
+                putCross(x, by - 3, z, lanT, 0.25, 0.50, 1.1);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   // Stony Shore: the sea cave the road runs through (natural rock + recessed warm tunnel lights)
   buildStreet(ox, oz, size, put) {
     const A = this.A, n = this.noise3;
@@ -3119,6 +3354,21 @@ export class World {
       }
       return null;
     }
+    if (this.st === 'nether') {
+      const q = t.near(x, z, false);
+      if (q.d <= 86) {
+        const u = clamp(q.d / 86, 0, 1);
+        const h = Math.round(q.h);
+        const roofWave = 4.5 * this.noise3.n2(x / 32, z / 32) + 2.2 * this.noise2.n2(x / 11, z / 11);
+        let ceilY = h + Math.round(58 + roofWave - 14 * u * u);
+        if (this.netherZone(q.s) === 'fortress' && q.d <= this.hw + 14) {
+          const bSlot = ((q.s % 104) + 104) % 104;
+          if (bSlot < 6.2) ceilY = Math.min(ceilY, h + 16);
+        }
+        return ceilY - 0.5;
+      }
+      return null;
+    }
     if (this.st === 'shore' && this.B.tunnel) {
       const q = t.near(x, z, false);
       const R = this.runoff(x, z);
@@ -3151,6 +3401,7 @@ export class World {
     let occ = 0;
     const t = this.track;
     // 1. Sea-cave tunnel (smooth 8m portal fade) & figure-8 bridge underside
+    if (this.st === 'nether') return 0.62;
     if (this.st === 'shore' && this.B.tunnel) {
       const q = t.near(x, z, false);
       const T = this.B.tunnel;
@@ -3918,6 +4169,7 @@ export class World {
       };
       if (this.st === 'shore') this.buildStreet(ox, oz, size, put);
       if (this.isCave) this.buildCaveVault(ox, oz, size, put, ceilPut, putCross, S);
+      if (this.st === 'nether') this.buildNetherRoof(ox, oz, size, put, ceilPut, putCross, S);
       if (this.track.cross) this.buildBridge(ox, oz, size, put);
       const opaqueOf = { [A.leaves]: A.leaves_o, [A.jungleleaves]: A.jungleleaves_o, [A.pine_needles]: A.pine_needles_o, [A.aspen_leaves]: A.aspen_leaves_o, [A.acacia_leaves]: A.acacia_leaves_o, [A.cherry_leaves]: A.cherry_leaves_o, [A.darkoak_leaves]: A.darkoak_leaves_o };
       // 3D occupancy check for baked per-vertex Minecraft AO (includes terrain contact AO)
@@ -4005,6 +4257,22 @@ export class World {
             geo.box(lx + 0.5 - t.rad, t.y, lz + 0.5 - t.rad, lx + 0.5 + t.rad, t.y + t.rad + 0.6, lz + 0.5 + t.rad, this.st === 'arctic' ? A.snow : this.st === 'desert' ? A.desert_stone : this.st === 'nether' ? A.netherrack : this.st === 'deepdark' ? (A.tuff ?? A.basalt) : this.st === 'plains' ? A.dry_grass : this.st === 'badlands' ? A.tc_orange : this.st === 'ocean' ? A.stone : this.st === 'shore' || this.st === 'peaks' ? A.stone : A.mossycobble, 0.85, ox, oz);
           }
       }
+      // Lightweight non-shadow-casting far-LOD vaulted Nether roof so long Vegas straights show a continuous cavern ceiling!
+      if (this.st === 'nether' && S <= 8) {
+        const blkT = A.blackstone ?? A.basalt;
+        for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
+          const k = j * W + i;
+          if (dd[k] > 88) continue;
+          const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
+          const wx = ox + x0, wz = oz + z0;
+          const q = this.track.near(wx + S * 0.5, wz + S * 0.5, false);
+          const u = clamp(dd[k] / 86, 0, 1);
+          const cy = q.h + 58 - 14 * u * u;
+          const rr = hash2(wx, wz, 87);
+          const rt = rr < 0.04 ? A.glowstone : rr < 0.78 ? A.netherrack : blkT;
+          ceilGeo.bottom(x0, z0, x1, z1, cy, rt, 0.80, wx, wz);
+        }
+      }
       // Lightweight non-shadow-casting far-LOD organic cave roof so long Jeddah straights stay richly vaulted
       if (this.isCave && S <= 8) {
         const deepT = A.deepslate ?? A.basalt;
@@ -4085,9 +4353,15 @@ export class World {
         const svox = st.vox;
         if (!svox) continue;
         const gbT = A.glow_berries ?? -1;
+        const wvT = A.weeping_vines ?? -1;
+        const chT = A.chain ?? -1;
+        const lanT = A.lantern ?? -1;
+        const spT = A.sea_pickle ?? -1;
+        const bubT = A.bubbles ?? -1;
+        const isCutout = (t) => t === A.glass || t === A.vine || t === gbT || t === A.water || t === wvT || t === chT || t === lanT || t === spT || t === bubT;
         const socc = (qx, qy, qz) => {
           const nt = svox.get(vkey(qx, qy, qz));
-          return (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== gbT && nt !== A.water) ? 1 : 0;
+          return (nt !== undefined && !isCutout(nt)) ? 1 : 0;
         };
         for (const [key, tile] of svox) {
           const dx = (key & 255) - 128, dy = (key >> 16) - 64, dz = ((key >> 8) & 255) - 128;
@@ -4097,12 +4371,12 @@ export class World {
           if (gh === undefined) { gh = this.column(wx, wz).h; st.ground.set(gk, gh); }
           if (y < gh - 1.01) continue;
           const lx = wx - ox, lz = wz - oz;
-          const isVine = tile === A.vine || tile === gbT;
+          const isVine = tile === A.vine || tile === gbT || tile === wvT || tile === chT || tile === lanT || tile === spT || tile === bubT;
           for (let f = 0; f < 6; f++) {
             const nx = dx + (f === 0 ? 1 : f === 1 ? -1 : 0), ny = dy + (f === 4 ? 1 : f === 5 ? -1 : 0), nz = dz + (f === 2 ? 1 : f === 3 ? -1 : 0);
             const nt = svox.get(vkey(nx, ny, nz));
-            if (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== gbT && nt !== A.water && !isVine) continue;
-            if (nt !== undefined && isVine && (nt === A.vine || nt === gbT)) continue;
+            if (nt !== undefined && !isCutout(nt) && !isVine) continue;
+            if (nt !== undefined && isVine && nt === tile) continue;
             const fsh = FACE_SHADE[f];
             if (fastStructAO) {
               geo.cubeAO(f, lx, y, lz, tile, fsh, fsh, fsh, fsh, ox, oz);

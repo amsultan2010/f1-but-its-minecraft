@@ -24,7 +24,7 @@ const SPAWN_CHANCE = {
 
 const MAJOR_STRUCTS = new Set([
   'pyramid', 'temple', 'monument', 'lighthouse', 'windmill', 'lavaspire',
-  'obsidian_spire', 'nether_fortress_arch', 'ancient_portal', 'ancient_viaduct', 'glacial_ridge',
+  'obsidian_spire', 'nether_fortress_arch', 'bastion_bridge', 'soul_fossil', 'ancient_portal', 'ancient_viaduct', 'glacial_ridge',
   'iceberg', 'hoodoo', 'mesa_arch', 'torii_shrine', 'waterfall_cliff',
   'lush_waterfall', 'dripstone_cluster', 'magma_fissure', 'amethyst_geode', 'shroom_grove',
   'coral_arch', 'prismarine_arch', 'sandstone_arch', 'ice_arch', 'ice_spire_cluster',
@@ -91,11 +91,19 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'nether_fortress_arch':
-      box(-8.5, -3, -2.5, -5.5, 17, 2.5, A.nether_brick);
-      box(5.5, -3, -2.5, 8.5, 17, 2.5, A.nether_brick);
+      box(-8.5, -3, -2.5, -5.5, 17, 2.5, A.blackstone ?? A.nether_brick);
+      box(5.5, -3, -2.5, 8.5, 17, 2.5, A.blackstone ?? A.nether_brick);
       box(-7, 13, -2.5, 7, 16, 2.5, A.nether_brick);
       box(-7.5, 17, -1, -6.5, 19, 1, A.glowstone);
       box(6.5, 17, -1, 7.5, 19, 1, A.glowstone);
+      return true;
+    case 'bastion_bridge':
+      box(-3.5, 6, -30, 3.5, 9, 30, A.blackstone ?? A.nether_brick);
+      box(-3.5, -4, -27, 3.5, 16, -23, A.nether_brick);
+      box(-3.5, -4, 23, 3.5, 16, 27, A.nether_brick);
+      return true;
+    case 'soul_fossil':
+      box(-8, 0, -4, 8, 7, 4, A.calcite ?? A.silver_sand);
       return true;
     case 'ancient_portal': {
       const brickT = A.deepslate_bricks ?? A.obsidian, soulT = A.soul_lantern ?? A.blue_ice;
@@ -247,10 +255,22 @@ export function pickStructure(world, gx, gz) {
     case 'taiga':
       type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.28 ? 'taiga_cabin' : r < 0.50 ? 'rock_spire' : r < 0.72 ? 'waterfall_cliff' : r < 0.88 ? 'stone_ruin' : 'fallen_giant';
       break;
-    case 'nether':
-      if (c.fluid === 2) type = r < 0.30 ? 'bridge' : r < 0.66 ? 'lavaspire' : 'obsidian_spire';
-      else type = r < 0.24 ? 'lavaspire' : r < 0.46 ? 'nether_fortress_arch' : r < 0.66 ? 'ruined_portal' : r < 0.84 ? 'obsidian_spire' : 'basalt_cluster';
+    case 'nether': {
+      const nz = typeof world.netherZone === 'function' ? world.netherZone(c.s) : 'crimson';
+      if (c.fluid === 2) {
+        type = nz === 'fortress' ? (r < 0.62 ? 'bastion_bridge' : r < 0.85 ? 'bridge' : 'lavaspire')
+          : r < 0.36 ? 'bastion_bridge' : r < 0.58 ? 'bridge' : r < 0.82 ? 'lavaspire' : 'obsidian_spire';
+      } else if (nz === 'fortress') {
+        type = r < 0.48 ? 'nether_fortress_arch' : r < 0.78 ? 'bastion_bridge' : 'ruined_portal';
+      } else if (nz === 'soul') {
+        type = r < 0.56 ? 'soul_fossil' : r < 0.82 ? 'basalt_cluster' : 'ruined_portal';
+      } else if (nz === 'basalt') {
+        type = r < 0.46 ? 'basalt_cluster' : r < 0.76 ? 'lavaspire' : 'obsidian_spire';
+      } else {
+        type = r < 0.34 ? 'nether_fortress_arch' : r < 0.60 ? 'lavaspire' : r < 0.82 ? 'ruined_portal' : 'obsidian_spire';
+      }
       break;
+    }
     case 'shore':
       if (c.fluid === 1) {
         // Keep Monaco's inner harbor bay open & scenic (boats are strictly limited to the 6 curated yachts in _fixedStructs)
@@ -300,11 +320,11 @@ export function pickStructure(world, gx, gz) {
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'ancient_viaduct' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower' || type === 'cherry_pagoda' || type === 'mineshaft_portal' || type === 'ruined_portal') && c.d < 36) return null;
-  if (type === 'bridge') {
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'bastion_bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'ancient_viaduct' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower' || type === 'cherry_pagoda' || type === 'mineshaft_portal' || type === 'ruined_portal') && c.d < 36) return null;
+  if (type === 'bridge' || type === 'bastion_bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
-      if (world.track.near(ex, ez, false).d < 36) return null;
+      if (world.track.near(ex, ez, false).d < 34) return null;
     }
   }
   const sy = (type === 'sailboat' || type === 'buoy') ? Math.floor(world.water) : Math.floor(c.h);
@@ -608,15 +628,115 @@ export function buildStructure(world, st) {
       break;
     }
     case 'bridge': {
-      const deck = world.lava + 7 - st.y, L = 40;
+      const blkT = A.blackstone ?? A.basalt;
+      const gildT = A.gilded_blackstone ?? blkT;
+      const chT = A.chain;
+      const lanT = A.lantern ?? A.shroomlight;
+      const deck = Math.max(4, world.lava + 8 - st.y), L = 34;
       for (let d = -L; d <= L; d++) {
-        for (let k = -2; k <= 2; k++) { const [a, b] = rot(k, d); put(a, deck, b, A.nether_brick); }
-        if (d % 2 === 0) for (const k of [-2, 2]) { const [a, b] = rot(k, d); put(a, deck + 1, b, A.nether_brick); }
+        for (let k = -2; k <= 2; k++) {
+          const [a, b] = rot(k, d);
+          put(a, deck, b, Math.abs(k) === 2 ? blkT : A.nether_brick);
+        }
+        if (d % 2 === 0) for (const k of [-2, 2]) {
+          const [a, b] = rot(k, d);
+          put(a, deck + 1, b, (d % 6 === 0) ? gildT : blkT);
+          if (d % 4 === 0) put(a, deck + 2, b, A.nether_brick);
+        }
         if (((d % 12) + 12) % 12 === 0) {
           const [a, b] = rot(0, d);
           const gh = Math.floor(world.column(st.x + a, st.z + b).h) - st.y;
-          for (let y = Math.max(-40, gh - 2); y < deck; y++) for (let k = -1; k <= 1; k++) { const [c, e] = rot(k, d); put(c, y, e, A.nether_brick); }
+          for (let y = Math.max(-40, gh - 2); y < deck; y++) for (let k = -1; k <= 1; k++) {
+            const [c, e] = rot(k, d);
+            put(c, y, e, (y % 4 === 0) ? blkT : A.nether_brick);
+          }
+          // Glowing lanterns suspended on chains beside bridge piers
+          if (chT != null) {
+            const [lx, lz] = rot(3, d);
+            put(lx, deck, lz, blkT); put(lx, deck - 1, lz, chT); put(lx, deck - 2, lz, lanT);
+          }
         }
+      }
+      break;
+    }
+    case 'bastion_bridge': {
+      // Monumental Minecraft Nether Bastion / Fortress Bridge spanning over the glowing lava sea! (Screenshot #2!)
+      // Dark blackstone + nether-brick deck, spiky battlements, gilded blackstone trim, draping iron chains, golden lanterns & twin lavafalls
+      const blkT = A.blackstone ?? A.basalt;
+      const gildT = A.gilded_blackstone ?? blkT;
+      const chT = A.chain;
+      const lanT = A.lantern ?? A.shroomlight;
+      const deck = Math.max(5, world.lava + 9 - st.y);
+      const L = 30;
+      for (let d = -L; d <= L; d++) {
+        for (let k = -3; k <= 3; k++) {
+          const [a, b] = rot(k, d);
+          const edge = Math.abs(k) === 3;
+          const tile = edge ? (h(d, k, 1) < 0.22 ? gildT : blkT) : (Math.abs(k) === 2 ? A.nether_brick : (h(d, k, 2) < 0.25 ? A.wart : A.nether_brick));
+          put(a, deck, b, tile);
+          if (edge) {
+            put(a, deck - 1, b, blkT);
+            put(a, deck + 1, b, blkT);
+            if ((d & 1) === 0) put(a, deck + 2, b, (d % 6 === 0) ? gildT : blkT); // jagged fortress battlements!
+          }
+        }
+        // Heavy iron chains draping dramatically down toward the lava sea on either side of the bridge!
+        if (chT != null && (d === -10 || d === 10)) {
+          for (const side of [-4, 4]) {
+            const [cx, cz] = rot(side, d);
+            for (let cy = 0; cy <= 4; cy++) put(cx, deck - cy, cz, cy === 4 ? lanT : chT);
+          }
+        }
+      }
+      // Twin massive Bastion gate towers framing the bridge ends with glowing lanterns & pouring lavafalls!
+      for (const end of [-L + 4, L - 4]) {
+        for (let y = -18; y <= deck + 9; y++) {
+          for (let k = -3; k <= 3; k++) for (let dd = -2; dd <= 2; dd++) {
+            const rim = Math.abs(k) === 3 || Math.abs(dd) === 2;
+            if (y > deck && y < deck + 6 && Math.abs(k) <= 1) continue; // open bridge gateway arch!
+            if (y < deck && !rim && Math.abs(k) < 2) continue;
+            const [px, pz] = rot(k, end + dd);
+            const trim = (y === deck + 9 || y === deck + 6) && rim;
+            put(px, y, pz, trim ? (h(k, y, dd) < 0.35 ? gildT : blkT) : (h(k, y, dd) < 0.58 ? blkT : A.nether_brick));
+          }
+        }
+        // Blazing golden braziers atop the Bastion tower corners + lavafall pouring off the outer parapet
+        for (const k of [-3, 3]) {
+          const [bx, bz] = rot(k, end);
+          put(bx, deck + 10, bz, A.shroomlight);
+        }
+        const [lx, lz] = rot(4, end);
+        for (let y = -14; y <= deck + 4; y++) put(lx, y, lz, A.lava);
+      }
+      break;
+    }
+    case 'soul_fossil': {
+      // Colossal Minecraft Soul Sand Valley giant ribcage bone fossil surrounded by cyan soul-fire braziers!
+      const boneT = A.calcite ?? A.silver_sand;
+      const blkT = A.blackstone ?? A.basalt;
+      const soulF = A.soul_fire;
+      const L = 8;
+      // Spine + arched giant pale ribs
+      for (let a = -L; a <= L; a++) {
+        const [px, pz] = rot(a, 0);
+        put(px, 0, pz, boneT); put(px, 1, pz, boneT);
+        if ((a & 1) === 0) {
+          for (let s of [-1, 1]) {
+            for (let k = 1; k <= 4; k++) {
+              const [rx, rz] = rot(a, s * k);
+              const ry = k <= 2 ? k + 1 : 6 - (k - 2);
+              put(rx, ry, rz, boneT);
+              if (k === 4) { put(rx, ry + 1, rz, boneT); put(rx, ry + 2, rz, boneT); }
+            }
+          }
+        }
+      }
+      // Flanking basalt soul-fire braziers
+      for (const [a, b] of [[-L - 2, -3], [-L - 2, 3], [L + 2, -3], [L + 2, 3]]) {
+        const [bx, bz] = rot(a, b);
+        put(bx, 0, bz, blkT); put(bx, 1, bz, blkT); put(bx, 2, bz, A.soul_soil ?? blkT);
+        if (soulF != null) put(bx, 3, bz, soulF);
+        else put(bx, 3, bz, A.soul_lantern ?? A.glowstone);
       }
       break;
     }
@@ -1213,30 +1333,35 @@ export function buildStructure(world, st) {
       break;
     }
     case 'nether_fortress_arch': {
-      // Monumental Nether Brick Fortress archway with battlements, blazing braziers & lava curtain
-      const span = 7, H = 15;
+      // Monumental Nether Brick & Blackstone Fortress archway with gilded battlements, hanging chains/lanterns & lava curtains
+      const blkT = A.blackstone ?? A.basalt;
+      const gildT = A.gilded_blackstone ?? blkT;
+      const chT = A.chain;
+      const lanT = A.lantern ?? A.shroomlight;
+      const span = 7, H = 16;
       for (const s of [-span, span]) {
         for (let y = -5; y <= H + 2; y++) {
           for (let dx = -1; dx <= 1; dx++) for (let dz = -2; dz <= 2; dz++) {
             const [px, pz] = rot(s + dx, dz);
             const trim = y === H + 2 && (Math.abs(dx) === 1 || Math.abs(dz) === 2);
-            put(px, y, pz, trim ? A.basalt_top : (h(s + dx, y, dz) < 0.14 ? A.obsidian : A.nether_brick));
+            put(px, y, pz, trim ? (h(s + dx, y, dz) < 0.35 ? gildT : blkT) : (h(s + dx, y, dz) < 0.32 ? blkT : A.nether_brick));
           }
         }
-        // Blazing glowstone/shroomlight brazier atop each tower
         const [bx, bz] = rot(s, 0);
         put(bx, H + 3, bz, A.shroomlight); put(bx, H + 4, bz, A.glowstone);
       }
-      // Overhead fortress bridge span + battlements
       for (let a = -span; a <= span; a++) {
         for (let b = -2; b <= 2; b++) {
           const [px, pz] = rot(a, b);
-          put(px, H - 2, pz, A.nether_brick);
-          put(px, H - 1, pz, A.nether_brick);
-          if (Math.abs(b) === 2 && ((a & 1) === 0)) put(px, H, pz, A.nether_brick);
+          put(px, H - 2, pz, Math.abs(b) === 2 ? blkT : A.nether_brick);
+          put(px, H - 1, pz, Math.abs(b) === 2 ? (h(a, b, 5) < 0.2 ? gildT : blkT) : A.nether_brick);
+          if (Math.abs(b) === 2 && ((a & 1) === 0)) put(px, H, pz, blkT);
+        }
+        if (chT != null && (a === -3 || a === 0 || a === 3)) {
+          const [cx, cz] = rot(a, 0);
+          put(cx, H - 3, cz, chT); put(cx, H - 4, cz, chT); put(cx, H - 5, cz, lanT);
         }
       }
-      // Twin lava spouts falling inside the flanking buttresses
       for (const s of [-span + 2, span - 2]) {
         const [lx, lz] = rot(s, 0);
         for (let y = -2; y <= H - 3; y++) put(lx, y, lz, A.lava);
