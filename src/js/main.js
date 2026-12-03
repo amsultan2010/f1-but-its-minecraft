@@ -1654,23 +1654,42 @@ const camState = { init: false, pos: new THREE.Vector3(), yaw: 0, look: new THRE
 // onboard cameras from the car's own dimensions: T-cam, cockpit, nose, rear wing
 function onboardPos(c) {
   const cz = c.frontAxleZ - (sel.era === '2026' ? 1.48 : 1.32);
-  return [[0, c.height - 0.03, cz - 0.18], [0, 0.8, cz + 0.02], [0, 0.78, c.frontAxleZ + 0.1], [0, c.height + 0.1, c.tail + 0.02]];
+  return [[0, c.height - 0.02, cz - 0.16], [0, 0.82, cz + 0.04], [0, 0.78, c.frontAxleZ + 0.12], [0, c.height + 0.12, c.tail + 0.02]];
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 function raceCamera(dt) {
   const yaw = veh.yaw, spd = Math.abs(veh.u), cm = settings.cam, root = car.root;
   look.idle = look.drag ? 0 : look.idle + dt;
   if (look.idle > 0.25) { const k = Math.min(1, dt * 3); look.yaw -= look.yaw * k; look.pitch -= look.pitch * k; }
+
+  // Smooth apex/steering lookahead & suspension/kerb vibration
+  const spdNorm = clamp(spd / 92, 0, 1);
+  const steerTarget = clamp(-veh.delta * 2.2, -0.45, 0.45) * clamp(spd / 22, 0, 1);
+  camState.apex = lerp(camState.apex, steerTarget, Math.min(1, dt * 6.5));
+  const kerbAmt = veh.kerbIntensity != null ? veh.kerbIntensity : ((sC.kerb || sF.kerb || (sC.path && sC.d != null && sC.d > world.hw - 1.4 && sC.d < world.hw + 1.4)) ? clamp(spd / 30, 0, 1) : 0);
+  const offTrack = veh.offTrack != null ? veh.offTrack : (sC.path === false);
+  const targetShake = kerbAmt * 0.62
+    + (offTrack ? 0.85 : 0) * clamp(spd / 24, 0, 1)
+    + spdNorm * spdNorm * 0.14;
+  camState.shake = lerp(camState.shake, targetShake, Math.min(1, dt * 14));
+  camState.shakeT += dt * (26 + spd * 0.55);
+  const shX = Math.sin(camState.shakeT * 1.7) * Math.cos(camState.shakeT * 0.63) * camState.shake;
+  const shY = Math.sin(camState.shakeT * 2.3 + 1.1) * camState.shake;
+
+  // Acceleration surge for subtle FOV kick & chase pull-back
+  camState.acc = lerp(camState.acc, clamp(veh.ax, -55, 32), Math.min(1, dt * 4.5));
+  const fovKick = clamp(camState.acc * 0.065, -2.5, 3.2);
+
   if (cm <= 1) {
     if (!camState.init) { camState.yaw = yaw; camState.init = true; camState.pos.set(0, 0, 0); }
     const velYaw = spd > 5 ? Math.atan2(veh.vx, veh.vz) : yaw;
-    const tgt = yaw + angDiff(yaw, velYaw) * 0.12;
+    const tgt = yaw + angDiff(yaw, velYaw) * 0.14;
     camState.yaw += angDiff(camState.yaw, tgt) * Math.min(1, dt * 11);
-    // rigid follow: the camera is locked to the car along its path (a positional lag reads as
-    // rubber-banding whenever the frame time wobbles); only yaw, accel pull-back and height ease
-    camState.acc = lerp(camState.acc || 0, clamp(veh.ax, -55, 30), Math.min(1, dt * 4));
-    const d0 = (cm === 0 ? 5.0 : 8.5) + spd * 0.008 + camState.acc * 0.012, hgt = cm === 0 ? 1.45 : 2.6;
-    const cyaw = camState.yaw + look.yaw, d = d0 * Math.cos(look.pitch);
+    // rigid follow with speed/accel pull-back and smooth apex lookahead
+    const d0 = (cm === 0 ? 4.9 : 8.2) + spd * 0.0085 + camState.acc * 0.011;
+    const hgt = cm === 0 ? 1.42 : 2.55;
+    const cyaw = camState.yaw + look.yaw - camState.apex * 0.14;
+    const d = d0 * Math.cos(look.pitch);
     const cx = root.position.x - Math.sin(cyaw) * d, cz = root.position.z - Math.cos(cyaw) * d;
     let cyy = root.position.y + hgt + d0 * Math.sin(look.pitch);
     const ground = world.surface(cx, cz, sW).y;
@@ -1678,9 +1697,10 @@ function raceCamera(dt) {
     cyy = Math.max(cyy, ground + 0.8, blockTop != null ? blockTop + 0.6 : -1e9);
     if (camState.pos.lengthSq() === 0 || Math.abs(camState.pos.y - cyy) > 20) camState.pos.y = cyy;
     camState.pos.set(cx, lerp(camState.pos.y, cyy, Math.min(1, dt * 14)), cz);
-    camera.position.copy(camState.pos);
-    const la = 4 * Math.max(0, Math.cos(look.yaw));
-    camState.look.set(root.position.x + Math.sin(camState.yaw) * la, root.position.y + 0.9, root.position.z + Math.cos(camState.yaw) * la);
+    camera.position.set(camState.pos.x + shX * 0.04, camState.pos.y + shY * 0.035, camState.pos.z);
+    const la = 4.6 * Math.max(0, Math.cos(look.yaw));
+    const lookYaw = camState.yaw + camState.apex * 0.32;
+    camState.look.set(root.position.x + Math.sin(lookYaw) * la, root.position.y + 0.88 + shY * 0.02, root.position.z + Math.cos(lookYaw) * la);
     camera.up.set(0, 1, 0);
     camera.lookAt(camState.look);
     camState.fov = lerp(camState.fov, 58 + Math.min(16, spd * 0.13), Math.min(1, dt * 3));
