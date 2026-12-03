@@ -768,6 +768,7 @@ export function buildCar(gltf) {
   let tintApplied = false;
   let lastLightScale = -1;
   const tmpTint = new THREE.Color(1, 1, 1);
+  const tmpBounce = new THREE.Color(1, 1, 1);
   const lastTint = new THREE.Color(-1, -1, -1);
 
   function setBrakeGlow(intensity = 0, dt = null) {
@@ -880,7 +881,7 @@ export function buildCar(gltf) {
     }
   }
 
-  function setWorldLighting({ envMul, shadowFactor, ambientTint, lightScale } = {}) {
+  function setWorldLighting({ envMul, shadowFactor, ambientTint, lightScale, groundBounce } = {}) {
     const sf = shadowFactor !== undefined
       ? THREE.MathUtils.clamp(Number(shadowFactor) || 0, 0, 1)
       : (envMul !== undefined ? THREE.MathUtils.clamp(((Number(envMul) || 0) - 0.04) / 0.18, 0, 1) : 1);
@@ -899,6 +900,14 @@ export function buildCar(gltf) {
       else if (typeof ambientTint === 'number') { tmpTint.setHex(ambientTint); hasTint = true; }
       else if (Array.isArray(ambientTint) && ambientTint.length >= 3) { tmpTint.setRGB(ambientTint[0], ambientTint[1], ambientTint[2]); hasTint = true; }
       else if (typeof ambientTint === 'object' && 'r' in ambientTint) { tmpTint.setRGB(ambientTint.r, ambientTint.g, ambientTint.b); hasTint = true; }
+    }
+    if (groundBounce !== undefined && groundBounce !== null) {
+      if (groundBounce.isColor) tmpBounce.copy(groundBounce);
+      else if (typeof groundBounce === 'number') tmpBounce.setHex(groundBounce);
+      else if (Array.isArray(groundBounce) && groundBounce.length >= 3) tmpBounce.setRGB(groundBounce[0], groundBounce[1], groundBounce[2]);
+      else if (typeof groundBounce === 'object' && 'r' in groundBounce) tmpBounce.setRGB(groundBounce.r, groundBounce.g, groundBounce.b);
+      if (hasTint) tmpTint.lerp(tmpBounce, 0.22);
+      else { tmpTint.copy(tmpBounce); hasTint = true; }
     }
 
     const envChanged = Math.abs(envTarget - lastEnvMul) > 0.002;
