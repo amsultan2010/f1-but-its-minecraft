@@ -184,6 +184,12 @@ export function clearCarCache(url) {
 
 let sharedShadowTex = null;
 let sharedShadowGeo = null;
+let sharedRimBlurTex = null;
+let sharedBrakeTex = null;
+let sharedGlowTex = null;
+let sharedRainLightGeo = null;
+let sharedGlowPlaneGeo = null;
+
 function getShadowTexture() {
   if (sharedShadowTex) return sharedShadowTex;
   const c = document.createElement('canvas'); c.width = 64; c.height = 128;
@@ -195,17 +201,125 @@ function getShadowTexture() {
   return sharedShadowTex;
 }
 
+function getRimBlurTexture() {
+  if (sharedRimBlurTex) return sharedRimBlurTex;
+  const sz = 256, half = sz / 2;
+  const c = document.createElement('canvas'); c.width = sz; c.height = sz;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, sz, sz);
+
+  // Concentric metallic rim sheen
+  const ring = g.createRadialGradient(half, half, half * 0.16, half, half, half * 0.96);
+  ring.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+  ring.addColorStop(0.24, 'rgba(180,195,215,0.18)');
+  ring.addColorStop(0.58, 'rgba(225,235,250,0.36)');
+  ring.addColorStop(0.76, 'rgba(255,255,255,0.55)');
+  ring.addColorStop(0.84, 'rgba(210,220,235,0.22)');
+  ring.addColorStop(0.95, 'rgba(180,190,205,0.08)');
+  ring.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  g.fillStyle = ring;
+  g.beginPath();
+  g.arc(half, half, half, 0, Math.PI * 2);
+  g.fill();
+
+  // Radial brushed spoke motion streaks
+  g.save();
+  g.translate(half, half);
+  const streaks = 24;
+  for (let i = 0; i < streaks; i++) {
+    const a = (i / streaks) * Math.PI * 2;
+    const alpha = (i % 2 === 0 ? 0.24 : 0.11);
+    g.rotate((Math.PI * 2) / streaks);
+    const lg = g.createLinearGradient(half * 0.2, 0, half * 0.88, 0);
+    lg.addColorStop(0, 'rgba(255,255,255,0)');
+    lg.addColorStop(0.4, `rgba(235,242,255,${alpha})`);
+    lg.addColorStop(0.82, `rgba(255,255,255,${alpha * 1.1})`);
+    lg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = lg;
+    g.beginPath();
+    g.moveTo(half * 0.2, -2);
+    g.lineTo(half * 0.88, -6);
+    g.lineTo(half * 0.88, 6);
+    g.lineTo(half * 0.2, 2);
+    g.closePath();
+    g.fill();
+    void a;
+  }
+  g.restore();
+
+  sharedRimBlurTex = new THREE.CanvasTexture(c);
+  sharedRimBlurTex.colorSpace = THREE.SRGBColorSpace;
+  return sharedRimBlurTex;
+}
+
+function getBrakeGlowTexture() {
+  if (sharedBrakeTex) return sharedBrakeTex;
+  const sz = 128, half = sz / 2;
+  const c = document.createElement('canvas'); c.width = sz; c.height = sz;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, sz, sz);
+
+  // Hot carbon-carbon rotor track: brightest on outer swept ring, darker inner bell
+  const rg = g.createRadialGradient(half, half, half * 0.34, half, half, half * 0.98);
+  rg.addColorStop(0.0, 'rgba(80,10,0,0)');
+  rg.addColorStop(0.32, 'rgba(180,30,0,0.25)');
+  rg.addColorStop(0.55, 'rgba(255,95,12,0.92)');
+  rg.addColorStop(0.78, 'rgba(255,195,70,1.0)');
+  rg.addColorStop(0.92, 'rgba(255,70,8,0.85)');
+  rg.addColorStop(1.0, 'rgba(180,15,0,0)');
+  g.fillStyle = rg;
+  g.beginPath();
+  g.arc(half, half, half, 0, Math.PI * 2);
+  g.fill();
+
+  // Subtle radial cooling-vane modulation
+  g.save();
+  g.translate(half, half);
+  g.globalCompositeOperation = 'multiply';
+  for (let i = 0; i < 32; i++) {
+    g.rotate((Math.PI * 2) / 32);
+    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,1)' : 'rgba(215,195,185,1)';
+    g.fillRect(half * 0.38, -2, half * 0.56, 4);
+  }
+  g.restore();
+
+  sharedBrakeTex = new THREE.CanvasTexture(c);
+  sharedBrakeTex.colorSpace = THREE.SRGBColorSpace;
+  return sharedBrakeTex;
+}
+
+function getSoftGlowTexture() {
+  if (sharedGlowTex) return sharedGlowTex;
+  const sz = 64, half = sz / 2;
+  const c = document.createElement('canvas'); c.width = sz; c.height = sz;
+  const g = c.getContext('2d');
+  const rg = g.createRadialGradient(half, half, 2, half, half, half);
+  rg.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  rg.addColorStop(0.28, 'rgba(255,255,255,0.65)');
+  rg.addColorStop(0.65, 'rgba(255,255,255,0.18)');
+  rg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  g.fillStyle = rg;
+  g.fillRect(0, 0, sz, sz);
+  sharedGlowTex = new THREE.CanvasTexture(c);
+  sharedGlowTex.colorSpace = THREE.SRGBColorSpace;
+  return sharedGlowTex;
+}
+
 const RE_TYRE = /tread|sidewall|tyre|tire|rubber/i;
 const RE_METAL = /chrome|metal|rim|hub|disc|brake|alloy|exhaust|susp/i;
 const RE_CARBON = /carbon|carbfbd|floor|diffuser|plank/i;
 const RE_GLASS = /glass|visor|windscreen|mirror/i;
 const RE_PAINT = /paint|body|wing|chassis|livery|nose|sidepod|halo|helmet/i;
+const RE_DISPLAY = /lcd|rev|screen|dash|display|led/i;
 
 function polishMaterial(mat, isWheel) {
   if (mat.userData._carPrepped) return;
   mat.userData._carPrepped = true;
 
   const name = mat.name || '';
+  // Participate fully in world fog, tone mapping, and scene lighting
+  mat.fog = true;
+  mat.toneMapped = true;
   if (mat.transparent) mat.depthWrite = false;
   // alpha-tested decal sheets sit on top of the paint: nudge them forward in depth
   if (mat.alphaTest > 0) {
@@ -217,11 +331,21 @@ function polishMaterial(mat, isWheel) {
     if (mat[k]) mat[k].anisotropy = 16;
   }
 
-  let baseEnv = 1.0;
+  // Clear any baked self-illumination on body/wings/tyres so shadows & dark biomes truly darken the car
+  if (mat.emissive) {
+    if (RE_DISPLAY.test(name)) {
+      mat.emissiveIntensity = Math.min(mat.emissiveIntensity ?? 1, 0.7);
+    } else {
+      mat.emissive.setRGB(0, 0, 0);
+      mat.emissiveIntensity = 0;
+    }
+  }
+
+  let baseEnv = 0.6;
   const hasRoughMap = !!mat.roughnessMap;
 
   if (RE_GLASS.test(name) || mat.transparent) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(mat.roughness, 0.14);
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(mat.roughness, 0.16);
     if (mat.isMeshPhysicalMaterial) {
       mat.clearcoat = Math.max(mat.clearcoat || 0, 0.8);
       mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.1, 0.08);
