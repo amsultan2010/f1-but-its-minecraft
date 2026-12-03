@@ -421,14 +421,48 @@ function polishMaterial(mat, isWheel) {
       mat.clearcoatRoughness = Math.max(mat.clearcoatRoughness ?? 0.34, 0.32);
       mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.36, 0.36);
     }
-    baseEnv = 0.65;
+    baseEnv = 0.16;
+  } else if (isPaint) {
+    // Realistic grounded F1 automotive PBR: crisp direct-sun highlights while shadowed sides go genuinely dark
+    const explicitPaint = RE_PAINT.test(name);
+    if (mat.roughness !== undefined) {
+      mat.roughness = explicitPaint
+        ? THREE.MathUtils.clamp(curRough, 0.28, 0.38)
+        : THREE.MathUtils.clamp(curRough, 0.30, 0.64);
+    }
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.22);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = THREE.MathUtils.clamp(mat.clearcoat || 0.22, 0.18, 0.28);
+      mat.clearcoatRoughness = 0.22;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.48, 0.48);
+    }
+    baseEnv = 0.26;
   } else if (isWheel) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.max(mat.roughness, 0.6);
-    baseEnv = 0.4;
+    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.58);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.35);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = 0;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.32, 0.32);
+    }
+    baseEnv = 0.16;
+  } else {
+    // Decals & interior trims
+    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.36);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.12);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = Math.min(mat.clearcoat || 0.14, 0.18);
+      mat.clearcoatRoughness = 0.24;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.40, 0.40);
+    }
+    baseEnv = 0.18;
   }
 
+  mat.userData._carPrepped = true;
   mat.userData._baseEnv = baseEnv;
-  mat.envMapIntensity = baseEnv * 0.65;
+  mat.userData._envRatio = Math.min(1.42, baseEnv / 0.26);
+  mat.userData._baseClearcoat = mat.isMeshPhysicalMaterial ? (mat.clearcoat || 0) : 0;
+  mat.userData._baseColor = mat.color ? mat.color.clone() : null;
+  mat.envMapIntensity = baseEnv;
   mat.needsUpdate = true;
 }
 
@@ -438,6 +472,7 @@ export function buildCar(gltf) {
   const chassis = new THREE.Group(); root.add(chassis);
   const body = new THREE.Group(); chassis.add(body);
   const mats = new Set();
+  const clonedMatMap = new Map();
   const ownedDisposables = [];
   const fxMeshes = new Set();
 
@@ -446,11 +481,21 @@ export function buildCar(gltf) {
       if (!m.isMesh) return;
       m.castShadow = true;
       m.receiveShadow = true;
-      const list = Array.isArray(m.material) ? m.material : [m.material];
-      for (const mat of list) {
-        if (!mat || mats.has(mat)) continue;
-        mats.add(mat);
-        polishMaterial(mat, isWheel);
+      const remap = (orig) => {
+        if (!orig) return orig;
+        let cloned = clonedMatMap.get(orig);
+        if (!cloned) {
+          cloned = isShared ? orig.clone() : orig;
+          clonedMatMap.set(orig, cloned);
+          mats.add(cloned);
+          polishMaterial(cloned, isWheel);
+        }
+        return cloned;
+      };
+      if (Array.isArray(m.material)) {
+        m.material = m.material.map(remap);
+      } else if (m.material) {
+        m.material = remap(m.material);
       }
     });
   };
