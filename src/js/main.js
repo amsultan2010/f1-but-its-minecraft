@@ -840,7 +840,7 @@ function updateTitleSel() {
   if ($('qtName')) $('qtName').textContent = B.circuit;
   if ($('qtBiome')) {
     const bEl = $('qtBiome');
-    bEl.textContent = isDeepDark(B) ? 'CAVE + DEEP DARK' : B.name.toUpperCase();
+    bEl.textContent = biomeDisplayName(sel.biome, B).toUpperCase();
     bEl.style.color = acc;
     bEl.style.borderColor = acc + '66';
     bEl.style.background = acc + '1f';
@@ -876,6 +876,26 @@ function getTrackBest(k) {
     bestSectors: sec?.best || [null, null, null],
     hasGhost: hasTrackGhost(k),
   };
+}
+function biomeDisplayName(k, B) {
+  if (k === 'jeddah') {
+    if (B.name && /dripstone|lush/i.test(B.name)) return B.name;
+    return 'Dripstone · Deep Dark · Lush';
+  }
+  return B.name;
+}
+function biomeCardName(k, B) {
+  if (k === 'jeddah') return 'Caves · Deep Dark · Lush';
+  return B.name;
+}
+function biomeSurfaceTag(k, B) {
+  if (isDeepDark(B)) return 'CAVERN';
+  if (B.underwater) return 'SUBSEA';
+  if (B.style === 'nether') return 'NETHER';
+  if (B.ice) return 'GLACIER';
+  if (B.bridge) return 'FIGURE-8';
+  if (B.tunnel) return 'SEA CAVE';
+  return B.name.toUpperCase();
 }
 
 let trackFilter = 'all';
