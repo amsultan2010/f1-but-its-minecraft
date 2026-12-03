@@ -318,7 +318,7 @@ export class Vehicle {
       const relax = Math.min(1, (Math.abs(vxw) + 4) * dt / 0.085);
       w.alpha += (aT - w.alpha) * relax;
       const effGrip = w.front ? this._gripF : this._gripR;
-      const mu = P.mu * clamp(1 - 0.08 * (w.Fz / 3500 - 1), 0.75, 1.1) * effGrip * (w.front ? 1 : this.tune.rearMu);
+      const mu = P.mu * clamp(1 - 0.055 * (w.Fz / 3800 - 1), 0.80, 1.10) * effGrip * (w.front ? 1 : this.tune.rearMu);
       const D = mu * w.Fz;
       const sy = Math.tan(w.alpha) / tanPk;
       // implicit wheel-spin update
@@ -335,8 +335,11 @@ export class Vehicle {
       const sx = w.kappa / kappaPk;
       const sn = Math.hypot(sx, sy) || 1e-6;
       const F = D * mf(sn);
-      const fxw = F * (sx / sn) * (sx < 0 ? 1.08 : 1);
-      let fyw = -F * (sy / sn);
+      const fxw = F * (sx / sn) * (sx < 0 ? 1.04 : 1);
+      // Progressive combined slip for lateral force: keeps power oversteer catchable instead of ice-snapping
+      const sxLat = clamp(sx, -2.4, 2.4) * 0.72;
+      const snLat = Math.hypot(sxLat, sy) || 1e-6;
+      let fyw = -D * mf(snLat) * (sy / snLat);
       if (uAbs < 1.2) fyw = -vyw * m * 0.6;               // low-speed damping
       w.slip = sn; w.sy = Math.abs(sy);
       const fxb = fxw * c - fyw * s, fyb = fxw * s + fyw * c;
@@ -354,10 +357,14 @@ export class Vehicle {
     const ay = Fy / m;
     this.u += (ax + this.v * this.rho) * dt;
     this.v += (ay - this.u * this.rho) * dt;
-    this.rho += Mz / P.izz * dt;
+    // Agile F1 polar yaw inertia with subtle aero yaw stability at 250+ km/h
+    const aeroYawDamp = -this.rho * q * 0.045;
+    this.rho += (Mz + aeroYawDamp) / (P.izz * 0.86) * dt;
     if (uAbs < 0.5 && thr < 0.05 && Math.abs(Tdrive) < 1) { this.rho *= 0.9; this.v *= 0.9; if (brk > 0.1) this.u *= 0.9; }
-    this.ax += (ax - this.ax) * Math.min(1, dt * 14);
-    this.ay += (ay - this.ay) * Math.min(1, dt * 14);
+    // Fast hydraulic load-transfer filter (crisp turn-in & accurate instantaneous G telemetry)
+    const accBlend = Math.min(1, dt * 32);
+    this.ax += (ax - this.ax) * accBlend;
+    this.ay += (ay - this.ay) * accBlend;
 
     this.yaw -= this.rho * dt;
     const syw = Math.sin(this.yaw), cyw = Math.cos(this.yaw);
@@ -365,8 +372,8 @@ export class Vehicle {
     this.x += vx * dt; this.z += vz * dt;
     this.vx = vx; this.vz = vz;
 
-    // ---- auto gearbox
-    if (this.gear > 0 && this.shiftT <= 0 && this.sinceShift > 0.12) {
+    // ---- auto gearbox (crisp F1 7/8-speed close-ratio upshifts & rapid braking downshifts)
+    if (this.gear > 0 && this.shiftT <= 0) {
       const rpmNow = Math.abs(this.wr * this.ratios[this.gear - 1] * RAD_TO_RPM);
       if (this.gear < this.nG && rpmNow > P.rpmMax * 0.985 && thr > 0.2 && locked) this.shift(1);
       else if (this.gear > 1) {
