@@ -772,9 +772,9 @@ export function buildCar(gltf) {
       const gCol = Math.pow(brakeHeat, 1.55) * 0.68;
       const bCol = Math.pow(brakeHeat, 3.2) * 0.22;
       brakeDiscMat.color.setRGB(rCol, gCol, bCol);
-      brakeDiscMat.opacity = Math.min(0.95, brakeHeat * 0.95);
-      brakeHaloMat.color.setRGB(1.0, Math.pow(brakeHeat, 1.4) * 0.55, Math.pow(brakeHeat, 3.0) * 0.14);
-      brakeHaloMat.opacity = Math.max(0, (brakeHeat - 0.18) * 0.58);
+      brakeDiscMat.opacity = Math.min(0.92, brakeHeat * 0.92);
+      brakeHaloMat.color.setRGB(1.0, Math.pow(brakeHeat, 1.4) * 0.52, Math.pow(brakeHeat, 3.0) * 0.14);
+      brakeHaloMat.opacity = Math.max(0, (brakeHeat - 0.20) * 0.42);
     } else {
       brakeDiscMat.opacity = 0;
       brakeHaloMat.opacity = 0;
@@ -782,7 +782,7 @@ export function buildCar(gltf) {
 
     for (const w of wheels) {
       w.brakeDisc.visible = active;
-      w.brakeHalo.visible = active && brakeHeat > 0.18;
+      w.brakeHalo.visible = active && brakeHeat > 0.20;
     }
   }
 
@@ -792,7 +792,7 @@ export function buildCar(gltf) {
     const t = Math.max(0, Math.min(1, (absV - 12) / 68));
     const smooth = t * t * (3 - 2 * t);
     const visible = smooth > 0.015;
-    rimBlurMat.opacity = smooth * 0.52;
+    rimBlurMat.opacity = smooth * 0.34;
     if (visible) {
       // Stroboscopic beat rotation makes the rim sheen shimmer naturally at high RPM
       blurPhase += (18 + smooth * 32) * (dt > 0 ? dt : 0.016);
@@ -827,15 +827,15 @@ export function buildCar(gltf) {
     const shouldBlink = brakeAmt > 0.25 || ersOn;
     const blinkOn = Math.sin(t * Math.PI * 8) > -0.15;
     const rainPower = shouldBlink
-      ? (blinkOn ? 1.0 : (night ? 0.28 : 0.08))
-      : (night ? 0.55 : 0.0);
+      ? (blinkOn ? 1.0 : (night ? 0.24 : 0.06))
+      : (night ? 0.48 : 0.0);
 
     if (rainPower > 0.02) {
-      rainMat.color.setRGB(0.3 + rainPower * 1.4, rainPower * 0.06, rainPower * 0.04);
-      rainGlowMat.opacity = rainPower * (night ? 0.92 : 0.72);
+      rainMat.color.setRGB(0.28 + rainPower * 1.25, rainPower * 0.05, rainPower * 0.03);
+      rainGlowMat.opacity = rainPower * (night ? 0.62 : 0.46);
       rainGlow.visible = true;
     } else {
-      rainMat.color.setRGB(0.22, 0.02, 0.02);
+      rainMat.color.setRGB(0.20, 0.02, 0.02);
       rainGlowMat.opacity = 0;
       rainGlow.visible = false;
     }
