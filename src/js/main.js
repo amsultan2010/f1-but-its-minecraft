@@ -1870,6 +1870,19 @@ const ghostSys = (() => {
   };
 })();
 
+function syncGhostHudBadge() {
+  const tag = $('ghostHudTag');
+  if (tag) tag.classList.toggle('hidden', !(settings.ghost && ghostSys.hasData()));
+  const pBtn = $('pGhost');
+  if (pBtn) pBtn.textContent = 'Ghost Car: ' + (settings.ghost ? 'On' : 'Off');
+}
+function setGhostEnabled(on) {
+  settings.ghost = !!on;
+  store.set('ghost', settings.ghost);
+  if (!settings.ghost) ghostSys.hide();
+  syncGhostHudBadge();
+}
+
 // ---------------------------------------------------------------- race flow
 const lap = { n: 0, start: 0, armed: false, prevS: null, last: null, valid: true, splits: [], bestSplits: null, off: 0, curS: 0 };
 let raceTime = 0, lights = null;
@@ -2841,5 +2854,5 @@ function frame(now) {
   });
   showScreen('title');
   requestAnimationFrame(frame);
-  window.__pp = { makeThumbs, get startLine() { return startLine; }, racingPhases, PHYS, ERAS, ensureCar, placeCarAt, get rl() { return { g: rlGeom, p: rlProfile }; }, dbg, pool, skipLights() { if (lights) lights.t = lights.out; }, get carY() { return carY; }, simulate, get lap() { return lap; }, get veh() { return veh; }, get world() { return world; }, get car() { return car; }, rtx, keys, startRace, sel, settings, camera, renderer, scene, showScreen, switchWorld, get screen() { return screen; } };
+  window.__pp = { makeThumbs, get startLine() { return startLine; }, racingPhases, PHYS, ERAS, ensureCar, placeCarAt, get rl() { return { g: rlGeom, p: rlProfile }; }, dbg, pool, skipLights() { if (lights) lights.t = lights.out; }, get carY() { return carY; }, simulate, get lap() { return lap; }, get veh() { return veh; }, get world() { return world; }, get car() { return car; }, ghostSys, rtx, keys, startRace, sel, settings, camera, renderer, scene, showScreen, switchWorld, get screen() { return screen; } };
 })();
