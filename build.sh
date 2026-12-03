@@ -24,7 +24,10 @@ sed \
   -e 's#__THREE__#https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js#' \
   -e 's#__ADDONS__#https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/#' \
   -e "s#src=\"./main.js\"#src=\"./main.js?v=${MAIN_HASH}\"#" \
-  -e "s#href=\"./favicon.svg\"#href=\"./favicon.svg?v=${MAIN_HASH}\"#" \
-  -e "s#content=\"./og-image.png\"#content=\"./og-image.png?v=${MAIN_HASH}\"#" \
+  -e "s#href=\"./favicon.svg\"#href=\"./favicon.svg?v=${ICON_HASH}\"#" \
+  -e "s#href=\"./favicon.png\"#href=\"./favicon.png?v=${ICON_HASH}\"#" \
+  -e "s#href=\"./apple-touch-icon.png\"#href=\"./apple-touch-icon.png?v=${ICON_HASH}\"#" \
+  -e "s#content=\"./og-image.png\"#content=\"./og-image.png?v=${OG_HASH}\"#" \
+  -e "s#content=\"https://f1butitsminecraft.vercel.app/og-image.png\"#content=\"https://f1butitsminecraft.vercel.app/og-image.png?v=${OG_HASH}\"#" \
   src/index.html > docs/index.html
-echo "built docs/ (main=${MAIN_HASH}, worker=${WORKER_HASH})"
+echo "built docs/ (main=${MAIN_HASH}, worker=${WORKER_HASH}, icons=${ICON_HASH}, og=${OG_HASH})"
