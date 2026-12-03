@@ -417,13 +417,15 @@ function polishMaterial(mat, isWheel) {
     }
     baseEnv = 0.06;
   } else if (isMetal) {
-    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.38, 0.56);
-    if (mat.metalness !== undefined) mat.metalness = THREE.MathUtils.clamp(curMetal, 0.35, 0.62);
+    // Brushed alloy rims, wheel nuts, titanium suspension & exhaust tips
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.26, 0.44);
+    if (mat.metalness !== undefined) mat.metalness = THREE.MathUtils.clamp(curMetal, 0.55, 0.78);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = 0;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.38, 0.38);
+      mat.clearcoat = 0.08;
+      mat.clearcoatRoughness = 0.28;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.50, 0.50);
     }
-    baseEnv = 0.20;
+    baseEnv = 0.30;
   } else if (isCarbon) {
     if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.66, 0.82);
     if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.06);
