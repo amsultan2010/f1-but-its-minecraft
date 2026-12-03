@@ -2253,16 +2253,24 @@ function updateHud(dt) {
   if (hudPrev.curCol !== curCol) { hudPrev.curCol = curCol; hudDom.cur.style.color = curCol; }
   setText('last', hudDom.last, fmt(lap.last));
   setText('best', hudDom.best, fmt(bestTimes[bestKey()]));
-  if (lap.n && lap.bestSplits && hudAcc >= 0.1) {
+  if (lap.n && lap.bestSplits && hudAcc >= 0.08) {
     hudAcc = 0;
-    const ref = lap.bestSplits[Math.floor(lap.curS / 10)];
+    const fIdx = lap.curS / 10;
+    const k0 = Math.floor(fIdx), fracS = fIdx - k0;
+    const r0 = lap.bestSplits[k0], r1 = lap.bestSplits[k0 + 1];
+    const ref = r0 != null && r1 != null ? lerp(r0, r1, fracS) : r0;
     if (ref != null) {
       const d = cur - ref;
-      setText('delta', hudDom.delta, (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2));
-      const dCol = d >= 0 ? '#ff5555' : '#55ff55';
+      setText('delta', hudDom.delta, (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(3) + 's');
+      const dCol = d > 0 ? '#ff5555' : '#55ff55';
       if (hudPrev.dCol !== dCol) { hudPrev.dCol = dCol; hudDom.delta.style.color = dCol; }
     }
+  } else if (!lap.n || !lap.bestSplits) {
+    setText('delta', hudDom.delta, '\u00a0');
   }
+  const N = world?.track?.N || 1;
+  const activeSec = lap.n > 0 ? (lap.curS < N / 3 ? 0 : lap.curS < (2 * N) / 3 ? 1 : 2) : -1;
+  if (hudPrev.activeSec !== activeSec) { hudPrev.activeSec = activeSec; syncSectorBoxes(); }
   if (hudDom.gDot && hudDom.gVal) {
     const latG = veh.latG != null ? veh.latG : clamp((veh.ay || 0) / 9.81, -6, 6);
     const longG = veh.longG != null ? veh.longG : clamp((veh.ax || 0) / 9.81, -6, 6);
@@ -2279,6 +2287,7 @@ function updateHud(dt) {
   if (mapAcc >= 0.04) { mapAcc = 0; drawMap(); }
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) hudDom.msg.classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) hudDom.toast.classList.remove('show'); }
+  if (sectorPopT > 0) { sectorPopT -= dt; if (sectorPopT <= 0) $('sectorPop')?.classList.add('hidden'); }
 }
 
 // ---------------------------------------------------------------- simulation
