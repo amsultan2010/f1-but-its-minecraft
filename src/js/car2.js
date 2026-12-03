@@ -347,21 +347,21 @@ function polishMaterial(mat, isWheel) {
   if (RE_GLASS.test(name) || mat.transparent) {
     if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(mat.roughness, 0.16);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = Math.max(mat.clearcoat || 0, 0.8);
-      mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.1, 0.08);
+      mat.clearcoat = Math.min(Math.max(mat.clearcoat || 0, 0.45), 0.65);
+      mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.14, 0.12);
     }
-    baseEnv = 1.35;
+    baseEnv = 0.85;
   } else if (RE_TYRE.test(name)) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.max(mat.roughness, 0.78);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(mat.metalness, 0.05);
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.max(mat.roughness, 0.82);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(mat.metalness, 0.04);
     if (mat.isMeshPhysicalMaterial) mat.clearcoat = 0;
-    baseEnv = 0.45;
+    baseEnv = 0.25;
   } else if (RE_METAL.test(name)) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(mat.roughness, 0.34);
-    if (mat.metalness !== undefined) mat.metalness = Math.max(mat.metalness, 0.6);
-    baseEnv = 1.25;
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.26), 0.42);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(Math.max(mat.metalness, 0.55), 0.88);
+    baseEnv = 0.78;
   } else if (RE_CARBON.test(name)) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.42), 0.62);
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.45), 0.68);
     if (mat.isMeshPhysicalMaterial) {
       mat.clearcoat = Math.max(mat.clearcoat || 0, 0.25);
       mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.32, 0.3);
