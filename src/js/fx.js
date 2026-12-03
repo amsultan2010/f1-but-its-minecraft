@@ -228,6 +228,9 @@ export class Post {
   constructor(renderer, scene, camera) {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
     this.enabled = true; this.composer = null; this.q = -1;
+    this._v1 = new THREE.Vector3();
+    this._v2 = new THREE.Vector3();
+    this._sz = new THREE.Vector2();
   }
   setup(q) {
     if (this.composer && q === this.q) return;
@@ -236,7 +239,7 @@ export class Post {
     if (q === 0) { this.enabled = false; return; }
     this.enabled = true;
     const r = this.renderer;
-    const size = r.getDrawingBufferSize(new THREE.Vector2());
+    const size = r.getDrawingBufferSize(this._sz);
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: this.msaa ?? 4 });
     rt.depthTexture = new THREE.DepthTexture(size.x, size.y);
     rt.depthTexture.type = THREE.UnsignedIntType;
@@ -254,8 +257,8 @@ export class Post {
   render(sunDir, sunCol, night) {
     if (!this.enabled || !this.composer) { this.renderer.render(this.scene, this.camera); return; }
     const g = this.grade.uniforms;
-    const p = new THREE.Vector3().copy(this.camera.position).addScaledVector(sunDir, 1000).project(this.camera);
-    const facing = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).dot(sunDir);
+    const p = this._v1.copy(this.camera.position).addScaledVector(sunDir, 1000).project(this.camera);
+    const facing = this._v2.set(0, 0, -1).applyQuaternion(this.camera.quaternion).dot(sunDir);
     g.sunPos.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
     g.sunVis.value = night ? 0 : THREE.MathUtils.smoothstep(facing, -0.05, 0.5) * (p.z < 1 ? 1 : 0);
     g.sunCol.value.copy(sunCol);
@@ -264,7 +267,7 @@ export class Post {
     g.cNear.value = this.camera.near; g.cFar.value = this.camera.far;
     const th = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
     g.tanHalf.value.set(th * this.camera.aspect, th);
-    const sz = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const sz = this.renderer.getDrawingBufferSize(this._sz);
     g.px.value.set(1 / sz.x, 1 / sz.y);
     g.aoOn.value = this.ao ? 1 : 0;
     g.flare.value = this.noFlare ? 0 : 0.55;
@@ -299,3 +302,825 @@ export class EnvProbe {
     if (this.face === 0) this.rt.texture.needsPMREMUpdate = true;
   }
 }
+
+// ---------------------------------------------------------------- VFX quality presets
+export const VFX_QUALITY = {
+  low:    { key: 'low',    sparks: 0.35, smoke: 0.35, skids: 0.4,  weather: 0.25 },
+  medium: { key: 'medium', sparks: 0.6,  smoke: 0.6,  skids: 0.65, weather: 0.5  },
+  high:   { key: 'high',   sparks: 0.85, smoke: 0.85, skids: 0.85, weather: 0.78 },
+  ultra:  { key: 'ultra',  sparks: 1.0,  smoke: 1.0,  skids: 1.0,  weather: 1.0  },
+};
+const _QUALITY_BY_INDEX = [VFX_QUALITY.low, VFX_QUALITY.medium, VFX_QUALITY.high, VFX_QUALITY.ultra];
+
+export function resolveVfxQuality(level) {
+  if (typeof level === 'number') return _QUALITY_BY_INDEX[Math.max(0, Math.min(3, level | 0))];
+  if (typeof level === 'string') {
+    const k = level.toLowerCase();
+    if (VFX_QUALITY[k]) return VFX_QUALITY[k];
+  }
+  return VFX_QUALITY.high;
+}
+
+// ---------------------------------------------------------------- titanium sparks (zero-GC instanced streaks)
+export class Sparks {
+  constructor(opts = {}) {
+    const max = this.max = opts.max ?? 420;
+    this.budget = max;
+    this.emitScale = 1;
+    this.enabled = true;
+    this.cursor = 0;
+    this.active = 0;
+
+    // Flat SoA pools (zero per-frame object allocations)
+    this.pos = new Float32Array(max * 3);
+    this.vel = new Float32Array(max * 3);
+    this.life = new Float32Array(max);
+    this.maxLife = new Float32Array(max);
+    this.size = new Float32Array(max);
+    this.groundY = new Float32Array(max);
+
+    const base = new THREE.BoxGeometry(1, 1, 1);
+    const g = this.geom = new THREE.InstancedBufferGeometry();
+    g.index = base.index;
+    g.attributes.position = base.attributes.position;
+    g.attributes.normal = base.attributes.normal;
+    g.instanceCount = max;
+
+    this.aPos = new THREE.InstancedBufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
+    this.aVel = new THREE.InstancedBufferAttribute(this.vel, 3).setUsage(THREE.DynamicDrawUsage);
+    this.aLife = new THREE.InstancedBufferAttribute(this.life, 1).setUsage(THREE.DynamicDrawUsage);
+    this.aSize = new THREE.InstancedBufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aPos', this.aPos);
+    g.setAttribute('aVel', this.aVel);
+    g.setAttribute('aLife', this.aLife);
+    g.setAttribute('aSize', this.aSize);
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      vertexShader: `
+        attribute vec3 aPos;
+        attribute vec3 aVel;
+        attribute float aLife;
+        attribute float aSize;
+        varying float vLife;
+        varying float vShade;
+        void main() {
+          if (aLife <= 0.001) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            vLife = 0.0; vShade = 1.0;
+            return;
+          }
+          float spd = length(aVel);
+          vec3 fwd = spd > 0.05 ? aVel / spd : vec3(0.0, 1.0, 0.0);
+          vec3 upRef = abs(fwd.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+          vec3 right = normalize(cross(upRef, fwd));
+          vec3 up = cross(fwd, right);
+          float thick = (0.026 + 0.022 * aLife) * aSize;
+          float len = clamp(spd * 0.024, 0.12, 0.9) * aSize * (0.35 + 0.65 * aLife);
+          vec3 world = aPos + right * (position.x * thick) + up * (position.y * thick) + fwd * (position.z * len);
+          vLife = aLife;
+          vShade = 0.85 + 0.15 * abs(normal.y);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
+        }`,
+      fragmentShader: `
+        varying float vLife;
+        varying float vShade;
+        void main() {
+          if (vLife <= 0.001) discard;
+          // White-hot titanium core -> crisp orange -> glowing red ember
+          vec3 ember = vec3(1.55, 0.28, 0.04);
+          vec3 orange = vec3(2.3, 1.08, 0.18);
+          vec3 core = vec3(2.6, 2.45, 1.85);
+          vec3 col = vLife > 0.65
+            ? mix(orange, core, (vLife - 0.65) / 0.35)
+            : mix(ember, orange, vLife / 0.65);
+          float alpha = smoothstep(0.0, 0.18, vLife);
+          gl_FragColor = vec4(col * vShade, alpha);
+        }`,
+    });
+
+    this.mesh = new THREE.Mesh(g, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    this.setQuality('high');
+  }
+
+  setQuality(level) {
+    const q = resolveVfxQuality(level);
+    this.emitScale = q.sparks;
+    this.budget = Math.max(32, Math.round(this.max * q.sparks));
+    this.geom.instanceCount = this.budget;
+    return this;
+  }
+
+  setEnabled(on) {
+    this.enabled = !!on;
+    if (!this.enabled) { this.clear(); this.mesh.visible = false; }
+    return this;
+  }
+
+  clear() {
+    this.life.fill(0);
+    this.active = 0;
+    this.aLife.needsUpdate = true;
+    this.mesh.visible = false;
+  }
+
+  emit(x, y, z, vx, vy, vz, count = 4, intensity = 1, groundY = y - 0.05) {
+    if (!this.enabled || count <= 0 || intensity <= 0.01) return;
+    const n = Math.max(1, Math.round(count * this.emitScale));
+    const bud = this.budget;
+    for (let j = 0; j < n; j++) {
+      const i = this.cursor = (this.cursor + 1) % bud;
+      const i3 = i * 3;
+      const spread = 1.4 + intensity * 2.2;
+      this.pos[i3]     = x + (Math.random() - 0.5) * 0.16;
+      this.pos[i3 + 1] = y + Math.random() * 0.06;
+      this.pos[i3 + 2] = z + (Math.random() - 0.5) * 0.16;
+      this.vel[i3]     = vx + (Math.random() - 0.5) * spread;
+      this.vel[i3 + 1] = vy + (0.8 + Math.random() * 2.4) * (0.6 + 0.5 * intensity);
+      this.vel[i3 + 2] = vz + (Math.random() - 0.5) * spread;
+      const ml = (0.16 + Math.random() * 0.28) * (0.75 + 0.35 * intensity);
+      this.maxLife[i] = ml;
+      this.life[i] = 1.0;
+      this.size[i] = (0.7 + Math.random() * 0.75) * (0.75 + 0.35 * intensity);
+      this.groundY[i] = groundY;
+    }
+    this.active = bud;
+    this.mesh.visible = true;
+    this.aPos.needsUpdate = true;
+    this.aVel.needsUpdate = true;
+    this.aLife.needsUpdate = true;
+    this.aSize.needsUpdate = true;
+  }
+
+  emitBottoming(x, y, z, vx, vz, intensity = 1, groundY = y) {
+    const cnt = 3 + Math.round(intensity * 7);
+    this.emit(x, y + 0.05, z, vx * 0.45, 0.7 + intensity * 1.4, vz * 0.45, cnt, intensity, groundY);
+  }
+
+  emitScrape(x, y, z, vx, vz, nx = 0, nz = 0, intensity = 1, groundY = y - 0.25) {
+    const cnt = 4 + Math.round(intensity * 8);
+    const kick = 2.5 + intensity * 3.0;
+    this.emit(x, y, z, vx * 0.35 + nx * kick, 1.4 + intensity * 1.6, vz * 0.35 + nz * kick, cnt, intensity, groundY);
+  }
+
+  update(dt) {
+    if (!this.enabled || this.active === 0) return;
+    const cdt = dt > 0.05 ? 0.05 : dt;
+    const bud = this.budget;
+    const pos = this.pos, vel = this.vel, life = this.life, maxLife = this.maxLife, gy = this.groundY;
+    const drag = Math.max(0, 1 - 1.35 * cdt);
+    let alive = 0;
+    for (let i = 0; i < bud; i++) {
+      let l = life[i];
+      if (l <= 0) continue;
+      l -= cdt / maxLife[i];
+      if (l <= 0) { life[i] = 0; continue; }
+      const i3 = i * 3;
+      let vx = vel[i3] * drag;
+      let vy = vel[i3 + 1] - 18.5 * cdt;
+      let vz = vel[i3 + 2] * drag;
+      let px = pos[i3] + vx * cdt;
+      let py = pos[i3 + 1] + vy * cdt;
+      let pz = pos[i3 + 2] + vz * cdt;
+      const floor = gy[i] + 0.025;
+      if (py < floor) {
+        py = floor;
+        vy = Math.abs(vy) * 0.42 + 0.35;
+        vx = vx * 0.76 + (Math.random() - 0.5) * 2.2;
+        vz = vz * 0.76 + (Math.random() - 0.5) * 2.2;
+        l *= 0.84;
+      }
+      pos[i3] = px; pos[i3 + 1] = py; pos[i3 + 2] = pz;
+      vel[i3] = vx; vel[i3 + 1] = vy; vel[i3 + 2] = vz;
+      life[i] = l;
+      alive++;
+    }
+    this.active = alive;
+    this.mesh.visible = alive > 0;
+    this.aPos.needsUpdate = true;
+    this.aVel.needsUpdate = true;
+    this.aLife.needsUpdate = true;
+  }
+}
+export function createSparks(opts) { return new Sparks(opts); }
+
+// ---------------------------------------------------------------- blocky Minecraft tyre smoke (zero-GC instanced voxels)
+export class TyreSmoke {
+  constructor(opts = {}) {
+    const max = this.max = opts.max ?? 260;
+    this.budget = max;
+    this.emitScale = 1;
+    this.enabled = true;
+    this.cursor = 0;
+    this.active = 0;
+
+    this.pos = new Float32Array(max * 3);
+    this.vel = new Float32Array(max * 3);
+    this.meta = new Float32Array(max * 4); // scale, alpha, rotY, rotX
+    this.tint = new Float32Array(max * 3);
+    this.life = new Float32Array(max);
+    this.maxLife = new Float32Array(max);
+    this.baseAlpha = new Float32Array(max);
+    this.baseSize = new Float32Array(max);
+    this.rotSpd = new Float32Array(max * 2);
+
+    const base = new THREE.BoxGeometry(1, 1, 1);
+    const g = this.geom = new THREE.InstancedBufferGeometry();
+    g.index = base.index;
+    g.attributes.position = base.attributes.position;
+    g.attributes.normal = base.attributes.normal;
+    g.instanceCount = max;
+
+    this.aPos = new THREE.InstancedBufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
+    this.aMeta = new THREE.InstancedBufferAttribute(this.meta, 4).setUsage(THREE.DynamicDrawUsage);
+    this.aTint = new THREE.InstancedBufferAttribute(this.tint, 3).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aPos', this.aPos);
+    g.setAttribute('aMeta', this.aMeta);
+    g.setAttribute('aTint', this.aTint);
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uSunDir: fogU.uFogSun,
+        uSunCol: fogU.uFogSunCol,
+      },
+      vertexShader: `
+        attribute vec3 aPos;
+        attribute vec4 aMeta;
+        attribute vec3 aTint;
+        varying vec3 vNormal;
+        varying vec3 vTint;
+        varying float vAlpha;
+        void main() {
+          float sc = aMeta.x;
+          float al = aMeta.y;
+          if (al <= 0.002 || sc <= 0.001) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            vAlpha = 0.0; vNormal = vec3(0.0, 1.0, 0.0); vTint = aTint;
+            return;
+          }
+          float cy = cos(aMeta.z), sy = sin(aMeta.z);
+          float cx = cos(aMeta.w), sx = sin(aMeta.w);
+          vec3 p = position * sc;
+          // rotate X then Y
+          vec3 p1 = vec3(p.x, p.y * cx - p.z * sx, p.y * sx + p.z * cx);
+          vec3 p2 = vec3(p1.x * cy + p1.z * sy, p1.y, -p1.x * sy + p1.z * cy);
+          vec3 n1 = vec3(normal.x, normal.y * cx - normal.z * sx, normal.y * sx + normal.z * cx);
+          vNormal = normalize(vec3(n1.x * cy + n1.z * sy, n1.y, -n1.x * sy + n1.z * cy));
+          vTint = aTint;
+          vAlpha = al;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(aPos + p2, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 uSunDir;
+        uniform vec3 uSunCol;
+        varying vec3 vNormal;
+        varying vec3 vTint;
+        varying float vAlpha;
+        void main() {
+          if (vAlpha <= 0.002) discard;
+          vec3 sd = normalize(uSunDir + vec3(0.0, 0.001, 0.0));
+          float ndl = max(dot(vNormal, sd), 0.0);
+          float hemi = 0.72 + 0.28 * vNormal.y;
+          vec3 col = vTint * (hemi * 0.78 + ndl * 0.34) + uSunCol * ndl * 0.1;
+          gl_FragColor = vec4(col, vAlpha);
+        }`,
+    });
+
+    this.mesh = new THREE.Mesh(g, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    this.pts = this.mesh; // backwards-compatible alias for main.js
+    this.setQuality('high');
+  }
+
+  setQuality(level) {
+    const q = resolveVfxQuality(level);
+    this.emitScale = q.smoke;
+    this.budget = Math.max(36, Math.round(this.max * q.smoke));
+    this.geom.instanceCount = this.budget;
+    return this;
+  }
+
+  setEnabled(on) {
+    this.enabled = !!on;
+    if (!this.enabled) { this.clear(); this.mesh.visible = false; }
+    return this;
+  }
+
+  clear() {
+    this.life.fill(0);
+    for (let i = 0; i < this.max; i++) this.meta[i * 4 + 1] = 0;
+    this.active = 0;
+    this.aMeta.needsUpdate = true;
+    this.mesh.visible = false;
+  }
+
+  emit(x, y, z, vx, vz, a = 0.55, opts) {
+    if (!this.enabled || a <= 0.01) return;
+    // Scale emission probability cleanly on lower quality presets
+    if (this.emitScale < 0.99 && Math.random() > this.emitScale) return;
+    const i = this.cursor = (this.cursor + 1) % this.budget;
+    const i3 = i * 3, i4 = i * 4, i2 = i * 2;
+    const ml = (opts && opts.life) ? opts.life : (1.05 + Math.random() * 0.75);
+    const sz = (opts && opts.size) ? opts.size : (0.28 + Math.random() * 0.18);
+    const vy = (opts && opts.vy !== undefined) ? opts.vy : (0.55 + Math.random() * 0.75);
+
+    this.pos[i3]     = x + (Math.random() - 0.5) * 0.22;
+    this.pos[i3 + 1] = y + 0.18 + Math.random() * 0.08;
+    this.pos[i3 + 2] = z + (Math.random() - 0.5) * 0.22;
+    this.vel[i3]     = vx * 0.34 + (Math.random() - 0.5) * 1.4;
+    this.vel[i3 + 1] = vy;
+    this.vel[i3 + 2] = vz * 0.34 + (Math.random() - 0.5) * 1.4;
+
+    this.life[i] = ml;
+    this.maxLife[i] = ml;
+    this.baseAlpha[i] = Math.min(0.68, a * 0.62);
+    this.baseSize[i] = sz;
+    this.meta[i4]     = sz;
+    this.meta[i4 + 1] = this.baseAlpha[i] * 0.35;
+    this.meta[i4 + 2] = Math.random() * 6.2831;
+    this.meta[i4 + 3] = Math.random() * 6.2831;
+    this.rotSpd[i2]     = (Math.random() - 0.5) * 1.8;
+    this.rotSpd[i2 + 1] = (Math.random() - 0.5) * 1.4;
+
+    const shade = 0.84 + Math.random() * 0.14;
+    if (opts && opts.color) {
+      this.tint[i3]     = opts.color[0] * shade;
+      this.tint[i3 + 1] = opts.color[1] * shade;
+      this.tint[i3 + 2] = opts.color[2] * shade;
+    } else {
+      this.tint[i3]     = 0.90 * shade;
+      this.tint[i3 + 1] = 0.91 * shade;
+      this.tint[i3 + 2] = 0.93 * shade;
+    }
+
+    this.active = this.budget;
+    this.mesh.visible = true;
+    this.aPos.needsUpdate = true;
+    this.aMeta.needsUpdate = true;
+    this.aTint.needsUpdate = true;
+  }
+
+  emitLockup(x, y, z, vx, vz, intensity = 0.7) {
+    const n = intensity > 0.6 ? 2 : 1;
+    for (let j = 0; j < n; j++) this.emit(x, y, z, vx, vz, Math.min(1, intensity * 0.9));
+  }
+
+  emitLaunch(x, y, z, vx, vz, intensity = 0.8) {
+    const n = 2 + Math.round(intensity * 2);
+    for (let j = 0; j < n; j++) {
+      this.emit(x + (Math.random() - 0.5) * 0.35, y, z + (Math.random() - 0.5) * 0.35, vx * 0.5, vz * 0.5, Math.min(1, intensity));
+    }
+  }
+
+  update(dt) {
+    if (!this.enabled || this.active === 0) return;
+    const cdt = dt > 0.05 ? 0.05 : dt;
+    const bud = this.budget;
+    const pos = this.pos, vel = this.vel, meta = this.meta, life = this.life, maxLife = this.maxLife;
+    const baseA = this.baseAlpha, baseS = this.baseSize, rSpd = this.rotSpd;
+    const drag = Math.max(0, 1 - 2.1 * cdt);
+    let alive = 0;
+    for (let i = 0; i < bud; i++) {
+      let l = life[i];
+      const i4 = i * 4;
+      if (l <= 0) { meta[i4 + 1] = 0; continue; }
+      l -= cdt;
+      if (l <= 0) { life[i] = 0; meta[i4 + 1] = 0; continue; }
+      life[i] = l;
+      const i3 = i * 3, i2 = i * 2;
+      vel[i3] *= drag;
+      vel[i3 + 2] *= drag;
+      vel[i3 + 1] *= Math.max(0, 1 - 0.65 * cdt);
+      pos[i3]     += vel[i3] * cdt;
+      pos[i3 + 1] += vel[i3 + 1] * cdt;
+      pos[i3 + 2] += vel[i3 + 2] * cdt;
+
+      const t = l / maxLife[i]; // 1 -> 0
+      const age = 1 - t;        // 0 -> 1
+      // Fast puff expansion early, soft dissipation toward end of life
+      const fadeIn = age < 0.14 ? (age / 0.14) : 1.0;
+      const fadeOut = t * t;
+      meta[i4]     = baseS[i] * (1.0 + age * 2.85);
+      meta[i4 + 1] = baseA[i] * fadeIn * fadeOut;
+      meta[i4 + 2] += rSpd[i2] * cdt;
+      meta[i4 + 3] += rSpd[i2 + 1] * cdt;
+      alive++;
+    }
+    this.active = alive;
+    this.mesh.visible = alive > 0;
+    this.aPos.needsUpdate = true;
+    this.aMeta.needsUpdate = true;
+  }
+}
+export function createTyreSmoke(opts) { return new TyreSmoke(opts); }
+
+// ---------------------------------------------------------------- persistent ring-buffer skidmarks (zero-GC)
+export class SkidMarks {
+  constructor(opts = {}) {
+    const max = this.max = opts.max ?? 4000;
+    this.budget = max;
+    this.enabled = true;
+    this.head = 0;
+    this.count = 0;
+    this.dirty = false;
+
+    this.pos = new Float32Array(max * 4 * 3);
+    this.alpha = new Float32Array(max * 4);
+    this.uv = new Float32Array(max * 4 * 2);
+    // Pre-fill quad UVs once (u across tyre width 0..1, v along segment)
+    for (let i = 0; i < max; i++) {
+      const o = i * 8;
+      this.uv[o] = 0; this.uv[o + 1] = 0;
+      this.uv[o + 2] = 1; this.uv[o + 3] = 0;
+      this.uv[o + 4] = 1; this.uv[o + 5] = 1;
+      this.uv[o + 6] = 0; this.uv[o + 7] = 1;
+    }
+
+    const idx = new Uint32Array(max * 6);
+    for (let i = 0; i < max; i++) {
+      const o = i * 6, v = i * 4;
+      idx[o] = v; idx[o + 1] = v + 1; idx[o + 2] = v + 2;
+      idx[o + 3] = v; idx[o + 4] = v + 2; idx[o + 5] = v + 3;
+    }
+
+    const g = this.geom = new THREE.BufferGeometry();
+    this.aPos = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
+    this.aAlpha = new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', this.aPos);
+    g.setAttribute('a', this.aAlpha);
+    g.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setDrawRange(0, 0);
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      vertexShader: `
+        attribute float a;
+        varying float vA;
+        varying vec2 vUv;
+        void main() {
+          vA = a;
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        varying float vA;
+        varying vec2 vUv;
+        void main() {
+          if (vA <= 0.005) discard;
+          // Crisp tyre contact patch with subtle shoulder & tread groove contrast
+          float edge = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+          float groove = 0.86 + 0.14 * step(0.18, fract(vUv.x * 3.0));
+          gl_FragColor = vec4(0.028, 0.028, 0.034, vA * 0.56 * edge * groove);
+        }`,
+    });
+
+    this.mesh = new THREE.Mesh(g, mat);
+    this.mesh.frustumCulled = false;
+
+    // Flat per-wheel trail state (4 wheels max, zero array allocations)
+    this._lastPos = new Float32Array(4 * 3);
+    this._lastRight = new Float32Array(4 * 2);
+    this._lastAlpha = new Float32Array(4);
+    this._lastValid = new Uint8Array(4);
+    this.setQuality('high');
+  }
+
+  setQuality(level) {
+    const q = resolveVfxQuality(level);
+    const nextBudget = Math.max(600, Math.round(this.max * q.skids));
+    if (nextBudget < this.budget) {
+      this.head = this.head % nextBudget;
+      if (this.count > nextBudget) this.count = nextBudget;
+      this.geom.setDrawRange(0, this.count * 6);
+    }
+    this.budget = nextBudget;
+    return this;
+  }
+
+  setEnabled(on) {
+    this.enabled = !!on;
+    this.mesh.visible = this.enabled;
+    return this;
+  }
+
+  clear() {
+    this.head = 0;
+    this.count = 0;
+    this.dirty = false;
+    this._lastValid.fill(0);
+    this.geom.setDrawRange(0, 0);
+  }
+
+  // Drop-in compatible with main.js: skid.add(wheelIdx, x, y, z, rx, rz, alpha, halfWidth)
+  add(w, x, y, z, rx, rz, a, halfWidth = 0.185) {
+    if (!this.enabled || w < 0 || w > 3) return;
+    const w3 = w * 3, w2 = w * 2;
+    if (a <= 0.005) {
+      this._lastValid[w] = 0;
+      return;
+    }
+    if (!this._lastValid[w]) {
+      this._lastPos[w3] = x; this._lastPos[w3 + 1] = y; this._lastPos[w3 + 2] = z;
+      this._lastRight[w2] = rx; this._lastRight[w2 + 1] = rz;
+      this._lastAlpha[w] = a;
+      this._lastValid[w] = 1;
+      return;
+    }
+    const px = this._lastPos[w3], py = this._lastPos[w3 + 1], pz = this._lastPos[w3 + 2];
+    const dx = x - px, dz = z - pz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < 0.2) return;
+    // Break trail on teleport / respawn
+    if (d2 > 36) {
+      this._lastPos[w3] = x; this._lastPos[w3 + 1] = y; this._lastPos[w3 + 2] = z;
+      this._lastRight[w2] = rx; this._lastRight[w2 + 1] = rz;
+      this._lastAlpha[w] = a;
+      return;
+    }
+
+    const prx = this._lastRight[w2] * halfWidth, prz = this._lastRight[w2 + 1] * halfWidth;
+    const crx = rx * halfWidth, crz = rz * halfWidth;
+    const pa = this._lastAlpha[w];
+
+    const i = this.head;
+    this.head = (this.head + 1) % this.budget;
+    if (this.count < this.budget) {
+      this.count++;
+      this.geom.setDrawRange(0, this.count * 6);
+    }
+
+    const p = this.pos, o = i * 12;
+    p[o]      = px - prx; p[o + 1]  = py; p[o + 2]  = pz - prz;
+    p[o + 3]  = px + prx; p[o + 4]  = py; p[o + 5]  = pz + prz;
+    p[o + 6]  = x + crx;  p[o + 7]  = y;  p[o + 8]  = z + crz;
+    p[o + 9]  = x - crx;  p[o + 10] = y;  p[o + 11] = z - crz;
+
+    const al = this.alpha, ao = i * 4;
+    al[ao] = pa; al[ao + 1] = pa; al[ao + 2] = a; al[ao + 3] = a;
+
+    this._lastPos[w3] = x; this._lastPos[w3 + 1] = y; this._lastPos[w3 + 2] = z;
+    this._lastRight[w2] = rx; this._lastRight[w2 + 1] = rz;
+    this._lastAlpha[w] = a;
+    this.dirty = true;
+    this.aPos.needsUpdate = true;
+    this.aAlpha.needsUpdate = true;
+  }
+
+  update() {
+    if (!this.dirty) return;
+    this.aPos.needsUpdate = true;
+    this.aAlpha.needsUpdate = true;
+    this.dirty = false;
+  }
+}
+export function createSkidMarks(opts) { return new SkidMarks(opts); }
+
+// ---------------------------------------------------------------- biome ambient weather & atmosphere (zero-GC points)
+const WEATHER_PRESETS = {
+  snow:      { colA: [0.96, 0.98, 1.0],  colB: [0.82, 0.90, 1.0],  size: 10, fall: 2.3,  windX: 1.4, windZ: 0.6,  sway: 0.8,  opacity: 0.88, shape: 0, glow: 0.0 },
+  petals:    { colA: [1.0,  0.72, 0.85], colB: [0.96, 0.56, 0.74], size: 11, fall: 1.15, windX: 1.1, windZ: 0.45, sway: 1.35, opacity: 0.92, shape: 1, glow: 0.0 },
+  embers:    { colA: [1.0,  0.52, 0.12], colB: [1.0,  0.84, 0.25], size: 9,  fall: -1.4, windX: 0.7, windZ: 0.3,  sway: 0.9,  opacity: 0.92, shape: 0, glow: 1.0 },
+  ash:       { colA: [1.0,  0.46, 0.12], colB: [0.65, 0.28, 0.14], size: 8,  fall: -1.1, windX: 0.8, windZ: 0.3,  sway: 0.85, opacity: 0.88, shape: 0, glow: 0.85 },
+  dust:      { colA: [0.92, 0.76, 0.52], colB: [0.80, 0.58, 0.36], size: 8,  fall: 0.15, windX: 4.8, windZ: 1.6,  sway: 0.55, opacity: 0.52, shape: 0, glow: 0.0 },
+  bubbles:   { colA: [0.78, 0.97, 1.0],  colB: [0.55, 0.88, 0.98], size: 10, fall: -2.5, windX: 0.3, windZ: 0.2,  sway: 0.7,  opacity: 0.65, shape: 2, glow: 0.2 },
+  fireflies: { colA: [0.86, 1.0,  0.38], colB: [0.52, 0.92, 0.30], size: 9,  fall: -0.15,windX: 0.35,windZ: 0.25, sway: 1.4,  opacity: 0.85, shape: 0, glow: 1.0 },
+  leaves:    { colA: [0.46, 0.74, 0.28], colB: [0.76, 0.68, 0.24], size: 11, fall: 0.95, windX: 1.0, windZ: 0.5,  sway: 1.5,  opacity: 0.85, shape: 1, glow: 0.0 },
+  mist:      { colA: [0.84, 0.91, 0.96], colB: [0.72, 0.82, 0.90], size: 9,  fall: 4.2,  windX: 1.5, windZ: 0.4,  sway: 0.3,  opacity: 0.42, shape: 3, glow: 0.0 },
+};
+
+const BIOME_TO_WEATHER = {
+  arctic: 'snow', tundra: 'snow', mexico: 'snow', peaks: 'snow',
+  suzuka: 'petals', cherry: 'petals',
+  vegas: 'embers', nether: 'embers',
+  desert: 'dust', badlands: 'dust',
+  miami: 'bubbles', ocean: 'bubbles',
+  monza: 'fireflies', darkforest: 'fireflies', jungle: 'fireflies',
+  forest: 'leaves', meadow: 'leaves',
+  spa: 'mist', taiga: 'mist', plains: 'mist', coast: 'mist', shore: 'mist',
+};
+
+export class BiomeWeather {
+  constructor(opts = {}) {
+    const max = this.max = opts.max ?? 2000;
+    this.radius = opts.radius ?? 58;
+    this.height = opts.height ?? 38;
+    this.budget = max;
+    this.enabled = true;
+    this.kind = null;
+    this.preset = null;
+    this.time = 0;
+
+    this.pos = new Float32Array(max * 3);
+    this.vel = new Float32Array(max);
+    this.seed = new Float32Array(max);
+
+    const R = this.radius, H = this.height;
+    for (let i = 0; i < max; i++) {
+      this.pos[i * 3]     = (Math.random() - 0.5) * R * 2;
+      this.pos[i * 3 + 1] = Math.random() * H;
+      this.pos[i * 3 + 2] = (Math.random() - 0.5) * R * 2;
+      this.vel[i] = 0.6 + Math.random() * 0.85;
+      this.seed[i] = Math.random();
+    }
+
+    const g = this.geom = new THREE.BufferGeometry();
+    this.aPos = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', this.aPos);
+    g.setAttribute('aSeed', new THREE.BufferAttribute(this.seed, 1));
+    g.setDrawRange(0, max);
+
+    this.uniforms = {
+      uColA:    { value: new THREE.Color(1, 1, 1) },
+      uColB:    { value: new THREE.Color(1, 1, 1) },
+      uSize:    { value: 10.0 },
+      uOpacity: { value: 0.85 },
+      uShape:   { value: 0.0 }, // 0=square pixel, 1=petal/leaf, 2=bubble ring, 3=rain streak
+      uGlow:    { value: 0.0 },
+      uTime:    { value: 0.0 },
+    };
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: this.uniforms,
+      vertexShader: `
+        attribute float aSeed;
+        uniform float uSize;
+        uniform float uTime;
+        uniform float uGlow;
+        varying float vSeed;
+        varying float vFade;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          float dist = max(-mv.z, 1.0);
+          float sz = uSize * (0.7 + 0.6 * aSeed) * (18.0 / dist);
+          gl_PointSize = clamp(sz, 1.5, 22.0);
+          vSeed = aSeed;
+          float pulse = uGlow > 0.5 ? (0.55 + 0.45 * sin(uTime * 3.8 + aSeed * 62.83)) : 1.0;
+          vFade = smoothstep(58.0, 22.0, dist) * smoothstep(1.2, 4.0, dist) * pulse;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform vec3 uColA;
+        uniform vec3 uColB;
+        uniform float uOpacity;
+        uniform float uShape;
+        uniform float uGlow;
+        varying float vSeed;
+        varying float vFade;
+        void main() {
+          vec2 p = gl_PointCoord - 0.5;
+          float a = 1.0;
+          if (uShape > 2.5) {
+            // Rain mist streak
+            if (abs(p.x) > 0.14) discard;
+            a = 1.0 - abs(p.y) * 1.8;
+          } else if (uShape > 1.5) {
+            // Crisp pixel bubble ring
+            float d = max(abs(p.x), abs(p.y));
+            if (d > 0.45 || (d < 0.24 && p.x + p.y < 0.18)) discard;
+            a = 0.9;
+          } else if (uShape > 0.5) {
+            // Drifting cherry petal / forest leaf pixel diamond
+            if (abs(p.x) + abs(p.y) * 1.25 > 0.48) discard;
+          } else {
+            // Crisp Minecraft square particle
+            if (max(abs(p.x), abs(p.y)) > 0.44) discard;
+          }
+          vec3 col = mix(uColA, uColB, vSeed);
+          col *= (1.0 + uGlow * 0.75);
+          gl_FragColor = vec4(col, a * uOpacity * vFade);
+        }`,
+    });
+
+    this.mesh = new THREE.Points(g, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    this.p = this.mesh; // backwards-compatible alias for main.js
+    this.setQuality('high');
+  }
+
+  setQuality(level) {
+    const q = resolveVfxQuality(level);
+    this.budget = Math.max(150, Math.round(this.max * q.weather));
+    this.geom.setDrawRange(0, this.budget);
+    return this;
+  }
+
+  setEnabled(on) {
+    this.enabled = !!on;
+    this.mesh.visible = this.enabled && !!this.kind;
+    return this;
+  }
+
+  set(kind) {
+    const p = kind ? WEATHER_PRESETS[kind] : null;
+    this.kind = p ? kind : null;
+    this.preset = p;
+    this.mesh.visible = this.enabled && !!p;
+    if (!p) return this;
+    const u = this.uniforms;
+    u.uColA.value.setRGB(p.colA[0], p.colA[1], p.colA[2]);
+    u.uColB.value.setRGB(p.colB[0], p.colB[1], p.colB[2]);
+    u.uSize.value = p.size;
+    u.uOpacity.value = p.opacity;
+    u.uShape.value = p.shape;
+    u.uGlow.value = p.glow;
+    return this;
+  }
+
+  setBiome(biomeKeyOrObj) {
+    if (!biomeKeyOrObj) return this.set(null);
+    const key = typeof biomeKeyOrObj === 'string'
+      ? biomeKeyOrObj.toLowerCase()
+      : ((biomeKeyOrObj.style || biomeKeyOrObj.key || '').toLowerCase());
+    return this.set(BIOME_TO_WEATHER[key] || null);
+  }
+
+  update(dt, cx, cy, cz) {
+    if (!this.enabled || !this.preset) return;
+    const cdt = dt > 0.05 ? 0.05 : dt;
+    this.time += cdt;
+    this.uniforms.uTime.value = this.time;
+
+    const p = this.preset;
+    const bud = this.budget, R = this.radius, R2 = R * 2, H = this.height;
+    const pos = this.pos, vel = this.vel;
+    const fall = p.fall, wx = p.windX, wz = p.windZ, sway = p.sway;
+    const t = this.time;
+    const minY = cy - 6, maxY = cy + H - 6;
+
+    for (let i = 0; i < bud; i++) {
+      const i3 = i * 3;
+      const v = vel[i];
+      let x = pos[i3]     + (wx * v + Math.sin(t * 1.4 + i * 0.37) * sway) * cdt;
+      let y = pos[i3 + 1] - fall * v * cdt;
+      let z = pos[i3 + 2] + (wz * v + Math.cos(t * 1.1 + i * 0.53) * sway) * cdt;
+
+      const rx = x - cx, rz = z - cz;
+      if (rx > R) x -= R2; else if (rx < -R) x += R2;
+      if (rz > R) z -= R2; else if (rz < -R) z += R2;
+      if (y < minY) y += H; else if (y > maxY) y -= H;
+
+      pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = z;
+    }
+    this.aPos.needsUpdate = true;
+  }
+}
+export function createBiomeWeather(opts) { return new BiomeWeather(opts); }
+
+// ---------------------------------------------------------------- unified VFX manager
+export class VFXManager {
+  constructor(opts = {}) {
+    this.group = new THREE.Group();
+    this.sparks = new Sparks(opts.sparks);
+    this.smoke = new TyreSmoke(opts.smoke);
+    this.skids = new SkidMarks(opts.skids);
+    this.weather = new BiomeWeather(opts.weather);
+    this.group.add(this.skids.mesh, this.smoke.mesh, this.sparks.mesh, this.weather.mesh);
+    if (opts.quality !== undefined) this.setQuality(opts.quality);
+  }
+  setQuality(level) {
+    this.quality = resolveVfxQuality(level).key;
+    this.sparks.setQuality(level);
+    this.smoke.setQuality(level);
+    this.skids.setQuality(level);
+    this.weather.setQuality(level);
+    return this;
+  }
+  setEnabled(on) {
+    this.sparks.setEnabled(on);
+    this.smoke.setEnabled(on);
+    this.weather.setEnabled(on);
+    return this;
+  }
+  setBiome(biomeKeyOrObj) {
+    this.weather.setBiome(biomeKeyOrObj);
+    return this;
+  }
+  clear() {
+    this.sparks.clear();
+    this.smoke.clear();
+    this.skids.clear();
+  }
+  update(dt, cx = 0, cy = 0, cz = 0) {
+    this.sparks.update(dt);
+    this.smoke.update(dt);
+    this.skids.update();
+    this.weather.update(dt, cx, cy, cz);
+  }
+}
+export function createVFX(opts) { return new VFXManager(opts); }

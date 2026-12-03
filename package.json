@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "./build.sh"
+    "build": "bash ./build.sh"
   },
   "dependencies": {
     "three": "^0.169.0"

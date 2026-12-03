@@ -4,10 +4,22 @@
 import { clamp, lerp } from './noise.js';
 
 const G = 9.81, RHO = 1.2;
+const RPM_TO_RAD = 2 * Math.PI / 60;
+const RAD_TO_RPM = 60 / (2 * Math.PI);
 
 // Pacejka-style normalised curve: peak 1.0 at s = 1, falls to ~0.8 when sliding.
 const C_SH = 1.38, B_SH = Math.tan(Math.PI / (2 * C_SH));
 const mf = (s) => Math.sin(C_SH * Math.atan(B_SH * s));
+
+function tyreFx(kap, kappaPk, sy, D) {
+  const sx = kap / kappaPk;
+  const sn = Math.hypot(sx, sy) || 1e-6;
+  return D * mf(sn) * (sx / sn) * (sx < 0 ? 1.15 : 1);
+}
+
+function isAirSurf(s) { return s.grip <= 0.05 && s.path === undefined; }
+function isKerbSurf(s) { return Boolean(s.kerb) || (s.path === false && s.smooth === true); }
+function isOffTrackSurf(s, kerb, air) { return !air && !kerb && s.path === false; }
 
 export class Vehicle {
   constructor(P, geo) {
@@ -30,6 +42,10 @@ export class Vehicle {
     ];
     this.assist = { tc: 1, abs: true, steer: true };
     this.tune = { rollF: 0.5, rearMu: P.rearMu || 1.12, lockK: 0.88, lockA: 0.55 };
+    // preallocated scratch buffers for zero-GC step()
+    this._bWheel = new Float64Array(4);
+    this._Tin = new Float64Array(4);
+    this._Iw = new Float64Array(4);
     this.reset(0, 0, 0, 0);
   }
   reset(x, y, z, yaw) {
@@ -44,6 +60,26 @@ export class Vehicle {
     this.slipF = 0; this.slipR = 0; this.kappaR = 0; this.kappaF = 0;
     this.events = [];
     this.limiter = false; this.tcCut = 0; this.absOn = false;
+    // internal surface / telemetry state
+    this._gripF = 1; this._gripR = 1;
+    this._kerbPhase = 0; this._prevSlope = 0; this._lastShiftDir = 0;
+    // read-only telemetry for VFX, audio, camera dynamics, and HUD
+    this.speedKmh = 0;
+    this.slipRatio = 0;
+    this.onKerb = false;
+    this.kerbIntensity = 0;
+    this.offTrack = false;
+    this.airborne = false;
+    this.justShifted = false;
+    this.shiftDir = 0;
+    this.latG = 0;
+    this.longG = 0;
+    this.bottoming = 0;
+    this.surface = 'asphalt';
+    this.throttle = 0;
+    this.brake = 0;
+    this.steer = 0;
+    this.rpmNorm = 0;
   }
   speed() { return Math.hypot(this.u, this.v); }
 
@@ -78,8 +114,8 @@ export class Vehicle {
     const gripAcc = P.mu * (m * G + qd) / m;
     const geoLock = this.L * gripAcc / Math.max(this.u * this.u, 1);
     let want = geoLock * this.tune.lockK + this.alphaPk * (ins.pad ? this.tune.lockA + 0.1 : this.tune.lockA);
-    // braking uses up tyre grip: ask for less lock so a full turn-in under braking doesn't spin it
-    if (uAbs > 25) want *= 1 - 0.35 * brk * Math.min(1, (uAbs - 25) / 30);
+    // braking uses up tyre grip: taper lock smoothly so light trail-braking still bites while full braking stays planted
+    if (uAbs > 25) want *= 1 - 0.32 * brk * (0.35 + 0.65 * brk) * Math.min(1, (uAbs - 25) / 30);
     let lock = Math.min(P.steerLock, this.assist.steer ? want : want * 1.5);
     let target = ins.steer * lock;
     if (this.assist.steer && uAbs > 8) { // gentle automatic catch of a sliding rear
@@ -87,7 +123,10 @@ export class Vehicle {
       const lim = this.alphaPk * (brk > 0.3 ? 0.6 : 1);
       if (Math.abs(rearSlide) > lim) target += clamp(rearSlide - Math.sign(rearSlide) * lim, -0.25, 0.25) * (uAbs > 50 ? 0.9 : 0.6);
     }
-    const rate = ins.pad ? 4.0 : 2.4 + 2.0 / (1 + uAbs / 25);
+    const baseRate = ins.pad ? 4.0 : 2.4 + 2.0 / (1 + uAbs / 25);
+    // crisper return-to-center on corner exit without making turn-in twitchy
+    const returning = Math.abs(target) < Math.abs(this.delta) || target * this.delta < 0;
+    const rate = returning ? baseRate * 1.28 : baseRate;
     this.delta += clamp(target - this.delta, -rate * dt, rate * dt);
     const d = this.delta;
 
@@ -105,6 +144,23 @@ export class Vehicle {
     const cla = lerp(P.claZ, P.claX, this.aeroMode), cda = lerp(P.cdaZ, P.cdaX, this.aeroMode);
     const down = q * cla, drag = q * cda;
 
+    // ---- surface classification & smooth grip transition
+    const airF = isAirSurf(surfF), airR = isAirSurf(surfR);
+    const kerbF = !airF && isKerbSurf(surfF), kerbR = !airR && isKerbSurf(surfR);
+    const offF = isOffTrackSurf(surfF, kerbF, airF), offR = isOffTrackSurf(surfR, kerbR, airR);
+    const airborne = airF && airR;
+    const onKerb = kerbF || kerbR;
+    const offTrack = offF || offR;
+    const gBlend = Math.min(1, dt * 28);
+    this._gripF = airF ? surfF.grip : this._gripF + (surfF.grip - this._gripF) * gBlend;
+    this._gripR = airR ? surfR.grip : this._gripR + (surfR.grip - this._gripR) * gBlend;
+    if (onKerb && uAbs > 1) {
+      this._kerbPhase += uAbs * dt * (Math.PI * 2 / 2.2);
+      if (this._kerbPhase > Math.PI * 200) this._kerbPhase -= Math.PI * 200;
+    }
+    const kerbScale = onKerb ? clamp(uAbs / 45, 0, 1) : 0;
+    const kerbWave = onKerb && uAbs > 2 ? Math.sin(this._kerbPhase) : 0;
+
     // ---- wheel loads
     const h = P.cgH, L = this.L;
     const dLong = m * this.ax * h / L;
@@ -112,14 +168,16 @@ export class Vehicle {
     const axleR = m * G * this.a / L + down * (1 - P.aeroFront) + dLong;
     const rollF = this.tune.rollF; // front share of lateral load transfer
     const dLatF = m * this.ay * h * rollF / this.tF, dLatR = m * this.ay * h * (1 - rollF) / this.tR;
-    W[0].Fz = axleF / 2 + dLatF; W[1].Fz = axleF / 2 - dLatF;
-    W[2].Fz = axleR / 2 + dLatR; W[3].Fz = axleR / 2 - dLatR;
-    for (const w of W) w.Fz = Math.max(60, w.Fz);
+    const kRippleF = kerbF ? 1 + 0.045 * kerbScale * kerbWave : 1;
+    const kRippleR = kerbR ? 1 - 0.045 * kerbScale * kerbWave : 1;
+    W[0].Fz = (axleF * 0.5 + dLatF) * kRippleF; W[1].Fz = (axleF * 0.5 - dLatF) * kRippleF;
+    W[2].Fz = (axleR * 0.5 + dLatR) * kRippleR; W[3].Fz = (axleR * 0.5 - dLatR) * kRippleR;
+    for (let i = 0; i < 4; i++) W[i].Fz = Math.max(60, W[i].Fz);
 
     // ---- drivetrain
     const gearR = this.gear === -1 ? -this.ratios[0] * 0.9 : this.ratios[this.gear - 1];
-    const wRear = (W[2].w + W[3].w) / 2;
-    const wheelRpm = Math.abs(wRear * gearR * 60 / (2 * Math.PI));
+    const wRear = (W[2].w + W[3].w) * 0.5;
+    const wheelRpm = Math.abs(wRear * gearR * RAD_TO_RPM);
     const bt = thr > this.boost ? P.turboLag : 0.12;
     this.boost += (thr - this.boost) * Math.min(1, dt / Math.max(0.01, bt));
     let thrEff = thr * (P.mode === 'turbo' ? 0.3 + 0.7 * this.boost : 0.9 + 0.1 * this.boost);
@@ -127,29 +185,28 @@ export class Vehicle {
       const kLim = this.assist.tc === 2 ? 0.06 : 0.085;
       const kap = Math.max(W[2].kappa, W[3].kappa);
       const over = Math.max(kap - kLim, (this.slipR - (this.assist.tc === 2 ? 1.0 : 1.2)) * 0.1);
-      this.tcCut = clamp(this.tcCut + (over > 0 ? over * 400 : -4) * dt, 0, 0.9);
+      this.tcCut = clamp(this.tcCut + (over > 0 ? over * 360 : -5.5) * dt, 0, 0.9);
       thrEff *= 1 - this.tcCut;
     } else this.tcCut = 0;
     this.sinceShift += dt;
     if (this.shiftT > 0) { this.shiftT -= dt; thrEff *= P.mode === 'turbo' ? 0 : 0.4; }
 
     let Tdrive = 0;
-    const omegaE = (rpm) => rpm * 2 * Math.PI / 60;
     const clutchLock = P.rpmLaunch * 0.92;
     let locked = true;
     if ((this.gear === 1 || this.gear === -1) && wheelRpm < clutchLock) {
       locked = false;
       const tgt = lerp(P.rpmIdle + 400, P.rpmLaunch, clamp(thr * 1.15, 0, 1));
       this.rpm += (Math.max(tgt, wheelRpm) - this.rpm) * Math.min(1, dt * 7);
-      Tdrive = this.powerAt(this.rpm) / omegaE(this.rpm) * thrEff * gearR * 0.93 * clamp(thr * 3, 0, 1);
+      Tdrive = this.powerAt(this.rpm) / (this.rpm * RPM_TO_RAD) * thrEff * gearR * 0.93 * clamp(thr * 3, 0, 1);
       this.clutchSlip = 1 - wheelRpm / Math.max(1, this.rpm);
     }
     if (locked) {
       this.clutchSlip = 0;
       this.rpm += (Math.max(wheelRpm, P.rpmIdle) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 25 : 60));
       this.limiter = this.rpm > P.rpmLimit;
-      const Te = this.limiter ? 0 : this.powerAt(this.rpm) / omegaE(Math.max(this.rpm, P.rpmIdle)) * thrEff;
-      let Teb = thr < 0.05 ? -P.engBrake * (P.powerICE / omegaE(P.rpmMax)) * (this.rpm / P.rpmMax) * (1 - 0.7 * brk) : 0;
+      const Te = this.limiter ? 0 : this.powerAt(this.rpm) / (Math.max(this.rpm, P.rpmIdle) * RPM_TO_RAD) * thrEff;
+      let Teb = thr < 0.05 ? -P.engBrake * (P.powerICE / (P.rpmMax * RPM_TO_RAD)) * (this.rpm / P.rpmMax) * (1 - 0.7 * brk) : 0;
       if (this.assist.tc > 0) Teb *= clamp(1.8 - this.slipR, 0, 1);
       Tdrive = (Te + Teb) * gearR * 0.93;
     }
@@ -157,7 +214,11 @@ export class Vehicle {
     // ---- brakes (per wheel), ABS
     const d0 = this.delta;
     const bTot = brk * P.brakeTq * 2;
-    const bWheel = [bTot * P.brakeFront / 2, bTot * P.brakeFront / 2, bTot * (1 - P.brakeFront) / 2, bTot * (1 - P.brakeFront) / 2];
+    const bWheel = this._bWheel;
+    bWheel[0] = bTot * P.brakeFront * 0.5;
+    bWheel[1] = bWheel[0];
+    bWheel[2] = bTot * (1 - P.brakeFront) * 0.5;
+    bWheel[3] = bWheel[2];
     this.absOn = false;
     // ABS: keep each tyre right at its peak braking slip (smooth modulation, no pulsing)
     if (this.assist.abs && brk > 0) for (let i = 0; i < 4; i++) {
@@ -167,18 +228,24 @@ export class Vehicle {
     // stability under braking: move bias forward while steering hard so the rear stays planted
     if (brk > 0) { const sh = Math.min(1, Math.abs(d0) / 0.1) * 0.25; bWheel[2] *= 1 - sh; bWheel[3] *= 1 - sh; }
     // rear tyres already working hard sideways get less brake (friction circle), so they keep grip
-    if (brk > 0 && this.assist.abs) for (const i of [2, 3]) { const k = clamp(1 - ((W[i].sy || 0) - 0.75) * 1.6, 0.25, 1); if (k < 1) { bWheel[i] *= k; this.absOn = true; } }
+    if (brk > 0 && this.assist.abs) for (let i = 2; i < 4; i++) {
+      const k = clamp(1 - ((W[i].sy || 0) - 0.75) * 1.6, 0.25, 1);
+      if (k < 1) { bWheel[i] *= k; this.absOn = true; }
+    }
 
-    // ---- differential: open split + clutch LSD locking torque
-    const lsdLock = 250 + 0.35 * Math.abs(Tdrive);
+    // ---- differential: asymmetric power/coast clutch LSD (freer turn-in on coast, stronger exit traction on power)
+    const lsdLock = Tdrive > 0 ? 280 + 0.40 * Tdrive : 150 + 0.22 * Math.abs(Tdrive);
     const lsd = clamp((W[2].w - W[3].w) * 400, -lsdLock, lsdLock);
-    const Tin = [0, 0, Tdrive / 2 - lsd, Tdrive / 2 + lsd];
-    const Iw = [1.1, 1.1, 1.1 + (locked ? 0.045 * gearR * gearR : 0), 1.1 + (locked ? 0.045 * gearR * gearR : 0)];
+    const Tin = this._Tin;
+    Tin[0] = 0; Tin[1] = 0; Tin[2] = Tdrive * 0.5 - lsd; Tin[3] = Tdrive * 0.5 + lsd;
+    const Iw = this._Iw;
+    const rearIw = 1.1 + (locked ? 0.045 * gearR * gearR : 0);
+    Iw[0] = 1.1; Iw[1] = 1.1; Iw[2] = rearIw; Iw[3] = rearIw;
 
     // ---- tyres
-    const cd = Math.cos(d), sdn = Math.sin(d);
     let Fx = 0, Fy = 0, Mz = 0;
     const tanPk = Math.tan(this.alphaPk);
+    const kappaPk = this.kappaPk;
     let maxSF = 0, maxSR = 0, kapF = 0, kapR = 0;
     for (let i = 0; i < 4; i++) {
       const w = W[i];
@@ -191,19 +258,14 @@ export class Vehicle {
       const aT = Math.atan2(vyw, ve);
       const relax = Math.min(1, (Math.abs(vxw) + 3) * dt / 0.16);
       w.alpha += (aT - w.alpha) * relax;
-      const surf = w.front ? surfF : surfR;
-      const mu = P.mu * clamp(1 - 0.08 * (w.Fz / 3500 - 1), 0.75, 1.1) * surf.grip * (w.front ? 1 : this.tune.rearMu);
+      const effGrip = w.front ? this._gripF : this._gripR;
+      const mu = P.mu * clamp(1 - 0.08 * (w.Fz / 3500 - 1), 0.75, 1.1) * effGrip * (w.front ? 1 : this.tune.rearMu);
       const D = mu * w.Fz;
       const sy = Math.tan(w.alpha) / tanPk;
-      const force = (kap) => {
-        const sx = kap / this.kappaPk, sn = Math.hypot(sx, sy) || 1e-6, F = D * mf(sn);
-        // warm slicks bite harder longitudinally under braking than they do sideways
-        return [F * sx / sn * (sx < 0 ? 1.15 : 1), -F * sy / sn, sn];
-      };
       // implicit wheel-spin update
       const k0 = (w.w * w.R - vxw) / ve;
-      const [fx0] = force(k0);
-      const [fx1] = force(k0 + 0.002);
+      const fx0 = tyreFx(k0, kappaPk, sy, D);
+      const fx1 = tyreFx(k0 + 0.002, kappaPk, sy, D);
       const K = Math.max(0, (fx1 - fx0) / 0.002);
       let wn = w.w + (Tin[i] - fx0 * w.R) / (Iw[i] / dt + K * w.R * w.R / ve);
       const bd = bWheel[i] * dt / Iw[i];
@@ -211,7 +273,11 @@ export class Vehicle {
       if (bWheel[i] > 0 && uAbs < 0.3 && Math.abs(Tin[i]) < bWheel[i]) wn = 0;
       w.w = wn;
       w.kappa = (wn * w.R - vxw) / ve;
-      let [fxw, fyw, sn] = force(w.kappa);
+      const sx = w.kappa / kappaPk;
+      const sn = Math.hypot(sx, sy) || 1e-6;
+      const F = D * mf(sn);
+      const fxw = F * (sx / sn) * (sx < 0 ? 1.15 : 1);
+      let fyw = -F * (sy / sn);
       if (uAbs < 1.2) fyw = -vyw * m * 0.6;               // low-speed damping
       w.slip = sn; w.sy = Math.abs(sy);
       const fxb = fxw * c - fyw * s, fyb = fxw * s + fyw * c;
@@ -222,7 +288,8 @@ export class Vehicle {
     this.slipF = maxSF; this.slipR = maxSR; this.kappaF = kapF; this.kappaR = kapR;
     this.wf = (W[0].w + W[1].w) / 2; this.wr = (W[2].w + W[3].w) / 2;
 
-    const offDrag = (surfF.drag + surfR.drag) * 0.5 * m * (0.6 + 0.0025 * this.u * this.u);
+    const speedFactor = uAbs < 12 ? 0.35 + 0.25 * (uAbs / 12) : 0.6 + 0.003 * this.u * this.u;
+    const offDrag = (surfF.drag + surfR.drag) * 0.5 * m * speedFactor;
     const resist = (drag + 0.011 * m * G + offDrag) * Math.sign(this.u) * Math.min(1, uAbs / 0.5);
     const ax = (Fx - resist - m * G * slope) / m;
     const ay = Fy / m;
@@ -241,17 +308,45 @@ export class Vehicle {
 
     // ---- auto gearbox
     if (this.gear > 0 && this.shiftT <= 0 && this.sinceShift > 0.12) {
-      const rpmNow = Math.abs(this.wr * this.ratios[this.gear - 1] * 60 / (2 * Math.PI));
+      const rpmNow = Math.abs(this.wr * this.ratios[this.gear - 1] * RAD_TO_RPM);
       if (this.gear < this.nG && rpmNow > P.rpmMax * 0.985 && thr > 0.2 && locked) this.shift(1);
       else if (this.gear > 1) {
-        const rpmLow = Math.abs(this.u / this.Rr * this.ratios[this.gear - 2] * 60 / (2 * Math.PI));
+        const rpmLow = Math.abs(this.u / this.Rr * this.ratios[this.gear - 2] * RAD_TO_RPM);
         const wantRpm = brk > 0.1 ? P.rpmMax * 0.9 : P.rpmMax * 0.72;
         if (rpmLow < wantRpm && rpmNow < P.rpmMax * 0.8) this.shift(-1);
       }
     }
+
+    // ---- read-only telemetry
+    const slopeRate = dt > 0 ? clamp((slope - this._prevSlope) / dt, -5, 5) : 0;
+    this._prevSlope = slope;
+    let bot = 0;
+    if (!airborne && !offTrack && uAbs > 44) {
+      const aeroLoad = down / (m * G);
+      const baseBot = clamp((aeroLoad - 1.05) * 0.65, 0, 0.7);
+      const compBot = clamp(Math.max(0, slopeRate) * 0.45 + (onKerb ? kerbScale * (0.3 + 0.3 * Math.abs(kerbWave)) : 0), 0, 0.65);
+      bot = clamp(baseBot + (aeroLoad > 0.75 ? compBot : 0), 0, 1);
+    }
+    this.bottoming += (bot - this.bottoming) * Math.min(1, dt * 22);
+    this.speedKmh = Math.hypot(this.u, this.v) * 3.6;
+    this.slipRatio = maxSF > maxSR ? maxSF : maxSR;
+    this.onKerb = onKerb;
+    this.kerbIntensity = onKerb ? kerbScale * (0.5 + 0.5 * Math.abs(kerbWave)) : 0;
+    this.offTrack = offTrack;
+    this.airborne = airborne;
+    this.justShifted = this.sinceShift < 0.05 && this._lastShiftDir !== 0;
+    this.shiftDir = this.justShifted ? this._lastShiftDir : 0;
+    this.latG = this.ay / G;
+    this.longG = this.ax / G;
+    this.surface = airborne ? 'air' : offTrack ? 'offtrack' : onKerb ? 'kerb' : 'asphalt';
+    this.throttle = clamp(thrEff, 0, 1);
+    this.brake = clamp(brk, 0, 1);
+    this.steer = P.steerLock > 0 ? clamp(this.delta / P.steerLock, -1, 1) : 0;
+    this.rpmNorm = clamp((this.rpm - P.rpmIdle) / Math.max(1, P.rpmMax - P.rpmIdle), 0, 1.05);
   }
   shift(dir) {
     this.gear += dir; this.shiftT = this.P.shiftTime; this.sinceShift = 0;
+    this._lastShiftDir = dir;
     this.events.push(dir > 0 ? 'up' : 'down');
   }
 }

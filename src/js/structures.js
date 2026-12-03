@@ -1,32 +1,81 @@
-// Biome landmark structures (pyramids, temples, cabins, igloos, icebergs, nether bridges, lava spires).
+// Biome landmark structures & natural formations (temples, pyramids, ice arches, coral reefs,
+// basalt clusters, lava spires, terracotta hoodoos, mossy arches, mushroom groves — zero grandstands/pit buildings).
 import { hash2 } from './noise.js';
 
 export const vkey = (dx, dy, dz) => ((dy + 64) << 16) | ((dz + 128) << 8) | (dx + 128);
 export const vdec = (k) => [(k & 255) - 128, (k >> 16) - 64, ((k >> 8) & 255) - 128];
 
+const SPAWN_CHANCE = {
+  desert: 0.62,
+  jungle: 0.65,
+  taiga: 0.58,
+  nether: 0.72,
+  arctic: 0.68,
+  shore: 0.68,
+  plains: 0.45,
+  darkforest: 0.58,
+  cherry: 0.58,
+  peaks: 0.62,
+  ocean: 0.72,
+  badlands: 0.58,
+  meadow: 0.48,
+};
+
 export function pickStructure(world, gx, gz) {
   const B = world.B, A = world.A, G = world.structGrid, seed = B.seed + 77;
-  if (hash2(gx, gz, seed) > ({ desert: 0.4, jungle: 0.5, taiga: 0.5, nether: 0.65, arctic: 0.6, shore: 0.6, plains: 0.35, darkforest: 0.4, cherry: 0.35, peaks: 0.45, ocean: 0.6, badlands: 0.3, meadow: 0.3 }[world.st])) return null;
+  if (hash2(gx, gz, seed) > (SPAWN_CHANCE[world.st] ?? 0.5)) return null;
   const x = Math.floor(gx * G + G * 0.15 + hash2(gx, gz, seed + 1) * G * 0.7);
   const z = Math.floor(gz * G + G * 0.15 + hash2(gx, gz, seed + 2) * G * 0.7);
   const c = world.column(x, z);
-  if (c.d < 46 || c.smooth) return null;
+  if (c.d < 38 || c.smooth) return null;
   const r = hash2(gx, gz, seed + 3), dir = hash2(gx, gz, seed + 4) < 0.5 ? 0 : 1;
   let type = null;
   switch (world.st) {
-    // only natural features: boulders, fossils, reefs, icebergs, lava spires (no buildings)
-    case 'desert': type = c.band ? null : r < 0.6 ? 'boulder' : 'fossil'; break;
-    case 'jungle': type = c.fluid ? null : 'boulder'; break;
-    case 'taiga': type = c.fluid || c.top === A.snow ? null : 'boulder'; break;
-    case 'nether': type = c.fluid === 2 ? null : 'lavaspire'; break;
-    case 'shore': type = c.fluid === 1 && c.h < world.water - 3 ? 'reef' : null; break;
-    case 'ocean': type = r < 0.65 ? 'reef' : 'boulder'; break;
-    case 'darkforest': case 'cherry': case 'meadow': case 'plains': type = c.fluid ? null : 'boulder'; break;
-    case 'peaks': type = c.fluid ? null : 'boulder'; break;
-    case 'badlands': type = c.fluid || c.band ? null : 'boulder'; break;
-    case 'arctic': type = c.top === A.ice ? (r < 0.75 ? 'iceberg' : null) : r < 0.5 ? 'boulder' : 'iceberg'; break;
+    case 'desert':
+      if (c.band) type = r < 0.5 ? 'boulder' : null;
+      else type = r < 0.24 ? 'pyramid' : r < 0.44 ? 'well' : r < 0.72 ? 'fossil' : 'boulder';
+      break;
+    case 'jungle':
+      type = c.fluid ? null : r < 0.28 ? 'temple' : r < 0.62 ? 'mossy_arch' : 'boulder';
+      break;
+    case 'taiga':
+      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.36 ? 'rock_spire' : r < 0.68 ? 'fallen_giant' : 'boulder';
+      break;
+    case 'nether':
+      if (c.fluid === 2) type = r < 0.35 ? 'bridge' : 'lavaspire';
+      else type = r < 0.45 ? 'lavaspire' : r < 0.85 ? 'basalt_cluster' : 'bridge';
+      break;
+    case 'shore':
+      if (c.fluid === 1) type = c.h < world.water - 3 ? (r < 0.5 ? 'reef' : r < 0.75 ? 'sea_stack' : r < 0.9 ? 'shipwreck' : 'ruins') : 'sea_stack';
+      else type = r < 0.55 ? 'rock_spire' : 'boulder';
+      break;
+    case 'ocean':
+      type = r < 0.48 ? 'reef' : r < 0.68 ? 'ruins' : r < 0.82 ? 'shipwreck' : r < 0.92 ? 'monument' : 'boulder';
+      break;
+    case 'darkforest':
+      type = c.fluid ? null : r < 0.45 ? 'shroom_grove' : r < 0.75 ? 'mossy_arch' : 'boulder';
+      break;
+    case 'cherry':
+      type = c.fluid ? null : r < 0.42 ? 'cherry_pond' : r < 0.72 ? 'mossy_arch' : 'boulder';
+      break;
+    case 'meadow':
+    case 'plains':
+      type = c.fluid ? null : r < 0.35 ? 'mossy_arch' : r < 0.65 ? 'fallen_giant' : 'boulder';
+      break;
+    case 'peaks':
+      type = c.fluid ? null : r < 0.48 ? 'rock_spire' : r < 0.78 ? 'ice_arch' : 'boulder';
+      break;
+    case 'badlands':
+      type = c.fluid ? null : r < 0.52 ? 'hoodoo' : r < 0.76 ? 'fossil' : 'boulder';
+      break;
+    case 'arctic':
+      type = c.top === A.ice
+        ? (r < 0.58 ? 'iceberg' : r < 0.88 ? 'ice_arch' : null)
+        : (r < 0.35 ? 'ice_arch' : r < 0.6 ? 'iceberg' : r < 0.8 ? 'igloo' : 'boulder');
+      break;
   }
   if (!type) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge') && c.d < 48) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
@@ -40,9 +89,15 @@ export function buildStructure(world, st) {
   const A = world.A, vox = new Map();
   const put = (dx, dy, dz, t) => { if (dx < -127 || dx > 127 || dz < -127 || dz > 127 || dy < -63 || dy > 190) return; vox.set(vkey(dx, dy, dz), t); };
   const del = (dx, dy, dz) => vox.delete(vkey(dx, dy, dz));
-  const box = (x0, y0, z0, x1, y1, z1, t) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) put(x, y, z, typeof t === 'function' ? t(x, y, z) : t); };
+  const box = (x0, y0, z0, x1, y1, z1, t) => {
+    const fn = typeof t === 'function';
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++)
+        for (let z = z0; z <= z1; z++) put(x, y, z, fn ? t(x, y, z) : t);
+  };
   const h = (a, b, c) => hash2(st.x + a * 7 + c * 3, st.z + b * 13 + c * 5, 31);
   const rot = (x, z) => (st.dir ? [z, x] : [x, z]);
+
   switch (st.type) {
     case 'pyramid': {
       const H = 12;
@@ -53,7 +108,7 @@ export function buildStructure(world, st) {
         box(-s, l, -s, s, l, s, t);
       }
       for (let y = 0; y < 4; y++) for (let k = -1; k <= 1; k++) for (let d = 0; d < 4; d++) { const [a, b] = rot(k, -H + d); del(a, y, b); }
-      for (const [a, b] of [[-H, -H], [H, -H], [-H, H], [H, H]]) box(a - 1, 0, b - 1, a + 1, 5, b + 1, (x, y) => (y === 5 ? A.tc_orange : A.desert_sandstone));
+      for (const [a, b] of [[-H, -H], [H, -H], [-H, H], [H, H]]) box(a - 1, 0, b - 1, a + 1, 6, b + 1, (x, y) => (y === 6 ? A.tc_orange : y === 4 ? A.desert_stone_brick : A.desert_sandstone));
       break;
     }
     case 'well':
@@ -67,25 +122,24 @@ export function buildStructure(world, st) {
       let y0 = 0;
       box(-9, -6, -9, 9, -1, 9, A.mossycobble);
       for (const [s, hh] of tiers) {
-        box(-s, y0, -s, s, y0 + hh - 1, s, (x, y, z) => (h(x, z, y) < 0.45 ? A.mossycobble : A.cobble));
+        box(-s, y0, -s, s, y0 + hh - 1, s, (x, y, z) => (h(x, z, y) < 0.5 ? A.mossycobble : A.cobble));
         y0 += hh;
       }
       for (let y = 0; y < 3; y++) for (let k = -1; k <= 1; k++) { const [a, b] = rot(k, -8); del(a, y, b); const [c, d] = rot(k, -7); del(c, y, d); }
-      // hanging vines on the walls
-      for (let i = 0; i < 26; i++) {
-        const side = Math.floor(h(i, 1, 2) * 4), pos = Math.floor(h(i, 2, 3) * 15) - 7, len = 2 + Math.floor(h(i, 3, 4) * 5);
+      for (let i = 0; i < 32; i++) {
+        const side = Math.floor(h(i, 1, 2) * 4), pos = Math.floor(h(i, 2, 3) * 15) - 7, len = 2 + Math.floor(h(i, 3, 4) * 6);
         const [a, b] = side === 0 ? [pos, -9] : side === 1 ? [pos, 9] : side === 2 ? [-9, pos] : [9, pos];
-        for (let y = 0; y < len; y++) put(a, 4 - y, b, A.vine);
+        for (let y = 0; y < len; y++) put(a, 5 - y, b, A.vine);
       }
       box(-1, y0, -1, 1, y0 + 1, 1, A.mossycobble);
+      put(0, y0 + 2, 0, A.shroomlight);
       break;
     }
     case 'shipwreck': {
-      // broken, tilted wooden hull half buried in the sand, mast snapped off
       const L = 9 + Math.floor(st.r * 5);
       for (let a = -L; a <= L; a++) {
         const w = a > L - 4 ? Math.max(0, 2 - (a - (L - 4))) : 2;
-        if (h(a, 0, 1) < 0.12) continue;   // gaps in the hull
+        if (h(a, 0, 1) < 0.12) continue;
         for (let b = -w; b <= w; b++) {
           const [px, pz] = rot(a, b), wall = Math.abs(b) === w;
           put(px, 0, pz, A.planks);
@@ -97,7 +151,6 @@ export function buildStructure(world, st) {
       break;
     }
     case 'ruins': {
-      // ocean ruins: a broken stone-brick room with mossy walls and a prismarine floor
       const R = 3 + Math.floor(st.r * 2);
       for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
         put(x, 0, z, h(x, z, 3) < 0.5 ? A.prismarine : A.stone_brick);
@@ -109,66 +162,181 @@ export function buildStructure(world, st) {
       break;
     }
     case 'monument': {
-      // ocean monument: a stepped prismarine temple with dark corner towers
       const H = 9;
       for (let l = 0; l <= H; l++) {
-        const sz = 15 - l;
+        const sz = 14 - l;
         for (let x = -sz; x <= sz; x++) for (let z = -sz; z <= sz; z++) {
           if (l > 0 && Math.max(Math.abs(x), Math.abs(z)) < sz - 1) continue;
           put(x, l, z, l % 3 === 2 ? A.dark_prismarine : A.prismarine);
         }
       }
-      for (const [a, b] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) box(a - 1, 0, b - 1, a + 1, 13, b + 1, (x, y) => (y > 11 ? A.glowstone : A.dark_prismarine));
+      for (const [a, b] of [[-13, -13], [13, -13], [-13, 13], [13, 13]]) box(a - 1, 0, b - 1, a + 1, 12, b + 1, (x, y) => (y > 10 ? A.glowstone : A.dark_prismarine));
       box(-3, H, -3, 3, H + 4, 3, (x, y, z) => (Math.abs(x) === 3 || Math.abs(z) === 3 ? A.prismarine : A.glowstone));
       break;
     }
-    case 'yacht': {
-      // white superyacht: pointed bow, dark hull band, stepped decks with tinted windows
-      const L = 9 + Math.floor(st.r * 9), Wd = 2 + (st.r > 0.5 ? 1 : 0);
-      for (let a = -L; a <= L; a++) {
-        const taper = a > L - 5 ? Math.max(0, Wd - (a - (L - 5))) : Wd;
-        for (let b = -taper; b <= taper; b++) {
-          const [px, pz] = rot(a, b);
-          put(px, 0, pz, A.wool_black); put(px, 1, pz, A.wool_white); put(px, 2, pz, A.wool_white);
-          if (Math.abs(b) < taper || a > L - 6) put(px, 2, pz, A.planks);
-        }
-      }
-      const decks = [[-L + 3, L - 7, 3], [-L + 5, L - 10, 4], [-L + 8, L - 13, 5]];
-      for (const [a0, a1, y] of decks) for (let a = a0; a <= a1; a++) for (let b = -Wd + 1; b <= Wd - 1; b++) {
-        const [px, pz] = rot(a, b), side = Math.abs(b) === Wd - 1 || a === a0 || a === a1;
-        put(px, y, pz, side && y < 5 && (a & 1) ? A.glass : A.wool_white);
-      }
-      break;
-    }
-    case 'cabin': {
-      box(-5, -5, -4, 5, 0, 4, A.cobble);
-      for (let y = 1; y <= 4; y++) for (let x = -4; x <= 4; x++) for (let z = -3; z <= 3; z++) {
-        const edge = Math.abs(x) === 4 || Math.abs(z) === 3;
-        if (!edge) continue;
-        const corner = Math.abs(x) === 4 && Math.abs(z) === 3;
-        const win = (y === 2 || y === 3) && !corner && (Math.abs(x) === 2 || z === 0);
-        put(...(st.dir ? [z, y, x] : [x, y, z]), corner ? A.pine : win ? A.glass : A.pine_planks);
-      }
-      for (let y = 1; y <= 2; y++) { const [a, b] = rot(0, -3); del(a, y, b); }
-      for (let l = 0; l <= 4; l++) for (let x = -5; x <= 5; x++) for (const z of [-4 + l, 4 - l]) put(...(st.dir ? [z, 5 + l, x] : [x, 5 + l, z]), A.jungle_planks);
-      for (let x = -4; x <= 4; x++) for (let z = -3 + 0; z <= 3; z++) if (Math.abs(z) <= 3) { /* interior stays empty */ }
-      box(...(st.dir ? [2, 5, 3, 2, 10, 3] : [3, 5, 2, 3, 10, 2]), A.cobble);
-      break;
-    }
     case 'boulder': {
-      const R = 2 + st.r * 2.5;
-      for (let y = -2; y <= R; y++) for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) {
+      const R = 2.2 + st.r * 2.8;
+      for (let y = -2; y <= R; y++) for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) {
         if (x * x + z * z + (y * 1.3) ** 2 > R * R + h(x, z, y) * 3) continue;
         const k = world.st, v = h(x, y, z);
         const t = k === 'desert' ? (v < 0.5 ? A.sandstone : A.desert_stone) : k === 'badlands' ? (v < 0.5 ? A.tc_orange : A.tc_red)
           : k === 'arctic' || k === 'peaks' ? (y >= R - 1 ? A.snow : v < 0.5 ? A.stone : A.cobble) : k === 'ocean' || k === 'shore' ? (v < 0.4 ? A.mossycobble : A.stone)
-          : v < 0.5 ? A.mossycobble : A.cobble;
+          : v < 0.55 ? A.mossycobble : A.cobble;
         put(x, y, z, t);
       }
       break;
     }
+    case 'rock_spire': {
+      // dramatic craggy alpine/taiga/coastal rock pinnacle
+      const H = 10 + Math.floor(st.r * 14), baseR = 3.2 + st.r * 2.2;
+      const snowTop = world.st === 'peaks' || world.st === 'arctic';
+      for (let y = -3; y <= H; y++) {
+        const f = Math.max(0, 1 - y / (H + 1));
+        const rr = baseR * Math.pow(f, 0.72);
+        const lim = Math.ceil(rr + 2);
+        for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
+          const n = h(x, z, y >> 1) * 1.4;
+          if (x * x + z * z > (rr + n) * (rr + n)) continue;
+          const v = h(x, y, z);
+          const t = snowTop && y >= H - 2 ? A.snow : v < 0.25 ? A.cobble : v < 0.45 && world.st !== 'peaks' ? A.mossycobble : A.stone;
+          put(x, y, z, t);
+        }
+      }
+      break;
+    }
+    case 'sea_stack': {
+      // coastal sea stack with mossy cap
+      const H = 9 + Math.floor(st.r * 11), baseR = 3.5 + st.r * 2.5;
+      for (let y = -6; y <= H; y++) {
+        const f = 1 - Math.max(0, y) / (H + 3);
+        const rr = baseR * (0.45 + 0.55 * f);
+        const lim = Math.ceil(rr + 2);
+        for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
+          if (x * x + z * z > (rr + h(x, z, y) * 1.2) ** 2) continue;
+          put(x, y, z, y === H ? A.grass : y < 1 ? A.mossycobble : h(x, y, z) < 0.25 ? A.cobble : A.stone);
+        }
+      }
+      break;
+    }
+    case 'mossy_arch': {
+      // natural mossy stone arch with hanging vines/leaves
+      const span = 5 + Math.floor(st.r * 3), H = 6 + Math.floor(st.r * 4);
+      const isCherry = world.st === 'cherry', isJungle = world.st === 'jungle';
+      for (let a = -span; a <= span; a++) {
+        const archY = Math.round(H * Math.cos((a / (span + 1)) * (Math.PI * 0.5)));
+        const pillar = Math.abs(a) >= span - 1;
+        const yMin = pillar ? -3 : Math.max(archY - 2, 2);
+        for (let y = yMin; y <= archY; y++) {
+          for (let b = -1; b <= 1; b++) {
+            if (Math.abs(b) === 1 && h(a, y, b) < 0.35) continue;
+            const [px, pz] = rot(a, b);
+            const v = h(a, y, b + 5);
+            const t = y === archY && v < 0.45 ? (isCherry ? A.moss : A.grass) : v < 0.5 ? A.mossycobble : A.stone;
+            put(px, y, pz, t);
+          }
+        }
+        if (!pillar && (isJungle || isCherry) && h(a, 2, 9) < 0.45) {
+          const [px, pz] = rot(a, h(a, 3, 9) < 0.5 ? -1 : 1);
+          const len = 2 + Math.floor(h(a, 4, 9) * 4);
+          for (let vy = 1; vy <= len; vy++) put(px, archY - 2 - vy, pz, isCherry ? A.cherry_leaves : A.vine);
+        }
+      }
+      break;
+    }
+    case 'fallen_giant': {
+      // massive hollow/mossy fallen ancient tree trunk
+      const L = 7 + Math.floor(st.r * 5);
+      const wood = world.st === 'taiga' ? A.pine : world.st === 'darkforest' ? A.darkoak : A.tree;
+      for (let a = -L; a <= L; a++) {
+        for (let b = -1; b <= 1; b++) {
+          for (let y = 0; y <= 1; y++) {
+            if (Math.abs(b) === 1 && y === 1 && h(a, b, y) < 0.4) continue;
+            const [px, pz] = rot(a, b);
+            put(px, y, pz, y === 1 && h(a, b, 7) < 0.3 ? A.moss : wood);
+          }
+        }
+      }
+      break;
+    }
+    case 'cherry_pond': {
+      // serene stone-ringed natural spring with cherry blossom lantern boulders
+      const R = 5;
+      for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
+        const d2 = x * x + z * z;
+        if (d2 <= 10) { put(x, -1, z, A.clay); put(x, 0, z, A.water); }
+        else if (d2 <= 22) {
+          const v = h(x, z, 2);
+          put(x, 0, z, v < 0.45 ? A.mossycobble : v < 0.75 ? A.stone : A.moss);
+          if (v < 0.28) put(x, 1, z, v < 0.14 ? A.mossycobble : A.cherry_leaves);
+        }
+      }
+      // small glowing shroomlight garden lantern on one rock
+      put(3, 1, 0, A.cobble); put(3, 2, 0, A.shroomlight); put(3, 3, 0, A.cherry_leaves);
+      break;
+    }
+    case 'shroom_grove': {
+      // dark forest cluster of 3 towering red & brown giant mushrooms on moss
+      const spots = [[0, 0, 7, true], [4, 2, 5, false], [-3, -2, 6, true]];
+      for (let s = 0; s < spots.length; s++) {
+        const [ox, oz, sh, isRed] = spots[s];
+        const hh = sh + Math.floor(h(s, 1, 3) * 3);
+        for (let y = -1; y < hh; y++) put(ox, y, oz, A.mush_stem);
+        const rad = isRed ? 2 : 3;
+        for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+          if (dx * dx + dz * dz > rad * rad + 1) continue;
+          put(ox + dx, hh, oz + dz, isRed ? A.mush_red : A.mush_brown);
+          if (isRed && (Math.abs(dx) === rad || Math.abs(dz) === rad)) put(ox + dx, hh - 1, oz + dz, A.mush_red);
+        }
+      }
+      break;
+    }
+    case 'hoodoo': {
+      // eroded badlands terracotta pillar with banded layers and wide caprock
+      const H = 12 + Math.floor(st.r * 10);
+      const bands = [A.tc_orange, A.tc_red, A.tc_yellow, A.tc_white, A.tc_orange, A.tc_brown, A.tc_red];
+      for (let y = -3; y <= H; y++) {
+        const waist = y > H * 0.4 && y < H * 0.78 ? 1.4 : y >= H * 0.78 ? 2.8 : 2.6 * (1 - y / (H * 1.8));
+        const lim = Math.ceil(waist + 1);
+        const bt = bands[((Math.floor(y / 2) % bands.length) + bands.length) % bands.length];
+        for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
+          if (x * x + z * z > (waist + h(x, z, y >> 1) * 0.7) ** 2) continue;
+          put(x, y, z, bt);
+        }
+      }
+      break;
+    }
+    case 'ice_arch': {
+      // sculpted arctic/peaks glacial blue-ice arch & crystal spikes
+      const span = 5 + Math.floor(st.r * 3), H = 8 + Math.floor(st.r * 5);
+      for (let a = -span; a <= span; a++) {
+        const archY = Math.round(H * Math.cos((a / (span + 1)) * (Math.PI * 0.5)));
+        const pillar = Math.abs(a) >= span - 1;
+        const yMin = pillar ? -3 : Math.max(archY - 2, 3);
+        for (let y = yMin; y <= archY + 1; y++) {
+          for (let b = -1; b <= 1; b++) {
+            if (Math.abs(b) === 1 && h(a, y, b) < 0.4) continue;
+            const [px, pz] = rot(a, b);
+            put(px, y, pz, y > archY ? A.snow : h(a, y, b) < 0.35 ? A.blue_ice : A.packed_ice);
+          }
+        }
+      }
+      break;
+    }
+    case 'basalt_cluster': {
+      // nether basalt columns with glowing magma/shroomlight core
+      for (let k = 0; k < 9; k++) {
+        const bx = Math.round((h(k, 1, 7) - 0.5) * 9), bz = Math.round((h(k, 2, 7) - 0.5) * 9);
+        const bh = 5 + Math.floor(h(k, 3, 7) * 14);
+        const rad = h(k, 4, 7) < 0.45 ? 1 : 0;
+        for (let y = -3; y <= bh; y++) for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+          if (Math.abs(dx) + Math.abs(dz) > rad) continue;
+          put(bx + dx, y, bz + dz, y === bh ? A.basalt_top : h(bx + dx, y, bz + dz) < 0.08 ? A.shroomlight : A.basalt);
+        }
+      }
+      put(0, 1, 0, A.glowstone);
+      break;
+    }
     case 'fossil': {
-      // half-buried bone ribs in the sand
       const L = 4 + Math.floor(st.r * 4);
       for (let a = -L; a <= L; a++) { const [px, pz] = rot(a, 0); put(px, 0, pz, A.silver_sand); }
       for (let a = -L + 1; a < L; a += 2) for (let b = -3; b <= 3; b++) {
@@ -178,7 +346,6 @@ export function buildStructure(world, st) {
       break;
     }
     case 'reef': {
-      // a large coral reef: several mounds of mixed coral blocks with branches
       const cs = [A.coral_pink, A.coral_yellow, A.coral_blue, A.coral_purple];
       for (let m = 0; m < 6; m++) {
         const mx = Math.round((h(m, 1, 9) - 0.5) * 16), mz = Math.round((h(m, 2, 9) - 0.5) * 16), R = 2 + h(m, 3, 9) * 2.5, ct = cs[Math.floor(h(m, 4, 9) * 4)];
@@ -206,7 +373,7 @@ export function buildStructure(world, st) {
         for (let x = -12; x <= 12; x++) for (let z = -12; z <= 12; z++) {
           const n = h(x, z, 0) * 1.6;
           if (x * x + z * z > (rr + n) * (rr + n)) continue;
-          put(x, y, z, y >= H - 1 ? A.snow : h(x, y, z) < 0.18 ? A.blue_ice : A.packed_ice);
+          put(x, y, z, y >= H - 1 ? A.snow : h(x, y, z) < 0.22 ? A.blue_ice : A.packed_ice);
         }
       }
       break;
@@ -228,10 +395,9 @@ export function buildStructure(world, st) {
       const H = 24 + Math.floor(st.r * 22);
       for (let y = -2; y < H; y++) {
         const w = Math.max(0, Math.round((1 - y / H) * 4.2));
-        for (let x = -w; x <= w; x++) for (let z = -w; z <= w; z++) if (x * x + z * z <= w * w + 0.5) put(x, y, z, h(x, z, y) < 0.08 ? A.glowstone : A.netherrack);
+        for (let x = -w; x <= w; x++) for (let z = -w; z <= w; z++) if (x * x + z * z <= w * w + 0.5) put(x, y, z, h(x, z, y) < 0.1 ? A.glowstone : A.netherrack);
       }
       for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) put(x, H, z, A.glowstone);
-      // lava fall pouring down one face
       const top = Math.floor(H * 0.75), side = Math.round((1 - top / H) * 4.2) + 1;
       const [fx, fz] = rot(0, side);
       for (let y = top; y >= -1; y--) put(fx, y, fz, A.lava);

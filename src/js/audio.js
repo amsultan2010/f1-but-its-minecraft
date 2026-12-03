@@ -11,59 +11,124 @@ function Res(f, q, sr){ // constant-peak band-pass biquad
 }
 Res.prototype.run=function(x){ const y=this.b0*x+this.b2*this.x2-this.a1*this.y1-this.a2*this.y2; this.x2=this.x1; this.x1=x; this.y2=this.y1; this.y1=y; return y; };
 const ERA = [
-  // 2026: 1.6 L turbo V6 (3 firings per rev), single exhaust after the turbine: deeper, gruff,
-  // high frequencies damped by the turbo, plus wastegate rasp, turbo whistle and MGU-K whine
-  { formants: [[160, 2.2, 1.0], [430, 3.0, 0.9], [980, 3.5, 0.55], [2100, 4.0, 0.25], [3600, 5.0, 0.08]],
-    comb: 3.3, combFb: -0.55, cylVar: [1, 0.86, 0.95, 1.06, 0.9, 1.0], jitter: 0.035, crack: 0.05, sat: 2.2,
-    lpLo: 900, lpHi: 4200, rasp: 0.22, turbo: 0.018, mguk: 0.032, gain: 2.0 },
-  // 2010: 2.4 L flat-plane V8 limited to 18,000 rpm (4 firings per rev), short open exhausts:
-  // the high, hard-edged scream
-  { formants: [[300, 2.0, 0.28], [900, 2.4, 0.8], [1900, 3.0, 1.0], [3300, 3.5, 0.6], [5200, 4.0, 0.25]],
-    comb: 1.9, combFb: -0.4, cylVar: [1, 0.97, 1.02, 0.96, 0.99, 1.03, 0.97, 1.0], jitter: 0.015, crack: 0.1, sat: 2.5,
-    lpLo: 1400, lpHi: 9000, rasp: 0.26, turbo: 0, mguk: 0, gain: 0.8 },
-  // 2006: first year of the 2.4 L V8, no rev limit (20,000 rpm): rawer and a touch brighter
-  { formants: [[290, 2.0, 0.3], [870, 2.4, 0.78], [2000, 3.0, 1.0], [3600, 3.5, 0.68], [5800, 4.0, 0.32]],
-    comb: 1.7, combFb: -0.4, cylVar: [1, 0.95, 1.03, 0.95, 0.99, 1.05, 0.96, 1.0], jitter: 0.02, crack: 0.13, sat: 2.8,
-    lpLo: 1600, lpHi: 10500, rasp: 0.3, turbo: 0, mguk: 0, gain: 0.72 },
+  // 2026: 1.6 L hybrid turbo V6 (3 firings per rev): deep punchy V6 body + crisp rev tone,
+  // dual-stage turbo spool + wastegate flutter on lift, and singing MGU-K harmonic whine
+  { formants: [[165, 2.1, 1.0], [450, 2.9, 0.92], [1050, 3.4, 0.62], [2250, 3.8, 0.32], [3850, 4.6, 0.12]],
+    harm: [0.16, 0.24, 0.14, 0.06, 0.0], cylOverride: 0,
+    comb: 3.25, combFb: -0.54, cylVar: [1, 0.87, 0.96, 1.06, 0.91, 1.0], jitter: 0.032, crack: 0.07, sat: 2.25,
+    lpLo: 980, lpHi: 4800, rasp: 0.24, turbo: 0.026, mguk: 0.038, gain: 1.95 },
+  // 2010: 2.4 L flat-plane V8 (18,000 rpm, 4 firings per rev): hard-edged screaming open exhaust
+  { formants: [[310, 2.0, 0.30], [920, 2.4, 0.85], [1950, 3.1, 1.05], [3450, 3.5, 0.68], [5400, 4.0, 0.30]],
+    harm: [0.05, 0.22, 0.20, 0.11, 0.04], cylOverride: 0,
+    comb: 1.88, combFb: -0.42, cylVar: [1, 0.97, 1.03, 0.96, 0.99, 1.03, 0.97, 1.0], jitter: 0.015, crack: 0.12, sat: 2.55,
+    lpLo: 1500, lpHi: 9400, rasp: 0.27, turbo: 0, mguk: 0, gain: 0.82 },
+  // 2006: high-rev V10 screamer (5 firings per rev feel, soaring harmonic trumpet choir up to 20,000 rpm)
+  { formants: [[340, 2.0, 0.28], [1080, 2.5, 0.86], [2250, 3.2, 1.08], [3950, 3.6, 0.76], [6100, 4.2, 0.36]],
+    harm: [0.03, 0.24, 0.22, 0.14, 0.10], cylOverride: 10,
+    comb: 1.58, combFb: -0.44, cylVar: [1, 0.96, 1.03, 0.95, 1.01, 0.98, 1.04, 0.96, 1.02, 0.99], jitter: 0.018, crack: 0.14, sat: 2.75,
+    lpLo: 1750, lpHi: 11200, rasp: 0.29, turbo: 0, mguk: 0, gain: 0.76 },
 ];
 class Eng {
   constructor(sr){
     this.sr=sr; this.seed=1234567; this.n=0;
     this.p={rpm:4000,load:0,cyl:6,era:0,boost:0,lim:0,gwF:0,gwA:0,vol:0,lp:1,rmax:12000};
     this.s={rpm:4000,load:0,boost:0,gwF:0,gwA:0,vol:0,lp:1};
-    this.fph=0; this.k=0; this.carry=0; this.cnt=0; this.env=0; this.pop=0;
+    this.fph=0; this.hph=0; this.k=0; this.carry=0; this.cnt=0; this.env=0;
+    this.pop=0; this.popF=0; this.crackleN=0; this.crackleWait=0;
+    this.shiftCut=0; this.shiftBark=0; this.bov=0; this.bovPh=0; this.prevLoad=0;
     this.lp1=0; this.lp2=0; this.hp=0; this.hpx=0; this.cr=0; this.crx=0; this.ni=0;
     this.tph=0; this.kph=0; this.gph=0; this.lastAmp=1;
     this.build(0);
   }
   rnd(){ this.seed=(this.seed*1664525+1013904223)>>>0; return this.seed/4294967296; }
   build(era){
-    this.era=era; const e=ERA[era]; this.e=e;
+    this.era=era; const e=ERA[era] || ERA[0]; this.e=e;
     this.res=e.formants.map(([f,q,g])=>{ const r=new Res(Math.min(f, this.sr*0.45), q, this.sr); r.g=g; return r; });
     this.comb=new Float32Array(Math.max(2, Math.round(e.comb*this.sr/1000))); this.ci=0;
   }
-  setParams(d){ const era=d.era; Object.assign(this.p,d); if(era!==undefined && era!==this.era) this.build(era); }
+  triggerShift(dir, intensity){
+    const k = Math.max(0.25, Math.min(1.5, intensity || 1));
+    if (dir > 0) {
+      // Crisp upshift ignition cut (~28ms) followed by exhaust bark
+      this.shiftCut = Math.round(this.sr * 0.028);
+      this.shiftBark = 0.85 * k;
+    } else if (dir < 0) {
+      // Downshift overrun crackle cluster
+      this.pop = Math.max(this.pop, 0.75 * k);
+      this.crackleN = Math.max(this.crackleN, 3 + Math.floor(this.rnd() * 3));
+      this.crackleWait = Math.round(this.sr * (0.022 + this.rnd() * 0.025));
+    }
+  }
+  setParams(d){
+    const era=d.era;
+    const prevL = this.p.load;
+    Object.assign(this.p, d);
+    if (era !== undefined && era !== this.era) this.build(era);
+    if (d.shift) {
+      this.triggerShift(d.shift, d.shiftInt || 1);
+      this.p.shift = 0;
+    }
+    // Detect sudden throttle lift at high RPM -> overrun crackles + turbo wastegate flutter
+    const rn = this.s.rpm / Math.max(1000, this.p.rmax);
+    if (d.load !== undefined && prevL - d.load > 0.35 && rn > 0.45) {
+      if (this.e.turbo > 0 && this.s.boost > 0.35) this.bov = Math.min(1, this.s.boost);
+      if (this.crackleN === 0) {
+        this.crackleN = 2 + Math.floor(this.rnd() * 4);
+        this.crackleWait = Math.round(this.sr * (0.03 + this.rnd() * 0.04));
+      }
+    }
+    this.prevLoad = this.p.load;
+  }
   sample(){
     const p=this.p, s=this.s, e=this.e, sr=this.sr;
-    s.rpm += (p.rpm - s.rpm) * 0.004; s.load += (p.load - s.load) * 0.004; s.boost += (p.boost - s.boost) * 0.002;
+    s.rpm += (p.rpm - s.rpm) * 0.004; s.load += (p.load - s.load) * 0.004; s.boost += (p.boost - s.boost) * 0.0025;
     s.gwF += (p.gwF - s.gwF) * 0.01; s.gwA += (p.gwA - s.gwA) * 0.003; s.vol += (p.vol - s.vol) * 0.003; s.lp += (p.lp - s.lp) * 0.002;
-    const load=s.load, nC=p.cyl, rn=s.rpm/p.rmax;
-    // ---- combustion pulses (fractional timing, so the pitch is clean even at 1,300 Hz)
+    const load=s.load, nC=e.cylOverride || p.cyl, rn=s.rpm/Math.max(1000, p.rmax);
+    // ---- upshift ignition cut envelope
+    let cutMul = 1;
+    if (this.shiftCut > 0) {
+      this.shiftCut--;
+      cutMul = 0.14;
+      if (this.shiftCut === 0 && this.shiftBark > 0) {
+        this.pop = Math.max(this.pop, this.shiftBark);
+        this.shiftBark = 0;
+      }
+    }
+    // ---- combustion pulses (fractional timing, so the pitch is clean even at 1,600 Hz)
     const fireHz = s.rpm/60*nC/2;
     const inc = fireHz/sr;
     let x = this.carry; this.carry = 0;
     this.fph += inc;
     if (this.fph >= 1) {
       this.fph -= 1;
-      const frac = this.fph/inc;               // how far past the firing point this sample is
+      const frac = this.fph/inc;
       this.k = (this.k+1) % nC; this.cnt++;
-      const cut = p.lim && (this.cnt % 3) !== 0;
-      const strength = cut ? 0.06 : (0.22 + 0.78*load);
-      let a = e.cylVar[this.k % e.cylVar.length] * strength * (1 + e.jitter*(this.rnd()*2-1));
+      const cut = (p.lim && (this.cnt % 3) !== 0) || cutMul < 0.5;
+      const strength = cut ? 0.07 : (0.22 + 0.78*load);
+      const a = e.cylVar[this.k % e.cylVar.length] * strength * (1 + e.jitter*(this.rnd()*2-1));
       this.lastAmp = a;
       x += a*(1-frac); this.carry = a*frac;
       // overrun: unburnt fuel popping in the exhaust after lifting at high rpm
-      if (load < 0.06 && rn > 0.45 && this.rnd() < 0.02) this.pop = 0.5 + this.rnd()*0.8;
+      if (load < 0.08 && rn > 0.44 && this.rnd() < 0.025) this.pop = Math.max(this.pop, 0.55 + this.rnd()*0.8);
+    }
+    // ---- phase-locked multi-harmonic oscillator bank (band-limited below Nyquist)
+    this.hph += inc; if (this.hph >= 1) this.hph -= 1;
+    const hm = e.harm, nyq = sr * 0.42;
+    const ph1 = this.hph * 6.2831853;
+    let ho = Math.sin(ph1 * 0.5) * hm[0];
+    if (fireHz < nyq)       ho += Math.sin(ph1) * hm[1];
+    if (fireHz * 2 < nyq)   ho += Math.sin(ph1 * 2) * hm[2];
+    if (fireHz * 3 < nyq)   ho += Math.sin(ph1 * 3) * hm[3];
+    if (fireHz * 1.25 < nyq && hm[4] > 0) ho += Math.sin(ph1 * 1.25) * hm[4];
+    x += ho * (0.22 + 0.78 * load) * cutMul * 0.36;
+    // ---- scheduled downshift / overrun crackle bursts
+    if (this.crackleN > 0) {
+      this.crackleWait--;
+      if (this.crackleWait <= 0) {
+        this.pop = Math.max(this.pop, 0.5 + this.rnd() * 0.75);
+        this.crackleN--;
+        this.crackleWait = Math.round(sr * (0.025 + this.rnd() * 0.055));
+      }
     }
     // ---- exhaust: formant bank + pipe comb
     let y = 0;
@@ -71,25 +136,42 @@ class Eng {
     // sharp edge of each pulse (the metallic crack of an open exhaust)
     const cr = x - this.crx; this.crx = x; y += cr*e.crack*(0.4+0.6*load);
     const ci=this.ci, d=this.comb[ci]; this.comb[ci] = y + d*e.combFb; this.ci = (ci+1) % this.comb.length;
-    y = y*0.75 + d*0.45;
+    y = y*0.76 + d*0.44;
     // intake roar: noise breathing with the firing pulses
     this.ni += 0.5*((this.rnd()*2-1) - this.ni);
     this.env += 0.02*(Math.abs(x)*40 - this.env);
     y += this.ni*Math.min(1,this.env)*e.rasp*(0.3+0.7*load)*(0.4+0.6*rn);
-    if (this.pop > 0.001) { y += this.pop*(this.rnd()*2-1)*0.8; this.pop *= 0.996; }
+    // crisp resonant exhaust pop/crackle
+    if (this.pop > 0.001) {
+      const pn = (this.rnd()*2-1);
+      this.popF += 0.35 * (pn - this.popF);
+      y += (pn * 0.55 + this.popF * 0.9) * this.pop * 0.85;
+      this.pop *= 0.9935;
+    }
     // ---- saturation and tone: brighter and harder with load and rpm
     const dr = e.sat*(0.6 + 0.6*load);
     y = Math.tanh(y*2.2*dr)/Math.tanh(dr);
-    const fc = (e.lpLo + (e.lpHi - e.lpLo)*Math.pow(0.35*load + 0.65*rn, 1.2))*(0.75 + 0.25*s.lp);
+    const fc = (e.lpLo + (e.lpHi - e.lpLo)*Math.pow(0.35*load + 0.65*rn, 1.15))*(0.75 + 0.25*s.lp);
     const a1 = 1 - Math.exp(-6.2831853*Math.min(fc, sr*0.45)/sr);
     this.lp1 += a1*(y - this.lp1); this.lp2 += a1*(this.lp1 - this.lp2);
     y = this.lp2;
-    // ---- turbo whistle, MGU-K whine, straight-cut gear whine
-    const tf = 2600 + 7000*s.boost*rn;
-    this.tph += tf/sr; if(this.tph>1)this.tph-=1;
-    y += Math.sin(this.tph*6.2831853)*s.boost*e.turbo;
-    const kf = s.rpm/60*7.5; this.kph += kf/sr; if(this.kph>1)this.kph-=1;
-    y += (Math.sin(this.kph*6.2831853) + 0.3*Math.sin(this.kph*12.566))*e.mguk*(0.2+0.8*load);
+    // ---- turbo whistle + wastegate flutter, MGU-K whine, straight-cut gear whine
+    if (e.turbo > 0) {
+      const tf = 2700 + 7400*s.boost*rn;
+      this.tph += tf/sr; if(this.tph>1)this.tph-=1;
+      y += (Math.sin(this.tph*6.2831853) + 0.35*Math.sin(this.tph*9.424778))*s.boost*e.turbo;
+      if (this.bov > 0.004) {
+        this.bovPh += 19 / sr; if (this.bovPh > 1) this.bovPh -= 1;
+        const flut = 0.5 + 0.5 * Math.sin(this.bovPh * 6.2831853);
+        y += this.ni * this.bov * flut * 0.12;
+        this.bov *= 0.9997;
+      }
+    }
+    if (e.mguk > 0) {
+      const kf = s.rpm/60*(load > 0.15 ? 7.5 : 6.8);
+      this.kph += kf/sr; if(this.kph>1)this.kph-=1;
+      y += (Math.sin(this.kph*6.2831853) + 0.32*Math.sin(this.kph*12.566) + 0.12*Math.sin(this.kph*18.85))*e.mguk*(0.24+0.76*load);
+    }
     this.gph += s.gwF/sr; if(this.gph>1)this.gph-=1;
     y += Math.sin(this.gph*6.2831853)*s.gwA;
     // DC block
@@ -109,7 +191,13 @@ registerProcessor('eng-proc', EngProc);
 `;
 
 export class Audio {
-  constructor() { this.ctx = null; this.ready = false; this.muted = false; this.vol = 0.8; this.level = 1; this._init = null; }
+  constructor() {
+    this.ctx = null; this.ready = false; this.muted = false;
+    this.vol = 0.8; this.level = 1; this._rawVol = 1; this._init = null;
+    // Preallocated worklet message object (zero GC in update loop)
+    this._engMsg = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0, lp: 1 };
+    this._shiftMsg = { shift: 0, shiftInt: 1 };
+  }
   init() {
     if (this._init) return this._init;
     this._init = this._doInit();
@@ -148,19 +236,34 @@ export class Audio {
       s.connect(fl); fl.connect(g); g.connect(this.master); s.start();
       return { g, fl };
     };
-    this.wind = noise('bandpass', 500, 0.5);
+    // Aerodynamic wind rush (low cockpit buffet + high-speed air hiss)
+    this.wind = noise('bandpass', 420, 0.55);
+    this.windHi = noise('bandpass', 1500, 0.75);
+    // Tyre scrub (early slip grain) + dual-resonance tyre squeal
+    this.scrub = noise('bandpass', 520, 1.6);
     this.squeal = noise('bandpass', 1150, 9);
     this.squeal2 = noise('bandpass', 1650, 12);
+    // Surface rumble (off-track gravel/grass) & tarmac road hum
     this.rumble = noise('lowpass', 260, 0.7);
     this.road = noise('lowpass', 140, 0.9);
+    // Kerb rumble thump: speed-locked periodic thump oscillator + lowpass impact body
+    const kOsc = ctx.createOscillator(); kOsc.type = 'sawtooth'; kOsc.frequency.value = 32;
+    const kLp = ctx.createBiquadFilter(); kLp.type = 'lowpass'; kLp.frequency.value = 155; kLp.Q.value = 1.6;
+    const kG = ctx.createGain(); kG.gain.value = 0;
+    kOsc.connect(kLp); kLp.connect(kG); kG.connect(this.master); kOsc.start();
+    this.kerb = { osc: kOsc, fl: kLp, g: kG };
+    this.kerbNoise = noise('bandpass', 190, 1.1);
     this.noiseBuf = nb;
     this.ready = true;
     if (this.pendingEra) this.post(this.pendingEra);
   }
   resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume(); }
-  setMuted(m) { this.muted = m; this._apply(); }
+  setMuted(m) { this.muted = !!m; this._apply(); }
+  getMuted() { return this.muted; }
+  toggleMute() { this.setMuted(!this.muted); return this.muted; }
   // overall volume 0..1 (the slider); squared so the low end of the slider stays usable
-  setVolume(v) { this.level = Math.max(0, Math.min(1, v)) ** 2; this._apply(); }
+  setVolume(v) { const c = Math.max(0, Math.min(1, v)); this._rawVol = c; this.level = c * c; this._apply(); }
+  getVolume() { return this._rawVol; }
   _apply() {
     const t = this.ctx ? this.ctx.currentTime : 0;
     if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : this.vol * this.level, t, 0.02);
@@ -171,20 +274,77 @@ export class Audio {
     if (!this.ready) { this.pendingEra = d; return; }
     this.post(d);
   }
+  // Optional direct kerb rumble setter (also supported via st.kerb / st.onKerb in update)
+  setKerb(intensity = 0, speed = 0) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    const k = Math.max(0, Math.min(1, intensity)) * Math.min(1, speed / 8);
+    // Kerb rib cadence scales with speed (~16..58 Hz)
+    const freq = Math.max(14, Math.min(62, speed * 0.95));
+    this.kerb.osc.frequency.setTargetAtTime(freq, t, 0.03);
+    this.kerb.fl.frequency.setTargetAtTime(120 + Math.min(140, speed * 1.8), t, 0.04);
+    this.kerb.g.gain.setTargetAtTime(k * 0.42, t, 0.025);
+    this.kerbNoise.g.gain.setTargetAtTime(k * 0.34, t, 0.025);
+  }
+  // Dedicated gear shift hook: triggers worklet ignition-cut bark / downshift crackle + mechanical snap
+  shift(dir = 'up', intensity = 1) {
+    if (!this.ready) return;
+    const isDown = dir === 'down' || dir === -1;
+    this._shiftMsg.shift = isDown ? -1 : 1;
+    this._shiftMsg.shiftInt = intensity;
+    this.post(this._shiftMsg);
+    this.click((isDown ? 0.18 : 0.14) * intensity, isDown ? 1450 : 2150);
+  }
   update(st) {
     if (!this.ready) return;
     const t = this.ctx.currentTime;
-    this.post({ rpm: st.rpm, load: st.load, boost: st.boost, lim: st.lim ? 1 : 0, gwF: st.gwF, gwA: st.gwA, vol: st.vol, lp: st.lp });
+    const m = this._engMsg;
+    m.rpm = st.rpm; m.load = st.load; m.boost = st.boost; m.lim = st.lim ? 1 : 0;
+    m.gwF = st.gwF; m.gwA = st.gwA; m.vol = st.vol; m.lp = st.lp;
+    this.post(m);
     this.engEQ.gain.setTargetAtTime(st.lp > 0.9 ? 6 : 3, t, 0.2);
-    const sp = st.speed;
-    this.wind.g.gain.setTargetAtTime(Math.min(0.45, sp * sp / 10000) * st.windMul, t, 0.05);
-    this.wind.fl.frequency.setTargetAtTime(300 + sp * 12, t, 0.1);
-    this.road.g.gain.setTargetAtTime(Math.min(0.25, sp / 300) * (st.onPath ? 1 : 0), t, 0.08);
-    const sq = Math.max(0, st.slip - 1.05) * (st.onPath ? 1 : 0.15) * Math.min(1, sp / 6);
-    this.squeal.g.gain.setTargetAtTime(Math.min(0.2, sq * 0.2), t, 0.03);
-    this.squeal2.g.gain.setTargetAtTime(Math.min(0.1, sq * 0.08), t, 0.03);
-    this.squeal.fl.frequency.setTargetAtTime(1000 + Math.min(500, sq * 300), t, 0.05);
+
+    const sp = st.speed || 0;
+    const wm = st.windMul !== undefined ? st.windMul : 1;
+    // Dual-band aerodynamic wind rush (low buffeting + high-speed air hiss)
+    this.wind.g.gain.setTargetAtTime(Math.min(0.42, sp * sp / 10500) * wm, t, 0.05);
+    this.wind.fl.frequency.setTargetAtTime(280 + sp * 10, t, 0.1);
+    const hiSpd = Math.max(0, sp - 24);
+    this.windHi.g.gain.setTargetAtTime(Math.min(0.22, hiSpd * hiSpd / 16000) * wm, t, 0.06);
+    this.windHi.fl.frequency.setTargetAtTime(1250 + sp * 14, t, 0.1);
+
+    // Road surface hum
+    this.road.g.gain.setTargetAtTime(Math.min(0.24, sp / 300) * (st.onPath ? 1 : 0), t, 0.08);
+
+    // Proportional tyre scrub (early slip) + dual-resonance tyre squeal (heavy slip/lockup)
+    const slip = st.slip || 0;
+    const spdGate = Math.min(1, sp / 6);
+    const tarmac = st.onPath ? 1 : 0.15;
+    const sc = Math.max(0, slip - 0.65) * tarmac * spdGate;
+    this.scrub.g.gain.setTargetAtTime(Math.min(0.24, sc * 0.22), t, 0.035);
+    this.scrub.fl.frequency.setTargetAtTime(460 + Math.min(340, sc * 260), t, 0.05);
+    const sq = Math.max(0, slip - 1.0) * tarmac * spdGate;
+    this.squeal.g.gain.setTargetAtTime(Math.min(0.22, sq * 0.2), t, 0.03);
+    this.squeal2.g.gain.setTargetAtTime(Math.min(0.11, sq * 0.085), t, 0.03);
+    this.squeal.fl.frequency.setTargetAtTime(1020 + Math.min(520, sq * 310), t, 0.05);
+    this.squeal2.fl.frequency.setTargetAtTime(1620 + Math.min(480, sq * 260), t, 0.05);
+
+    // Off-track gravel/grass rumble
     this.rumble.g.gain.setTargetAtTime(st.offroad ? Math.min(0.9, sp / 30) : 0, t, 0.05);
+
+    // Kerb rumble thump (supports st.kerb 0..1 or boolean st.onKerb)
+    const kerbAmt = st.kerb !== undefined ? st.kerb : (st.onKerb ? 1 : 0);
+    if (kerbAmt > 0.01) {
+      const k = Math.min(1, kerbAmt) * Math.min(1, sp / 8);
+      const freq = Math.max(14, Math.min(62, sp * 0.95));
+      this.kerb.osc.frequency.setTargetAtTime(freq, t, 0.03);
+      this.kerb.fl.frequency.setTargetAtTime(120 + Math.min(140, sp * 1.8), t, 0.04);
+      this.kerb.g.gain.setTargetAtTime(k * 0.42, t, 0.025);
+      this.kerbNoise.g.gain.setTargetAtTime(k * 0.34, t, 0.025);
+    } else {
+      this.kerb.g.gain.setTargetAtTime(0, t, 0.03);
+      this.kerbNoise.g.gain.setTargetAtTime(0, t, 0.03);
+    }
   }
   thump(strength) {
     if (!this.ready) return;
