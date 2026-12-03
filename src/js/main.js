@@ -709,12 +709,60 @@ function showScreen(name) {
   if (name === 'tracks') renderTracks();
   if (name === 'garage') { renderGarage(); prefetchMenuCars(); }
   if (name === 'options') renderOptions();
-  menuT = 0;
+  if (name !== 'title') menuT = 0;
 }
 function updateTitleSel() {
-  const t = teamOf();
+  const t = teamOf(), B = BIOMES[sel.biome];
   $('selSw').style.background = `linear-gradient(135deg, ${t.base} 60%, ${t.accent} 60%)`;
-  $('selTxt').textContent = `${sel.era} ${t.name} · ${BIOMES[sel.biome].circuit} - ${BIOMES[sel.biome].name}`;
+  $('selTxt').textContent = `${sel.era} ${t.name} #${t.num} · ${B.circuit} (${B.name})`;
+  const qtBiome = $('qtBiome');
+  if (qtBiome) {
+    qtBiome.textContent = B.name;
+    $('qtName').textContent = B.circuit;
+    $('qtDist').textContent = (TRACKS[sel.biome].length * 8 / 1000).toFixed(1) + ' km';
+    $('qtCarLbl').textContent = `${t.name} #${t.num}`;
+    const erasEl = $('qtEras');
+    erasEl.innerHTML = '';
+    for (const e of ERA_ORDER) {
+      const b = document.createElement('button');
+      b.className = 'qera' + (sel.era === e ? ' sel' : '');
+      b.textContent = e;
+      b.onclick = async () => {
+        if (sel.era === e) return;
+        sel.era = e; sel.team = 0; store.set('era', e); store.set('team', 0);
+        updateTitleSel();
+        await ensureCar();
+        if (world && car) placeCarAt(world.track.N - 30);
+      };
+      erasEl.appendChild(b);
+    }
+    const carsEl = $('qtCars');
+    carsEl.innerHTML = '';
+    ERAS[sel.era].teams.forEach((tm, idx) => {
+      const b = document.createElement('button');
+      b.className = 'qcar' + (sel.team === idx ? ' sel' : '');
+      b.style.background = `linear-gradient(135deg, ${tm.base} 62%, ${tm.accent} 62%)`;
+      b.title = `${sel.era} ${tm.name} #${tm.num}`;
+      const n = document.createElement('span'); n.className = 'qnum'; n.textContent = tm.num;
+      b.appendChild(n);
+      b.onclick = async () => {
+        if (sel.team === idx) return;
+        sel.team = idx; store.set('team', idx);
+        updateTitleSel();
+        await ensureCar();
+        if (world && car) placeCarAt(world.track.N - 30);
+      };
+      carsEl.appendChild(b);
+    });
+  }
+}
+function stepBiome(dir) {
+  const idx = BIOME_ORDER.indexOf(sel.biome);
+  const next = BIOME_ORDER[(idx + dir + BIOME_ORDER.length) % BIOME_ORDER.length];
+  if (next === sel.biome) return;
+  sel.biome = next; store.set('biome', next);
+  updateTitleSel();
+  switchWorld();
 }
 const fmt = (t) => { if (t == null) return '–:––.–––'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); };
 const bestTimes = store.get('best', {});
@@ -724,11 +772,12 @@ function renderTracks() {
   for (const k of BIOME_ORDER) {
     const B = BIOMES[k];
     const r = document.createElement('button'); r.className = 'wrow' + (sel.biome === k ? ' sel' : '');
+    const bIdx = BIOME_ORDER.indexOf(k);
     let ic;
-    if (thumbsOk) {
+    if (thumbsOk && thumbsImg.width >= (bIdx + 1) * THUMB) {
       ic = document.createElement('canvas'); ic.width = ic.height = THUMB;
-      ic.getContext('2d').drawImage(thumbsImg, BIOME_ORDER.indexOf(k) * THUMB, 0, THUMB, THUMB, 0, 0, THUMB, THUMB);
-    } else ic = tileCanvas(A[B.icon], 4);
+      ic.getContext('2d').drawImage(thumbsImg, bIdx * THUMB, 0, THUMB, THUMB, 0, 0, THUMB, THUMB);
+    } else ic = tileCanvas(A[B.icon] ?? A.stone, 4);
     ic.className = 'px';
     const best = Object.entries(bestTimes).filter(([key]) => key.startsWith(k + '|')).sort((a, b) => a[1] - b[1])[0];
     const tx = document.createElement('div');
@@ -873,7 +922,7 @@ function applyQuality() {
   if (probe && probe.size !== psz) { probe.rt.dispose(); probe = null; }
   if (Q.probe && !probe) { probe = new EnvProbe(renderer, psz); probe.size = psz; }
   if (!Q.probe && probe) { probe.rt.dispose(); probe = null; }
-  car?.setEnv(getStudioEnv()); carStudio();
+  car?.setEnv?.(getBiomeEnv()); carStudio();
   post.ao = Q.ao; post.fx = Q.fx;
   if (Q.fx) sharedUniforms.uBump.value = Q.fx.bump;
   swapBlockMats();
@@ -936,6 +985,9 @@ $('bTracks').onclick = () => showScreen('tracks');
 $('bGarage').onclick = () => showScreen('garage');
 $('bOptions').onclick = () => { optionsReturn = 'title'; $('options').classList.remove('ingame'); showScreen('options'); };
 $('bControls').onclick = () => showScreen('controls');
+if ($('qtPrev')) $('qtPrev').onclick = () => stepBiome(-1);
+if ($('qtNext')) $('qtNext').onclick = () => stepBiome(1);
+if ($('qtPill')) $('qtPill').onclick = () => showScreen('tracks');
 $('tRace').onclick = () => startRace();
 $('tBack').onclick = () => showScreen('title');
 $('gRace').onclick = () => startRace();
@@ -1600,6 +1652,8 @@ function simulate(dt) {
   pushAudio(I);
   for (const e of veh.events) {
     if (e === 'up' || e === 'down') {
+      if (e === 'up') camState.shiftKick = Math.min(1.0, camState.shiftKick + 0.85);
+      else camState.shiftKick = Math.max(-0.5, camState.shiftKick - 0.35);
       if (typeof audio.shift === 'function') audio.shift(e);
       else audio.click(sel.era === '2026' ? 0.12 : 0.2, sel.era === '2026' ? 2200 : 1500);
     }
@@ -1612,11 +1666,13 @@ function pushAudio(I) {
   const offroad = veh.offTrack != null ? veh.offTrack : (!sC.path && sC.d > world.hw + 1);
   const gR = veh.gear > 0 ? veh.ratios[veh.gear - 1] : veh.ratios[0];
   const onboard = settings.cam >= 2;
+  const tun = curBiome?.tunnel;
+  const inTunnel = !!(tun && lap.curS >= tun[0] && lap.curS <= tun[1]);
   audio.update({
     rpm: veh.rpm, load: clamp(I.thr * (1 - veh.tcCut) * (veh.shiftT > 0 ? 0.3 : 1), 0, 1), boost: veh.boost, lim: veh.limiter,
     gwF: Math.abs(veh.wr) / (2 * Math.PI) * gR * 28, gwA: (sel.era === '2026' ? 0.012 : 0.016) * Math.min(1, spd / 15),
     vol: 0.9, lp: onboard ? 1.0 : 0.7, speed: spd, windMul: onboard ? 1 : 0.6, slip: veh.slipRatio ?? Math.max(veh.slipF, veh.slipR),
-    onPath: sC.path !== false, offroad, kerb: veh.kerbIntensity || 0, onKerb: !!veh.onKerb,
+    onPath: sC.path !== false, offroad, kerb: veh.kerbIntensity || 0, onKerb: !!veh.onKerb, inTunnel,
   });
 }
 // points along the track ahead of the car: the next ~4 s of driving (160-360 m)
