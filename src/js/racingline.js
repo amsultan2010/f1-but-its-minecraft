@@ -5,14 +5,44 @@ import * as THREE from 'three';
 import { Vehicle } from './physics.js';
 
 // ---------------------------------------------------------------- path
-// Minimum-curvature line: minimise the sum of squared second differences of the path
-// p_j = c_j + n_j * o_j subject to |o_j| <= lim. Solved exactly per coordinate (projected
-// Gauss-Seidel) on a coarse-to-fine grid so long corners converge (32 m -> 16 -> 8 -> 4 m).
-function solveOffsets(cx, cz, nx, nz, lim, o, sweeps) {
+// True minimum-curvature F1 racing line with arc-length IRLS weighting and late-apex bias.
+// Minimises sum_j w_j * ||p_{j-1} - 2*p_j + p_{j+1}||^2 subject to |o_j| <= lim, where
+// w_j = (ds_avg / ds_j)^3 * exitBias_j converts positional 2nd-differences into true
+// integrated squared curvature (kappa^2 * ds) and subtly favours straighter corner exits
+// (late apex on hairpins, symmetric minimum-curvature through fast sweepers & chicanes).
+function solveOffsets(cx, cz, nx, nz, lim, o, sweeps, exitBias) {
   const M = cx.length;
-  for (let it = 0; it < sweeps; it++) {
+  const w = new Float64Array(M);
+  w.fill(1);
+  // Precompute nominal chord length for weight normalisation
+  let dsNom = 0;
+  for (let j = 0; j < M; j++) {
+    const jp1 = j + 1 < M ? j + 1 : 0;
+    dsNom += Math.hypot(cx[jp1] - cx[j], cz[jp1] - cz[j]);
+  }
+  dsNom = Math.max(0.5, dsNom / M);
+
+  const updateWeights = () => {
     for (let j = 0; j < M; j++) {
-      // second-difference residuals at j-1, j, j+1 without o_j's own contribution (unrolled, zero-GC)
+      const jm1 = j >= 1 ? j - 1 : M - 1;
+      const jp1 = j + 1 < M ? j + 1 : 0;
+      const px = cx[j] + nx[j] * o[j], pz = cz[j] + nz[j] * o[j];
+      const pmx = cx[jm1] + nx[jm1] * o[jm1], pmz = cz[jm1] + nz[jm1] * o[jm1];
+      const ppx = cx[jp1] + nx[jp1] * o[jp1], ppz = cz[jp1] + nz[jp1] * o[jp1];
+      const ds = 0.5 * (Math.hypot(px - pmx, pz - pmz) + Math.hypot(ppx - px, ppz - pz));
+      const ratio = dsNom / Math.max(dsNom * 0.45, ds);
+      const wArc = Math.min(3.2, Math.max(0.35, ratio * ratio * ratio));
+      w[j] = wArc * (exitBias ? exitBias[j] : 1);
+    }
+  };
+
+  // Projected SOR (omega = 1.25 accelerates biharmonic convergence safely with box bounds)
+  const omega = 1.25;
+  const reweightEvery = Math.max(80, Math.floor(sweeps / 6));
+  updateWeights();
+  for (let it = 0; it < sweeps; it++) {
+    if (it > 0 && it % reweightEvery === 0) updateWeights();
+    for (let j = 0; j < M; j++) {
       const jm2 = j >= 2 ? j - 2 : j - 2 + M;
       const jm1 = j >= 1 ? j - 1 : M - 1;
       const jp1 = j + 1 < M ? j + 1 : 0;
@@ -30,18 +60,74 @@ function solveOffsets(cx, cz, nx, nz, lim, o, sweeps) {
       const r0p = cxj - 2 * cx[jp1] + cx[jp2] - 2 * nx[jp1] * op1 + nx[jp2] * op2;
       const r1p = czj - 2 * cz[jp1] + cz[jp2] - 2 * nz[jp1] * op1 + nz[jp2] * op2;
 
-      const num = (r0m - 2 * r0c + r0p) * nxj + (r1m - 2 * r1c + r1p) * nzj;
-      const v = -num / 6;
+      const wm = w[jm1], wc = w[j], wp = w[jp1];
+      const num = (wm * r0m - 2 * wc * r0c + wp * r0p) * nxj + (wm * r1m - 2 * wc * r1c + wp * r1p) * nzj;
+      const den = wm + 4 * wc + wp;
+      const gs = -num / den;
+      const v = o[j] + omega * (gs - o[j]);
       o[j] = v > lim ? lim : v < -lim ? -lim : v;
     }
   }
 }
+
+// Monotone cubic Hermite (Fritsch-Carlson) interpolation on a periodic grid.
+// Never overshoots [-lim, +lim], eliminating hard-clip kinks at apex/wall touches.
+function interpPeriodicMonotone(o, M, out, N, lim) {
+  const m = new Float64Array(M);
+  for (let j = 0; j < M; j++) {
+    const jm = j > 0 ? j - 1 : M - 1;
+    const jp = j + 1 < M ? j + 1 : 0;
+    const d0 = o[j] - o[jm];
+    const d1 = o[jp] - o[j];
+    if (d0 * d1 <= 0) {
+      m[j] = 0;
+    } else {
+      // harmonic mean preserves monotonicity and C1 smoothness
+      m[j] = (2 * d0 * d1) / (d0 + d1);
+    }
+  }
+  for (let i = 0; i < N; i++) {
+    const f = (i * M) / N;
+    const j = Math.floor(f);
+    const t = f - j;
+    const j0 = j % M;
+    const j1 = (j + 1) % M;
+    const t2 = t * t, t3 = t2 * t;
+    const h00 = 2 * t3 - 3 * t2 + 1;
+    const h10 = t3 - 2 * t2 + t;
+    const h01 = -2 * t3 + 3 * t2;
+    const h11 = t3 - t2;
+    const v = h00 * o[j0] + h10 * m[j0] + h01 * o[j1] + h11 * m[j1];
+    out[i] = v > lim ? lim : v < -lim ? -lim : v;
+  }
+}
+
 export function computeRacingLine(track, halfW, margin = 1.35) {
-  const N = track.N, lim = halfW - margin;
+  const N = track.N;
+  const lim = Math.max(0.5, halfW - margin);
+  // Precompute centerline absolute curvature for late-apex exit bias on tight corners
+  const cK = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const a = (i - 8 + N) % N, b = (i + 8) % N;
+    const ax = track.X[a] - track.X[i], az = track.Z[a] - track.Z[i];
+    const bx = track.X[b] - track.X[i], bz = track.Z[b] - track.Z[i];
+    const cr = ax * bz - az * bx;
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz), lc = Math.hypot(track.X[b] - track.X[a], track.Z[b] - track.Z[a]);
+    cK[i] = Math.abs(2 * cr) / Math.max(1e-6, la * lb * lc);
+  }
+  // Smooth centerline curvature so exit-bias is clean and gentle
+  const cKs = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    let s = 0;
+    for (let k = -6; k <= 6; k++) s += cK[(i + k + N) % N];
+    cKs[i] = s / 13;
+  }
+
   let prev = null, prevM = 0;
-  for (const D of [32, 16, 8, 4]) {
-    const M = Math.floor(N / D);
-    const cx = new Float64Array(M), cz = new Float64Array(M), nx = new Float64Array(M), nz = new Float64Array(M), o = new Float64Array(M);
+  for (const D of [32, 16, 8, 4, 2]) {
+    const M = Math.max(16, Math.floor(N / D));
+    const cx = new Float64Array(M), cz = new Float64Array(M), nx = new Float64Array(M), nz = new Float64Array(M);
+    const o = new Float64Array(M), exitBias = new Float64Array(M);
     for (let j = 0; j < M; j++) {
       const i = Math.floor(j * N / M);
       cx[j] = track.X[i]; cz[j] = track.Z[i]; nx[j] = -track.TZ[i]; nz[j] = track.TX[i];
