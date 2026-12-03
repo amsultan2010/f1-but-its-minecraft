@@ -891,14 +891,14 @@ export function buildCar(gltf) {
     const sf = shadowFactor !== undefined
       ? THREE.MathUtils.clamp(Number(shadowFactor) || 0, 0, 1)
       : (envMul !== undefined ? THREE.MathUtils.clamp(((Number(envMul) || 0) - 0.04) / 0.18, 0, 1) : 1);
-    // Allow crisp biome-sky clearcoat reflections in sunlight while clamping dark caves/tunnels tight
+    // Allow crisp biome-sky clearcoat reflections in sunlight while keeping tunnels/caves grounded
     const envTarget = envMul !== undefined
-      ? THREE.MathUtils.clamp(Number(envMul) || 0, 0.015, 0.36)
-      : (0.04 + 0.22 * sf);
+      ? THREE.MathUtils.clamp(Number(envMul) || 0, 0.015, 0.42)
+      : (0.04 + 0.25 * sf);
     // Match the voxel world's baked-AO diffuse exposure so the car sits grounded in sun, shade, and caves
     const lsTarget = lightScale !== undefined
-      ? THREE.MathUtils.clamp(Number(lightScale) || 0, 0.22, 0.96)
-      : (0.34 + 0.50 * sf);
+      ? THREE.MathUtils.clamp(Number(lightScale) || 0, 0.22, 0.98)
+      : (0.34 + 0.52 * sf);
 
     let hasTint = false;
     if (ambientTint !== undefined && ambientTint !== null) {
@@ -929,8 +929,8 @@ export function buildCar(gltf) {
     lastEnvMul = envTarget;
     lastShadowF = sf;
     lastLightScale = lsTarget;
-    const ccScale = 0.18 + 0.82 * sf;
-    const tintBlend = hasTint ? (0.24 + (1 - sf) * 0.40) : 0;
+    const ccScale = 0.24 + 0.76 * sf;
+    const tintBlend = hasTint ? (0.22 + (1 - sf) * 0.38) : 0;
 
     for (const m of mats) {
       if (envChanged) {
