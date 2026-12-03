@@ -103,8 +103,14 @@ export class Vehicle {
     // Strong mid-range torque fill with crisp top-end pull and soft rev-limit roll-off
     const shape = clamp(0.30 + 0.70 * Math.sin(Math.PI / 2 * Math.min(1, x / 0.92)), 0, 1) * (x > 1.02 ? Math.max(0, 1 - (x - 1.02) * 6) : 1);
     let ers = P.powerERS;
-    if (P.powerERS > 0) ers *= clamp(1 - (Math.abs(this.u) - P.ersFadeFrom) / (P.ersFadeTo - P.ersFadeFrom), 0, 1);
-    return P.powerICE * shape + ers * clamp(x * 1.9, 0, 1);
+    if (P.powerERS > 0) {
+      const uAbs = Math.abs(this.u);
+      // Smooth launch MGU-K ramp eliminates standing-start wheelspin spikes while keeping rocket punch
+      const ersLaunch = clamp(0.55 + 0.45 * (uAbs / 20), 0.55, 1);
+      const ersFade = clamp(1 - (uAbs - P.ersFadeFrom) / (P.ersFadeTo - P.ersFadeFrom), 0, 1);
+      ers *= ersLaunch * ersFade;
+    }
+    return P.powerICE * shape + ers * clamp(x * 1.85, 0, 1);
   }
 
   step(dt, ins, surfF, surfR, slope) {
