@@ -276,14 +276,14 @@ function getBrakeGlowTexture() {
   // Hot carbon-carbon rotor track: brightest on outer swept ring, reaches exact 0 well inside quad
   const rg = g.createRadialGradient(half, half, half * 0.32, half, half, half * 0.88);
   rg.addColorStop(0.0, 'rgba(80,10,0,0)');
-  rg.addColorStop(0.32, 'rgba(180,30,0,0.25)');
-  rg.addColorStop(0.55, 'rgba(255,95,12,0.92)');
-  rg.addColorStop(0.78, 'rgba(255,195,70,1.0)');
-  rg.addColorStop(0.92, 'rgba(255,70,8,0.85)');
+  rg.addColorStop(0.32, 'rgba(180,30,0,0.22)');
+  rg.addColorStop(0.55, 'rgba(255,95,12,0.88)');
+  rg.addColorStop(0.76, 'rgba(255,195,70,0.96)');
+  rg.addColorStop(0.90, 'rgba(255,70,8,0.65)');
   rg.addColorStop(1.0, 'rgba(180,15,0,0)');
   g.fillStyle = rg;
   g.beginPath();
-  g.arc(half, half, half, 0, Math.PI * 2);
+  g.arc(half, half, half * 0.88, 0, Math.PI * 2);
   g.fill();
 
   // Subtle radial cooling-vane modulation
@@ -293,12 +293,14 @@ function getBrakeGlowTexture() {
   for (let i = 0; i < 32; i++) {
     g.rotate((Math.PI * 2) / 32);
     g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,1)' : 'rgba(215,195,185,1)';
-    g.fillRect(half * 0.38, -2, half * 0.56, 4);
+    g.fillRect(half * 0.34, -2, half * 0.52, 4);
   }
   g.restore();
 
   sharedBrakeTex = new THREE.CanvasTexture(c);
   sharedBrakeTex.colorSpace = THREE.SRGBColorSpace;
+  sharedBrakeTex.wrapS = THREE.ClampToEdgeWrapping;
+  sharedBrakeTex.wrapT = THREE.ClampToEdgeWrapping;
   return sharedBrakeTex;
 }
 
@@ -307,10 +309,11 @@ function getSoftGlowTexture() {
   const sz = 64, half = sz / 2;
   const c = document.createElement('canvas'); c.width = sz; c.height = sz;
   const g = c.getContext('2d');
-  const rg = g.createRadialGradient(half, half, 2, half, half, half);
+  g.clearRect(0, 0, sz, sz);
+  const rg = g.createRadialGradient(half, half, 1, half, half, half * 0.86);
   rg.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-  rg.addColorStop(0.28, 'rgba(255,255,255,0.65)');
-  rg.addColorStop(0.65, 'rgba(255,255,255,0.18)');
+  rg.addColorStop(0.28, 'rgba(255,255,255,0.58)');
+  rg.addColorStop(0.62, 'rgba(255,255,255,0.14)');
   rg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
   g.fillStyle = rg;
   g.fillRect(0, 0, sz, sz);
