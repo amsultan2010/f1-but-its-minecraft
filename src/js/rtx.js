@@ -141,6 +141,28 @@ const BIOME_RTX = {
     flare: 0.34,
     bloomMul: 0.90,
   },
+  peaks: {
+    mood: 'peaks',
+    sunWarm: [1.12, 1.04, 0.95],
+    skyBounce: [0.70, 0.90, 1.24],
+    groundBounce: [0.07, 0.08, 0.10],
+    hazeCol: 0xc6def8,
+    hazeAmt: 0.28, // crisp alpine air preserves distant mountain peaks
+    emissive: 1.20,
+    specBoost: 0.98,
+    sunMul: 1.22,
+    hemiMul: 1.10,
+    exposureMul: 1.01,
+    waterDeep: 0x104c6c,
+    waterShallow: 0x30b4c8,
+    waterClarity: 0.80,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.42,
+    flare: 0.36,
+    bloomMul: 0.94,
+  },
 };
 
 const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
@@ -154,6 +176,7 @@ function resolveBiomeKey(B) {
   if (k === 'vegas') return 'nether';
   if (k === 'miami') return 'ocean';
   if (k === 'suzuka') return 'cherry';
+  if (k === 'mexico') return 'peaks';
   return 'meadow';
 }
 
