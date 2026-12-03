@@ -260,17 +260,20 @@ export class Vehicle {
       Tdrive = (Te + Teb) * gearR * 0.95;
     }
 
-    // ---- brakes (per wheel), progressive hydraulics, ABS & trail-braking balance
+    // ---- carbon-ceramic brakes (5.0-5.9G peak aero-assisted bite + crisp trail-braking)
     const d0 = this.delta;
-    const brkCurve = brk * (0.62 + 0.38 * brk);
-    const brkRate = brkCurve > this._brkEff ? 28 : 36;
+    const brkCurve = brk * (0.72 + 0.28 * brk);
+    const brkRate = brkCurve > this._brkEff ? 48 : 56;
     this._brkEff += (brkCurve - this._brkEff) * Math.min(1, dt * brkRate);
     const brkEff = this._brkEff;
-    const bTot = brkEff * P.brakeTq * 1.85;
+    // Calibrate carbon brake hydraulic ceiling to mass so every era hits authentic 5.2-5.9G peak at 300 km/h
+    const brakeScale = clamp(m / 780, 0.78, 1.02) * 1.43;
+    const bTot = brkEff * P.brakeTq * brakeScale;
+    const brkFrontEff = clamp(P.brakeFront + 0.02 * clamp((uAbs - 35) / 50, 0, 1), 0.52, 0.64);
     const bWheel = this._bWheel;
-    bWheel[0] = bTot * P.brakeFront * 0.5;
+    bWheel[0] = bTot * brkFrontEff * 0.5;
     bWheel[1] = bWheel[0];
-    bWheel[2] = bTot * (1 - P.brakeFront) * 0.5;
+    bWheel[2] = bTot * (1 - brkFrontEff) * 0.5;
     bWheel[3] = bWheel[2];
     this.absOn = false;
     // Progressive ABS: holds each tyre right at peak braking slip without harsh pulsing or lockup snaps
