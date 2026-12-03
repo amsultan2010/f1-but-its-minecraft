@@ -3,6 +3,8 @@
 // origin mid-wheelbase), a 'body' node and four 'wheel_XX' nodes that hold only the parts
 // that really rotate, each centred on its axle.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // The car is lit by its own neutral 'studio' light, not the biome's coloured sun, sky and fog,
 // so it keeps its real colours everywhere (the nether no longer turns it orange).
@@ -15,6 +17,7 @@ export const carLightU = {
 const LIGHTS = THREE.ShaderChunk.lights_fragment_begin
   .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color = uCarSun;')
   .replace('irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );', 'irradiance += mix( uCarGround, uCarSky, 0.5 * dot( geometryNormal, hemisphereLights[ i ].direction ) + 0.5 );');
+
 function studioLit(mat) {
   mat.fog = false;
   mat.onBeforeCompile = (sh) => {
