@@ -87,17 +87,17 @@ export function pickStructure(world, gx, gz) {
       break;
     case 'deepdark': {
       const ancient = typeof world.isAncientSector === 'function' ? world.isAncientSector(c.s) : (r < 0.5);
-      if (ancient) type = r < 0.44 ? 'ancient_portal' : r < 0.82 ? 'sculk_shrine' : 'amethyst_geode';
-      else type = r < 0.56 ? 'dripstone_cluster' : r < 0.84 ? 'amethyst_geode' : 'sculk_shrine';
+      if (ancient) type = r < 0.44 ? 'ancient_portal' : r < 0.80 ? 'sculk_shrine' : 'amethyst_geode';
+      else type = r < 0.42 ? 'dripstone_cluster' : r < 0.72 ? 'magma_fissure' : r < 0.92 ? 'amethyst_geode' : 'sculk_shrine';
       break;
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis') && c.d < 46) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff') && c.d < 36) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
-      if (world.track.near(ex, ez, false).d < 40) return null;
+      if (world.track.near(ex, ez, false).d < 36) return null;
     }
   }
   const sy = (type === 'sailboat' || type === 'buoy') ? Math.floor(world.water) : Math.floor(c.h);
@@ -119,7 +119,7 @@ export function buildStructure(world, st) {
 
   switch (st.type) {
     case 'pyramid': {
-      const H = 12;
+      const H = 15;
       box(-H, -6, -H, H, -1, H, A.sandstone);
       for (let l = 0; l <= H; l++) {
         const s = H - l;
