@@ -1941,36 +1941,39 @@ export class World {
       const h = Math.round(q.h);
       const ancient = this.isAncientSector(q.s);
       const u = clamp(q.d / maxSpan, 0, 1);
-      // High cathedral arch: 25m at track centerline, smoothly curving down to ~15m at cavern walls (zero camera clipping!)
-      const archH = Math.round(25 - 10 * u * u + 2.6 * n.n2(x / 13, z / 13) + 1.2 * n2.n2(x / 5.5, z / 5.5));
+      // High cathedral arch: 26m at track centerline, curving down to ~15m at cavern walls (zero camera clipping!)
+      const archH = Math.round(26 - 11 * u * u + 2.8 * n.n2(x / 13, z / 13) + 1.3 * n2.n2(x / 5.5, z / 5.5));
       const ceilY = h + Math.max(15, archH);
       const rr = hash2(x, z, 83);
+      const patch = n2.n2(x / 18, z / 18);
 
-      // 1. Vaulted cavern roof (2 blocks thick so no sky peeks through)
-      const sculkRoof = n2.n2(x / 19, z / 19);
+      // 1. Richly textured vaulted cavern roof (2 blocks thick so no sky peeks through)
+      // Keep 75%+ rich dark textured deepslate/stone/dripstone with delicate glowing sculk veins & ore seams
       let roofTile;
       if (ancient) {
-        roofTile = sculkRoof > 0.34 ? (rr < 0.35 ? A.warped_wart : A.dark_prismarine)
-          : sculkRoof > 0.16 ? A.prismarine
-          : rr < 0.25 ? A.obsidian : A.basalt;
+        roofTile = patch > 0.44 ? (rr < 0.36 ? A.warped_wart : A.dark_prismarine)
+          : patch > 0.30 ? (rr < 0.35 ? A.prismarine : A.dark_prismarine)
+          : rr < 0.36 ? A.stone_brick
+          : rr < 0.68 ? A.basalt : A.obsidian;
       } else {
-        // Lush / Dripstone ceiling with glowing ore veins & glow lichen
-        roofTile = rr < 0.018 ? A.blue_ice
-          : rr < 0.036 ? A.coral_yellow
-          : rr < 0.052 ? A.coral_pink
-          : rr < 0.068 ? A.coral_blue
-          : rr < 0.095 ? A.glowstone
-          : sculkRoof > 0.32 ? A.moss
-          : rr < 0.3 ? A.cobble : A.stone;
+        // Lush / Dripstone ceiling with clustered ore veins, mossy patches & warm glow-lichen flecks
+        const oreCluster = n.n2(x / 5.5 + 11, z / 5.5 - 7);
+        if (oreCluster > 0.66) {
+          roofTile = rr < 0.28 ? A.coral_blue : rr < 0.56 ? A.coral_yellow : rr < 0.78 ? A.coral_pink : A.coral_purple;
+        } else if (patch > 0.28) {
+          roofTile = rr < 0.06 ? A.glowstone : rr < 0.72 ? A.moss : A.mossycobble;
+        } else {
+          roofTile = rr < 0.015 ? A.shroomlight : rr < 0.24 ? A.tc_brown : rr < 0.54 ? A.cobble : A.stone;
+        }
       }
       put(x, ceilY, z, roofTile);
       put(x, ceilY + 1, z, ancient ? A.obsidian : A.basalt);
 
-      // 2. Hanging ceiling features (strictly above h + 13 so chase/far-chase cameras NEVER clip!)
+      // 2. Dramatic hanging ceiling features (strictly above h + 13 so chase/far-chase cameras NEVER clip!)
       if (!ancient) {
-        // Pointed dripstone stalactites & lush cave vines hanging from the vault
-        if (rr < 0.042 && q.d > 3.5) {
-          const maxLen = Math.min(7, Math.max(2, ceilY - (h + 14)));
+        // Tapered pointed dripstone stalactites hanging over the track & shoulders
+        if (rr < 0.062 && q.d > 2.0) {
+          const maxLen = Math.min(8, Math.max(2, ceilY - (h + 13)));
           const len = 2 + Math.floor(hash2(x, z, 84) * maxLen);
           for (let k = 1; k <= len; k++) {
             put(x, ceilY - k, z, k === len ? A.desert_stone : A.tc_brown);
