@@ -6,26 +6,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-// The car is lit by its own neutral 'studio' light, not the biome's coloured sun, sky and fog,
-// so it keeps its real colours everywhere (the nether no longer turns it orange).
-// Shadows still come from the world's sun, so it stays grounded.
+// Exported for backwards-compatibility with callers that write carLightU uniforms.
+// Car materials use Three.js's real scene DirectionalLight, HemisphereLight, PointLights,
+// shadows, and biome fog directly so the car sits naturally inside every biome's lighting.
 export const carLightU = {
-  uCarSun: { value: new THREE.Color(5, 5, 5) },
+  uCarSun: { value: new THREE.Color(1, 1, 1) },
   uCarSky: { value: new THREE.Color(0.5, 0.5, 0.5) },
   uCarGround: { value: new THREE.Color(0.15, 0.15, 0.15) },
 };
-const LIGHTS = THREE.ShaderChunk.lights_fragment_begin
-  .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color = uCarSun;')
-  .replace('irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );', 'irradiance += mix( uCarGround, uCarSky, 0.5 * dot( geometryNormal, hemisphereLights[ i ].direction ) + 0.5 );');
-
-function studioLit(mat) {
-  mat.fog = false;
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, carLightU);
-    sh.fragmentShader = 'uniform vec3 uCarSun, uCarSky, uCarGround;\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>', LIGHTS);
-  };
-  mat.customProgramCacheKey = () => 'carStudio';
-}
 
 // Shared binary GLB loader & cache so switching cars or spawning AI never re-fetches or re-parses
 const gltfLoader = new GLTFLoader();
@@ -39,7 +27,31 @@ function normalizeModelUrl(url) {
   return url.endsWith('.glb.txt') ? url.slice(0, -4) : url;
 }
 
-export async function loadCarGLTF(url) {
+function scheduleIdle(fn, timeout = 300) {
+  if (typeof requestIdleCallback === 'function') {
+    const id = requestIdleCallback(() => fn(), { timeout });
+    return () => cancelIdleCallback(id);
+  }
+  const id = setTimeout(fn, 16);
+  return () => clearTimeout(id);
+}
+
+function fetchModelBuffer(key, priority) {
+  if (priority) {
+    try {
+      return fetch(key, { priority });
+    } catch {
+      // Fallback for runtimes without fetch priority option
+    }
+  }
+  return fetch(key);
+}
+
+export function isCarCached(url) {
+  return gltfCache.has(normalizeModelUrl(url));
+}
+
+export async function loadCarGLTF(url, opts = {}) {
   const key = normalizeModelUrl(url);
   if (gltfCache.has(key)) return gltfCache.get(key);
   if (inflight.has(key)) return inflight.get(key);
@@ -49,7 +61,7 @@ export async function loadCarGLTF(url) {
       meshoptReady = Promise.resolve(MeshoptDecoder.ready).catch(() => {});
     }
     await meshoptReady;
-    const res = await fetch(key);
+    const res = await fetchModelBuffer(key, opts.priority);
     if (!res.ok) throw new Error(`model ${key} ${res.status}`);
     const buf = await res.arrayBuffer();
     const gltf = await new Promise((resolve, reject) => gltfLoader.parse(buf, '', resolve, reject));
@@ -71,7 +83,73 @@ export async function loadCar(url) {
 }
 
 export function preloadCar(url) {
-  loadCarGLTF(url).catch(() => {});
+  return prefetchCar(url);
+}
+
+export function prefetchCar(url, { priority = 'low' } = {}) {
+  const key = normalizeModelUrl(url);
+  if (gltfCache.has(key)) return Promise.resolve(gltfCache.get(key));
+  if (inflight.has(key)) return inflight.get(key);
+  return new Promise((resolve) => {
+    scheduleIdle(() => {
+      loadCarGLTF(key, { priority }).then(resolve, () => resolve(null));
+    });
+  });
+}
+
+export function prefetchCars(urls, { staggerMs = 140, concurrency = 2, priority = 'low' } = {}) {
+  const queue = [];
+  const seen = new Set();
+  for (const u of urls || []) {
+    const key = normalizeModelUrl(u);
+    if (seen.has(key) || gltfCache.has(key) || inflight.has(key)) continue;
+    seen.add(key);
+    queue.push(key);
+  }
+  let cancelled = false;
+  let active = 0;
+  let idx = 0;
+  const timers = new Set();
+
+  const done = new Promise((resolve) => {
+    if (queue.length === 0) { resolve(); return; }
+    const pump = () => {
+      if (cancelled || (idx >= queue.length && active === 0)) {
+        resolve();
+        return;
+      }
+      while (!cancelled && active < concurrency && idx < queue.length) {
+        const key = queue[idx++];
+        if (gltfCache.has(key) || inflight.has(key)) continue;
+        active++;
+        const cancelIdle = scheduleIdle(() => {
+          timers.delete(cancelIdle);
+          if (cancelled) { active--; pump(); return; }
+          loadCarGLTF(key, { priority })
+            .catch(() => {})
+            .finally(() => {
+              active--;
+              if (cancelled) { pump(); return; }
+              const tid = setTimeout(() => { timers.delete(clearT); pump(); }, staggerMs);
+              const clearT = () => clearTimeout(tid);
+              timers.add(clearT);
+            });
+        });
+        timers.add(cancelIdle);
+      }
+      if (idx >= queue.length && active === 0) resolve();
+    };
+    pump();
+  });
+
+  return {
+    done,
+    cancel() {
+      cancelled = true;
+      for (const fn of timers) fn();
+      timers.clear();
+    },
+  };
 }
 
 function disposeSceneResources(root) {
