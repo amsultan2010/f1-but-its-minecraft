@@ -2001,8 +2001,46 @@ export class World {
             if (tile === A.tree) ft = A.tree_top; else if (tile === A.jungletree) ft = A.jungletree_top; else if (tile === A.pine) ft = A.pine_top;
             else if (tile === A.aspen) ft = A.aspen_top; else if (tile === A.cherry_log) ft = A.cherry_log_top; else if (tile === A.darkoak) ft = A.darkoak_top; else if (tile === A.mush_stem) ft = A.mush_stem; else if (tile === A.crimson_stem || tile === A.warped_stem) ft = tile; else if (tile === A.acacia) ft = A.acacia_top; else if (tile === A.cactus) ft = A.cactus_top; else if (tile === A.basalt) ft = A.basalt_top;
           }
-          const shade = leaf ? (f === 5 ? 0.65 : f === 4 ? 1.0 : 0.9) : 1;
-          geo.cube(f, lx, y, lz, ft, shade, ox, oz);
+          const fsh = leaf ? (f === 5 ? 0.65 : f === 4 ? 1.0 : 0.90) : FACE_SHADE[f];
+          let a0, a1, a2, a3;
+          if (f === 0) {
+            const ym = occ(nx, y - 1, lz), yp = occ(nx, y + 1, lz), zm = occ(nx, y, lz - 1), zp = occ(nx, y, lz + 1);
+            a0 = fsh * ao4(ym, zm, occ(nx, y - 1, lz - 1), tbl);
+            a1 = fsh * ao4(yp, zm, occ(nx, y + 1, lz - 1), tbl);
+            a2 = fsh * ao4(yp, zp, occ(nx, y + 1, lz + 1), tbl);
+            a3 = fsh * ao4(ym, zp, occ(nx, y - 1, lz + 1), tbl);
+          } else if (f === 1) {
+            const ym = occ(nx, y - 1, lz), yp = occ(nx, y + 1, lz), zm = occ(nx, y, lz - 1), zp = occ(nx, y, lz + 1);
+            a0 = fsh * ao4(ym, zp, occ(nx, y - 1, lz + 1), tbl);
+            a1 = fsh * ao4(yp, zp, occ(nx, y + 1, lz + 1), tbl);
+            a2 = fsh * ao4(yp, zm, occ(nx, y + 1, lz - 1), tbl);
+            a3 = fsh * ao4(ym, zm, occ(nx, y - 1, lz - 1), tbl);
+          } else if (f === 2) {
+            const xm = occ(lx - 1, y, nz), xp = occ(lx + 1, y, nz), ym = occ(lx, y - 1, nz), yp = occ(lx, y + 1, nz);
+            a0 = fsh * ao4(xp, ym, occ(lx + 1, y - 1, nz), tbl);
+            a1 = fsh * ao4(xp, yp, occ(lx + 1, y + 1, nz), tbl);
+            a2 = fsh * ao4(xm, yp, occ(lx - 1, y + 1, nz), tbl);
+            a3 = fsh * ao4(xm, ym, occ(lx - 1, y - 1, nz), tbl);
+          } else if (f === 3) {
+            const xm = occ(lx - 1, y, nz), xp = occ(lx + 1, y, nz), ym = occ(lx, y - 1, nz), yp = occ(lx, y + 1, nz);
+            a0 = fsh * ao4(xm, ym, occ(lx - 1, y - 1, nz), tbl);
+            a1 = fsh * ao4(xm, yp, occ(lx - 1, y + 1, nz), tbl);
+            a2 = fsh * ao4(xp, yp, occ(lx + 1, y + 1, nz), tbl);
+            a3 = fsh * ao4(xp, ym, occ(lx + 1, y - 1, nz), tbl);
+          } else if (f === 4) {
+            const xm = occ(lx - 1, ny, lz), xp = occ(lx + 1, ny, lz), zm = occ(lx, ny, lz - 1), zp = occ(lx, ny, lz + 1);
+            a0 = fsh * ao4(xm, zm, occ(lx - 1, ny, lz - 1), tbl); // (x0,z0)
+            a1 = fsh * ao4(xm, zp, occ(lx - 1, ny, lz + 1), tbl); // (x0,z1)
+            a2 = fsh * ao4(xp, zp, occ(lx + 1, ny, lz + 1), tbl); // (x1,z1)
+            a3 = fsh * ao4(xp, zm, occ(lx + 1, ny, lz - 1), tbl); // (x1,z0)
+          } else {
+            const xm = occ(lx - 1, ny, lz), xp = occ(lx + 1, ny, lz), zm = occ(lx, ny, lz - 1), zp = occ(lx, ny, lz + 1);
+            a0 = fsh * ao4(xm, zm, occ(lx - 1, ny, lz - 1), tbl); // (x0,z0)
+            a1 = fsh * ao4(xp, zm, occ(lx + 1, ny, lz - 1), tbl); // (x1,z0)
+            a2 = fsh * ao4(xp, zp, occ(lx + 1, ny, lz + 1), tbl); // (x1,z1)
+            a3 = fsh * ao4(xm, zp, occ(lx - 1, ny, lz + 1), tbl); // (x0,z1)
+          }
+          geo.cubeAO(f, lx, y, lz, ft, a0, a1, a2, a3, ox, oz);
         }
       }
     } else {
@@ -2037,19 +2075,26 @@ export class World {
         } else geo.box(lx + 0.5 - p.rad, t.y + p.y0, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, 0.85, ox, oz);
       }
     }
-    if (S <= 8) {
+    if (S <= this.structMaxS) {
+      const ao4s = (s1, s2, c) => AO[s1 && s2 ? 3 : s1 + s2 + c];
       for (const st of this.structsNear(ox, oz, ox + size, oz + size)) {
         if (st.x < ox || st.x >= ox + size || st.z < oz || st.z >= oz + size) continue;
-        for (const [key, tile] of st.vox) {
-          const [dx, dy, dz] = vdec(key);
+        const svox = st.vox;
+        const socc = (qx, qy, qz) => {
+          const nt = svox.get(vkey(qx, qy, qz));
+          return (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== A.water) ? 1 : 0;
+        };
+        for (const [key, tile] of svox) {
+          const dx = (key & 255) - 128, dy = (key >> 16) - 64, dz = ((key >> 8) & 255) - 128;
           const wx = st.x + dx, wz = st.z + dz, y = st.y + dy;
           const gk = dx * 1000 + dz;
           let gh = st.ground.get(gk);
           if (gh === undefined) { gh = this.column(wx, wz).h; st.ground.set(gk, gh); }
           if (y < gh - 1.01) continue;
+          const lx = wx - ox, lz = wz - oz;
           for (let f = 0; f < 6; f++) {
             const nx = dx + (f === 0 ? 1 : f === 1 ? -1 : 0), ny = dy + (f === 4 ? 1 : f === 5 ? -1 : 0), nz = dz + (f === 2 ? 1 : f === 3 ? -1 : 0);
-            const nt = st.vox.get(vkey(nx, ny, nz));
+            const nt = svox.get(vkey(nx, ny, nz));
             if (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== A.water && tile !== A.vine) continue;
             if (nt !== undefined && tile === A.vine && nt === A.vine) continue;
             geo.cube(f, wx - ox, y, wz - oz, tile, f === 5 ? 0.7 : 1, ox, oz);
