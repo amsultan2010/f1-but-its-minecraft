@@ -543,6 +543,73 @@ export function buildCar(gltf) {
   const halfWB = (front[0].base.z - rear[0].base.z) / 2;
   const halfW = Math.max(...wheels.map((w) => Math.abs(w.base.x))) + 0.18;
 
+  // Rear FIA rain-light (blinks on braking / ERS harvest, steady glow at night)
+  const rainMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3a0505), toneMapped: false });
+  const rainGlowMat = new THREE.MeshBasicMaterial({
+    map: getSoftGlowTexture(),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    color: new THREE.Color(0xff1414),
+    toneMapped: false,
+  });
+  const rainLight = new THREE.Mesh(sharedRainLightGeo, rainMat);
+  rainLight.position.set(0, 0.34, box.min.z - 0.012);
+  body.add(rainLight);
+  fxMeshes.add(rainLight);
+
+  const rainGlow = new THREE.Mesh(sharedGlowPlaneGeo, rainGlowMat);
+  rainGlow.scale.set(0.36, 0.42, 1);
+  rainGlow.rotation.y = Math.PI;
+  rainGlow.position.set(0, 0.34, box.min.z - 0.032);
+  rainGlow.renderOrder = 4;
+  rainGlow.visible = false;
+  body.add(rainGlow);
+  fxMeshes.add(rainGlow);
+
+  // Rear central exhaust heat glow (scales with throttle & ERS)
+  const exhaustCoreMat = new THREE.MeshBasicMaterial({
+    map: getSoftGlowTexture(),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    color: new THREE.Color(0xff7a1a),
+    toneMapped: false,
+  });
+  const exhaustGlowMat = new THREE.MeshBasicMaterial({
+    map: getSoftGlowTexture(),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    color: new THREE.Color(0xff4400),
+    toneMapped: false,
+  });
+  const exhaustCore = new THREE.Mesh(sharedGlowPlaneGeo, exhaustCoreMat);
+  exhaustCore.scale.set(0.12, 0.12, 1);
+  exhaustCore.rotation.y = Math.PI;
+  exhaustCore.position.set(0, 0.50, box.min.z + 0.34);
+  exhaustCore.renderOrder = 4;
+  exhaustCore.visible = false;
+  body.add(exhaustCore);
+  fxMeshes.add(exhaustCore);
+
+  const exhaustGlow = new THREE.Mesh(sharedGlowPlaneGeo, exhaustGlowMat);
+  exhaustGlow.scale.set(0.28, 0.28, 1);
+  exhaustGlow.rotation.y = Math.PI;
+  exhaustGlow.position.set(0, 0.50, box.min.z + 0.32);
+  exhaustGlow.renderOrder = 4;
+  exhaustGlow.visible = false;
+  body.add(exhaustGlow);
+  fxMeshes.add(exhaustGlow);
+
+  ownedDisposables.push(rainMat, rainGlowMat, exhaustCoreMat, exhaustGlowMat);
+
   if (!sharedShadowGeo) sharedShadowGeo = new THREE.PlaneGeometry(1, 1);
   const shMat = new THREE.MeshBasicMaterial({
     map: getShadowTexture(), transparent: true, depthWrite: false, opacity: 0.75, color: 0x000000,
@@ -554,21 +621,149 @@ export function buildCar(gltf) {
   shMesh.position.set(0, 0.015, (box.max.z + box.min.z) / 2);
   shMesh.renderOrder = 1;
   root.add(shMesh);
+  fxMeshes.add(shMesh);
+  ownedDisposables.push(shMat);
+
+  // Stateful thermal & animation scalars (zero allocations per frame)
+  let brakeHeat = 0;
+  let blurPhase = 0;
+
+  function setBrakeGlow(intensity = 0, dt = null) {
+    const target = Math.max(0, Math.min(1, Number(intensity) || 0));
+    if (dt != null && dt > 0) {
+      // Carbon-carbon brakes heat fast under heavy braking and cool gradually through the apex
+      const rate = target > brakeHeat ? 6.5 : 1.6;
+      brakeHeat += (target - brakeHeat) * Math.min(1, dt * rate);
+    } else {
+      brakeHeat = target;
+    }
+
+    const active = brakeHeat > 0.015;
+    if (active) {
+      // Physically-inspired blackbody shift: cherry red -> molten orange -> bright orange-gold
+      const rCol = Math.min(1, 0.65 + brakeHeat * 0.55);
+      const gCol = Math.pow(brakeHeat, 1.55) * 0.68;
+      const bCol = Math.pow(brakeHeat, 3.2) * 0.22;
+      brakeDiscMat.color.setRGB(rCol, gCol, bCol);
+      brakeDiscMat.opacity = Math.min(0.95, brakeHeat * 0.95);
+      brakeHaloMat.color.setRGB(1.0, Math.pow(brakeHeat, 1.4) * 0.55, Math.pow(brakeHeat, 3.0) * 0.14);
+      brakeHaloMat.opacity = Math.max(0, (brakeHeat - 0.18) * 0.58);
+    } else {
+      brakeDiscMat.opacity = 0;
+      brakeHaloMat.opacity = 0;
+    }
+
+    for (const w of wheels) {
+      w.brakeDisc.visible = active;
+      w.brakeHalo.visible = active && brakeHeat > 0.18;
+    }
+  }
+
+  function setWheelSpeed(speedOrOmega = 0, dt = 0.016) {
+    // Accept either angular velocity (rad/s) or linear speed (m/s); smooth blur ramps in above ~40 km/h
+    const absV = Math.abs(Number(speedOrOmega) || 0);
+    const t = Math.max(0, Math.min(1, (absV - 12) / 68));
+    const smooth = t * t * (3 - 2 * t);
+    const visible = smooth > 0.015;
+    rimBlurMat.opacity = smooth * 0.52;
+    if (visible) {
+      // Stroboscopic beat rotation makes the rim sheen shimmer naturally at high RPM
+      blurPhase += (18 + smooth * 32) * (dt > 0 ? dt : 0.016);
+    }
+    for (const w of wheels) {
+      w.blurRing.visible = visible;
+      if (visible) w.blurRing.rotation.z = blurPhase * w.side;
+    }
+  }
+
+  function updateWheels({ wf = 0, wr = 0, steer = 0, speed = null, dt = 0.016 } = {}) {
+    for (const w of wheels) {
+      const omega = w.front ? wf : wr;
+      w.spin.rotation.x += omega * dt;
+      if (w.front) {
+        // Subtle Ackermann geometry: inside wheel turns slightly tighter than outside wheel
+        const ack = 1 + (Math.sign(steer) === w.side ? 0.06 : -0.04) * Math.min(1, Math.abs(steer) * 2.5);
+        w.steer.rotation.y = -steer * ack;
+      }
+    }
+    const refSpeed = speed != null ? speed : Math.max(Math.abs(wf), Math.abs(wr)) * (front[0]?.r || 0.34);
+    setWheelSpeed(refSpeed, dt);
+  }
+
+  function setCarLights({ braking = false, ers = false, throttle = 0, night = false, time = null } = {}) {
+    const t = time != null ? time : (typeof performance !== 'undefined' ? performance.now() * 0.001 : 0);
+    const brakeAmt = typeof braking === 'number' ? Math.max(0, Math.min(1, braking)) : (braking ? 1 : 0);
+    const ersOn = Boolean(ers);
+    const thr = Math.max(0, Math.min(1, Number(throttle) || 0));
+
+    // FIA 4Hz rain-light flash under heavy braking or ERS harvest; steady red marker at night
+    const shouldBlink = brakeAmt > 0.25 || ersOn;
+    const blinkOn = Math.sin(t * Math.PI * 8) > -0.15;
+    const rainPower = shouldBlink
+      ? (blinkOn ? 1.0 : (night ? 0.28 : 0.08))
+      : (night ? 0.55 : 0.0);
+
+    if (rainPower > 0.02) {
+      rainMat.color.setRGB(0.3 + rainPower * 1.4, rainPower * 0.06, rainPower * 0.04);
+      rainGlowMat.opacity = rainPower * (night ? 0.92 : 0.72);
+      rainGlow.visible = true;
+    } else {
+      rainMat.color.setRGB(0.22, 0.02, 0.02);
+      rainGlowMat.opacity = 0;
+      rainGlow.visible = false;
+    }
+
+    // Exhaust heat glow scales with throttle + subtle combustion flicker
+    const exLevel = Math.max(0, (thr - 0.35) / 0.65) + (ersOn ? 0.25 : 0);
+    const exClamped = Math.min(1, exLevel);
+    if (exClamped > 0.03) {
+      const flicker = 0.88 + 0.12 * Math.sin(t * 73.0);
+      const intensity = exClamped * flicker * (night ? 1.15 : 0.85);
+      exhaustCoreMat.opacity = Math.min(0.92, intensity * 0.85);
+      exhaustGlowMat.opacity = Math.min(0.68, intensity * 0.55);
+      // Shift from warm amber to hotter orange-blue core at full throttle / ERS
+      exhaustCoreMat.color.setRGB(1.0, 0.48 + exClamped * 0.38, ersOn ? 0.65 : exClamped * 0.25);
+      const sc = 0.85 + exClamped * 0.45;
+      exhaustCore.scale.set(0.11 * sc, 0.11 * sc, 1);
+      exhaustGlow.scale.set(0.26 * sc, 0.26 * sc, 1);
+      exhaustCore.visible = true;
+      exhaustGlow.visible = true;
+    } else {
+      exhaustCoreMat.opacity = 0;
+      exhaustGlowMat.opacity = 0;
+      exhaustCore.visible = false;
+      exhaustGlow.visible = false;
+    }
+  }
 
   const car = {
     root, chassis, body, wheels, shadow: shMesh, team: null,
+    fl: wheelByTag.FL?.spin || null,
+    fr: wheelByTag.FR?.spin || null,
+    rl: wheelByTag.RL?.spin || null,
+    rr: wheelByTag.RR?.spin || null,
+    flSteer: wheelByTag.FL?.steer || null,
+    frSteer: wheelByTag.FR?.steer || null,
+    rainLight, exhaustCore,
     halfWB, halfW, height: box.max.y, length: box.max.z - box.min.z,
     nose: box.max.z, tail: box.min.z,
     frontAxleZ: front[0].base.z, rearAxleZ: rear[0].base.z,
     trackF: Math.abs(front[0].base.x) * 2, trackR: Math.abs(rear[0].base.x) * 2,
     rFront: front[0].r, rRear: rear[0].r,
     setEnv(tex) { for (const m of mats) { m.envMap = tex; m.needsUpdate = true; } },
-    setEnvIntensity(v) { for (const m of mats) m.envMapIntensity = v * (m.userData._baseEnv ?? 1); },
+    setEnvIntensity(v) {
+      const k = Math.max(0, Number(v) || 0);
+      for (const m of mats) m.envMapIntensity = k * (m.userData._baseEnv ?? 0.6);
+    },
     setLivery(team) { car.team = team; },
+    setBrakeGlow,
+    setWheelSpeed,
+    updateWheels,
+    setCarLights,
     dispose() {
-      shMat.dispose();
+      for (const d of ownedDisposables) d.dispose();
       if (!isShared) {
-        root.traverse((o) => { if (o.isMesh && o !== shMesh) o.geometry.dispose(); });
+        root.traverse((o) => { if (o.isMesh && !fxMeshes.has(o)) o.geometry.dispose(); });
         for (const m of mats) {
           for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'clearcoatNormalMap']) m[k]?.dispose?.();
           m.dispose();
