@@ -227,7 +227,21 @@ void main() {
   vec3 R = reflect(-V, n);
   vec3 sd = normalize(sunDir + vec3(0.0, 1e-4, 0.0));
   vec3 skyc = skyReflect(R, sd);
-  vec3 col = mix(deep, skyc, clamp(fres, 0.0, 0.94));
+
+  // Subtle shoreline & clear-water depth tint + shimmering refracted caustics
+  float caust = causNet(vW.xz * 0.34 + n.xz * 0.8 + vec2(uTime * 0.08, -uTime * 0.06));
+  float shallowMix = clamp((1.0 - fres) * uWaterClarity * (0.45 + 0.55 * (0.5 + h * 3.0)), 0.0, 0.85);
+  vec3 waterBody = mix(deep, uWaterShallow, shallowMix);
+  waterBody += mix(uWaterShallow, vec3(0.55, 0.98, 1.0), 0.45) * caust * (0.28 + 0.35 * uWaterClarity) * (1.0 - fres * 0.7);
+
+  // Crisp RTX sun sparkle: diamond glints on wavelets + broad sunlit sheen
+  float rds = max(dot(R, sd), 0.0);
+  float sparkle = pow(rds, 320.0) * 15.0 * (0.55 + 0.45 * distFade) + pow(rds, 32.0) * 0.52;
+  vec3 specCol = sunCol * sparkle * (1.0 - uWaterCave * 0.65);
+
+  // Subtle translucent foam shimmer on wave crests
+  float crest = smoothstep(0.11, 0.19, h) * distFade * 0.16;
+  vec3 col = mix(waterBody, skyc, clamp(fres, 0.0, 0.94)) + specCol + vec3(0.85, 0.95, 1.0) * crest;
   float alpha = mix(mix(0.68, 0.82, 1.0 - uWaterClarity), 0.97, fres);
   gl_FragColor = vec4(col, alpha);
 
