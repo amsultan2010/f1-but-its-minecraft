@@ -2612,32 +2612,37 @@ export class World {
     const r0x = Math.floor((cx - range) / ROOT), r1x = Math.floor((cx + range) / ROOT);
     const r0z = Math.floor((cz - range) / ROOT), r1z = Math.floor((cz + range) / ROOT);
     const visit = (ox, oz, size) => {
-      const mx = ox + size / 2, mz = oz + size / 2;
-      const dx = Math.max(0, Math.abs(cx - mx) - size / 2), dz = Math.max(0, Math.abs(cz - mz) - size / 2);
+      const half = size * 0.5;
+      const mx = ox + half, mz = oz + half;
+      const dx = Math.max(0, Math.abs(cx - mx) - half), dz = Math.max(0, Math.abs(cz - mz) - half);
       const dist = Math.hypot(dx, dz);
       if (dist > range) return;
-      // distance to the stretch of track ahead (polyline through the lookahead points)
+      // distance to the stretch of track/velocity ahead (polyline through lookahead points)
       let dp = dist;
       for (let k = 0; k + 1 < path.length; k++) {
         const ax = path[k][0], az = path[k][1], sx = path[k + 1][0] - ax, sz = path[k + 1][1] - az, sl = sx * sx + sz * sz;
         const tt = sl > 1 ? clamp(((mx - ax) * sx + (mz - az) * sz) / sl, 0, 1) : 0;
-        const ex = Math.max(0, Math.abs(ax + sx * tt - mx) - size / 2), ez = Math.max(0, Math.abs(az + sz * tt - mz) - size / 2);
-        dp = Math.min(dp, Math.hypot(ex, ez));
+        const ex = Math.max(0, Math.abs(ax + sx * tt - mx) - half), ez = Math.max(0, Math.abs(az + sz * tt - mz) - half);
+        const dSeg = Math.hypot(ex, ez);
+        if (dSeg < dp) dp = dSeg;
       }
-      const dl = Math.min(dist, dp * 1.35);
+      const dl = Math.min(dist, dp * 1.25);
       const S = size / TILE_N;
       // Crisp mid-distance mountain & landmark LOD transitions:
       // S=1 (32m), S=2 (64m), S=4 (128m -> ~310m detailed ridges), S=8 (256m -> ~740m vistas), S=16 (512m -> 1100m+ horizon)
       const splitMult = S >= 16 ? 1.48 : S >= 8 ? 1.24 : S >= 4 ? 1.08 : 0.90;
-      const tq = this.track.near(mx, mz, false), tdist = tq.d > 1e8 ? 1e9 : Math.max(0, tq.d - size * 0.71);
+      const tq = t.near(mx, mz, false), tdist = tq.d > 1e8 ? 1e9 : Math.max(0, tq.d - size * 0.71);
       const nearTrack = this.noCorridor || S >= 16 || tdist < (S >= 8 ? size * 3.8 + 180 : S >= 4 ? size * 2.8 + 90 : size * 2.2 + 45);
       if (S > 1 && dl < size * splitMult * detail && nearTrack) {
-        const h = size / 2;
-        visit(ox, oz, h); visit(ox + h, oz, h); visit(ox, oz + h, h); visit(ox + h, oz + h, h);
+        visit(ox, oz, half); visit(ox + half, oz, half); visit(ox, oz + half, half); visit(ox + half, oz + half, half);
         return;
       }
-      // Forward-looking priority: tiles directly ahead along the track get built first (zero corner pop-in)
-      const prio = Math.min(dist, dp * 0.65) + S * 5;
+      // Forward-cone & upcoming-spline priority: tiles directly ahead stream first, tiles behind wait!
+      const toX = mx - cx, toZ = mz - cz, toL = Math.hypot(toX, toZ) || 1;
+      const fwdDot = (toX * fx + toZ * fz) / toL;
+      const coneWeight = fwdDot > 0.35 ? 0.55 : fwdDot > -0.15 ? 0.95 : 1.55;
+      const behindPen = fwdDot < -0.25 && dist > 64 ? 190 : 0;
+      const prio = Math.min(dist * coneWeight, dp * 0.55) + behindPen + S * 4.5;
       want.set(ox + ',' + oz + ',' + S, { ox, oz, S, dist: prio });
     };
     for (let i = r0x; i <= r1x; i++) for (let j = r0z; j <= r1z; j++) visit(i * ROOT, j * ROOT, ROOT);
