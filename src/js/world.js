@@ -2600,16 +2600,27 @@ export class World {
     fmask.fill(0);
     tmask.fill(0);
 
+    const maxCornerDelta = Math.max(0.55, 0.55 * S);
     for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
       const k = j * W + i, h = hg[k];
       const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
       const wx = ox + x0, wz = oz + z0;
-      const c00 = anySmooth ? ch[(j - 1) * CW + i - 1] : 0;
-      const c10 = anySmooth ? ch[(j - 1) * CW + i] : 0;
-      const c11 = anySmooth ? ch[j * CW + i] : 0;
-      const c01 = anySmooth ? ch[j * CW + i - 1] : 0;
-      if (sm[k]) geo.topH(x0, z0, x1, z1, c00, c10, c11, c01, top[k], wx, wz);
-      else if (S >= 8) {
+      let c00 = 0, c10 = 0, c11 = 0, c01 = 0;
+      if (sm[k]) {
+        c00 = ch[(j - 1) * CW + i - 1];
+        c10 = ch[(j - 1) * CW + i];
+        c11 = ch[j * CW + i];
+        c01 = ch[j * CW + i - 1];
+        // Guard switchback hairpins (e.g. Monaco Fairmont): if a quad corner snapped to an upper/lower pass, clamp it to this cell's pass!
+        if (Math.abs(c00 - h) > maxCornerDelta) c00 = h;
+        if (Math.abs(c10 - h) > maxCornerDelta) c10 = h;
+        if (Math.abs(c11 - h) > maxCornerDelta) c11 = h;
+        if (Math.abs(c01 - h) > maxCornerDelta) c01 = h;
+        // Recess underlying voxel roadbed slightly under the F1 asphalt ribbon so terrain never pokes through on slopes/crests
+        const recess = dd[k] < this.hw - 0.15 ? 0.08 : dd[k] < this.hw + 1.15 ? 0.035 : 0;
+        if (recess > 0) { c00 -= recess; c10 -= recess; c11 -= recess; c01 -= recess; }
+        geo.topH(x0, z0, x1, z1, c00, c10, c11, c01, top[k], wx, wz);
+      } else if (S >= 8) {
         // Ultra-far LOD (S=8, S=16): greedy-merge all coplanar same-tile top quads for massive triangle savings
         tmask[(j - 1) * n + (i - 1)] = 1;
         hasGreedyTop = true;
