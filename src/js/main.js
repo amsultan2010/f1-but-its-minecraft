@@ -2562,14 +2562,21 @@ function paintMap(world, W, full) {
     g.fillStyle = '#000'; g.fillText('S' + (k + 1), lx + 1, ly + 1);
     g.fillStyle = darkMap ? SECTOR_COLS[k] : '#fff'; g.fillText('S' + (k + 1), lx, ly);
   }
-  // landmarks
-  const st = world.structsNear(b.minX - 200, b.minZ - 200, b.maxX + 200, b.maxZ + 200);
-  for (const s2 of st) {
-    const [x, y] = mapXf(s2.x, s2.z);
-    if (x < 4 || y < 4 || x > W - 4 || y > W - 4) continue;
-    g.fillStyle = '#000'; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
-    g.fillStyle = { pyramid: '#e0b060', well: '#e0d0a0', temple: '#5a8a3a', boulder: '#999', cabin: '#a0703a', igloo: '#fff', iceberg: '#9cc8ff', bridge: '#6a1a1a', lavaspire: '#ff7020' }[s2.type] || '#fff';
-    g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
+  // Curated surface landmarks only (never spam white squares for cave columns/stalactites on Jeddah!)
+  const landmarkColors = {
+    pyramid: '#e0b060', well: '#e0d0a0', temple: '#5a8a3a', boulder: '#999',
+    cabin: '#a0703a', igloo: '#e8f4ff', iceberg: '#9cc8ff', bridge: '#8a2222', lavaspire: '#ff7020',
+  };
+  if (!isCave) {
+    const st = world.structsNear(b.minX - 200, b.minZ - 200, b.maxX + 200, b.maxZ + 200);
+    for (const s2 of st) {
+      const col = landmarkColors[s2.type];
+      if (!col) continue;
+      const [x, y] = mapXf(s2.x, s2.z);
+      if (x < 4 || y < 4 || x > W - 4 || y > W - 4) continue;
+      g.fillStyle = '#000'; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
+      g.fillStyle = col; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
+    }
   }
   // Checkered start/finish block
   const [sx, sy] = mapXf(t.X[0], t.Z[0]);
