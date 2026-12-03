@@ -302,7 +302,7 @@ export function makePbrTexture(img, A) {
   return tex;
 }
 
-export const sharedUniforms = { uTime: { value: 0 }, uBump: { value: 0.7 } };
+export const sharedUniforms = { uTime: { value: 0 }, uBump: { value: 0.7 }, uDeepDark: { value: 0 } };
 
 // Physically based block material (the "RTX" look): per-texel normals and roughness, GGX sun
 // highlights, sky reflections from the environment map, leaf translucency.
@@ -316,6 +316,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
     sh.uniforms.tPbr = { value: pbr };
     sh.uniforms.uTime = sharedUniforms.uTime;
     sh.uniforms.uBump = sharedUniforms.uBump;
+    sh.uniforms.uDeepDark = sharedUniforms.uDeepDark;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float tl;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying vec3 vWN;\nuniform float uTime;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTUV = uv; vTL = tl; vWN = normal;')
@@ -333,7 +334,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           }
         }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr, tPbr;\nuniform float uBump;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying vec3 vWN;')
+      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr, tPbr;\nuniform float uBump, uTime, uDeepDark;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying vec3 vWN;')
       .replace('#include <map_fragment>', `
         float L = floor(vTL + 0.5);
         vec2 tdx = dFdx(vTUV), tdy = dFdy(vTUV);
@@ -356,7 +357,14 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 2.6;
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 3.0;`)
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 3.0;
+        if (uDeepDark > 0.5) {
+          float pulse = 0.82 + 0.28 * sin(uTime * 2.2);
+          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += vec3(0.14, 0.92, 1.0) * 2.7;
+          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.78, 0.86) * pulse * 1.45;
+          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.56, 0.68) * pulse * 0.65;
+          else if (abs(L - ${A.coral_pink}.0) < 0.5 || abs(L - ${A.coral_yellow}.0) < 0.5 || abs(L - ${A.coral_purple}.0) < 0.5 || abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 1.15;
+        }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // rough blocks hardly mirror the sky (no horizon occlusion otherwise -> blue sheen on gravel)
         reflectedLight.indirectSpecular *= pow(1.0 - roughnessFactor, 1.6) * 1.5;
@@ -382,6 +390,7 @@ export function makeBlockMaterial(tex, A, opts = {}) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tArr = { value: tex };
     sh.uniforms.uTime = sharedUniforms.uTime;
+    sh.uniforms.uDeepDark = sharedUniforms.uDeepDark;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float tl;\nvarying vec2 vTUV;\nvarying float vTL;\nuniform float uTime;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTUV = uv; vTL = tl;')
@@ -399,14 +408,21 @@ export function makeBlockMaterial(tex, A, opts = {}) {
           }
         }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr;\nvarying vec2 vTUV;\nvarying float vTL;')
+      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr;\nuniform float uTime, uDeepDark;\nvarying vec2 vTUV;\nvarying float vTL;')
       .replace('#include <map_fragment>', `
         float L = floor(vTL + 0.5);
         vec4 texel = textureGrad(tArr, vec3(fract(vTUV), L), dFdx(vTUV), dFdy(vTUV));
         diffuseColor *= texel;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 2.2;
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 2.6;`);
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 2.6;
+        if (uDeepDark > 0.5) {
+          float pulse = 0.82 + 0.28 * sin(uTime * 2.2);
+          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += vec3(0.14, 0.92, 1.0) * 2.4;
+          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.78, 0.86) * pulse * 1.25;
+          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.56, 0.68) * pulse * 0.55;
+          else if (abs(L - ${A.coral_pink}.0) < 0.5 || abs(L - ${A.coral_yellow}.0) < 0.5 || abs(L - ${A.coral_purple}.0) < 0.5 || abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 1.0;
+        }`);
   };
   m.customProgramCacheKey = () => 'block' + (opts.side || 0);
   return m;
@@ -479,6 +495,7 @@ export class World {
     if (biome.sea) this._coastSetup(biome);
     this.track = new Track(trackPts);
     this.under = !!biome.underwater;   // the whole circuit lies on the sea floor
+    this.isCave = !!biome.cave || this.st === 'deepdark';
     const minH = this.under ? -999 : Math.max(this.water, this.lava) + (biome.lava ? 7 : 2.5);
     this.track.setHeights((x, z) => this.terrainRaw(x, z, 0), minH, { taiga: 0.115, arctic: 0.06, plains: 0.03, shore: 0.1, darkforest: 0.03, cherry: 0.09, peaks: 0.05, ocean: 0.06, badlands: 0.1, meadow: 0.115 }[this.st] ?? 0.1);
     if (biome.bridge) this._bridgeSetup(minH);
