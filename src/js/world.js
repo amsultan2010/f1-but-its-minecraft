@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { TRACK_WIDTH } from './data.js';
 import { Simplex, hash2, smoothstep, lerp, clamp } from './noise.js';
-import { fogU } from './fx.js';
+import { fogU, fogPatch } from './fx.js';
 import { pickStructure, buildStructure, vkey, vdec } from './structures.js';
 
 const DECOR_G = 6;               // grid for rocks, logs and shrubs
@@ -42,11 +42,48 @@ export class Track {
       TX[i] = dx / l; TZ[i] = dz / l;
     }
     this.H = new Float32Array(N);
+    this._computeCurvature();
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
     for (let i = 0; i < N; i++) { minX = Math.min(minX, X[i]); maxX = Math.max(maxX, X[i]); minZ = Math.min(minZ, Z[i]); maxZ = Math.max(maxZ, Z[i]); }
     this.bounds = { minX, maxX, minZ, maxZ };
     this._buildGrid();
     this.q = { d: 1e9, s: 0, i: 0, lat: 0, h: 0 };
+  }
+  // signed curvature, corner kerb masks (+lat / -lat), and rubbered-in racing line offset
+  _computeCurvature() {
+    const N = this.N, TX = this.TX, TZ = this.TZ;
+    const raw = new Float32Array(N), K = this.K = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const a = (i - 4 + N) % N, b = (i + 4) % N;
+      raw[i] = (TX[a] * TZ[b] - TZ[a] * TX[b]) * 0.125;
+    }
+    for (let i = 0; i < N; i++) {
+      let s = 0;
+      for (let k = -3; k <= 3; k++) s += raw[(i + k + N) % N];
+      K[i] = s / 7;
+    }
+    const kerbP = this.kerbP = new Uint8Array(N);
+    const kerbM = this.kerbM = new Uint8Array(N);
+    const TH = 0.0048;
+    for (let i = 0; i < N; i++) {
+      const kv = K[i];
+      if (kv > TH) {
+        // curving toward +lat: inside apex on +lat, exit kerb on -lat
+        for (let k = -8; k <= 10; k++) kerbP[(i + k + N) % N] = 1;
+        for (let k = 2; k <= 24; k++) kerbM[(i + k + N) % N] = 1;
+      } else if (kv < -TH) {
+        for (let k = -8; k <= 10; k++) kerbM[(i + k + N) % N] = 1;
+        for (let k = 2; k <= 24; k++) kerbP[(i + k + N) % N] = 1;
+      }
+    }
+    // smooth lateral racing-line offset (-1..+1 of half-width) for rubbered-in asphalt groove
+    const rl = new Float32Array(N), rl2 = this.raceLat = new Float32Array(N);
+    for (let i = 0; i < N; i++) rl[i] = clamp(K[i] * 78, -0.72, 0.72);
+    for (let i = 0; i < N; i++) {
+      let s = 0;
+      for (let k = -8; k <= 8; k++) s += rl[(i + k + N) % N];
+      rl2[i] = s / 17;
+    }
   }
   // heights from a sampler, smoothed + grade-limited
   setHeights(sample, minH, maxGrade = 0.085) {
@@ -454,7 +491,8 @@ export class World {
     this.start = { x: t.X[0], z: t.Z[0], tx: t.TX[0], tz: t.TZ[0] };
     this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone }[this.st];
     this.treeCache = new Map();
-    this.structGrid = { desert: 230, jungle: 210, taiga: 250, nether: 190, arctic: 200, shore: 90, plains: 240, darkforest: 200, cherry: 220, peaks: 240, ocean: 120, badlands: 220, meadow: 260 }[this.st];
+    this.decorCache = new Map();
+    this.structGrid = { desert: 200, jungle: 185, taiga: 210, nether: 170, arctic: 180, shore: 95, plains: 220, darkforest: 185, cherry: 190, peaks: 200, ocean: 115, badlands: 185, meadow: 220 }[this.st];
     this.structCache = new Map();
     this.inflight = new Set();
     this.voxTreeMaxS = 2;   // real voxel trees out to the 64 m tiles, so trees never visibly swap
