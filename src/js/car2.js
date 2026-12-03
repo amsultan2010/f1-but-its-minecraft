@@ -840,19 +840,19 @@ export function buildCar(gltf) {
       rainGlow.visible = false;
     }
 
-    // Exhaust heat glow scales with throttle + subtle combustion flicker
-    const exLevel = Math.max(0, (thr - 0.35) / 0.65) + (ersOn ? 0.25 : 0);
+    // Compact exhaust heat glow scales with throttle + subtle combustion flicker
+    const exLevel = Math.max(0, (thr - 0.38) / 0.62) + (ersOn ? 0.22 : 0);
     const exClamped = Math.min(1, exLevel);
     if (exClamped > 0.03) {
       const flicker = 0.88 + 0.12 * Math.sin(t * 73.0);
-      const intensity = exClamped * flicker * (night ? 1.15 : 0.85);
-      exhaustCoreMat.opacity = Math.min(0.92, intensity * 0.85);
-      exhaustGlowMat.opacity = Math.min(0.68, intensity * 0.55);
+      const intensity = exClamped * flicker * (night ? 1.0 : 0.78);
+      exhaustCoreMat.opacity = Math.min(0.64, intensity * 0.62);
+      exhaustGlowMat.opacity = Math.min(0.38, intensity * 0.36);
       // Shift from warm amber to hotter orange-blue core at full throttle / ERS
-      exhaustCoreMat.color.setRGB(1.0, 0.48 + exClamped * 0.38, ersOn ? 0.65 : exClamped * 0.25);
-      const sc = 0.85 + exClamped * 0.45;
-      exhaustCore.scale.set(0.11 * sc, 0.11 * sc, 1);
-      exhaustGlow.scale.set(0.26 * sc, 0.26 * sc, 1);
+      exhaustCoreMat.color.setRGB(1.0, 0.48 + exClamped * 0.36, ersOn ? 0.60 : exClamped * 0.22);
+      const sc = 0.85 + exClamped * 0.38;
+      exhaustCore.scale.set(0.085 * sc, 0.085 * sc, 1);
+      exhaustGlow.scale.set(0.17 * sc, 0.17 * sc, 1);
       exhaustCore.visible = true;
       exhaustGlow.visible = true;
     } else {
@@ -861,6 +861,69 @@ export function buildCar(gltf) {
       exhaustCore.visible = false;
       exhaustGlow.visible = false;
     }
+  }
+
+  function setWorldLighting({ envMul, shadowFactor, ambientTint } = {}) {
+    const sf = shadowFactor !== undefined
+      ? THREE.MathUtils.clamp(Number(shadowFactor) || 0, 0, 1)
+      : (envMul !== undefined ? THREE.MathUtils.clamp(((Number(envMul) || 0) - 0.08) / 0.30, 0, 1) : 1);
+    const envTarget = envMul !== undefined
+      ? THREE.MathUtils.clamp(Number(envMul) || 0, 0.02, 0.52)
+      : (0.08 + 0.30 * sf);
+
+    let hasTint = false;
+    if (ambientTint !== undefined && ambientTint !== null) {
+      if (ambientTint.isColor) { tmpTint.copy(ambientTint); hasTint = true; }
+      else if (typeof ambientTint === 'number') { tmpTint.setHex(ambientTint); hasTint = true; }
+      else if (Array.isArray(ambientTint) && ambientTint.length >= 3) { tmpTint.setRGB(ambientTint[0], ambientTint[1], ambientTint[2]); hasTint = true; }
+      else if (typeof ambientTint === 'object' && 'r' in ambientTint) { tmpTint.setRGB(ambientTint.r, ambientTint.g, ambientTint.b); hasTint = true; }
+    }
+
+    const envChanged = Math.abs(envTarget - lastEnvMul) > 0.002;
+    const sfChanged = Math.abs(sf - lastShadowF) > 0.004;
+    const tintChanged = hasTint !== tintApplied || (hasTint && (
+      Math.abs(tmpTint.r - lastTint.r) > 0.005 ||
+      Math.abs(tmpTint.g - lastTint.g) > 0.005 ||
+      Math.abs(tmpTint.b - lastTint.b) > 0.005
+    ));
+    if (!envChanged && !sfChanged && !tintChanged) return;
+
+    lastEnvMul = envTarget;
+    lastShadowF = sf;
+    const ccScale = 0.28 + 0.72 * sf;
+    const tintBlend = hasTint ? (0.30 + (1 - sf) * 0.32) : 0;
+
+    for (const m of mats) {
+      if (envChanged) {
+        m.envMapIntensity = envTarget * (m.userData._envRatio ?? 1.0);
+      }
+      if (sfChanged && m.isMeshPhysicalMaterial && m.userData._baseClearcoat > 0) {
+        m.clearcoat = m.userData._baseClearcoat * ccScale;
+      }
+      if (tintChanged && m.userData._baseColor && m.color) {
+        const bc = m.userData._baseColor;
+        if (hasTint) {
+          const tr = THREE.MathUtils.clamp(tmpTint.r, 0.42, 1.15);
+          const tg = THREE.MathUtils.clamp(tmpTint.g, 0.42, 1.15);
+          const tb = THREE.MathUtils.clamp(tmpTint.b, 0.42, 1.15);
+          m.color.setRGB(
+            bc.r * (1 - tintBlend + tr * tintBlend),
+            bc.g * (1 - tintBlend + tg * tintBlend),
+            bc.b * (1 - tintBlend + tb * tintBlend)
+          );
+        } else {
+          m.color.copy(bc);
+        }
+      }
+    }
+
+    if (sfChanged) {
+      shMat.opacity = 0.26 + 0.44 * sf;
+      const rb = 0.36 + 0.64 * sf;
+      rimBlurMat.color.setRGB(0.78 * rb, 0.83 * rb, 0.90 * rb);
+    }
+    tintApplied = hasTint;
+    if (hasTint) lastTint.copy(tmpTint);
   }
 
   const car = {
@@ -879,9 +942,11 @@ export function buildCar(gltf) {
     rFront: front[0].r, rRear: rear[0].r,
     setEnv(tex) { for (const m of mats) { m.envMap = tex; m.needsUpdate = true; } },
     setEnvIntensity(v) {
-      const k = Math.max(0, Number(v) || 0);
-      for (const m of mats) m.envMapIntensity = k * (m.userData._baseEnv ?? 0.6);
+      const target = THREE.MathUtils.clamp((Number(v) || 0) * 0.65, 0.02, 0.46);
+      lastEnvMul = target;
+      for (const m of mats) m.envMapIntensity = target * (m.userData._envRatio ?? 1.0);
     },
+    setWorldLighting,
     setLivery(team) { car.team = team; },
     setBrakeGlow,
     setWheelSpeed,
@@ -889,7 +954,10 @@ export function buildCar(gltf) {
     setCarLights,
     dispose() {
       for (const d of ownedDisposables) d.dispose();
-      if (!isShared) {
+      if (isShared) {
+        // Cloned material wrappers belong to this car instance; shared GPU textures & geometries stay cached
+        for (const m of mats) m.dispose();
+      } else {
         root.traverse((o) => { if (o.isMesh && !fxMeshes.has(o)) o.geometry.dispose(); });
         for (const m of mats) {
           for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'clearcoatNormalMap']) m[k]?.dispose?.();
