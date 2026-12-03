@@ -453,7 +453,12 @@ const GradeShader = {
 };
 
 const BIOME_GRADE_MOODS = {
-  default:    { sh: [0.92, 0.96, 1.07], hi: [1.06, 1.01, 0.93], sat: 1.12, bloom: 0.95, thresh: 1.14, contrast: 1.16 },
+  default:    { sh: [0.90, 0.96, 1.09], hi: [1.07, 1.01, 0.92], sat: 1.15, bloom: 1.00, thresh: 1.12, contrast: 1.19 },
+  shore:      { sh: [0.89, 0.97, 1.10], hi: [1.08, 1.02, 0.92], sat: 1.16, bloom: 1.02, thresh: 1.12, contrast: 1.19 },
+  coast:      { sh: [0.89, 0.97, 1.10], hi: [1.08, 1.02, 0.92], sat: 1.16, bloom: 1.02, thresh: 1.12, contrast: 1.19 },
+  plains:     { sh: [0.91, 0.96, 1.08], hi: [1.07, 1.02, 0.92], sat: 1.15, bloom: 0.96, thresh: 1.14, contrast: 1.18 },
+  meadow:     { sh: [0.90, 0.97, 1.09], hi: [1.08, 1.02, 0.91], sat: 1.16, bloom: 1.00, thresh: 1.12, contrast: 1.19 },
+  forest:     { sh: [0.90, 0.97, 1.09], hi: [1.08, 1.02, 0.91], sat: 1.16, bloom: 1.00, thresh: 1.12, contrast: 1.19 },
   cherry:     { sh: [0.95, 0.94, 1.06], hi: [1.07, 0.99, 0.97], sat: 1.14, bloom: 1.02, thresh: 1.12, contrast: 1.15 },
   desert:     { sh: [0.94, 0.95, 1.04], hi: [1.09, 1.02, 0.89], sat: 1.13, bloom: 0.98, thresh: 1.16, contrast: 1.18 },
   badlands:   { sh: [0.95, 0.93, 1.03], hi: [1.10, 1.00, 0.89], sat: 1.15, bloom: 0.98, thresh: 1.16, contrast: 1.18 },
