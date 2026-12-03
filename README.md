@@ -4,7 +4,7 @@ A browser racing game: real F1 cars on real circuits, rebuilt as Minecraft-style
 
 ## Play
 
-**[Play the game](https://f1butitsminecraft.grok.me)**
+**[Play the game](https://f1butitsminecraft.vercel.app)**
 
 The built files are still in `docs/` if you want to run a copy locally (`npx serve docs`). Models load with `fetch`, so opening the file directly will not work.
 
