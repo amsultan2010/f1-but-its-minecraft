@@ -8,9 +8,10 @@ export class TilePool {
   constructor(url, n) {
     this.ok = false; this.workers = []; this.gen = 0; this.world = null; this.jobs = new Map();
     this.opts = {};
-    this.maxInflightPerWorker = 6;
+    // Keep per-worker queue shallow (4) so urgent nearby/forward tiles jump ahead of far-horizon tiles
+    this.maxInflightPerWorker = 4;
     const rec = TilePool.recommendedWorkers();
-    const count = n ? Math.min(6, Math.max(n, rec)) : rec;
+    const count = n ? Math.min(8, Math.max(n, rec)) : rec;
     try {
       for (let i = 0; i < count; i++) {
         const w = new Worker(url);
