@@ -42,7 +42,7 @@ export class Vehicle {
       { x: -this.b, y: this.tR / 2, front: false, R: this.Rr },
     ];
     this.assist = { tc: 1, abs: true, steer: true };
-    this.tune = { rollF: 0.5, rearMu: P.rearMu || 1.12, lockK: 0.92, lockA: 0.58 };
+    this.tune = { rollF: 0.5, rearMu: P.rearMu || 1.12, lockK: 0.90, lockA: 0.55 };
     // preallocated scratch buffers & telemetry objects for zero-GC step()
     this._bWheel = new Float64Array(4);
     this._Tin = new Float64Array(4);
