@@ -510,3 +510,216 @@ export class Sparks {
 export function createSparks(opts) { return new Sparks(opts); }
 
 // ---------------------------------------------------------------- blocky Minecraft tyre smoke (zero-GC instanced voxels)
+export class TyreSmoke {
+  constructor(opts = {}) {
+    const max = this.max = opts.max ?? 260;
+    this.budget = max;
+    this.emitScale = 1;
+    this.enabled = true;
+    this.cursor = 0;
+    this.active = 0;
+
+    this.pos = new Float32Array(max * 3);
+    this.vel = new Float32Array(max * 3);
+    this.meta = new Float32Array(max * 4); // scale, alpha, rotY, rotX
+    this.tint = new Float32Array(max * 3);
+    this.life = new Float32Array(max);
+    this.maxLife = new Float32Array(max);
+    this.baseAlpha = new Float32Array(max);
+    this.baseSize = new Float32Array(max);
+    this.rotSpd = new Float32Array(max * 2);
+
+    const base = new THREE.BoxGeometry(1, 1, 1);
+    const g = this.geom = new THREE.InstancedBufferGeometry();
+    g.index = base.index;
+    g.attributes.position = base.attributes.position;
+    g.attributes.normal = base.attributes.normal;
+    g.instanceCount = max;
+
+    this.aPos = new THREE.InstancedBufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
+    this.aMeta = new THREE.InstancedBufferAttribute(this.meta, 4).setUsage(THREE.DynamicDrawUsage);
+    this.aTint = new THREE.InstancedBufferAttribute(this.tint, 3).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aPos', this.aPos);
+    g.setAttribute('aMeta', this.aMeta);
+    g.setAttribute('aTint', this.aTint);
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uSunDir: fogU.uFogSun,
+        uSunCol: fogU.uFogSunCol,
+      },
+      vertexShader: `
+        attribute vec3 aPos;
+        attribute vec4 aMeta;
+        attribute vec3 aTint;
+        varying vec3 vNormal;
+        varying vec3 vTint;
+        varying float vAlpha;
+        void main() {
+          float sc = aMeta.x;
+          float al = aMeta.y;
+          if (al <= 0.002 || sc <= 0.001) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            vAlpha = 0.0; vNormal = vec3(0.0, 1.0, 0.0); vTint = aTint;
+            return;
+          }
+          float cy = cos(aMeta.z), sy = sin(aMeta.z);
+          float cx = cos(aMeta.w), sx = sin(aMeta.w);
+          vec3 p = position * sc;
+          // rotate X then Y
+          vec3 p1 = vec3(p.x, p.y * cx - p.z * sx, p.y * sx + p.z * cx);
+          vec3 p2 = vec3(p1.x * cy + p1.z * sy, p1.y, -p1.x * sy + p1.z * cy);
+          vec3 n1 = vec3(normal.x, normal.y * cx - normal.z * sx, normal.y * sx + normal.z * cx);
+          vNormal = normalize(vec3(n1.x * cy + n1.z * sy, n1.y, -n1.x * sy + n1.z * cy));
+          vTint = aTint;
+          vAlpha = al;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(aPos + p2, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 uSunDir;
+        uniform vec3 uSunCol;
+        varying vec3 vNormal;
+        varying vec3 vTint;
+        varying float vAlpha;
+        void main() {
+          if (vAlpha <= 0.002) discard;
+          vec3 sd = normalize(uSunDir + vec3(0.0, 0.001, 0.0));
+          float ndl = max(dot(vNormal, sd), 0.0);
+          float hemi = 0.72 + 0.28 * vNormal.y;
+          vec3 col = vTint * (hemi * 0.78 + ndl * 0.34) + uSunCol * ndl * 0.1;
+          gl_FragColor = vec4(col, vAlpha);
+        }`,
+    });
+
+    this.mesh = new THREE.Mesh(g, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    this.pts = this.mesh; // backwards-compatible alias for main.js
+    this.setQuality('high');
+  }
+
+  setQuality(level) {
+    const q = resolveVfxQuality(level);
+    this.emitScale = q.smoke;
+    this.budget = Math.max(36, Math.round(this.max * q.smoke));
+    this.geom.instanceCount = this.budget;
+    return this;
+  }
+
+  setEnabled(on) {
+    this.enabled = !!on;
+    if (!this.enabled) { this.clear(); this.mesh.visible = false; }
+    return this;
+  }
+
+  clear() {
+    this.life.fill(0);
+    for (let i = 0; i < this.max; i++) this.meta[i * 4 + 1] = 0;
+    this.active = 0;
+    this.aMeta.needsUpdate = true;
+    this.mesh.visible = false;
+  }
+
+  emit(x, y, z, vx, vz, a = 0.55, opts) {
+    if (!this.enabled || a <= 0.01) return;
+    // Scale emission probability cleanly on lower quality presets
+    if (this.emitScale < 0.99 && Math.random() > this.emitScale) return;
+    const i = this.cursor = (this.cursor + 1) % this.budget;
+    const i3 = i * 3, i4 = i * 4, i2 = i * 2;
+    const ml = (opts && opts.life) ? opts.life : (1.05 + Math.random() * 0.75);
+    const sz = (opts && opts.size) ? opts.size : (0.28 + Math.random() * 0.18);
+    const vy = (opts && opts.vy !== undefined) ? opts.vy : (0.55 + Math.random() * 0.75);
+
+    this.pos[i3]     = x + (Math.random() - 0.5) * 0.22;
+    this.pos[i3 + 1] = y + 0.18 + Math.random() * 0.08;
+    this.pos[i3 + 2] = z + (Math.random() - 0.5) * 0.22;
+    this.vel[i3]     = vx * 0.34 + (Math.random() - 0.5) * 1.4;
+    this.vel[i3 + 1] = vy;
+    this.vel[i3 + 2] = vz * 0.34 + (Math.random() - 0.5) * 1.4;
+
+    this.life[i] = ml;
+    this.maxLife[i] = ml;
+    this.baseAlpha[i] = Math.min(0.68, a * 0.62);
+    this.baseSize[i] = sz;
+    this.meta[i4]     = sz;
+    this.meta[i4 + 1] = this.baseAlpha[i] * 0.35;
+    this.meta[i4 + 2] = Math.random() * 6.2831;
+    this.meta[i4 + 3] = Math.random() * 6.2831;
+    this.rotSpd[i2]     = (Math.random() - 0.5) * 1.8;
+    this.rotSpd[i2 + 1] = (Math.random() - 0.5) * 1.4;
+
+    const shade = 0.84 + Math.random() * 0.14;
+    if (opts && opts.color) {
+      this.tint[i3]     = opts.color[0] * shade;
+      this.tint[i3 + 1] = opts.color[1] * shade;
+      this.tint[i3 + 2] = opts.color[2] * shade;
+    } else {
+      this.tint[i3]     = 0.90 * shade;
+      this.tint[i3 + 1] = 0.91 * shade;
+      this.tint[i3 + 2] = 0.93 * shade;
+    }
+
+    this.active = this.budget;
+    this.mesh.visible = true;
+    this.aPos.needsUpdate = true;
+    this.aMeta.needsUpdate = true;
+    this.aTint.needsUpdate = true;
+  }
+
+  emitLockup(x, y, z, vx, vz, intensity = 0.7) {
+    const n = intensity > 0.6 ? 2 : 1;
+    for (let j = 0; j < n; j++) this.emit(x, y, z, vx, vz, Math.min(1, intensity * 0.9));
+  }
+
+  emitLaunch(x, y, z, vx, vz, intensity = 0.8) {
+    const n = 2 + Math.round(intensity * 2);
+    for (let j = 0; j < n; j++) {
+      this.emit(x + (Math.random() - 0.5) * 0.35, y, z + (Math.random() - 0.5) * 0.35, vx * 0.5, vz * 0.5, Math.min(1, intensity));
+    }
+  }
+
+  update(dt) {
+    if (!this.enabled || this.active === 0) return;
+    const cdt = dt > 0.05 ? 0.05 : dt;
+    const bud = this.budget;
+    const pos = this.pos, vel = this.vel, meta = this.meta, life = this.life, maxLife = this.maxLife;
+    const baseA = this.baseAlpha, baseS = this.baseSize, rSpd = this.rotSpd;
+    const drag = Math.max(0, 1 - 2.1 * cdt);
+    let alive = 0;
+    for (let i = 0; i < bud; i++) {
+      let l = life[i];
+      const i4 = i * 4;
+      if (l <= 0) { meta[i4 + 1] = 0; continue; }
+      l -= cdt;
+      if (l <= 0) { life[i] = 0; meta[i4 + 1] = 0; continue; }
+      life[i] = l;
+      const i3 = i * 3, i2 = i * 2;
+      vel[i3] *= drag;
+      vel[i3 + 2] *= drag;
+      vel[i3 + 1] *= Math.max(0, 1 - 0.65 * cdt);
+      pos[i3]     += vel[i3] * cdt;
+      pos[i3 + 1] += vel[i3 + 1] * cdt;
+      pos[i3 + 2] += vel[i3 + 2] * cdt;
+
+      const t = l / maxLife[i]; // 1 -> 0
+      const age = 1 - t;        // 0 -> 1
+      // Fast puff expansion early, soft dissipation toward end of life
+      const fadeIn = age < 0.14 ? (age / 0.14) : 1.0;
+      const fadeOut = t * t;
+      meta[i4]     = baseS[i] * (1.0 + age * 2.85);
+      meta[i4 + 1] = baseA[i] * fadeIn * fadeOut;
+      meta[i4 + 2] += rSpd[i2] * cdt;
+      meta[i4 + 3] += rSpd[i2 + 1] * cdt;
+      alive++;
+    }
+    this.active = alive;
+    this.mesh.visible = alive > 0;
+    this.aPos.needsUpdate = true;
+    this.aMeta.needsUpdate = true;
+  }
+}
+export function createTyreSmoke(opts) { return new TyreSmoke(opts); }
+
+// ---------------------------------------------------------------- persistent ring-buffer skidmarks (zero-GC)
