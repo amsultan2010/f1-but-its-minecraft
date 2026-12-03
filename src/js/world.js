@@ -660,6 +660,8 @@ export class World {
     this.structGrid = { desert: 125, jungle: 120, taiga: 130, nether: 112, arctic: 118, shore: 74, plains: 140, darkforest: 120, cherry: 112, peaks: 125, ocean: 84, badlands: 118, meadow: 135, deepdark: 108 }[this.st] ?? 130;
     this.structCache = new Map();
     this._structVoxKeys = [];
+    this._fixedStructs = null;
+    if (this.st === 'shore') this._setupCoastLandmarks();
     this.inflight = new Set();
     this.voxTreeMaxS = 2;   // real voxel trees out to the 64 m tiles, so trees never visibly swap
     this.floraDensity = 1.0;
@@ -1164,6 +1166,27 @@ export class World {
       f[j * W + i] = inside(x, z) ? -d : d;
     }
     this.coastF = { f, G, x0, z0, W, H };
+  }
+  // Monaco deterministic harbor landmarks: EXACTLY ONE iconic lighthouse on the harbor headland
+  // and a small curated handful of 6 well-spaced sailboats/yachts across the scenic bay.
+  _setupCoastLandmarks() {
+    const G = this.structGrid;
+    const map = this._fixedStructs = new Map();
+    const place = (type, x, z, dir, r) => {
+      const gx = Math.floor(x / G), gz = Math.floor(z / G);
+      const c = this.column(x, z);
+      const y = type === 'sailboat' ? Math.floor(this.water) : Math.floor(c.h);
+      map.set(gx + ',' + gz, { type, x, z, y, r, dir, key: gx + ',' + gz, fixed: true });
+    };
+    // 1 iconic lighthouse on Monaco's prominent harbor headland point (visible across the whole bay!)
+    place('lighthouse', 110, 615, 0, 0.5);
+    // 6 well-spaced sailboats/yachts across the harbor bay (open, scenic Mediterranean water!)
+    place('sailboat', -142, 165, 1, 0.2);
+    place('sailboat', -132, 355, 0, 0.5);
+    place('sailboat', 24, 198, 0, 0.7);
+    place('sailboat', 68, 398, 1, 0.3);
+    place('sailboat', 222, 265, 0, 0.8);
+    place('sailboat', 368, 128, 1, 0.4);
   }
   inland(x, z) {
     const c = this.coastF, fx = clamp((x - c.x0) / c.G, 0, c.W - 1.001), fz = clamp((z - c.z0) / c.G, 0, c.H - 1.001);

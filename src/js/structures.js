@@ -218,6 +218,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
 }
 
 export function pickStructure(world, gx, gz) {
+  if (world._fixedStructs) {
+    const fx = world._fixedStructs.get(gx + ',' + gz);
+    if (fx) return fx;
+  }
   const B = world.B, A = world.A, G = world.structGrid, seed = B.seed + 77;
   if (hash2(gx, gz, seed) > (SPAWN_CHANCE[world.st] ?? 0.72)) return null;
   const x = Math.floor(gx * G + G * 0.14 + hash2(gx, gz, seed + 1) * G * 0.72);
@@ -248,8 +252,15 @@ export function pickStructure(world, gx, gz) {
       else type = r < 0.24 ? 'lavaspire' : r < 0.46 ? 'nether_fortress_arch' : r < 0.66 ? 'ruined_portal' : r < 0.84 ? 'obsidian_spire' : 'basalt_cluster';
       break;
     case 'shore':
-      if (c.fluid === 1) type = c.h < world.water - 2 ? (r < 0.36 ? 'sailboat' : r < 0.54 ? 'buoy' : r < 0.76 ? 'sea_stack' : r < 0.90 ? 'reef' : 'shipwreck') : (r < 0.5 ? 'sea_stack' : 'buoy');
-      else type = r < 0.30 ? 'lighthouse' : r < 0.56 ? 'coastal_villa' : r < 0.78 ? 'waterfall_cliff' : 'rock_spire';
+      if (c.fluid === 1) {
+        // Keep Monaco's inner harbor bay open & scenic (boats are strictly limited to the 6 curated yachts in _fixedStructs)
+        const innerBay = x > -260 && x < 440 && z > 30 && z < 600;
+        if (innerBay) type = (c.h < world.water - 4 && r < 0.22) ? 'reef' : null;
+        else type = c.h < world.water - 3 ? (r < 0.35 ? 'sea_stack' : r < 0.60 ? 'reef' : r < 0.78 ? 'buoy' : null) : null;
+      } else {
+        // Exactly ONE lighthouse is placed on the harbor headland via _fixedStructs (never spawn random lighthouses!)
+        type = r < 0.48 ? 'coastal_villa' : r < 0.76 ? 'waterfall_cliff' : 'rock_spire';
+      }
       break;
     case 'ocean':
       type = r < 0.28 ? 'coral_arch' : r < 0.52 ? 'reef' : r < 0.72 ? 'prismarine_arch' : r < 0.84 ? 'ruins' : r < 0.92 ? 'shipwreck' : 'monument';
