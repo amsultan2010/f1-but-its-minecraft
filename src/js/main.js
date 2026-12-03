@@ -1760,24 +1760,43 @@ function watchPerf(dt) {
     toast('Graphics adjusted', 'Now on ' + QUALITY[settings.q].name + ' for smoother FPS', A.stone);
   }
 }
+const UP = new THREE.Vector3(0, 1, 0);
 const shFwd = new THREE.Vector3(), shC = new THREE.Vector3(), shR = new THREE.Vector3(), shU = new THREE.Vector3();
 function fitShadow(focus) {
-  const R = settings.q >= 2 ? 105 : settings.q === 1 ? 80 : 60;
+  if (!sun.castShadow) return;
+  const R = settings.shadows >= 3 ? 58 : settings.shadows === 2 ? 48 : 40;
   if (SCAM.right !== R) { SCAM.left = -R; SCAM.right = R; SCAM.top = R; SCAM.bottom = -R; SCAM.updateProjectionMatrix(); }
   shC.copy(focus);
-  if (screen === 'race') { camera.getWorldDirection(shFwd); shFwd.y = 0; shFwd.normalize(); shC.addScaledVector(shFwd, R * 0.5); shC.y = focus.y; }
-  // snap the light-space centre to whole shadow texels so edges don't shimmer
-  const texel = (2 * R) / sun.shadow.mapSize.x;
-  shR.crossVectors(sunDir, new THREE.Vector3(0, 1, 0)).normalize(); if (shR.lengthSq() < 0.5) shR.set(1, 0, 0);
+  if (screen === 'race') { camera.getWorldDirection(shFwd); shFwd.y = 0; if (shFwd.lengthSq() > 1e-4) shFwd.normalize(); shC.addScaledVector(shFwd, R * 0.45); shC.y = focus.y; }
+  // snap light-space centre to whole shadow texels so edges never shimmer
+  const texel = (2 * R) / Math.max(1, sun.shadow.mapSize.x);
+  shR.crossVectors(sunDir, UP);
+  if (shR.lengthSq() < 0.01) shR.set(1, 0, 0); else shR.normalize();
   shU.crossVectors(shR, sunDir).normalize();
   const a = Math.round(shC.dot(shR) / texel) * texel, b = Math.round(shC.dot(shU) / texel) * texel, c = shC.dot(sunDir);
   shC.copy(shR).multiplyScalar(a).addScaledVector(shU, b).addScaledVector(sunDir, c);
-  sun.position.copy(shC).addScaledVector(sunDir, 350);
+  sun.position.copy(shC).addScaledVector(sunDir, 240);
   sun.target.position.copy(shC);
   sun.target.updateMatrixWorld();
 }
 let probeTick = 0;
 const hideForProbe = (h) => { if (car) car.root.visible = !h; smoke.pts.visible = !h; };
+const fpsState = { acc: 0, n: 0, el: null, lastStr: '' };
+function tickFps(rawDt) {
+  if (!settings.fps) return;
+  fpsState.acc += rawDt; fpsState.n++;
+  if (fpsState.acc < 0.25) return;
+  const f = Math.round(fpsState.n / fpsState.acc);
+  fpsState.acc = 0; fpsState.n = 0;
+  const el = fpsState.el || (fpsState.el = $('fpsVal'));
+  if (!el) return;
+  const s = f + ' FPS';
+  if (fpsState.lastStr !== s) {
+    fpsState.lastStr = s;
+    el.textContent = s;
+    el.style.color = f >= 50 ? '#80ff20' : f >= 30 ? '#ffff55' : '#ff5555';
+  }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const rawDt = (now - last) / 1000;
