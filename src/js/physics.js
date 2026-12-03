@@ -87,16 +87,23 @@ export class Vehicle {
     this.throttle = 0;
     this.brake = 0;
     this.steer = 0;
+    this.steerAngle = 0;
     this.rpmNorm = 0;
+    this.brakeTemp = 0;
+    this.brakeTempF = 0;
+    this.brakeTempR = 0;
+    this.pitch = 0;
+    this.roll = 0;
   }
   speed() { return Math.hypot(this.u, this.v); }
 
   powerAt(rpm) {
     const P = this.P, x = rpm / P.rpmMax;
-    const shape = clamp(0.22 + 0.78 * Math.sin(Math.PI / 2 * Math.min(1, x / 0.94)), 0, 1) * (x > 1.02 ? Math.max(0, 1 - (x - 1.02) * 6) : 1);
+    // Strong mid-range torque fill with crisp top-end pull and soft rev-limit roll-off
+    const shape = clamp(0.30 + 0.70 * Math.sin(Math.PI / 2 * Math.min(1, x / 0.92)), 0, 1) * (x > 1.02 ? Math.max(0, 1 - (x - 1.02) * 6) : 1);
     let ers = P.powerERS;
     if (P.powerERS > 0) ers *= clamp(1 - (Math.abs(this.u) - P.ersFadeFrom) / (P.ersFadeTo - P.ersFadeFrom), 0, 1);
-    return P.powerICE * shape + ers * clamp(x * 1.6, 0, 1);
+    return P.powerICE * shape + ers * clamp(x * 1.9, 0, 1);
   }
 
   step(dt, ins, surfF, surfR, slope) {
@@ -122,11 +129,17 @@ export class Vehicle {
     const gripAcc = P.mu * (m * G + qd) / m;
     const geoLock = this.L * gripAcc / Math.max(this.u * this.u, 1);
     let want = geoLock * this.tune.lockK + this.alphaPk * (ins.pad ? this.tune.lockA + 0.1 : this.tune.lockA);
-    // braking uses up tyre grip: taper lock smoothly so light trail-braking still bites while full braking stays planted
-    if (uAbs > 25) want *= 1 - 0.32 * brk * (0.35 + 0.65 * brk) * Math.min(1, (uAbs - 25) / 30);
+    // Light trail-braking preserves crisp apex turn-in; heavy threshold braking at high speed
+    // gently tapers lock so the nose stays planted without washing out.
+    if (uAbs > 28) want *= 1 - 0.18 * brk * brk * Math.min(1, (uAbs - 28) / 35);
     let lock = Math.min(P.steerLock, this.assist.steer ? want : want * 1.5);
-    let target = ins.steer * lock;
-    if (this.assist.steer && uAbs > 8) { // gentle automatic catch of a sliding rear
+    // Subtle speed-sensitive steering curve on digital/stick input: razor-sharp around center
+    // in high-speed sweepers (Suzuka esses, Jeddah) while nimble at full lock in hairpins.
+    const sRaw = ins.steer;
+    const hiSpd = clamp((uAbs - 35) / 45, 0, 1);
+    const sShaped = sRaw * (1 - 0.18 * hiSpd * (1 - Math.abs(sRaw)));
+    let target = sShaped * lock;
+    if (this.assist.steer && uAbs > 8) { // progressive automatic catch of a sliding rear
       const rearSlide = Math.atan2(this.v - this.b * this.rho, uAbs);
       const lim = this.alphaPk * (brk > 0.3 ? 0.6 : 1);
       if (Math.abs(rearSlide) > lim) target += clamp(rearSlide - Math.sign(rearSlide) * lim, -0.25, 0.25) * (uAbs > 50 ? 0.9 : 0.6);
