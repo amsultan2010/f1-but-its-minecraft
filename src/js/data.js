@@ -81,13 +81,13 @@ export const PHYS = {
 // thumbIdx maps each biome to its original 0..12 slot in thumbs.png (-1 for jeddah).
 export const BIOMES = {
   jeddah: {
-    name: 'Cave + Deep Dark', track: 'Jeddah-shaped', circuit: 'Jeddah', seed: 211, icon: 'dark_prismarine', style: 'deepdark', cave: true, night: true,
-    turns: 27, badge: 'NEW · CAVE + DEEP DARK', accent: '#22e5f5', thumbIdx: -1,
-    sunElev: 52, sunAz: 165, sunColor: 0x6ce4f4, sun: 2.5,
-    zenith: 0x040b16, horizon: 0x0d2434, fogDensity: 0.00145, fogColor: 0x091a26, clouds: 0, exposure: 1.42,
-    hemi: [0x3ea8be, 0x223244, 1.75],
-    base: 64, water: -999, lava: 48, grass: 'dark_prismarine', width: 20,
-    path: ['basalt_top', 'stone_brick', 'obsidian', 'stone_block'],
+    name: 'Caves & Deep Dark', track: 'Jeddah-shaped', circuit: 'Jeddah', seed: 211, icon: 'sculk', style: 'deepdark', cave: true, night: true,
+    turns: 27, badge: 'DRIPSTONE · DEEP DARK · LUSH', accent: '#22e5f5', thumbIdx: -1,
+    sunElev: 54, sunAz: 165, sunColor: 0x9ce8f5, sun: 2.6,
+    zenith: 0x050d17, horizon: 0x0e2836, fogDensity: 0.00125, fogColor: 0x0b1f2b, clouds: 0, exposure: 1.38,
+    hemi: [0x58a8bc, 0x3c342e, 1.85],
+    base: 64, water: 56, lava: 48, grass: 'sculk', width: 20,
+    path: ['deepslate_bricks', 'deepslate', 'basalt_top', 'stone_brick'],
     offGrip: 0.68, offDrag: 0.42, particle: [0.08, 0.86, 0.94],
   },
   coast: {
