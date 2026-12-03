@@ -37,18 +37,25 @@ SC.fog_pars_fragment = `#ifdef USE_FOG
     uniform float fogNear; uniform float fogFar;
   #endif
   uniform vec3 uFogSun; uniform vec3 uFogSunCol; uniform float uFogBase;
+  uniform vec3 uFogHazeCol; uniform float uFogHazeAmt;
   uniform float uCaus, uCausT, uCausTop;
-  // underwater caustics: bright wandering light net on everything below the surface
+  uniform float uCaveCaus, uCaveWaterY;
+  // Fast shimmering dual-wave underwater caustics net
   float causNet(vec2 p) {
-    vec2 q = p; float v = 0.0;
-    for (int i = 0; i < 3; i++) { q = vec2(q.x + sin(q.y * 1.3 + uCausT * 0.9), q.y + cos(q.x * 1.1 - uCausT * 0.7)); v += abs(sin(q.x) * sin(q.y)); }
-    return pow(clamp(1.0 - v / 3.0, 0.0, 1.0), 5.0);
+    vec2 q = p;
+    float s1 = sin(q.x * 1.15 + sin(q.y * 1.25 + uCausT * 0.95));
+    float s2 = cos(q.y * 1.10 + cos(q.x * 1.20 - uCausT * 0.80));
+    float s3 = sin((q.x + q.y) * 0.85 - uCausT * 0.65);
+    float v = abs(s1 * s2) * 0.65 + abs(s3) * 0.35;
+    return pow(clamp(1.0 - v, 0.0, 1.0), 4.2);
   }
 #endif`;
 SC.fog_fragment = `#ifdef USE_FOG
-  if (uCaus > 0.0) {
-    float cd = clamp((uCausTop - vFogW.y) / 60.0, 0.0, 1.0);
-    gl_FragColor.rgb *= 1.0 + uCaus * (1.0 - cd * 0.6) * (causNet(vFogW.xz * 0.22) * 2.2 + causNet(vFogW.xz * 0.5 + 3.1) * 0.8);
+  if (uCaus > 0.001) {
+    float cd = clamp((uCausTop - vFogW.y) / 62.0, 0.0, 1.0);
+    float cNet = causNet(vFogW.xz * 0.24) * 2.1 + causNet(vFogW.xz * 0.54 + 3.1) * 0.85;
+    vec3 cTint = mix(vec3(0.45, 0.96, 1.05), vec3(0.92, 1.0, 0.82), clamp(cNet * 0.45, 0.0, 1.0));
+    gl_FragColor.rgb *= 1.0 + uCaus * (1.0 - cd * 0.58) * cNet * cTint;
   }
   vec3 fv = vFogW - cameraPosition; float fd = length(fv); vec3 fdir = fv / max(fd, 1e-3);
   #ifdef FOG_EXP2
