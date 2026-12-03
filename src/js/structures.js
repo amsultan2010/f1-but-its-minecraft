@@ -468,27 +468,28 @@ export function buildStructure(world, st) {
         const sx = Math.round((h(i, 1, 5) - 0.5) * (span * 2 + 6));
         const sz = Math.round((h(i, 2, 5) - 0.5) * 10);
         const [px, pz] = rot(sx, sz);
-        put(px, 1, pz, h(i, 3, 5) < 0.55 ? A.warped_wart : A.prismarine);
+        put(px, 2, pz, h(i, 3, 5) < 0.55 ? A.warped_wart : A.prismarine);
       }
       break;
     }
     case 'sculk_shrine': {
-      // Glowing cyan sculk catalyst, shriekers & sensors on a deepslate dais
-      const R = 5;
+      // Glowing cyan sculk catalyst, shriekers & soul-fire braziers on a deepslate dais
+      const R = 6;
       for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
         const d2 = x * x + z * z;
         if (d2 > R * R) continue;
         const v = h(x, z, 2);
-        put(x, 0, z, v < 0.35 ? A.warped_nylium : v < 0.7 ? A.dark_prismarine : A.basalt);
-        if (d2 <= 9) put(x, 1, z, v < 0.4 ? A.dark_prismarine : A.obsidian);
+        put(x, 0, z, v < 0.40 ? A.warped_nylium : v < 0.72 ? A.dark_prismarine : A.basalt);
+        if (d2 <= 12) put(x, 1, z, v < 0.45 ? A.dark_prismarine : A.obsidian);
       }
-      // Central glowing sculk catalyst + soul beacon
-      put(0, 2, 0, A.prismarine); put(0, 3, 0, A.warped_wart); put(0, 4, 0, A.blue_ice);
-      // 4 surrounding sculk sensors/shriekers
-      for (const [ox, oz] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) {
-        put(ox, 1, oz, A.dark_prismarine);
-        put(ox, 2, oz, A.prismarine);
-        put(ox, 3, oz, A.warped_wart);
+      // Central glowing sculk catalyst + soul beacon spire
+      put(0, 2, 0, A.dark_prismarine); put(0, 3, 0, A.prismarine); put(0, 4, 0, A.warped_wart); put(0, 5, 0, A.blue_ice); put(0, 6, 0, A.blue_ice);
+      // 4 surrounding sculk shriekers & soul lanterns
+      for (const [ox, oz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) {
+        put(ox, 1, oz, A.obsidian);
+        put(ox, 2, oz, A.dark_prismarine);
+        put(ox, 3, oz, A.prismarine);
+        put(ox, 4, oz, A.blue_ice);
       }
       break;
     }
