@@ -340,10 +340,10 @@ export class Audio {
     m.vol = Number.isFinite(st.vol) ? st.vol : 0;
     m.lp = Number.isFinite(st.lp) ? st.lp : 1;
     this.post(m);
-    this.engEQ.gain.setTargetAtTime(st.lp > 0.9 ? 6 : 3, t, 0.2);
+    this.engEQ.gain.setTargetAtTime(m.lp > 0.9 ? 6 : 3, t, 0.2);
 
-    const sp = st.speed || 0;
-    const wm = st.windMul !== undefined ? st.windMul : 1;
+    const sp = Number.isFinite(st.speed) ? Math.max(0, st.speed) : 0;
+    const wm = Number.isFinite(st.windMul) ? st.windMul : 1;
     // Dual-band aerodynamic wind rush (low buffeting + high-speed air hiss)
     this.wind.g.gain.setTargetAtTime(Math.min(0.42, sp * sp / 10500) * wm, t, 0.05);
     this.wind.fl.frequency.setTargetAtTime(280 + sp * 10, t, 0.1);
@@ -355,7 +355,7 @@ export class Audio {
     this.road.g.gain.setTargetAtTime(Math.min(0.24, sp / 300) * (st.onPath ? 1 : 0), t, 0.08);
 
     // Proportional tyre scrub (early slip) + dual-resonance tyre squeal (heavy slip/lockup)
-    const slip = st.slip || 0;
+    const slip = Number.isFinite(st.slip) ? st.slip : 0;
     const spdGate = Math.min(1, sp / 6);
     const tarmac = st.onPath ? 1 : 0.15;
     const sc = Math.max(0, slip - 0.65) * tarmac * spdGate;
@@ -371,7 +371,8 @@ export class Audio {
     this.rumble.g.gain.setTargetAtTime(st.offroad ? Math.min(0.9, sp / 30) : 0, t, 0.05);
 
     // Kerb rumble thump (supports st.kerb 0..1 or boolean st.onKerb)
-    const kerbAmt = st.kerb !== undefined ? st.kerb : (st.onKerb ? 1 : 0);
+    const rawKerb = st.kerb !== undefined ? st.kerb : (st.onKerb ? 1 : 0);
+    const kerbAmt = Number.isFinite(rawKerb) ? rawKerb : 0;
     if (kerbAmt > 0.01) {
       const k = Math.min(1, kerbAmt) * Math.min(1, sp / 8);
       const freq = Math.max(14, Math.min(62, sp * 0.95));
@@ -385,7 +386,7 @@ export class Audio {
     }
     // Cavern / tunnel echo modulation
     if (this.cavernWet) {
-      const cav = st.cavern !== undefined ? st.cavern : (st.inTunnel ? Math.max(this._cavernBase, 0.28) : this._cavernBase);
+      const cav = Number.isFinite(st.cavern) ? st.cavern : (st.inTunnel ? Math.max(this._cavernBase, 0.28) : this._cavernBase);
       this.cavernWet.gain.setTargetAtTime(Math.max(0, Math.min(0.45, cav)), t, 0.12);
     }
   }
