@@ -1912,6 +1912,26 @@ function syncSectorBoxes() {
     if (b) b.textContent = lap.curSec[i] != null ? lap.curSec[i].toFixed(2) : '–.––';
   }
 }
+function showSectorPopup(idx, secTime, color, delta) {
+  const pop = $('sectorPop');
+  if (!pop) return;
+  const colHex = color === 'purple' ? '#d46eff' : color === 'green' ? '#80ff20' : '#ffff55';
+  if ($('spBar')) $('spBar').style.background = colHex;
+  if ($('spTag')) { $('spTag').textContent = 'S' + (idx + 1); $('spTag').style.color = colHex; }
+  if ($('spTime')) $('spTime').textContent = secTime.toFixed(3) + 's';
+  const dEl = $('spDelta');
+  if (dEl) {
+    if (delta != null && Number.isFinite(delta)) {
+      dEl.textContent = (delta >= 0 ? '+' : '−') + Math.abs(delta).toFixed(3) + 's';
+      dEl.style.color = delta <= 0 ? '#80ff20' : '#ff6666';
+    } else {
+      dEl.textContent = color === 'purple' ? 'BEST' : '';
+      dEl.style.color = colHex;
+    }
+  }
+  pop.classList.remove('hidden');
+  sectorPopT = 2.4;
+}
 
 async function startRace() {
   audio.init().then(() => { audio.setVolume(settings.vol); audio.setMuted(!settings.sound); audio.setEra(sel.era, PHYS[sel.era]); });
