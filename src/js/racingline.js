@@ -339,10 +339,10 @@ export function racingPhases(rl, P, geo, k = 0.94) {
     for (let i = N - 1; i >= 0; i--) {
       const i1 = i + 1 < N ? i + 1 : 0;
       const v1 = v[i1];
-      const b0 = Math.max(1.5, cal.brk(v1) * 0.92 * ell(v1, K[i1]) + G * grade[i]);
+      const b0 = Math.max(1.5, cal.brk(v1) * 0.91 * ell(v1, K[i1]) + G * grade[i]);
       const vEst = Math.min(v[i], Math.sqrt(v1 * v1 + 2 * b0 * ds[i]));
       const vMid = 0.5 * (v1 + vEst);
-      const bMid = Math.max(1.5, cal.brk(vMid) * 0.92 * ell(vMid, 0.5 * (K[i] + K[i1])) + G * grade[i]);
+      const bMid = Math.max(1.5, cal.brk(vMid) * 0.91 * ell(vMid, 0.5 * (K[i] + K[i1])) + G * grade[i]);
       const vPrev = Math.sqrt(v1 * v1 + 2 * bMid * ds[i]);
       if (vPrev < v[i]) v[i] = vPrev;
     }
@@ -356,6 +356,38 @@ export function racingPhases(rl, P, geo, k = 0.94) {
   }
   v.set(vSmooth);
 
+  // Precompute longitudinal acceleration and contiguous deceleration speed drop (eliminates false micro-red blips)
+  const aLongArr = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const i1 = i + 1 < N ? i + 1 : 0;
+    aLongArr[i] = (v[i1] * v[i1] - v[i] * v[i]) / (2 * Math.max(0.2, ds[i]));
+  }
+  const zoneDrop = new Float32Array(N);
+  const visited = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    if (visited[i] || aLongArr[i] >= -0.55) continue;
+    // Walk back to start of this decelerating run (with periodic wrap guard)
+    let start = i;
+    let guard = 0;
+    while (guard < N && aLongArr[(start - 1 + N) % N] < -0.55) {
+      start = (start - 1 + N) % N;
+      guard++;
+    }
+    let len = 0;
+    let vHi = v[start], vLo = v[start];
+    while (len < N && aLongArr[(start + len) % N] < -0.55) {
+      const idx = (start + len) % N;
+      visited[idx] = 1;
+      if (v[idx] > vHi) vHi = v[idx];
+      if (v[idx] < vLo) vLo = v[idx];
+      len++;
+    }
+    const endIdx = (start + len) % N;
+    if (v[endIdx] < vLo) vLo = v[endIdx];
+    const drop = Math.max(0, vHi - vLo);
+    for (let q = 0; q < len; q++) zoneDrop[(start + q) % N] = drop;
+  }
+
   // Continuous physics-grounded heat in [0..1]:
   //   0.00 = full green throttle
   //   0.34 = yellow lift / coast / mid-corner apex balance
@@ -363,12 +395,11 @@ export function racingPhases(rl, P, geo, k = 0.94) {
   //   1.00 = red heavy threshold braking
   const rawHeat = new Float32Array(N);
   for (let i = 0; i < N; i++) {
-    const i1 = i + 1 < N ? i + 1 : 0;
-    const vi = v[i], v1 = v[i1];
-    const aLong = (v1 * v1 - vi * vi) / (2 * Math.max(0.2, ds[i]));
+    const vi = v[i];
+    const aLong = aLongArr[i];
     const latCap = Math.max(1, cal.lat(vi) * k);
     const latUtil = Math.min(1, (vi * vi * K[i]) / latCap);
-    const brkCap = Math.max(4, cal.brk(vi) * 0.86);
+    const brkCap = Math.max(4, cal.brk(vi) * 0.88);
 
     let h = 0;
     if (aLong < -0.45) {
