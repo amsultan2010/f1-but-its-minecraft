@@ -194,6 +194,7 @@ export class Audio {
   constructor() {
     this.ctx = null; this.ready = false; this.muted = false;
     this.vol = 0.8; this.level = 1; this._rawVol = 1; this._init = null;
+    this._cavernBase = 0;
     // Preallocated worklet message object (zero GC in update loop)
     this._engMsg = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0, lp: 1 };
     this._shiftMsg = { shift: 0, shiftInt: 1 };
@@ -213,6 +214,22 @@ export class Audio {
     // body resonance / onboard EQ
     this.engEQ = ctx.createBiquadFilter(); this.engEQ.type = 'peaking'; this.engEQ.frequency.value = 220; this.engEQ.Q.value = 0.8; this.engEQ.gain.value = 4;
     this.engGain.connect(this.engEQ); this.engEQ.connect(this.master);
+    // Cavern reverb/echo send: lightweight dual-tap damped feedback delay for Deep Dark / cave tracks
+    this.cavernWet = ctx.createGain(); this.cavernWet.gain.value = this._cavernBase;
+    const cTapA = ctx.createDelay(0.25); cTapA.delayTime.value = 0.058;
+    const cTapB = ctx.createDelay(0.25); cTapB.delayTime.value = 0.097;
+    const cDamp = ctx.createBiquadFilter(); cDamp.type = 'lowpass'; cDamp.frequency.value = 1750; cDamp.Q.value = 0.7;
+    const cHp = ctx.createBiquadFilter(); cHp.type = 'highpass'; cHp.frequency.value = 140;
+    const cFbA = ctx.createGain(); cFbA.gain.value = 0.34;
+    const cFbB = ctx.createGain(); cFbB.gain.value = 0.28;
+    this.engEQ.connect(cHp);
+    cHp.connect(cTapA); cHp.connect(cTapB);
+    cTapA.connect(cDamp); cTapB.connect(cDamp);
+    cDamp.connect(cFbA); cFbA.connect(cTapB);
+    cDamp.connect(cFbB); cFbB.connect(cTapA);
+    cDamp.connect(this.cavernWet);
+    this.cavernWet.connect(this.master);
+    this._cavernIn = cHp;
     try {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
       await ctx.audioWorklet.addModule(url);
