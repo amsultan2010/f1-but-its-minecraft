@@ -2348,27 +2348,37 @@ export class GeoBuilder {
       this._v(x1, y0, z1, 0, 0, 1, wx + (x1 - x0), y0, t, a0); this._v(x1, y1, z1, 0, 0, 1, wx + (x1 - x0), y1, t, a1);
       this._v(x0, y1, z1, 0, 0, 1, wx, y1, t, a2); this._v(x0, y0, z1, 0, 0, 1, wx, y0, t, a3);
     } else {
-      this._v(x0, y0, z0, 0, 0, -1, wx, y0, t, b); this._v(x0, y1, z0, 0, 0, -1, wx, y1, t, 1);
-      this._v(x1, y1, z0, 0, 0, -1, wx + (x1 - x0), y1, t, 1); this._v(x1, y0, z0, 0, 0, -1, wx + (x1 - x0), y0, t, b);
+      this._v(x0, y0, z0, 0, 0, -1, wx, y0, t, a0); this._v(x0, y1, z0, 0, 0, -1, wx, y1, t, a1);
+      this._v(x1, y1, z0, 0, 0, -1, wx + (x1 - x0), y1, t, a2); this._v(x1, y0, z0, 0, 0, -1, wx + (x1 - x0), y0, t, a3);
     }
-    this._q(false);
+    this._q(a0 + a2 < a1 + a3);
   }
   cube(f, lx, y, lz, t, a, ox, oz) {
     const x0 = lx, x1 = lx + 1, z0 = lz, z1 = lz + 1, y0 = y, y1 = y + 1, wx = ox + lx, wz = oz + lz;
-    if (f < 4) { this.side(f, x0, z0, x1, z1, y0, y1, t, a, wx, wz); this._fixA(a); }
+    if (f < 4) this.side(f, x0, z0, x1, z1, y0, y1, t, a, wx, wz, a, a, a, a);
     else if (f === 4) this.top(x0, z0, x1, z1, y1, t, a, a, a, a, wx, wz);
     else this.bottom(x0, z0, x1, z1, y0, t, a * 0.8, wx, wz);
   }
-  bottom(x0, z0, x1, z1, y, t, a, wx, wz) {
-    this._v(x0, y, z0, 0, -1, 0, wx, wz, t, a); this._v(x1, y, z0, 0, -1, 0, wx + (x1 - x0), wz, t, a);
-    this._v(x1, y, z1, 0, -1, 0, wx + (x1 - x0), wz + (z1 - z0), t, a); this._v(x0, y, z1, 0, -1, 0, wx, wz + (z1 - z0), t, a);
-    this._q(false);
+  cubeAO(f, lx, y, lz, t, a0, a1, a2, a3, ox, oz) {
+    const x0 = lx, x1 = lx + 1, z0 = lz, z1 = lz + 1, y0 = y, y1 = y + 1, wx = ox + lx, wz = oz + lz;
+    if (f < 4) this.side(f, x0, z0, x1, z1, y0, y1, t, a0, wx, wz, a0, a1, a2, a3);
+    else if (f === 4) this.top(x0, z0, x1, z1, y1, t, a0, a3, a2, a1, wx, wz);
+    else this.bottom(x0, z0, x1, z1, y0, t, a0, wx, wz, a0, a1, a2, a3);
+  }
+  bottom(x0, z0, x1, z1, y, t, a, wx, wz, a0 = a, a1 = a, a2 = a, a3 = a) {
+    if (this.vCount + 4 > this._cap || this.iCount + 6 > this.ix.length) this._grow(this.vCount + 4, this.iCount + 6);
+    this._v(x0, y, z0, 0, -1, 0, wx, wz, t, a0); this._v(x1, y, z0, 0, -1, 0, wx + (x1 - x0), wz, t, a1);
+    this._v(x1, y, z1, 0, -1, 0, wx + (x1 - x0), wz + (z1 - z0), t, a2); this._v(x0, y, z1, 0, -1, 0, wx, wz + (z1 - z0), t, a3);
+    this._q(a0 + a2 < a1 + a3);
   }
   box(x0, y0, z0, x1, y1, z1, t, a, ox, oz) {
     const wx = ox + x0, wz = oz + z0;
     this.top(x0, z0, x1, z1, y1, t, a, a, a, a, wx, wz);
-    this.bottom(x0, z0, x1, z1, y0, t, a * 0.7, wx, wz);
-    for (let d = 0; d < 4; d++) { this.side(d, x0, z0, x1, z1, y0, y1, t, a * 0.85, wx, wz); this._fixA(a * 0.9); }
+    this.bottom(x0, z0, x1, z1, y0, t, a * 0.65, wx, wz);
+    for (let d = 0; d < 4; d++) {
+      const sh = d < 2 ? a * 0.80 : a * 0.88;
+      this.side(d, x0, z0, x1, z1, y0, y1, t, sh * 0.88, wx, wz, sh * 0.88, sh, sh, sh * 0.88);
+    }
   }
   _fixA(a) { const n = this.c.length; for (let i = n - 12; i < n; i++) this.c[i] = a; }
   cross(x, y, z, t, r) {
