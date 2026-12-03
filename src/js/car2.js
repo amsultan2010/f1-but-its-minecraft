@@ -418,39 +418,39 @@ function polishMaterial(mat, isWheel) {
     baseEnv = 0.06;
   } else if (isMetal) {
     // Brushed alloy rims, wheel nuts, titanium suspension & exhaust tips
-    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.26, 0.44);
-    if (mat.metalness !== undefined) mat.metalness = THREE.MathUtils.clamp(curMetal, 0.55, 0.78);
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.22, 0.38);
+    if (mat.metalness !== undefined) mat.metalness = THREE.MathUtils.clamp(curMetal, 0.62, 0.82);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = 0.08;
-      mat.clearcoatRoughness = 0.28;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.50, 0.50);
+      mat.clearcoat = 0.12;
+      mat.clearcoatRoughness = 0.24;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.56, 0.56);
     }
-    baseEnv = 0.30;
+    baseEnv = 0.34;
   } else if (isCarbon) {
     // Woven satin-matte motorsport carbon floor, diffuser, and wing endplates
-    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.54, 0.70);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.08);
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.50, 0.66);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.10);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = 0.06;
-      mat.clearcoatRoughness = 0.42;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.28, 0.28);
+      mat.clearcoat = 0.10;
+      mat.clearcoatRoughness = 0.36;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.32, 0.32);
     }
-    baseEnv = 0.12;
+    baseEnv = 0.14;
   } else if (isPaint) {
     // Grounded RTX motorsport satin-clearcoat: mirrors biome sky & sun cleanly with zero plastic glow
     const explicitPaint = RE_PAINT.test(name);
     if (mat.roughness !== undefined) {
       mat.roughness = explicitPaint
-        ? THREE.MathUtils.clamp(curRough, 0.36, 0.48)
-        : THREE.MathUtils.clamp(curRough, 0.42, 0.62);
+        ? THREE.MathUtils.clamp(curRough, 0.32, 0.44)
+        : THREE.MathUtils.clamp(curRough, 0.38, 0.58);
     }
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.16);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.18);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = explicitPaint ? 0.36 : 0.22;
-      mat.clearcoatRoughness = 0.22;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.40, 0.40);
+      mat.clearcoat = explicitPaint ? 0.44 : 0.26;
+      mat.clearcoatRoughness = 0.18;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.44, 0.44);
     }
-    baseEnv = 0.22;
+    baseEnv = 0.24;
   } else if (isWheel) {
     if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(Math.max(curRough, 0.62), 0.62, 0.84);
     if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.32);
