@@ -494,22 +494,54 @@ export function buildStructure(world, st) {
       break;
     }
     case 'dripstone_cluster': {
-      // Giant pointed dripstone stalagmites with glowing ore veins & magma/lava basin
-      for (let k = 0; k < 7; k++) {
-        const sx = Math.round((h(k, 1, 14) - 0.5) * 10), sz = Math.round((h(k, 2, 14) - 0.5) * 10);
-        const sh = 6 + Math.floor(h(k, 3, 14) * 12);
+      // Towering pointed dripstone stalagmites with rich diamond/gold/redstone/emerald ore veins & magma basin
+      for (let k = 0; k < 9; k++) {
+        const sx = Math.round((h(k, 1, 14) - 0.5) * 12), sz = Math.round((h(k, 2, 14) - 0.5) * 12);
+        const sh = 7 + Math.floor(h(k, 3, 14) * 14);
         for (let y = -2; y <= sh; y++) {
-          const rad = y < sh * 0.35 ? 2 : y < sh * 0.7 ? 1 : 0;
+          const rad = y < sh * 0.35 ? 2 : y < sh * 0.72 ? 1 : 0;
           for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
             if (Math.abs(dx) + Math.abs(dz) > rad) continue;
             const v = h(sx + dx, y, sz + dz);
-            const ore = v < 0.05 ? A.blue_ice : v < 0.09 ? A.coral_yellow : v < 0.13 ? A.coral_pink : v < 0.45 ? A.tc_brown : A.desert_stone;
+            const ore = v < 0.055 ? A.coral_blue : v < 0.11 ? A.coral_yellow : v < 0.155 ? A.coral_pink : v < 0.21 ? A.moss : v < 0.56 ? A.tc_brown : A.desert_stone;
             put(sx + dx, y, sz + dz, ore);
           }
         }
       }
-      // Glowing lava seep at base
-      for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) if (x * x + z * z <= 5) put(x, 0, z, A.lava);
+      // Glowing lava seep & glow-lichen stone ring at base
+      for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) {
+        const d2 = x * x + z * z;
+        if (d2 <= 6) put(x, 0, z, A.lava);
+        else if (d2 <= 11 && h(x, z, 19) < 0.45) put(x, 0, z, h(x, z, 20) < 0.35 ? A.shroomlight : A.mossycobble);
+      }
+      break;
+    }
+    case 'magma_fissure': {
+      // Dramatic subterranean lava chasm with cascading magma spout, ore ribs & mossy ledges
+      const L = 7;
+      for (let a = -L; a <= L; a++) {
+        for (let b = -3; b <= 3; b++) {
+          const [px, pz] = rot(a, b);
+          if (Math.abs(b) <= 1) {
+            put(px, -1, pz, A.obsidian);
+            put(px, 0, pz, A.lava);
+          } else {
+            const ledge = 1 + Math.floor(h(a, b, 31) * 4);
+            for (let y = -1; y <= ledge; y++) {
+              const v = h(a, y, b);
+              const t = v < 0.06 ? A.coral_yellow : v < 0.11 ? A.coral_blue : v < 0.16 ? A.glowstone : v < 0.35 ? A.mossycobble : v < 0.65 ? A.basalt : A.stone;
+              put(px, y, pz, t);
+            }
+          }
+        }
+      }
+      // Tall volcanic lava spout pillar pouring into the fissure
+      const [sx, sz] = rot(0, -3);
+      for (let y = 0; y <= 14; y++) {
+        put(sx, y, sz, y % 4 === 0 ? A.glowstone : A.basalt);
+        const [fx, fz] = rot(0, -2);
+        if (y <= 12) put(fx, y, fz, A.lava);
+      }
       break;
     }
     case 'amethyst_geode': {
