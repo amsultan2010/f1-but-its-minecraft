@@ -437,20 +437,20 @@ function polishMaterial(mat, isWheel) {
     }
     baseEnv = 0.12;
   } else if (isPaint) {
-    // Grounded satin motorsport PBR that blends seamlessly with voxel terrain AO & directional shadows
+    // Grounded RTX motorsport satin-clearcoat: mirrors biome sky & sun cleanly with zero plastic glow
     const explicitPaint = RE_PAINT.test(name);
     if (mat.roughness !== undefined) {
       mat.roughness = explicitPaint
-        ? THREE.MathUtils.clamp(curRough, 0.48, 0.60)
-        : THREE.MathUtils.clamp(curRough, 0.50, 0.72);
+        ? THREE.MathUtils.clamp(curRough, 0.36, 0.48)
+        : THREE.MathUtils.clamp(curRough, 0.42, 0.62);
     }
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.12);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.16);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = 0.05;
-      mat.clearcoatRoughness = 0.36;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.28, 0.28);
+      mat.clearcoat = explicitPaint ? 0.36 : 0.22;
+      mat.clearcoatRoughness = 0.22;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.40, 0.40);
     }
-    baseEnv = 0.14;
+    baseEnv = 0.22;
   } else if (isWheel) {
     if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.68);
     if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.24);
@@ -472,7 +472,7 @@ function polishMaterial(mat, isWheel) {
 
   mat.userData._carPrepped = true;
   mat.userData._baseEnv = baseEnv;
-  mat.userData._envRatio = Math.min(1.45, baseEnv / 0.14);
+  mat.userData._envRatio = Math.min(1.65, baseEnv / 0.22);
   mat.userData._baseClearcoat = mat.isMeshPhysicalMaterial ? (mat.clearcoat || 0) : 0;
   mat.userData._baseColor = mat.color ? mat.color.clone() : null;
   mat.envMapIntensity = baseEnv;
