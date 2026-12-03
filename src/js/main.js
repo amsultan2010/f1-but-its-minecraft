@@ -488,7 +488,7 @@ function applyLightLevels() {
   if (matsP) {
     const envBase = QUALITY[settings.q].fx?.env ?? 0.54;
     for (const k of ['solid', 'plant', 'lava']) {
-      matsP[k].envMapIntensity = (deepDark ? 1.15 : (B.night ? 0.82 : 1.06)) * envBase;
+      matsP[k].envMapIntensity = (deepDark ? 0.95 : (B.night ? 0.78 : 1.02)) * envBase;
     }
   }
   carStudio();
@@ -787,54 +787,55 @@ function showScreen(name) {
   if (name === 'options') renderOptions();
   if (name !== 'title') menuT = 0;
 }
+const LEGACY_THUMB_IDX = {
+  coast: 0, badlands: 1, plains: 2, arctic: 3, suzuka: 4, vegas: 5,
+  spa: 6, desert: 7, monza: 8, miami: 9, jungle: 10, mexico: 11, forest: 12, jeddah: -1,
+};
+const BIOME_ACCENTS = {
+  jeddah: '#38f0f0', coast: '#34c8f0', badlands: '#ff8438', plains: '#7ee046',
+  arctic: '#9cd8ff', suzuka: '#ff96c8', vegas: '#ff5524', spa: '#6cc882',
+  desert: '#f4c860', monza: '#52b868', miami: '#2ce4e0', jungle: '#54d848',
+  mexico: '#c2dcff', forest: '#80e848',
+};
+const CIRCUIT_TURNS = {
+  jeddah: 27, coast: 19, badlands: 20, plains: 18, arctic: 14, suzuka: 18,
+  vegas: 17, spa: 19, desert: 16, monza: 11, miami: 19, jungle: 15, mexico: 17, forest: 10,
+};
+const ERA_TAB_LABELS = { '2026': '2026 HYBRID', '2010': '2010 V8', '2006': '2006 V10' };
+
+function orderedBiomes() {
+  const list = BIOME_ORDER.filter((k) => BIOMES[k] && TRACKS[k]);
+  const jIdx = list.indexOf('jeddah');
+  if (jIdx > 0) { list.splice(jIdx, 1); list.unshift('jeddah'); }
+  return list;
+}
+function biomeAccent(k) { return BIOMES[k]?.accent || BIOME_ACCENTS[k] || '#38f0f0'; }
+function circuitKm(k) { return ((TRACKS[k]?.length || 0) * 8 / 1000).toFixed(1); }
+function circuitTurns(k) { return BIOMES[k]?.turns || CIRCUIT_TURNS[k] || 16; }
+
 function updateTitleSel() {
   const t = teamOf(), B = BIOMES[sel.biome];
-  $('selSw').style.background = `linear-gradient(135deg, ${t.base} 60%, ${t.accent} 60%)`;
-  $('selTxt').textContent = `${sel.era} ${t.name} #${t.num} · ${B.circuit} (${B.name})`;
-  const qtBiome = $('qtBiome');
-  if (qtBiome) {
-    qtBiome.textContent = B.name;
-    $('qtName').textContent = B.circuit;
-    $('qtDist').textContent = (TRACKS[sel.biome].length * 8 / 1000).toFixed(1) + ' km';
-    $('qtCarLbl').textContent = `${t.name} #${t.num}`;
-    const erasEl = $('qtEras');
-    erasEl.innerHTML = '';
-    for (const e of ERA_ORDER) {
-      const b = document.createElement('button');
-      b.className = 'qera' + (sel.era === e ? ' sel' : '');
-      b.textContent = e;
-      b.onclick = async () => {
-        if (sel.era === e) return;
-        sel.era = e; sel.team = 0; store.set('era', e); store.set('team', 0);
-        updateTitleSel();
-        await ensureCar();
-        if (world && car) placeCarAt(world.track.N - 30);
-      };
-      erasEl.appendChild(b);
-    }
-    const carsEl = $('qtCars');
-    carsEl.innerHTML = '';
-    ERAS[sel.era].teams.forEach((tm, idx) => {
-      const b = document.createElement('button');
-      b.className = 'qcar' + (sel.team === idx ? ' sel' : '');
-      b.style.background = `linear-gradient(135deg, ${tm.base} 62%, ${tm.accent} 62%)`;
-      b.title = `${sel.era} ${tm.name} #${tm.num}`;
-      const n = document.createElement('span'); n.className = 'qnum'; n.textContent = tm.num;
-      b.appendChild(n);
-      b.onclick = async () => {
-        if (sel.team === idx) return;
-        sel.team = idx; store.set('team', idx);
-        updateTitleSel();
-        await ensureCar();
-        if (world && car) placeCarAt(world.track.N - 30);
-      };
-      carsEl.appendChild(b);
-    });
+  const acc = biomeAccent(sel.biome);
+  if ($('selSw')) $('selSw').style.background = `linear-gradient(125deg, ${t.base} 56%, ${t.accent} 56%)`;
+  if ($('selTxt')) $('selTxt').textContent = `${t.name} #${t.num}`;
+  if ($('qcEra')) $('qcEra').textContent = ERA_TAB_LABELS[sel.era] || sel.era;
+  if ($('qcEngine')) $('qcEngine').textContent = ERAS[sel.era].engine;
+  if ($('qtName')) $('qtName').textContent = B.circuit;
+  if ($('qtBiome')) {
+    const bEl = $('qtBiome');
+    bEl.textContent = isDeepDark(B) ? 'CAVE + DEEP DARK' : B.name.toUpperCase();
+    bEl.style.color = acc;
+    bEl.style.borderColor = acc + '66';
+    bEl.style.background = acc + '1f';
   }
+  if ($('qtAccent')) $('qtAccent').style.background = acc;
+  if ($('qtDist')) $('qtDist').textContent = `${circuitKm(sel.biome)} km · ${circuitTurns(sel.biome)} turns`;
+  if ($('qtSub')) $('qtSub').textContent = isDeepDark(B) ? 'FEATURED' : 'CIRCUITS';
 }
 function stepBiome(dir) {
-  const idx = BIOME_ORDER.indexOf(sel.biome);
-  const next = BIOME_ORDER[(idx + dir + BIOME_ORDER.length) % BIOME_ORDER.length];
+  const list = orderedBiomes();
+  const idx = list.indexOf(sel.biome);
+  const next = list[(idx + dir + list.length) % list.length];
   if (next === sel.biome) return;
   sel.biome = next; store.set('biome', next);
   updateTitleSel();
@@ -842,6 +843,125 @@ function stepBiome(dir) {
 }
 const fmt = (t) => { if (t == null) return '–:––.–––'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); };
 const bestTimes = store.get('best', {});
+
+let trackFilter = 'all';
+const TRACK_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'night', label: 'Cave & Night', match: (k, B) => isDeepDark(B) || !!B.night },
+  { id: 'coast', label: 'Water & Ice', match: (k, B) => ['shore', 'ocean', 'arctic', 'peaks'].includes(B.style || k) || !!B.underwater || !!B.ice },
+  { id: 'forest', label: 'Forest & Hills', match: (k, B) => ['cherry', 'darkforest', 'taiga', 'jungle', 'meadow', 'plains'].includes(B.style || k) },
+  { id: 'desert', label: 'Desert & Mesa', match: (k, B) => ['badlands', 'desert'].includes(B.style || k) },
+];
+
+function drawDeepDarkBadge() {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0b1118'; g.fillRect(0, 0, 32, 32);
+  // Deepslate bricks
+  g.fillStyle = '#18222e';
+  for (let y = 0; y < 32; y += 8) for (let x = 0; x < 32; x += 8) {
+    g.fillRect(x + ((y / 8) % 2 ? 2 : 0), y + 1, 6, 6);
+  }
+  // Glowing cyan sculk crystal flecks
+  const pts = [[5, 6], [6, 7], [22, 5], [23, 6], [12, 14], [14, 15], [15, 16], [16, 15], [17, 14], [9, 23], [10, 24], [24, 22], [25, 21], [26, 23]];
+  for (const [x, y] of pts) {
+    g.fillStyle = (x + y) % 2 ? '#38f0f0' : '#0f8c96';
+    g.fillRect(x, y, 2, 2);
+  }
+  // Lava fissure glint in corner
+  g.fillStyle = '#ff6b22'; g.fillRect(2, 26, 4, 2);
+  g.fillStyle = '#ffd24d'; g.fillRect(3, 27, 2, 1);
+  return c;
+}
+
+function drawCircuitOutline(k, accent, isFeatured) {
+  const pts = TRACKS[k];
+  const W = isFeatured ? 520 : 280, H = isFeatured ? 184 : 156;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; c.className = 'tcard-map';
+  const g = c.getContext('2d');
+  if (!pts || pts.length < 4) return c;
+
+  // Subtle blueprint grid
+  g.strokeStyle = 'rgba(255,255,255,0.035)'; g.lineWidth = 1;
+  for (let x = 20; x < W; x += 28) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  for (let y = 20; y < H; y += 28) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const x = pts[i][0], z = pts[i][1];
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  const padX = isFeatured ? 42 : 28, padY = isFeatured ? 26 : 24;
+  const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
+  const sc = Math.min((W - padX * 2) / spanX, (H - padY * 2) / spanZ);
+  const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
+  const ox = W * 0.5 + (isFeatured ? 18 : 10), oy = H * 0.5;
+  const px = (p) => ox + (p[0] - cx) * sc;
+  const py = (p) => oy + (p[1] - cz) * sc;
+
+  const trace = () => {
+    g.beginPath();
+    const step = pts.length > 500 ? 2 : 1;
+    for (let i = 0; i < pts.length; i += step) {
+      const x = px(pts[i]), y = py(pts[i]);
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.closePath();
+  };
+
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // Biome-colored outer glow
+  g.save();
+  trace();
+  g.shadowColor = accent; g.shadowBlur = isFeatured ? 18 : 11;
+  g.strokeStyle = accent; g.globalAlpha = isFeatured ? 0.55 : 0.42;
+  g.lineWidth = isFeatured ? 7.5 : 6;
+  g.stroke();
+  g.restore();
+
+  // Dark road casing
+  trace();
+  g.strokeStyle = 'rgba(5,7,13,0.92)';
+  g.lineWidth = isFeatured ? 6.2 : 5.2;
+  g.stroke();
+
+  // Crisp track line
+  trace();
+  g.strokeStyle = isFeatured ? '#b8ffff' : '#edf3ff';
+  g.lineWidth = isFeatured ? 3.2 : 2.6;
+  g.stroke();
+
+  // Start / finish chequered tick perpendicular to segment 0->1
+  const x0 = px(pts[0]), y0 = py(pts[0]);
+  const x1 = px(pts[Math.min(3, pts.length - 1)]), y1 = py(pts[Math.min(3, pts.length - 1)]);
+  const dx = x1 - x0, dy = y1 - y0, dl = Math.hypot(dx, dy) || 1;
+  const tx = dx / dl, ty = dy / dl, nx = -ty, ny = tx;
+  g.save();
+  g.translate(x0, y0);
+  g.rotate(Math.atan2(ty, tx));
+  for (let r = -2; r < 2; r++) for (let col = 0; col < 2; col++) {
+    g.fillStyle = (r + col) & 1 ? '#111' : '#fff';
+    g.fillRect(col * 3 - 3, r * 3, 3, 3);
+  }
+  g.restore();
+
+  // Directional arrow slightly ahead of start line
+  const aIdx = Math.min(Math.max(8, Math.floor(pts.length * 0.03)), pts.length - 2);
+  const ax = px(pts[aIdx]), ay = py(pts[aIdx]);
+  const ax2 = px(pts[aIdx + 1]), ay2 = py(pts[aIdx + 1]);
+  const ang = Math.atan2(ay2 - ay, ax2 - ax);
+  g.save();
+  g.translate(ax + nx * 0, ay + ny * 0);
+  g.rotate(ang);
+  g.beginPath();
+  g.moveTo(6, 0); g.lineTo(-4, -4.5); g.lineTo(-1.5, 0); g.lineTo(-4, 4.5); g.closePath();
+  g.fillStyle = accent; g.fill();
+  g.lineWidth = 1; g.strokeStyle = '#05070c'; g.stroke();
+  g.restore();
+
+  return c;
+}
 
 function renderTracks() {
   const L = $('trackList'); L.innerHTML = '';
