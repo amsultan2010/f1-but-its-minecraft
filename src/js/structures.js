@@ -429,27 +429,28 @@ export function buildStructure(world, st) {
       for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) put(px + x, -1, pz + z, A.lava);
       break;
     }
-    // ---- JEDDAH DEEP DARK + CAVE LANDMARKS ----
+    // ---- JEDDAH 3-BIOME CAVE LANDMARKS (DEEP DARK + DRIPSTONE + LUSH + AMETHYST) ----
     case 'ancient_portal': {
-      // Colossal Minecraft Ancient City Warden-frame portal arch with soul-fire braziers & sprawling sculk
+      // Colossal Minecraft Ancient City Warden-frame portal arch with deepslate bricks, sculk & wrought-iron soul lanterns
+      const sculkT = A.sculk ?? A.dark_prismarine, catT = A.sculk_catalyst ?? A.prismarine;
+      const deepT = A.deepslate ?? A.basalt, brickT = A.deepslate_bricks ?? A.stone_brick;
+      const soulT = A.soul_lantern ?? A.blue_ice;
       const span = 10, H = 18;
       box(-span - 3, -5, -4, span + 3, 0, 4, (x, y, z) => {
         const v = h(x, z, y);
-        return v < 0.28 ? A.warped_nylium : v < 0.50 ? A.dark_prismarine : v < 0.74 ? A.basalt : A.obsidian;
+        return v < 0.32 ? sculkT : v < 0.44 ? catT : v < 0.74 ? brickT : deepT;
       });
-      // Stepped approach dais with glowing sculk accent trim
-      box(-span, 1, -3, span, 1, 3, (x, y, z) => (Math.abs(z) === 3 ? A.dark_prismarine : h(x, z, 2) < 0.35 ? A.warped_nylium : A.stone_brick));
+      box(-span, 1, -3, span, 1, 3, (x, y, z) => (Math.abs(z) === 3 ? sculkT : h(x, z, 2) < 0.25 ? catT : brickT));
       for (let y = 2; y <= H; y++) {
         for (const s of [-span, span]) {
           for (let dx = -1; dx <= 1; dx++) for (let dz = -2; dz <= 2; dz++) {
             const [px, pz] = rot(s + dx, dz);
             const isTrim = Math.abs(dz) === 2 && (y % 4 === 0);
             const isSoulSlot = dx === 0 && dz === 0 && (y === 6 || y === 12);
-            put(px, y, pz, isSoulSlot ? A.blue_ice : isTrim ? A.dark_prismarine : (y % 3 === 0 ? A.stone_brick : A.obsidian));
+            put(px, y, pz, isSoulSlot ? soulT : isTrim ? sculkT : (y % 3 === 0 ? brickT : deepT));
           }
         }
       }
-      // Stepped Warden-horn crown across the top with cyan soul-fire eyes
       for (let a = -span - 3; a <= span + 3; a++) {
         const crown = H + (Math.abs(a) > span - 2 ? 4 : Math.abs(a) < 3 ? 3 : 1);
         for (let y = H - 1; y <= crown; y++) {
@@ -457,23 +458,21 @@ export function buildStructure(world, st) {
             if (Math.abs(b) === 2 && y === crown) continue;
             const [px, pz] = rot(a, b);
             const soulEye = Math.abs(a) === 2 && y === H + 1 && Math.abs(b) === 2;
-            put(px, y, pz, soulEye ? A.blue_ice : y === crown ? A.basalt_top : (h(a, y, b) < 0.24 ? A.dark_prismarine : A.obsidian));
+            put(px, y, pz, soulEye ? soulT : y === crown ? brickT : (h(a, y, b) < 0.28 ? sculkT : deepT));
           }
         }
       }
-      // Glowing soul-fire braziers flanking the portal
       for (const s of [-span + 2, -4, 4, span - 2]) {
         for (const zSide of [-3, 3]) {
           const [lx, lz] = rot(s, zSide);
-          put(lx, 2, lz, A.basalt); put(lx, 3, lz, A.basalt); put(lx, 4, lz, A.blue_ice); put(lx, 5, lz, A.dark_prismarine);
+          put(lx, 2, lz, brickT); put(lx, 3, lz, deepT); put(lx, 4, lz, soulT); put(lx, 5, lz, brickT);
         }
       }
-      // Bioluminescent sculk tendrils creeping around base
       for (let i = 0; i < 40; i++) {
         const sx = Math.round((h(i, 1, 5) - 0.5) * (span * 2 + 6));
         const sz = Math.round((h(i, 2, 5) - 0.5) * 10);
         const [px, pz] = rot(sx, sz);
-        put(px, 2, pz, h(i, 3, 5) < 0.55 ? A.warped_wart : A.prismarine);
+        put(px, 2, pz, h(i, 3, 5) < 0.25 ? catT : sculkT);
       }
       break;
     }
