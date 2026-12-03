@@ -427,7 +427,10 @@ function buildSkyEnv() {
   skyU.camPos.value.copy(saved);
   if (skyEnv) skyEnv.dispose();
   skyEnv = rt;
-  for (const k of ['solid', 'plant', 'lava']) { matsP[k].envMap = rt.texture; matsP[k].needsUpdate = true; }
+  if (matsP) {
+    for (const k of ['solid', 'plant', 'lava']) { matsP[k].envMap = rt.texture; matsP[k].needsUpdate = true; }
+  }
+  if (car) { car.setEnv?.(rt.texture); carStudio(); }
 }
 function swapBlockMats() {
   if (!mats) return;
@@ -509,8 +512,17 @@ async function ensureMats() {
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const gltfCache = new Map();
+const loadedCarFiles = new Set();
+function isCarCached(file) {
+  if (typeof car2.isCarCached === 'function') return !!car2.isCarCached(file);
+  return loadedCarFiles.has(file) || gltfCache.has(file);
+}
 async function loadGLTF(file) {
-  if (typeof car2.loadCarGLTF === 'function') return car2.loadCarGLTF(file);
+  if (typeof car2.loadCarGLTF === 'function') {
+    const g = await car2.loadCarGLTF(file);
+    loadedCarFiles.add(file);
+    return g;
+  }
   if (gltfCache.has(file)) return gltfCache.get(file);
   try { await MeshoptDecoder.ready; } catch { /* ignore */ }
   const tryLoad = async (url) => {
@@ -528,7 +540,29 @@ async function loadGLTF(file) {
   };
   const g = await tryLoad(file);
   gltfCache.set(file, g);
+  loadedCarFiles.add(file);
   return g;
+}
+let prefetchedCars = false;
+function prefetchMenuCars() {
+  if (prefetchedCars) return;
+  prefetchedCars = true;
+  // Prioritize current era first, then remaining eras
+  const orderedEras = [sel.era, ...ERA_ORDER.filter((e) => e !== sel.era)];
+  const urls = [];
+  for (const e of orderedEras) {
+    for (const tm of ERAS[e].teams) {
+      const f = 'm_' + tm.model + '.glb';
+      if (!urls.includes(f)) urls.push(f);
+    }
+  }
+  if (typeof car2.prefetchCars === 'function') {
+    car2.prefetchCars(urls);
+  } else if (typeof car2.prefetchCar === 'function') {
+    urls.forEach((u, i) => setTimeout(() => car2.prefetchCar(u), 250 + i * 280));
+  } else if (typeof car2.preloadCar === 'function') {
+    urls.forEach((u, i) => setTimeout(() => car2.preloadCar(u), 350 + i * 360));
+  }
 }
 
 // ---------------------------------------------------------------- state
@@ -541,18 +575,30 @@ let car = null, carFile = null, world = null, worldKey = null, veh = null;
 const audio = new Audio();
 
 const teamOf = () => ERAS[sel.era].teams[clamp(sel.team, 0, ERAS[sel.era].teams.length - 1)];
+let carLoadSeq = 0;
 async function ensureCar() {
   const file = 'm_' + teamOf().model + '.glb';
   if (carFile !== file) {
-    const g = await loadGLTF(file);
-    if ('m_' + teamOf().model + '.glb' !== file) return;
-    if (car) { scene.remove(car.root); car.dispose(); }
-    car = buildCar(g); carFile = file;
-    scene.add(car.root);
-    car.setEnv(getStudioEnv()); carStudio();
-    veh = null;
+    const seq = ++carLoadSeq;
+    const shimmer = $('carShimmer');
+    const cached = isCarCached(file);
+    if (shimmer && !cached && screen !== 'loading') {
+      shimmer.textContent = 'Loading ' + teamOf().name + '…';
+      shimmer.classList.remove('hidden');
+    }
+    try {
+      const g = await loadGLTF(file);
+      if (seq !== carLoadSeq || 'm_' + teamOf().model + '.glb' !== file) return;
+      if (car) { scene.remove(car.root); car.dispose(); }
+      car = buildCar(g); carFile = file;
+      scene.add(car.root);
+      car.setEnv?.(getBiomeEnv()); carStudio();
+      veh = null;
+    } finally {
+      if (shimmer && seq === carLoadSeq) shimmer.classList.add('hidden');
+    }
   }
-  car.setLivery(teamOf());
+  if (car) car.setLivery(teamOf());
 }
 
 async function ensureWorld() {
@@ -659,9 +705,9 @@ function showScreen(name) {
   document.documentElement.classList.toggle('racing', racing);
   $('tDrs').classList.add('hidden');
   window.__orient?.();
-  if (name === 'title') { $('splash').textContent = SPLASHES[Math.floor(Math.random() * SPLASHES.length)]; updateTitleSel(); }
+  if (name === 'title') { $('splash').textContent = SPLASHES[Math.floor(Math.random() * SPLASHES.length)]; updateTitleSel(); prefetchMenuCars(); }
   if (name === 'tracks') renderTracks();
-  if (name === 'garage') renderGarage();
+  if (name === 'garage') { renderGarage(); prefetchMenuCars(); }
   if (name === 'options') renderOptions();
   menuT = 0;
 }
