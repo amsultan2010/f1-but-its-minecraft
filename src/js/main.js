@@ -351,13 +351,13 @@ function applyLightLevels() {
   hemi.intensity = B.hemi[2] * (B.night ? (pbr ? 0.65 : 0.88) : (pbr ? 0.96 : 1.08) * shadowBoost);
   sun.intensity = B.sun * (pbr ? 1.12 : 1.06);
   renderer.toneMappingExposure = B.exposure * (pbr ? 1.0 : 0.96);
-  if (matsP) for (const k of ['solid', 'plant', 'lava']) matsP[k].envMapIntensity = (B.night ? 0.8 : 1) * (QUALITY[settings.q].fx?.env ?? 0.5);
+  if (matsP) for (const k of ['solid', 'plant', 'lava']) matsP[k].envMapIntensity = (B.night ? 0.8 : 1) * (QUALITY[settings.q].fx?.env ?? 0.55);
   carStudio();
 }
 // sky -> prefiltered environment map, used for block reflections and sky light
 const pmrem = new THREE.PMREMGenerator(renderer);
 let skyEnv = null;
-const envScene = new THREE.Scene(); envScene.add(makeSky());
+const envScene = new THREE.Scene(); envScene.add(makeShaderSky());
 function buildSkyEnv() {
   if (!matsP) return;
   const saved = skyU.camPos.value.clone(); skyU.camPos.value.set(0, 0, 0);
@@ -448,11 +448,15 @@ const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const gltfCache = new Map();
 async function loadGLTF(file) {
+  if (typeof car2.loadCarGLTF === 'function') return car2.loadCarGLTF(file);
   if (gltfCache.has(file)) return gltfCache.get(file);
-  let ok = true;
-  try { await MeshoptDecoder.ready; } catch { ok = false; }
-  // models ship as base64 text (the host only serves standard web file types)
+  try { await MeshoptDecoder.ready; } catch { /* ignore */ }
   const tryLoad = async (url) => {
+    const rb = await fetch(url);
+    if (rb.ok) {
+      const ab = await rb.arrayBuffer();
+      return new Promise((res, rej) => loader.parse(ab, '', res, rej));
+    }
     const r = await fetch(url + '.txt');
     if (!r.ok) throw new Error('model ' + url + ' ' + r.status);
     const bin = atob((await r.text()).trim());
