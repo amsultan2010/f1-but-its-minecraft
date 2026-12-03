@@ -818,8 +818,27 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     post.resize(viewW, viewH);
   }
 
+  function getStats() {
+    const lvl = ADAPTIVE_LEVELS[adaptLevel];
+    const effTier = Math.max(0, Math.min(3, baseTierIdx - lvl.tierOffset));
+    return {
+      fps: measuredFps,
+      resScale: lvl.resScale,
+      rtxTier: TIER_NAMES[effTier],
+      frameMs: +emaMs.toFixed(1),
+      shadowRadius: shadowRadiusCur,
+      shadowEvery,
+    };
+  }
+
   function dispose() {
     post.dispose();
+    if (renderer.shadowMap) {
+      renderer.shadowMap.autoUpdate = origShadowAutoUpdate;
+    }
+    waterMat = null;
+    curBiome = null;
+    curQualityCfg = null;
   }
 
   return {
@@ -828,7 +847,9 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     render,
     stepAdaptiveFPS,
     resize,
+    getStats,
     dispose,
+    // Convenience handle for callers that want direct access to internal post/water upgrade
     post,
     upgradeWater: (m) => findAndUpgradeWater(m),
   };
