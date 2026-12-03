@@ -874,19 +874,33 @@ export class World {
         const a = (i / segs) * Math.PI * 2;
         const x = Math.cos(a) * R, z = Math.sin(a) * R;
         const topH = hs[ii];
-        const y0 = baseY, y1 = baseY + topH * 0.55 + 45, y2 = baseY + topH + 45;
-        pos.push(x, y0, z, x, y1, z, x, y2, z);
-        tmp.copy(cLow).lerp(fogC, fogMix * 0.92); col.push(tmp.r, tmp.g, tmp.b);
-        tmp.copy(cMid).lerp(fogC, fogMix * 0.75); col.push(tmp.r, tmp.g, tmp.b);
-        const snowPeak = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.62;
-        tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'fortress' ? cTop : cMid).lerp(fogC, fogMix * 0.55);
+        const y0 = baseY - 35;
+        const y1 = baseY + topH * 0.36 + 44;
+        const y2 = baseY + topH * 0.76 + 48;
+        const y3 = baseY + topH + 52;
+        pos.push(x, y0, z, x, y1, z, x, y2, z, x, y3, z);
+        const sunRim = 0.5 + 0.5 * Math.cos(a - sunRad);
+        const snowPeak = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.58;
+        // skirt merges seamlessly into ground fog/horizon
+        tmp.copy(cLow).lerp(fogC, Math.min(0.96, fogMix * 0.85 + 0.32));
+        col.push(tmp.r, tmp.g, tmp.b);
+        // lower slope
+        tmp.copy(cLow).lerp(cMid, 0.35 + sunRim * 0.2).lerp(fogC, fogMix * 0.86);
+        col.push(tmp.r, tmp.g, tmp.b);
+        // upper ridge with gentle directional sun warmth
+        tmp.copy(pal.mode === 'mesa' ? cTop : cMid).lerp(sunC, sunRim * 0.12).lerp(fogC, fogMix * 0.68);
+        col.push(tmp.r, tmp.g, tmp.b);
+        // peak crest with sky/horizon feathering (no hard flat fog wall)
+        tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'fortress' || pal.mode === 'reef' ? cTop : cMid)
+          .lerp(sunC, sunRim * 0.16)
+          .lerp(horC, fogMix * 0.62);
         col.push(tmp.r, tmp.g, tmp.b);
       }
       for (let i = 0; i < segs; i++) {
-        const v0 = baseV + i * 3, v1 = baseV + (i + 1) * 3;
-        // inward-facing quads (visible from inside the ring)
+        const v0 = baseV + i * 4, v1 = baseV + (i + 1) * 4;
         idx.push(v0, v0 + 1, v1 + 1, v0, v1 + 1, v1);
         idx.push(v0 + 1, v0 + 2, v1 + 2, v0 + 1, v1 + 2, v1 + 1);
+        idx.push(v0 + 2, v0 + 3, v1 + 3, v0 + 2, v1 + 3, v1 + 2);
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -1366,15 +1380,16 @@ export class World {
         break;
       case 'deepdark': {
         const ancient = this.isAncientSector(c.s);
-        const sculk = this.noise2.fbm(x / 24, z / 24, 2);
+        const sculk = this.noise2.fbm(x / 20, z / 20, 2);
         const r = hash2(x, z, 69);
         if (ancient) {
-          // Deep Dark Ancient City: deepslate bricks, obsidian & glowing cyan sculk patches
-          if (sculk > 0.16) {
-            c.top = sculk > 0.40 ? A.warped_nylium : r < 0.35 ? A.prismarine : A.dark_prismarine;
+          // Deep Dark Ancient City: rich dark deepslate bricks/basalt with crisp creeping cyan sculk veins
+          const shoulderSculk = c.d < this.hw + 6 && sculk > 0.26;
+          if (shoulderSculk || sculk > 0.32) {
+            c.top = (sculk > 0.48 || (shoulderSculk && r < 0.24)) ? A.warped_nylium : r < 0.32 ? A.prismarine : A.dark_prismarine;
             c.sideTop = A.dark_prismarine; c.sub = A.basalt; c.deep = A.obsidian;
           } else {
-            c.top = r < 0.25 ? A.obsidian : r < 0.55 ? A.basalt_top : A.stone_brick;
+            c.top = r < 0.22 ? A.obsidian : r < 0.48 ? A.dark_prismarine : r < 0.74 ? A.basalt_top : A.stone_brick;
             c.sideTop = A.basalt; c.sub = A.basalt; c.deep = A.obsidian;
           }
         } else {
