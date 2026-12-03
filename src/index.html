@@ -376,17 +376,33 @@ html:not(.racing) #fpsBox{top:12px}
 
 <!-- TITLE -->
 <div id="title" class="screen">
-  <div id="logoWrap">
-    <canvas id="logo" class="px"></canvas>
-    <div id="splash"></div>
+  <div id="titlePanel">
+    <div id="logoWrap">
+      <canvas id="logo" class="px"></canvas>
+      <div id="splash"></div>
+    </div>
+    <div class="qsec">
+      <div class="qhdr"><span>Circuit &amp; Biome</span><b id="qtBiome"></b></div>
+      <div class="qrow">
+        <button class="mcb qnav" id="qtPrev" aria-label="Previous track">&lsaquo;</button>
+        <button class="qpill" id="qtPill"><span class="qn mct" id="qtName"></span><span class="qd" id="qtDist"></span></button>
+        <button class="mcb qnav" id="qtNext" aria-label="Next track">&rsaquo;</button>
+      </div>
+    </div>
+    <div class="qsec">
+      <div class="qhdr"><span>Era &amp; Car</span><b id="qtCarLbl"></b></div>
+      <div class="qeras" id="qtEras"></div>
+      <div class="qcars" id="qtCars"></div>
+    </div>
+    <div id="titleBtns">
+      <button class="mcb full primary" id="bRace">Race<span class="kerb"></span></button>
+      <button class="mcb" id="bTracks">Tracks</button>
+      <button class="mcb" id="bGarage">Garage</button>
+      <button class="mcb" id="bOptions">Graphics</button>
+      <button class="mcb" id="bControls">Controls</button>
+    </div>
   </div>
-  <div id="titleBtns">
-    <button class="mcb full primary" id="bRace">Race<span class="kerb"></span></button>
-    <button class="mcb" id="bTracks">Tracks</button>
-    <button class="mcb" id="bGarage">Garage</button>
-    <button class="mcb gap" id="bOptions">Graphics &amp; Options</button>
-    <button class="mcb gap" id="bControls">Controls</button>
-  </div>
+  <div id="carShimmer" class="mct hidden">Loading car…</div>
   <div id="titleSel" class="mct"><span class="sw" id="selSw"></span><span id="selTxt"></span></div>
   <div id="ver" class="mct">F1 but it's Minecraft 2.0</div>
   <button class="mcb hidden" id="fsBtn">Fullscreen</button>
