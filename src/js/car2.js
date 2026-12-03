@@ -399,14 +399,14 @@ function polishMaterial(mat, isWheel) {
   const curMetal = mat.metalness !== undefined ? mat.metalness : 0;
 
   if (isGlass) {
-    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.22, 0.36);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.10);
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.14, 0.26);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.12);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = 0.08;
-      mat.clearcoatRoughness = 0.28;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.42, 0.42);
+      mat.clearcoat = 0.42;
+      mat.clearcoatRoughness = 0.16;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.56, 0.56);
     }
-    baseEnv = 0.22;
+    baseEnv = 0.34;
   } else if (isTyre) {
     if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.90);
     if (mat.metalness !== undefined) mat.metalness = 0;
