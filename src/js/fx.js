@@ -277,6 +277,7 @@ export class Post {
     this.grade = new ShaderPass(GradeShader);
     c.addPass(this.grade);
     c.addPass(new OutputPass());
+    this._applyMood();
   }
   resize(w, h) { if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); } }
   render(sunDir, sunCol, night) {
@@ -296,10 +297,84 @@ export class Post {
     g.px.value.set(1 / sz.x, 1 / sz.y);
     g.aoOn.value = this.ao ? 1 : 0;
     g.flare.value = this.noFlare ? 0 : 0.55;
-    if (this.fx) { this.bloom.strength = this.fx.bloom; g.rays.value = this.fx.rays; g.sharp.value = this.fx.sharp; g.aoAmt.value = this.fx.aoAmt; }
+    if (this.fx) {
+      this.bloom.strength = this.fx.bloom * (this._mood?.bloom ?? 1.0);
+      g.rays.value = this.fx.rays; g.sharp.value = this.fx.sharp; g.aoAmt.value = this.fx.aoAmt;
+    }
     this.composer.render();
   }
 }
+
+// ---------------------------------------------------------------- lightweight volumetric sun shafts / godray glow
+// Single additive billboard quad around the sun disc: near-zero GPU cost, works on ALL quality tiers!
+export class SunShafts {
+  constructor() {
+    this.uniforms = {
+      uCol: { value: new THREE.Color(0xffe0a8) },
+      uTime: { value: 0 },
+      uIntensity: { value: 0.72 },
+    };
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      fog: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 uCol;
+        uniform float uTime;
+        uniform float uIntensity;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          if (r > 1.0) discard;
+          float a = atan(p.y, p.x);
+          // Soft multi-frequency volumetric sun rays slowly breathing
+          float ray1 = 0.5 + 0.5 * sin(a * 7.0 + uTime * 0.14);
+          float ray2 = 0.5 + 0.5 * sin(a * 13.0 - uTime * 0.09 + 1.3);
+          float ray3 = 0.5 + 0.5 * cos(a * 21.0 + uTime * 0.05);
+          float shafts = pow(ray1 * 0.52 + ray2 * 0.34 + ray3 * 0.14, 2.2);
+          float core = exp(-r * 6.8) * 1.15;
+          float corona = exp(-r * 2.6) * 0.42;
+          float radial = pow(1.0 - r, 2.15) * (0.28 + 0.72 * shafts);
+          float glow = (core + corona + radial * 0.62) * uIntensity;
+          vec3 col = mix(uCol, vec3(1.0, 0.97, 0.90), clamp(core * 0.7, 0.0, 1.0));
+          gl_FragColor = vec4(col * glow, clamp(glow, 0.0, 1.0));
+        }`,
+    });
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -8;
+    this.mesh.scale.set(520, 520, 1);
+    this._fwd = new THREE.Vector3();
+  }
+  update(camera, sunDir, sunCol, time, enabled = true) {
+    if (!enabled) { this.mesh.visible = false; return; }
+    camera.getWorldDirection(this._fwd);
+    const dot = this._fwd.dot(sunDir);
+    if (dot < -0.15) { this.mesh.visible = false; return; }
+    this.mesh.visible = true;
+    this.mesh.position.copy(camera.position).addScaledVector(sunDir, 1280);
+    this.mesh.quaternion.copy(camera.quaternion);
+    this.uniforms.uCol.value.copy(sunCol);
+    this.uniforms.uTime.value = time;
+    // Stronger warm shafts when looking toward the sun, gentler at periphery
+    const vis = THREE.MathUtils.smoothstep(dot, -0.1, 0.55);
+    const elevBoost = 1.0 + (1.0 - THREE.MathUtils.clamp(sunDir.y, 0.0, 1.0)) * 0.45;
+    this.uniforms.uIntensity.value = 0.58 * vis * elevBoost;
+  }
+}
+export function createSunShafts() { return new SunShafts(); }
 
 // ---------------------------------------------------------------- reflection probe (one face per frame)
 export class EnvProbe {
