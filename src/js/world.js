@@ -347,7 +347,7 @@ export const sharedUniforms = { uTime: { value: 0 }, uBump: { value: 0.7 }, uDee
 // highlights, sky reflections from the environment map, leaf translucency.
 export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, alphaTest: opts.alphaTest ?? 0.5, side: opts.side || THREE.FrontSide, metalness: 0, roughness: 0.7 });
-  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves];
+  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
   const leafy = [...wave, A.leaves_o, A.jungleleaves_o, A.pine_needles_o, A.aspen_leaves_o, A.acacia_leaves_o, A.cherry_leaves_o, A.darkoak_leaves_o, ...plants];
   m.onBeforeCompile = (sh) => {
@@ -436,7 +436,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
 
 export function makeBlockMaterial(tex, A, opts = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: opts.alphaTest ?? 0.5, side: opts.side || THREE.FrontSide });
-  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves];
+  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tArr = { value: tex };
