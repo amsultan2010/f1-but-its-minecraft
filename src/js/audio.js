@@ -295,7 +295,7 @@ export class Audio {
     this.post(d);
   }
   setCavern(amount = 0) {
-    this._cavernBase = Math.max(0, Math.min(0.45, amount));
+    this._cavernBase = Math.max(0, Math.min(0.45, Number.isFinite(amount) ? amount : 0));
     if (this.ready && this.cavernWet) {
       this.cavernWet.gain.setTargetAtTime(this._cavernBase, this.ctx.currentTime, 0.12);
     }
@@ -309,11 +309,12 @@ export class Audio {
   setKerb(intensity = 0, speed = 0) {
     if (!this.ready) return;
     const t = this.ctx.currentTime;
-    const k = Math.max(0, Math.min(1, intensity)) * Math.min(1, speed / 8);
+    const sp = Number.isFinite(speed) ? Math.max(0, speed) : 0;
+    const k = Math.max(0, Math.min(1, Number.isFinite(intensity) ? intensity : 0)) * Math.min(1, sp / 8);
     // Kerb rib cadence scales with speed (~16..58 Hz)
-    const freq = Math.max(14, Math.min(62, speed * 0.95));
+    const freq = Math.max(14, Math.min(62, sp * 0.95));
     this.kerb.osc.frequency.setTargetAtTime(freq, t, 0.03);
-    this.kerb.fl.frequency.setTargetAtTime(120 + Math.min(140, speed * 1.8), t, 0.04);
+    this.kerb.fl.frequency.setTargetAtTime(120 + Math.min(140, sp * 1.8), t, 0.04);
     this.kerb.g.gain.setTargetAtTime(k * 0.42, t, 0.025);
     this.kerbNoise.g.gain.setTargetAtTime(k * 0.34, t, 0.025);
   }
