@@ -742,53 +742,90 @@ export function buildStructure(world, st) {
       break;
     }
     case 'dripstone_cluster': {
-      // Towering pointed terracotta dripstone stalagmites & full column cluster with warm lava seep
-      const dripT = A.dripstone ?? A.tc_brown, deepT = A.deepslate ?? A.stone;
-      for (let k = 0; k < 11; k++) {
-        const sx = Math.round((h(k, 1, 14) - 0.5) * 14), sz = Math.round((h(k, 2, 14) - 0.5) * 14);
-        const sh = 8 + Math.floor(h(k, 3, 14) * 16);
+      // Grand Dripstone Cathedral spire cluster: 13 tapered stalagmites + colossal hourglass pillar rising from wet tuff/water terraces!
+      const dripT = A.dripstone ?? A.tc_brown, tuffT = A.tuff ?? A.stone, deepT = A.deepslate ?? A.stone;
+      // Wet stepped tuff & shallow turquoise reflection basin
+      for (let x = -7; x <= 7; x++) for (let z = -7; z <= 7; z++) {
+        const d2 = x * x + z * z;
+        if (d2 > 49) continue;
+        if (d2 <= 18) {
+          put(x, -1, z, deepT);
+          put(x, 0, z, d2 <= 10 ? A.water : (h(x, z, 19) < 0.55 ? dripT : tuffT));
+        } else if (h(x, z, 20) < 0.72) {
+          put(x, 0, z, h(x, z, 21) < 0.55 ? dripT : tuffT);
+        }
+      }
+      // Colossal central hourglass dripstone cathedral column (26-34m tall!)
+      const colH = 26 + Math.floor(st.r * 8);
+      for (let y = -2; y <= colH; y++) {
+        const f = Math.abs((y / colH) - 0.5) * 2;
+        const rad = f > 0.72 ? 3 : f > 0.42 ? 2 : f > 0.14 ? 1 : 0;
+        for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+          if (Math.abs(dx) + Math.abs(dz) > rad + (f > 0.85 ? 1 : 0)) continue;
+          const v = h(dx, y, dz);
+          put(dx, y, dz, (y <= 1 && v < 0.35) ? tuffT : v < 0.82 ? dripT : A.tc_brown);
+        }
+      }
+      // Ring of 12 dramatic tapered stalagmite spires of varied heights
+      for (let k = 0; k < 12; k++) {
+        const ang = (k / 12) * Math.PI * 2 + st.r * 2.5;
+        const dist = 3.2 + h(k, 1, 14) * 4.8;
+        const sx = Math.round(Math.cos(ang) * dist), sz = Math.round(Math.sin(ang) * dist);
+        const sh = 6 + Math.floor(Math.pow(h(k, 3, 14), 1.15) * 18);
         for (let y = -2; y <= sh; y++) {
-          const rad = y < sh * 0.30 ? 2 : y < sh * 0.68 ? 1 : 0;
+          const rad = y < sh * 0.25 ? 2 : y < sh * 0.62 ? 1 : 0;
           for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
             if (Math.abs(dx) + Math.abs(dz) > rad) continue;
             const v = h(sx + dx, y, sz + dz);
-            const tile = (y <= 1 && v < 0.35) ? deepT : v < 0.80 ? dripT : A.tc_brown;
+            const tile = (y <= 0 && v < 0.38) ? tuffT : v < 0.82 ? dripT : A.tc_brown;
             put(sx + dx, y, sz + dz, tile);
           }
         }
       }
-      for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) {
-        const d2 = x * x + z * z;
-        if (d2 <= 5) put(x, 0, z, A.lava);
-        else if (d2 <= 11 && h(x, z, 19) < 0.5) put(x, 0, z, h(x, z, 20) < 0.25 ? A.shroomlight : dripT);
-      }
+      // Subtle warm amber backlight accents tucked behind the cluster
+      put(4, 1, -3, A.shroomlight); put(-4, 1, 3, A.shroomlight);
       break;
     }
     case 'magma_fissure': {
-      // Subterranean lava chasm with cascading magma spout, deepslate & dripstone ledges
-      const dripT = A.dripstone ?? A.tc_brown, deepT = A.deepslate ?? A.basalt;
-      const L = 7;
+      // Volcanic Dripstone Lava Gorge: towering lavafall backlighting jagged dripstone spires & basalt magma chasm!
+      const dripT = A.dripstone ?? A.tc_brown, deepT = A.deepslate ?? A.basalt, tuffT = A.tuff ?? A.stone;
+      const L = 9;
       for (let a = -L; a <= L; a++) {
-        for (let b = -3; b <= 3; b++) {
+        for (let b = -4; b <= 4; b++) {
           const [px, pz] = rot(a, b);
           if (Math.abs(b) <= 1) {
-            put(px, -1, pz, A.obsidian);
+            put(px, -2, pz, A.obsidian);
+            put(px, -1, pz, A.lava);
             put(px, 0, pz, A.lava);
           } else {
             const ledge = 1 + Math.floor(h(a, b, 31) * 4);
-            for (let y = -1; y <= ledge; y++) {
+            for (let y = -2; y <= ledge; y++) {
               const v = h(a, y, b);
-              const t = v < 0.10 ? A.glowstone : v < 0.45 ? dripT : v < 0.82 ? deepT : A.stone;
+              const t = v < 0.08 ? A.shroomlight : v < 0.48 ? dripT : v < 0.78 ? A.basalt : tuffT;
               put(px, y, pz, t);
             }
           }
         }
       }
-      const [sx, sz] = rot(0, -3);
-      for (let y = 0; y <= 14; y++) {
-        put(sx, y, sz, y % 5 === 0 ? A.glowstone : deepT);
-        const [fx, fz] = rot(0, -2);
-        if (y <= 12) put(fx, y, fz, A.lava);
+      // Twin jagged dripstone fangs flanking a 20m cascading volcanic lavafall!
+      for (const sa of [-4, 4]) {
+        const [fx, fz] = rot(sa, -3);
+        const fh = 12 + Math.floor(h(sa, 3, 33) * 10);
+        for (let y = 0; y <= fh; y++) {
+          const rad = y < fh * 0.35 ? 2 : y < fh * 0.7 ? 1 : 0;
+          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+            if (Math.abs(dx) + Math.abs(dz) > rad) continue;
+            put(fx + dx, y, fz + dz, y < 2 ? A.basalt : dripT);
+          }
+        }
+      }
+      for (let a = -1; a <= 1; a++) {
+        const [sx, sz] = rot(a, -4);
+        const [lx, lz] = rot(a, -3);
+        for (let y = -1; y <= 20; y++) {
+          put(sx, y, sz, y % 5 === 0 ? A.obsidian : deepT);
+          if (y <= 18 && (a === 0 || y < 14)) put(lx, y, lz, A.lava);
+        }
       }
       break;
     }
