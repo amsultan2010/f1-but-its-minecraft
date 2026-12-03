@@ -701,9 +701,14 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     const sunChanged = curSunDir.dot(lastShadowSun) < 0.9999;
 
     // Smart dirty-driven shadow refresh throttling:
-    // Re-render ONLY when forced, sun/projection changes, car moves >= shadowMoveThresh (1.2m+),
+    // Re-render ONLY when forced, teleported (>30m), sun/projection changes, car moves >= shadowMoveThresh (1.2m+),
     // or on a gentle low-frequency cadence (for newly streamed terrain chunks).
     const carMovedSq = shC.distanceToSquared(lastShadowCar);
+    const teleported = carMovedSq > 900;
+    if (teleported && hasBias) {
+      smoothFwd.copy(shFwd);
+      smoothFwdInit = true;
+    }
     const moveThreshSq = shadowMoveThresh * shadowMoveThresh;
     const isLowSpeed = spdSq < 64;
     const minCadence = isLowSpeed ? Math.max(2, shadowEvery) : shadowEvery;
@@ -711,6 +716,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
 
     const shouldRenderShadow =
       shadowForceFrames > 0 ||
+      teleported ||
       mapChanged ||
       projChanged ||
       sunChanged ||
