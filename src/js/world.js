@@ -1293,9 +1293,11 @@ export class World {
         const h = (tall ? 15 : 9) + Math.floor(r * (tall ? 10 : 9));
         const snow = this.st === 'arctic' || y > this.B.base + 55;
         for (let i = 0; i < h; i++) put(x, y + i, z, A.pine);
-        for (let ly = 3; ly <= h + 1; ly++) {
-          const f = (h + 1 - ly) / (h - 2);
-          const lr = ly === h + 1 ? 0 : Math.max(0, Math.round(f * 3.4 + ((ly & 1) ? -0.4 : 0.5)));
+        const startY = tall ? 5 : 3;
+        for (let ly = startY; ly <= h + 1; ly++) {
+          const f = (h + 1 - ly) / (h - startY + 1);
+          const tier = (ly % 3 === 0) ? 0.65 : (ly % 3 === 1) ? -0.35 : 0.25;
+          const lr = ly === h + 1 ? 0 : Math.max(0, Math.round(f * (tall ? 4.2 : 3.4) + tier));
           for (let dx = -lr; dx <= lr; dx++) for (let dz = -lr; dz <= lr; dz++) {
             if (dx * dx + dz * dz > lr * lr + 0.6) continue;
             if (!(dx === 0 && dz === 0 && ly < h)) put(x + dx, y + ly, z + dz, A.pine_needles, true);
@@ -1339,49 +1341,6 @@ export class World {
         blob(x, y + 1, z, 2.2, 1.4, tile, 0.6);
         break;
       }
-      case 'house': {
-        // pastel walls, rows of windows, terracotta or flat roofs with a parapet
-        const hs = t.hs, H = t.tall, y0 = t.y - 2;
-        const walls = [A.tc_white, A.sandstone_block, A.tc_yellow, A.wool_white, A.tc_orange, A.tc_white, A.tc_lgray];
-        const wall = walls[Math.floor(t.h2 * 977) % walls.length];
-        const flat = H > 10 || t.r < 0.35;
-        for (let dy = 0; dy <= H + 2 + t.base; dy++) {
-          const yy = y0 + dy, lvl = dy - 2 - t.base;
-          for (let dx = -hs; dx <= hs; dx++) for (let dz = -hs; dz <= hs; dz++) {
-            const edge = Math.abs(dx) === hs || Math.abs(dz) === hs;
-            if (!edge && dy !== 0) continue;
-            const corner = Math.abs(dx) === hs && Math.abs(dz) === hs;
-            const win = lvl > 0 && lvl % 3 === 1 && !corner && ((dx + dz) & 1) === 0;
-            put(x + dx, yy, z + dz, lvl < 1 ? A.stone_block : win ? A.glass : wall);
-          }
-        }
-        const top = y0 + H + 3 + t.base;
-        if (flat) {
-          for (let dx = -hs; dx <= hs; dx++) for (let dz = -hs; dz <= hs; dz++) {
-            put(x + dx, top, z + dz, A.stone_block);
-            if (Math.abs(dx) === hs || Math.abs(dz) === hs) put(x + dx, top + 1, z + dz, wall);
-          }
-        } else {
-          for (let l = 0; l <= hs; l++) for (let dx = -hs - 1 + l; dx <= hs + 1 - l; dx++) for (let dz = -hs - 1 + l; dz <= hs + 1 - l; dz++) {
-            if (Math.max(Math.abs(dx), Math.abs(dz)) === hs + 1 - l) put(x + dx, top + l, z + dz, l === hs ? A.tc_red : A.brick);
-          }
-        }
-        break;
-      }
-      case 'farmhouse': {
-        const hs = t.hs, y0 = t.y;
-        for (let dy = 0; dy <= 3; dy++) for (let dx = -hs; dx <= hs; dx++) for (let dz = -hs; dz <= hs; dz++) {
-          const edge = Math.abs(dx) === hs || Math.abs(dz) === hs;
-          if (!edge && dy) continue;
-          const corner = Math.abs(dx) === hs && Math.abs(dz) === hs;
-          put(x + dx, y0 + dy, z + dz, dy === 0 ? A.cobble : corner ? A.tree : dy === 2 && !corner && (dx + dz) % 2 === 0 ? A.glass : A.planks);
-        }
-        for (let l = 0; l <= hs + 1; l++) for (let dx = -hs - 1; dx <= hs + 1; dx++) {
-          put(x + dx, y0 + 4 + l, z - hs - 1 + l, A.pine_planks); put(x + dx, y0 + 4 + l, z + hs + 1 - l, A.pine_planks);
-          if (l <= hs) for (let dz = -hs + l; dz <= hs - l; dz++) if (dx === -hs - 1 || dx === hs + 1) put(x + dx, y0 + 4 + l, z + dz, A.planks);
-        }
-        break;
-      }
       case 'darkoak': {
         // 2x2 trunk, wide flat canopy that closes over the verge
         const h = 6 + Math.floor(r * 4);
@@ -1407,19 +1366,22 @@ export class World {
         for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) if (!(Math.abs(dx) === 4 && Math.abs(dz) >= 3) && !(Math.abs(dz) === 4 && Math.abs(dx) >= 3)) put(x + dx, y + h, z + dz, A.mush_brown);
         break;
       }
-      case 'cherry': {
-        // short trunk splitting into two leaning branches, each under a big round pink canopy with hanging leaves
-        const h = 4 + Math.floor(r * 2);
+      case 'cherry': case 'bigcherry': {
+        // sculptural leaning cherry blossom branches with lush pink canopies & hanging petal curtains
+        const big = t.type === 'bigcherry';
+        const h = (big ? 6 : 4) + Math.floor(r * 2);
         for (let i = 0; i < h; i++) put(x, y + i, z, A.cherry_log);
-        const ang = t.h2 * 6.28;
-        for (const sgn of [1, -1]) {
-          const ax = Math.round(Math.cos(ang) * sgn), az = Math.round(Math.sin(ang) * sgn);
+        const ang = t.h2 * 6.28, brs = big ? [0, 2.1, 4.2] : [0, Math.PI];
+        for (let bIdx = 0; bIdx < brs.length; bIdx++) {
+          const a = ang + brs[bIdx];
+          const ax = Math.round(Math.cos(a)), az = Math.round(Math.sin(a));
           let bx = x, bz = z, by = y + h - 1;
-          for (let k = 1; k <= 3; k++) { bx += ax; bz += az; by += 1; put(bx, by, bz, A.cherry_log); }
-          const ry = sgn > 0 ? 2.4 : 2.0;
-          blob(bx, by + 2, bz, 3.6 + r * 0.8, ry, A.cherry_leaves, 0.75);
-          for (let k = 0; k < 7; k++) {
-            const a2 = k * 0.9 + t.h2 * 5, hx = bx + Math.round(Math.cos(a2) * 3), hz = bz + Math.round(Math.sin(a2) * 3);
+          const steps = big ? 4 : 3;
+          for (let k = 1; k <= steps; k++) { bx += ax; bz += az; by += 1; put(bx, by, bz, A.cherry_log); }
+          const ry = bIdx === 0 ? 2.5 : 2.1;
+          blob(bx, by + 2, bz, (big ? 4.2 : 3.6) + r * 0.8, ry, A.cherry_leaves, 0.78);
+          for (let k = 0; k < (big ? 9 : 7); k++) {
+            const a2 = k * 0.8 + t.h2 * 5, hx = bx + Math.round(Math.cos(a2) * 3), hz = bz + Math.round(Math.sin(a2) * 3);
             const len = 1 + Math.floor(hash2(hx, hz, 12) * 3);
             for (let i = 0; i < len; i++) put(hx, by - i, hz, A.cherry_leaves, true);
           }
