@@ -27,23 +27,55 @@ export function pickStructure(world, gx, gz) {
   const x = Math.floor(gx * G + G * 0.15 + hash2(gx, gz, seed + 1) * G * 0.7);
   const z = Math.floor(gz * G + G * 0.15 + hash2(gx, gz, seed + 2) * G * 0.7);
   const c = world.column(x, z);
-  if (c.d < 46 || c.smooth) return null;
+  if (c.d < 38 || c.smooth) return null;
   const r = hash2(gx, gz, seed + 3), dir = hash2(gx, gz, seed + 4) < 0.5 ? 0 : 1;
   let type = null;
   switch (world.st) {
-    // only natural features: boulders, fossils, reefs, icebergs, lava spires (no buildings)
-    case 'desert': type = c.band ? null : r < 0.6 ? 'boulder' : 'fossil'; break;
-    case 'jungle': type = c.fluid ? null : 'boulder'; break;
-    case 'taiga': type = c.fluid || c.top === A.snow ? null : 'boulder'; break;
-    case 'nether': type = c.fluid === 2 ? null : 'lavaspire'; break;
-    case 'shore': type = c.fluid === 1 && c.h < world.water - 3 ? 'reef' : null; break;
-    case 'ocean': type = r < 0.65 ? 'reef' : 'boulder'; break;
-    case 'darkforest': case 'cherry': case 'meadow': case 'plains': type = c.fluid ? null : 'boulder'; break;
-    case 'peaks': type = c.fluid ? null : 'boulder'; break;
-    case 'badlands': type = c.fluid || c.band ? null : 'boulder'; break;
-    case 'arctic': type = c.top === A.ice ? (r < 0.75 ? 'iceberg' : null) : r < 0.5 ? 'boulder' : 'iceberg'; break;
+    case 'desert':
+      if (c.band) type = r < 0.5 ? 'boulder' : null;
+      else type = r < 0.24 ? 'pyramid' : r < 0.44 ? 'well' : r < 0.72 ? 'fossil' : 'boulder';
+      break;
+    case 'jungle':
+      type = c.fluid ? null : r < 0.28 ? 'temple' : r < 0.62 ? 'mossy_arch' : 'boulder';
+      break;
+    case 'taiga':
+      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.36 ? 'rock_spire' : r < 0.68 ? 'fallen_giant' : 'boulder';
+      break;
+    case 'nether':
+      if (c.fluid === 2) type = r < 0.35 ? 'bridge' : 'lavaspire';
+      else type = r < 0.45 ? 'lavaspire' : r < 0.85 ? 'basalt_cluster' : 'bridge';
+      break;
+    case 'shore':
+      if (c.fluid === 1) type = c.h < world.water - 3 ? (r < 0.5 ? 'reef' : r < 0.75 ? 'sea_stack' : r < 0.9 ? 'shipwreck' : 'ruins') : 'sea_stack';
+      else type = r < 0.55 ? 'rock_spire' : 'boulder';
+      break;
+    case 'ocean':
+      type = r < 0.48 ? 'reef' : r < 0.68 ? 'ruins' : r < 0.82 ? 'shipwreck' : r < 0.92 ? 'monument' : 'boulder';
+      break;
+    case 'darkforest':
+      type = c.fluid ? null : r < 0.45 ? 'shroom_grove' : r < 0.75 ? 'mossy_arch' : 'boulder';
+      break;
+    case 'cherry':
+      type = c.fluid ? null : r < 0.42 ? 'cherry_pond' : r < 0.72 ? 'mossy_arch' : 'boulder';
+      break;
+    case 'meadow':
+    case 'plains':
+      type = c.fluid ? null : r < 0.35 ? 'mossy_arch' : r < 0.65 ? 'fallen_giant' : 'boulder';
+      break;
+    case 'peaks':
+      type = c.fluid ? null : r < 0.48 ? 'rock_spire' : r < 0.78 ? 'ice_arch' : 'boulder';
+      break;
+    case 'badlands':
+      type = c.fluid ? null : r < 0.52 ? 'hoodoo' : r < 0.76 ? 'fossil' : 'boulder';
+      break;
+    case 'arctic':
+      type = c.top === A.ice
+        ? (r < 0.58 ? 'iceberg' : r < 0.88 ? 'ice_arch' : null)
+        : (r < 0.35 ? 'ice_arch' : r < 0.6 ? 'iceberg' : r < 0.8 ? 'igloo' : 'boulder');
+      break;
   }
   if (!type) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge') && c.d < 48) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
