@@ -723,3 +723,192 @@ export class TyreSmoke {
 export function createTyreSmoke(opts) { return new TyreSmoke(opts); }
 
 // ---------------------------------------------------------------- persistent ring-buffer skidmarks (zero-GC)
+export class SkidMarks {
+  constructor(opts = {}) {
+    const max = this.max = opts.max ?? 4000;
+    this.budget = max;
+    this.enabled = true;
+    this.head = 0;
+    this.count = 0;
+    this.dirty = false;
+
+    this.pos = new Float32Array(max * 4 * 3);
+    this.alpha = new Float32Array(max * 4);
+    this.uv = new Float32Array(max * 4 * 2);
+    // Pre-fill quad UVs once (u across tyre width 0..1, v along segment)
+    for (let i = 0; i < max; i++) {
+      const o = i * 8;
+      this.uv[o] = 0; this.uv[o + 1] = 0;
+      this.uv[o + 2] = 1; this.uv[o + 3] = 0;
+      this.uv[o + 4] = 1; this.uv[o + 5] = 1;
+      this.uv[o + 6] = 0; this.uv[o + 7] = 1;
+    }
+
+    const idx = new Uint32Array(max * 6);
+    for (let i = 0; i < max; i++) {
+      const o = i * 6, v = i * 4;
+      idx[o] = v; idx[o + 1] = v + 1; idx[o + 2] = v + 2;
+      idx[o + 3] = v; idx[o + 4] = v + 2; idx[o + 5] = v + 3;
+    }
+
+    const g = this.geom = new THREE.BufferGeometry();
+    this.aPos = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
+    this.aAlpha = new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', this.aPos);
+    g.setAttribute('a', this.aAlpha);
+    g.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setDrawRange(0, 0);
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      vertexShader: `
+        attribute float a;
+        varying float vA;
+        varying vec2 vUv;
+        void main() {
+          vA = a;
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        varying float vA;
+        varying vec2 vUv;
+        void main() {
+          if (vA <= 0.005) discard;
+          // Crisp tyre contact patch with subtle shoulder & tread groove contrast
+          float edge = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+          float groove = 0.86 + 0.14 * step(0.18, fract(vUv.x * 3.0));
+          gl_FragColor = vec4(0.028, 0.028, 0.034, vA * 0.56 * edge * groove);
+        }`,
+    });
+
+    this.mesh = new THREE.Mesh(g, mat);
+    this.mesh.frustumCulled = false;
+
+    // Flat per-wheel trail state (4 wheels max, zero array allocations)
+    this._lastPos = new Float32Array(4 * 3);
+    this._lastRight = new Float32Array(4 * 2);
+    this._lastAlpha = new Float32Array(4);
+    this._lastValid = new Uint8Array(4);
+    this.setQuality('high');
+  }
+
+  setQuality(level) {
+    const q = resolveVfxQuality(level);
+    const nextBudget = Math.max(600, Math.round(this.max * q.skids));
+    if (nextBudget < this.budget) {
+      this.head = this.head % nextBudget;
+      if (this.count > nextBudget) this.count = nextBudget;
+      this.geom.setDrawRange(0, this.count * 6);
+    }
+    this.budget = nextBudget;
+    return this;
+  }
+
+  setEnabled(on) {
+    this.enabled = !!on;
+    this.mesh.visible = this.enabled;
+    return this;
+  }
+
+  clear() {
+    this.head = 0;
+    this.count = 0;
+    this.dirty = false;
+    this._lastValid.fill(0);
+    this.geom.setDrawRange(0, 0);
+  }
+
+  // Drop-in compatible with main.js: skid.add(wheelIdx, x, y, z, rx, rz, alpha, halfWidth)
+  add(w, x, y, z, rx, rz, a, halfWidth = 0.185) {
+    if (!this.enabled || w < 0 || w > 3) return;
+    const w3 = w * 3, w2 = w * 2;
+    if (a <= 0.005) {
+      this._lastValid[w] = 0;
+      return;
+    }
+    if (!this._lastValid[w]) {
+      this._lastPos[w3] = x; this._lastPos[w3 + 1] = y; this._lastPos[w3 + 2] = z;
+      this._lastRight[w2] = rx; this._lastRight[w2 + 1] = rz;
+      this._lastAlpha[w] = a;
+      this._lastValid[w] = 1;
+      return;
+    }
+    const px = this._lastPos[w3], py = this._lastPos[w3 + 1], pz = this._lastPos[w3 + 2];
+    const dx = x - px, dz = z - pz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < 0.2) return;
+    // Break trail on teleport / respawn
+    if (d2 > 36) {
+      this._lastPos[w3] = x; this._lastPos[w3 + 1] = y; this._lastPos[w3 + 2] = z;
+      this._lastRight[w2] = rx; this._lastRight[w2 + 1] = rz;
+      this._lastAlpha[w] = a;
+      return;
+    }
+
+    const prx = this._lastRight[w2] * halfWidth, prz = this._lastRight[w2 + 1] * halfWidth;
+    const crx = rx * halfWidth, crz = rz * halfWidth;
+    const pa = this._lastAlpha[w];
+
+    const i = this.head;
+    this.head = (this.head + 1) % this.budget;
+    if (this.count < this.budget) {
+      this.count++;
+      this.geom.setDrawRange(0, this.count * 6);
+    }
+
+    const p = this.pos, o = i * 12;
+    p[o]      = px - prx; p[o + 1]  = py; p[o + 2]  = pz - prz;
+    p[o + 3]  = px + prx; p[o + 4]  = py; p[o + 5]  = pz + prz;
+    p[o + 6]  = x + crx;  p[o + 7]  = y;  p[o + 8]  = z + crz;
+    p[o + 9]  = x - crx;  p[o + 10] = y;  p[o + 11] = z - crz;
+
+    const al = this.alpha, ao = i * 4;
+    al[ao] = pa; al[ao + 1] = pa; al[ao + 2] = a; al[ao + 3] = a;
+
+    this._lastPos[w3] = x; this._lastPos[w3 + 1] = y; this._lastPos[w3 + 2] = z;
+    this._lastRight[w2] = rx; this._lastRight[w2 + 1] = rz;
+    this._lastAlpha[w] = a;
+    this.dirty = true;
+    this.aPos.needsUpdate = true;
+    this.aAlpha.needsUpdate = true;
+  }
+
+  update() {
+    if (!this.dirty) return;
+    this.aPos.needsUpdate = true;
+    this.aAlpha.needsUpdate = true;
+    this.dirty = false;
+  }
+}
+export function createSkidMarks(opts) { return new SkidMarks(opts); }
+
+// ---------------------------------------------------------------- biome ambient weather & atmosphere (zero-GC points)
+const WEATHER_PRESETS = {
+  snow:      { colA: [0.96, 0.98, 1.0],  colB: [0.82, 0.90, 1.0],  size: 10, fall: 2.3,  windX: 1.4, windZ: 0.6,  sway: 0.8,  opacity: 0.88, shape: 0, glow: 0.0 },
+  petals:    { colA: [1.0,  0.72, 0.85], colB: [0.96, 0.56, 0.74], size: 11, fall: 1.15, windX: 1.1, windZ: 0.45, sway: 1.35, opacity: 0.92, shape: 1, glow: 0.0 },
+  embers:    { colA: [1.0,  0.52, 0.12], colB: [1.0,  0.84, 0.25], size: 9,  fall: -1.4, windX: 0.7, windZ: 0.3,  sway: 0.9,  opacity: 0.92, shape: 0, glow: 1.0 },
+  ash:       { colA: [1.0,  0.46, 0.12], colB: [0.65, 0.28, 0.14], size: 8,  fall: -1.1, windX: 0.8, windZ: 0.3,  sway: 0.85, opacity: 0.88, shape: 0, glow: 0.85 },
+  dust:      { colA: [0.92, 0.76, 0.52], colB: [0.80, 0.58, 0.36], size: 8,  fall: 0.15, windX: 4.8, windZ: 1.6,  sway: 0.55, opacity: 0.52, shape: 0, glow: 0.0 },
+  bubbles:   { colA: [0.78, 0.97, 1.0],  colB: [0.55, 0.88, 0.98], size: 10, fall: -2.5, windX: 0.3, windZ: 0.2,  sway: 0.7,  opacity: 0.65, shape: 2, glow: 0.2 },
+  fireflies: { colA: [0.86, 1.0,  0.38], colB: [0.52, 0.92, 0.30], size: 9,  fall: -0.15,windX: 0.35,windZ: 0.25, sway: 1.4,  opacity: 0.85, shape: 0, glow: 1.0 },
+  leaves:    { colA: [0.46, 0.74, 0.28], colB: [0.76, 0.68, 0.24], size: 11, fall: 0.95, windX: 1.0, windZ: 0.5,  sway: 1.5,  opacity: 0.85, shape: 1, glow: 0.0 },
+  mist:      { colA: [0.84, 0.91, 0.96], colB: [0.72, 0.82, 0.90], size: 9,  fall: 4.2,  windX: 1.5, windZ: 0.4,  sway: 0.3,  opacity: 0.42, shape: 3, glow: 0.0 },
+};
+
+const BIOME_TO_WEATHER = {
+  arctic: 'snow', tundra: 'snow', mexico: 'snow', peaks: 'snow',
+  suzuka: 'petals', cherry: 'petals',
+  vegas: 'embers', nether: 'embers',
+  desert: 'dust', badlands: 'dust',
+  miami: 'bubbles', ocean: 'bubbles',
+  monza: 'fireflies', darkforest: 'fireflies', jungle: 'fireflies',
+  forest: 'leaves', meadow: 'leaves',
+  spa: 'mist', taiga: 'mist', plains: 'mist', coast: 'mist', shore: 'mist',
+};
+
