@@ -2200,7 +2200,6 @@ export class World {
       if (q.d > maxSpan + 4) continue;
       const h = Math.round(q.h);
       const zone = this.caveZone(q.s);
-      const ancient = zone === 'deepdark';
       const u = clamp(q.d / maxSpan, 0, 1);
       // Grand cathedral dome: 32m at centerline curving organically down to ~18m at cavern walls
       const archH = Math.round(32 - 14 * u * u + 3.4 * n.n2(x / 16, z / 16) + 1.5 * n2.n2(x / 6, z / 6));
@@ -2295,43 +2294,55 @@ export class World {
         }
       }
 
-      // 4. Sculpted terraced cavern side walls: glowing magma fissures, cascading lavafalls, ore veins & Ancient pillars
-      if (q.d >= wallStart && q.d <= wallStart + 7) {
-        const lavaSlot = ((q.s % 72) + 72) % 72;
-        const isLavaFall = !ancient && lavaSlot >= 28 && lavaSlot <= 30.8 && q.d <= wallStart + 2.2;
-        if (isLavaFall) {
-          for (let y = h - 1; y <= ceilY - 1; y++) put(x, y, z, A.lava);
-        } else if (ancient && (((q.s % 22) + 22) % 22) < 2.6 && q.d <= wallStart + 2.8) {
-          // Massive Ancient City reinforced-deepslate pillars with recessed cyan soul-fire alcoves
+      // 4. Dramatic sculpted cavern side walls:
+      //    - Deep Dark: towering deepslate brick Ancient City colonnade pillars with soul lantern alcoves
+      //    - Dripstone: warm terracotta walls, full hourglass columns & glowing lavafalls
+      //    - Lush Caves: cascading turquoise waterfalls, inlaid purple Amethyst Geodes rimmed with white calcite, & lava seams!
+      if (q.d >= wallStart && q.d <= wallStart + 9) {
+        const slot72 = ((q.s % 72) + 72) % 72;
+        if (zone === 'lush' && slot72 >= 18 && slot72 <= 21.5 && q.d <= wallStart + 2.4) {
+          // Cascading turquoise underground waterfall pouring down the lush cliff wall!
+          for (let y = h - 2; y <= ceilY - 1; y++) put(x, y, z, A.water);
+        } else if (zone === 'lush' && slot72 >= 44 && slot72 <= 54 && q.d <= wallStart + 3.8) {
+          // Inlaid purple Amethyst Geode carved right into the cavern cliff (white calcite rim + sparkling purple amethyst core!)
+          const gy = h + 8;
+          const gs = slot72 - 49;
+          for (let y = h + 1; y <= h + 15; y++) {
+            const dy = y - gy;
+            const gr = Math.hypot(gs, dy);
+            if (gr > 5.8) continue;
+            if (gr > 4.4) put(x, y, z, calT); // crisp white calcite shell
+            else if (q.d >= wallStart + 1.4 || gr > 3.2) put(x, y, z, ameT); // hollow sparkling amethyst crystal interior!
+          }
+        } else if ((zone === 'dripstone' || zone === 'lush') && slot72 >= 62 && slot72 <= 64.5 && q.d <= wallStart + 2.2) {
+          // Warm glowing orange lava fall for dramatic Minecraft RTX warm-vs-cool contrast!
+          for (let y = h - 2; y <= ceilY - 2; y++) put(x, y, z, A.lava);
+        } else if (zone === 'deepdark' && (((q.s % 24) + 24) % 24) < 2.8 && q.d <= wallStart + 3.0) {
+          // Ancient City reinforced deepslate brick pillars with sculk base & soul lantern alcoves
           for (let y = h - 1; y <= ceilY; y++) {
-            const alcove = (y === h + 4 || y === h + 10) && q.d < wallStart + 1.2;
-            const wt = alcove ? A.blue_ice
-              : y <= h + 1 ? A.warped_nylium
-              : y % 4 === 0 ? A.dark_prismarine
-              : (y % 2 === 0 ? A.stone_brick : A.obsidian);
+            const alcove = (y === h + 4 || y === h + 11) && q.d < wallStart + 1.3;
+            const wt = alcove ? soulT
+              : y <= h + 1 ? (hash2(x, z + y, 88) < 0.25 ? catT : sculkT)
+              : (y % 3 === 0 ? brickT : deepT);
             put(x, y, z, wt);
           }
-        } else if (rr < 0.46 && q.d >= wallStart + 2.0) {
-          // Terraced ore-veined cavern wall ribs (NOT flat black — lit moss, glowing magma cracks & ore seams!)
+        } else if (rr < 0.42 && q.d >= wallStart + 2.5) {
+          // Terraced cavern rock wall ribs
           const ribTop = ceilY - 1;
-          const magmaBand = !ancient && patch < -0.16;
           for (let y = h; y <= ribTop; y++) {
             const ov = hash2(x * 3 + y, z * 5 - y, 86);
-            const vein = n.n2((x + y * 1.4) / 6.5, (z - y * 1.1) / 6.5);
+            const vein = n.n2((x + y * 1.4) / 7.5, (z - y * 1.1) / 7.5);
             let wt;
-            if (ancient) {
-              wt = vein > 0.64 ? A.warped_wart
-                : vein > 0.50 ? A.prismarine
-                : ov < 0.24 ? A.dark_prismarine
-                : ov < 0.58 ? A.stone_brick : A.basalt;
-            } else if (magmaBand && y >= h + 1 && y <= h + 3 && ov < 0.34) {
-              wt = ov < 0.22 ? A.lava : A.glowstone; // glowing magma fissure along lower cave wall!
-            } else if (vein > 0.62) {
-              wt = ov < 0.28 ? A.coral_blue : ov < 0.56 ? A.coral_yellow : ov < 0.78 ? A.coral_pink : A.coral_purple;
-            } else if (patch > 0.20 && y <= h + 6 && ov < 0.55) {
-              wt = ov < 0.10 ? A.shroomlight : ov < 0.65 ? A.moss : A.mossycobble;
+            if (zone === 'deepdark') {
+              wt = vein > 0.42 ? (ov < 0.16 ? catT : sculkT)
+                : ov < 0.42 ? brickT : deepT;
+            } else if (zone === 'dripstone') {
+              wt = vein > 0.56 ? (ov < 0.35 ? A.coral_yellow : ov < 0.65 ? A.coral_blue : dripT)
+                : ov < 0.56 ? dripT : ov < 0.82 ? deepT : A.stone;
             } else {
-              wt = ov < 0.24 ? A.tc_brown : ov < 0.52 ? A.cobble : A.stone;
+              wt = y <= h + 7 && ov < 0.58 ? (ov < 0.12 ? A.mossycobble : A.moss)
+                : vein > 0.58 ? ameT
+                : ov < 0.32 ? dripT : ov < 0.70 ? deepT : A.stone;
             }
             put(x, y, z, wt);
           }
