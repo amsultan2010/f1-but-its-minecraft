@@ -128,68 +128,26 @@ const GradeShader = {
     px: { value: new THREE.Vector2(0.001, 0.001) },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `#include <packing>
-    uniform sampler2D tDiffuse, tDepth; uniform vec2 sunPos; uniform float sunVis, sat, sharp, aoAmt, rays, aspect, cNear, cFar, flare, aoOn;
-    uniform vec3 sunCol, shadowTint, hiTint, aoTint; uniform vec2 tanHalf, px; varying vec2 vUv;
-    vec3 viewPos(vec2 uv) {
-      float vz = perspectiveDepthToViewZ(texture2D(tDepth, uv).x, cNear, cFar);
-      return vec3((uv * 2.0 - 1.0) * tanHalf * -vz, vz);
-    }
-    // screen-space ambient occlusion from the depth buffer (block corners, under trees, around the car)
-    float ssao(vec2 uv) {
-      vec3 P = viewPos(uv);
-      float dist = -P.z;
-      if (dist > 160.0) return 1.0;
-      vec3 Pr = viewPos(uv + vec2(px.x, 0.0)), Pl = viewPos(uv - vec2(px.x, 0.0));
-      vec3 Pu = viewPos(uv + vec2(0.0, px.y)), Pd = viewPos(uv - vec2(0.0, px.y));
-      vec3 dx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl;
-      vec3 dy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
-      vec3 N = normalize(cross(dx, dy));
-      if (dot(N, P) > 0.0) N = -N;
-      vec3 T = normalize(abs(N.y) < 0.9 ? cross(N, vec3(0.0, 1.0, 0.0)) : cross(N, vec3(1.0, 0.0, 0.0)));
-      vec3 B = cross(N, T);
-      float rad = mix(0.55, 1.6, smoothstep(4.0, 60.0, dist));
-      float jit = fract(sin(dot(uv * 1000.0, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831;
-      float occ = 0.0;
-      const int K = 8;
-      for (int i = 0; i < K; i++) {
-        float fi = float(i);
-        float a = fi * 2.39996 + jit;
-        float r = sqrt((fi + 0.5) / float(K));
-        float h = sqrt(1.0 - r * r);
-        vec3 dir = T * (cos(a) * r) + B * (sin(a) * r) + N * h;
-        float s = mix(0.25, 1.0, fract(fi * 0.618 + jit));
-        vec3 S = P + dir * rad * s + N * 0.03;
-        vec2 suv = (S.xy / (-S.z * tanHalf)) * 0.5 + 0.5;
-        if (suv.x < 0.0 || suv.y < 0.0 || suv.x > 1.0 || suv.y > 1.0) continue;
-        float sz = viewPos(suv).z;
-        float range = smoothstep(0.0, 1.0, rad / max(abs(P.z - sz), 1e-3));
-        occ += (sz >= S.z + 0.02 * dist * 0.02 + 0.015 ? 1.0 : 0.0) * range;
-      }
-      float ao = 1.0 - occ / float(K);
-      return mix(1.0, ao, 1.0 - smoothstep(70.0, 160.0, dist));
-    }
-    float skyMask(vec2 uv) {
-      float d = texture2D(tDepth, uv).x;
-      float vz = -perspectiveDepthToViewZ(d, cNear, cFar);
-      return smoothstep(1200.0, 2400.0, vz);
-    }
-    float h12(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-    void main(){
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform vec2 sunPos, px;
+    uniform float sunVis, sat, sharp, rays, aspect, flare, contrast;
+    uniform vec3 sunCol, shadowTint, hiTint;
+    varying vec2 vUv;
+    float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+    void main() {
       vec3 col = texture2D(tDiffuse, vUv).rgb;
-      // light sharpening (unsharp mask), stronger on low-contrast detail, so block edges and
-      // texture detail read crisply without halos
-      {
-        vec3 nb = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb
-                + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
-        vec3 d = col - nb * 0.25;
-        col = max(col + clamp(d, -0.08, 0.08) * sharp * 2.0, 0.0);
+      // Luminance-guarded micro-sharpen (unsharp mask) for crisp voxel edges & car decals without halos
+      if (sharp > 0.001) {
+        vec3 nb = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb
+                + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb
+                + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb
+                + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
+        vec3 detail = clamp(col - nb * 0.25, -0.065, 0.065);
+        float hiGuard = 1.0 - smoothstep(1.1, 2.6, luma(col)) * 0.65;
+        col = max(col + detail * sharp * 1.65 * hiGuard, 0.0);
       }
-      if (aoOn > 0.5) {
-        float ao = ssao(vUv);
-        ao = mix(1.0, pow(clamp(ao, 0.0, 1.0), 1.3), aoAmt);
-        col *= mix(aoTint, vec3(1.0), ao) * 0.15 + ao * 0.85;
-      }
+      // Pure color-space atmospheric sun scatter & subtle optical flare (zero depth-buffer reads)
       if (sunVis > 0.001) {
         // god rays: march toward the sun through the depth buffer, only sky lets light through
         const int N = 20;
