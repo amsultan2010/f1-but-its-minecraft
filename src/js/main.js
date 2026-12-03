@@ -3003,17 +3003,24 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
 
 const _wheelOpts = { wf: 0, wr: 0, steer: 0, speed: 0, dt: 0 };
 const _carLightsOpts = { braking: false, ers: false, throttle: 0, night: false, time: 0 };
+const getSprungNode = (c) => (c?.wheels?.[0]?.steer?.parent === c.chassis ? c.body : c.chassis);
 function syncCarTransform(dt) {
   const sy = Math.sin(veh.yaw), cy = Math.cos(veh.yaw), rx = -cy, rz = sy;
   const cg = car.halfWB - veh.a;
   const ox = veh.x - sy * cg, oz = veh.z - cy * cg;
-  const hw = (car.trackF + car.trackR) / 4;
-  const hFL = world.surface(ox + sy * car.frontAxleZ - rx * hw, oz + cy * car.frontAxleZ - rz * hw, sW).y;
-  const hFR = world.surface(ox + sy * car.frontAxleZ + rx * hw, oz + cy * car.frontAxleZ + rz * hw, sW).y;
-  const hRL = world.surface(ox + sy * car.rearAxleZ - rx * hw, oz + cy * car.rearAxleZ - rz * hw, sW).y;
-  const hRR = world.surface(ox + sy * car.rearAxleZ + rx * hw, oz + cy * car.rearAxleZ + rz * hw, sW).y;
-  const gy = (hFL + hFR + hRL + hRR) / 4;
+  const hwF = car.trackF * 0.5, hwR = car.trackR * 0.5;
+  world.surface(ox + sy * car.frontAxleZ - rx * hwF, oz + cy * car.frontAxleZ - rz * hwF, sW);
+  const hFL = sW.y, smFL = !!sW.smooth, kbFL = !!sW.kerb;
+  world.surface(ox + sy * car.frontAxleZ + rx * hwF, oz + cy * car.frontAxleZ + rz * hwF, sW);
+  const hFR = sW.y, smFR = !!sW.smooth, kbFR = !!sW.kerb;
+  world.surface(ox + sy * car.rearAxleZ - rx * hwR, oz + cy * car.rearAxleZ - rz * hwR, sW);
+  const hRL = sW.y, smRL = !!sW.smooth, kbRL = !!sW.kerb;
+  world.surface(ox + sy * car.rearAxleZ + rx * hwR, oz + cy * car.rearAxleZ + rz * hwR, sW);
+  const hRR = sW.y, smRR = !!sW.smooth, kbRR = !!sW.kerb;
+  const gy = (hFL + hFR + hRL + hRR) * 0.25;
   const onTrack = world.surface(veh.x, veh.z, sW).smooth;
+  const allSmooth = onTrack && smFL && smFR && smRL && smRR;
+  const anyKerb = kbFL || kbFR || kbRL || kbRR || !!sW.kerb;
   const gVel = dt > 0 && prevGy != null ? clamp((gy - prevGy) / dt, -30, 30) : 0;
   prevGy = gy;
   if (dt > 0 && !onTrack && carY > gy + 0.05) {
@@ -3022,23 +3029,26 @@ function syncCarTransform(dt) {
     carVy -= gEff * dt; carY += carVy * dt;
     if (carY < gy) { if (carVy < -5) audio.thump(Math.min(1.2, -carVy / 12)); carY = gy; carVy = Math.min(0, gVel); }
   } else { carY = gy; carVy = onTrack ? gVel : clamp(gVel, -30, 1.5); }
-  const gPitch = Math.atan2((hFL + hFR) / 2 - (hRL + hRR) / 2, car.frontAxleZ - car.rearAxleZ);
-  const gRoll = Math.atan2((hFL + hRL) / 2 - (hFR + hRR) / 2, hw * 2);
+  const gPitch = Math.atan2((hFL + hFR) * 0.5 - (hRL + hRR) * 0.5, car.frontAxleZ - car.rearAxleZ);
+  const gRoll = Math.atan2((hFL + hRL) * 0.5 - (hFR + hRR) * 0.5, hwF + hwR);
   car.root.position.set(ox, carY, oz);
   car.root.rotation.order = 'YXZ';
-  // ground tilt is smoothed so block edges near the verge do not rock the car
-  const kg = dt > 0 ? Math.min(1, dt * 9) : 1;
+  // On smooth asphalt track the exact spline slope 1:1 (zero hill/crest tyre float!); smooth only over kerb edges & off-track blocks
+  const kg = dt <= 0 || (allSmooth && !anyKerb) ? 1 : Math.min(1, dt * (allSmooth ? 28 : 10));
   gTilt.p += (gPitch - gTilt.p) * kg; gTilt.r += (gRoll - gTilt.r) * kg;
   car.root.rotation.set(-gTilt.p, veh.yaw, gTilt.r);
+  const sprung = getSprungNode(car);
   if (dt > 0) {
     const P = veh.P;
     const spd = Math.abs(veh.u);
     const dn = 0.5 * 1.2 * veh.u * veh.u * lerp(P.claZ, P.claX, veh.aeroMode);
-    car.chassis.position.y += ((-dn / 900000) - car.chassis.position.y) * Math.min(1, dt * 10);
-    const tgtPitch = veh.pitch != null ? clamp(veh.pitch, -0.03, 0.03) : clamp(-veh.ax * 0.0008, -0.015, 0.015);
-    const tgtRoll = veh.roll != null ? clamp(veh.roll, -0.02, 0.02) : clamp(-veh.ay * 0.00035, -0.007, 0.007);
-    car.chassis.rotation.x += (tgtPitch - car.chassis.rotation.x) * Math.min(1, dt * 6);
-    car.chassis.rotation.z += (tgtRoll - car.chassis.rotation.z) * Math.min(1, dt * 4.5);
+    const tgtHeave = clamp(-dn / 900000, -0.022, 0);
+    sprung.position.y += (tgtHeave - sprung.position.y) * Math.min(1, dt * 10);
+    const tgtPitch = veh.pitch != null ? clamp(veh.pitch, -0.020, 0.020) : clamp(-veh.ax * 0.0006, -0.014, 0.014);
+    const tgtRoll = veh.roll != null ? clamp(veh.roll, -0.015, 0.015) : clamp(-veh.ay * 0.0003, -0.007, 0.007);
+    sprung.rotation.x += (tgtPitch - sprung.rotation.x) * Math.min(1, dt * 7);
+    sprung.rotation.z += (tgtRoll - sprung.rotation.z) * Math.min(1, dt * 5.5);
+    if (sprung !== car.chassis) { car.chassis.position.y = 0; car.chassis.rotation.set(0, 0, 0); }
 
     // Wheel spin & steering from physics telemetry (supports both new car2.js hooks & legacy wheels)
     const steerAng = veh.steerAngle != null ? veh.steerAngle : veh.delta;
@@ -3096,6 +3106,7 @@ function syncCarTransform(dt) {
     synthBrakeHeat = 0; shiftFlashT = 0;
     updateGroundedCarLighting(0, false);
     car.chassis.position.y = 0; car.chassis.rotation.set(0, 0, 0);
+    if (car.body) { car.body.position.y = 0; car.body.rotation.set(0, 0, 0); }
     if (typeof car.updateWheels === 'function') {
       _wheelOpts.wf = 0; _wheelOpts.wr = 0; _wheelOpts.steer = 0; _wheelOpts.speed = 0; _wheelOpts.dt = 0;
       car.updateWheels(_wheelOpts);
@@ -3311,12 +3322,13 @@ function raceCamera(dt) {
     const p = onboardPos(car)[idx];
     const isTcam = idx === 0, isCockpit = idx === 1;
     // Lateral-G head lean into corners + brake dive + upshift jolt
+    const sprungMat = getSprungNode(car).matrixWorld;
     const leanX = (isTcam ? 0.55 : isCockpit ? 0.85 : 0.15) * camState.headLean;
     camera.position.set(
       p[0] - leanX + shX * (isCockpit ? 0.012 : 0.008),
       p[1] - camState.dive * (isTcam ? 0.032 : 0.024) + shY * (isCockpit ? 0.014 : 0.009),
       p[2] + camState.dive * 0.045 - camState.shiftKick * 0.028,
-    ).applyMatrix4(car.chassis.matrixWorld);
+    ).applyMatrix4(sprungMat);
 
     // Look cleanly over front nose & steering front tyres down the apex
     const apexLead = (isTcam ? 2.4 : isCockpit ? 3.1 : 0.8) * camState.apex;
@@ -3325,7 +3337,7 @@ function raceCamera(dt) {
       p[0] - apexLead,
       p[1] + lookDrop - camState.dive * 0.24,
       p[2] + 18,
-    ).applyMatrix4(car.chassis.matrixWorld);
+    ).applyMatrix4(sprungMat);
 
     const leanRoll = (isTcam ? 0.55 : isCockpit ? 0.85 : 0.2) * camState.rollLag;
     camUpTmp.set(Math.sin(leanRoll), Math.cos(leanRoll), 0).applyQuaternion(car.root.quaternion);
