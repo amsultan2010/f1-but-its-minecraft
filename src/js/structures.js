@@ -38,6 +38,10 @@ export function pickStructure(world, gx, gz) {
   // Bring landmarks dramatically close to track shoulders while keeping clear track & camera clearance
   const minD = world.st === 'deepdark' ? 23 : world.st === 'shore' ? 22 : 25;
   if (c.d < minD || c.smooth) return null;
+  const cr = world.track.cross;
+  if (cr && Math.abs(x - cr.x) < 75 && Math.abs(z - cr.z) < 75) {
+    if (world.track._nearWin(x + 0.5, z + 0.5, cr.iUp, world.track.qb).d < minD + 4) return null;
+  }
   const r = hash2(gx, gz, seed + 3), dir = hash2(gx, gz, seed + 4) < 0.5 ? 0 : 1;
   let type = null;
   switch (world.st) {

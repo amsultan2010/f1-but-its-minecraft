@@ -1545,6 +1545,10 @@ export class World {
     // Bring rich biome trees & formations right up to the track shoulders while keeping clear road & camera lanes
     const clearance = k === 'darkforest' || k === 'cherry' || k === 'jungle' ? 4.2 : k === 'deepdark' || k === 'ocean' || k === 'arctic' || k === 'nether' ? 4.6 : k === 'plains' ? 7.0 : 5.5;
     if (c.d < this.hw + clearance + 3.2 * hash2(cx, cz, seed + 6) || c.fluid || c.smooth) return null;
+    const cr = this.track.cross;
+    if (cr && Math.abs(x - cr.x) < 60 && Math.abs(z - cr.z) < 60) {
+      if (this.track._nearWin(x + 0.5, z + 0.5, cr.iUp, this.track.qb).d < this.hw + clearance + 2.5) return null;
+    }
     const rr = hash2(cx, cz, seed + 3), b = this.B.base;
     let type = null;
     if (k === 'taiga') {
@@ -1921,6 +1925,10 @@ export class World {
     const nearB = q.d < 70 ? 1.6 : 1;   // a bit busier right along the circuit
     if (hash2(cx, cz, seed) > dens * nearB) return null;
     if (q.d < this.runoff(x + 0.5, z + 0.5) + 1.5 + 3 * hash2(cx, cz, seed + 7)) return null;
+    const cr = this.track.cross;
+    if (cr && Math.abs(x - cr.x) < 60 && Math.abs(z - cr.z) < 60) {
+      if (this.track._nearWin(x + 0.5, z + 0.5, cr.iUp, this.track.qb).d < this.hw + 4.5) return null;
+    }
     const c = this.column(x, z);
     if (c.fluid || c.smooth || c.top === A.ice) return null;
     const rr = hash2(cx, cz, seed + 3), r = hash2(cx, cz, seed + 4);
