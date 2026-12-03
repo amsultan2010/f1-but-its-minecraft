@@ -230,9 +230,10 @@ export class Audio {
     cDamp.connect(this.cavernWet);
     this.cavernWet.connect(this.master);
     this._cavernIn = cHp;
+    let workletUrl = null;
     try {
-      const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
-      await ctx.audioWorklet.addModule(url);
+      workletUrl = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+      await ctx.audioWorklet.addModule(workletUrl);
       this.node = new AudioWorkletNode(ctx, 'eng-proc', { outputChannelCount: [2] });
       this.post = (d) => this.node.port.postMessage(d);
     } catch (e) {
@@ -241,6 +242,8 @@ export class Audio {
       this.node = ctx.createScriptProcessor(1024, 0, 1);
       this.node.onaudioprocess = (ev) => { const ch = ev.outputBuffer.getChannelData(0); for (let k = 0; k < ch.length; k++) ch[k] = eng.sample(); };
       this.post = (d) => eng.setParams(d);
+    } finally {
+      if (workletUrl) URL.revokeObjectURL(workletUrl);
     }
     this.node.connect(this.engGain);
     const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -287,7 +290,7 @@ export class Audio {
     if (this.ui) this.ui.gain.setTargetAtTime(this.muted ? 0 : 0.9 * this.level, t, 0.02);
   }
   setEra(era, P) {
-    const d = { era: era === '2026' ? 0 : era === '2010' ? 1 : 2, cyl: P.cyl, rmax: P.rpmMax };
+    const d = { era: era === '2026' ? 0 : era === '2010' ? 1 : 2, cyl: P?.cyl ?? 6, rmax: P?.rpmMax ?? 12000 };
     if (!this.ready) { this.pendingEra = d; return; }
     this.post(d);
   }
