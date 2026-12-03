@@ -42,9 +42,9 @@ export class Simplex {
     tt = 0.5 - x0 * x0 - y0 * y0;
     if (tt > 0) { g = perm[ii + perm[jj]] & 7; tt *= tt; n += tt * tt * (GRX[g] * x0 + GRY[g] * y0); }
     tt = 0.5 - x1 * x1 - y1 * y1;
-    if (tt > 0) { g = GR[perm[ii + i1 + perm[jj + j1]] & 7]; tt *= tt; n += tt * tt * (g[0] * x1 + g[1] * y1); }
+    if (tt > 0) { g = perm[ii + i1 + perm[jj + j1]] & 7; tt *= tt; n += tt * tt * (GRX[g] * x1 + GRY[g] * y1); }
     tt = 0.5 - x2 * x2 - y2 * y2;
-    if (tt > 0) { g = GR[perm[ii + 1 + perm[jj + 1]] & 7]; tt *= tt; n += tt * tt * (g[0] * x2 + g[1] * y2); }
+    if (tt > 0) { g = perm[ii + 1 + perm[jj + 1]] & 7; tt *= tt; n += tt * tt * (GRX[g] * x2 + GRY[g] * y2); }
     return 70 * n; // ~[-1,1]
   }
   fbm(x, y, oct = 4, lac = 2, gain = 0.5) {
