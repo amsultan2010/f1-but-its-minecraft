@@ -713,7 +713,7 @@ export function buildCar(gltf) {
     toneMapped: false,
   });
   const exhaustCore = new THREE.Mesh(sharedGlowPlaneGeo, exhaustCoreMat);
-  exhaustCore.scale.set(0.12, 0.12, 1);
+  exhaustCore.scale.set(0.085, 0.085, 1);
   exhaustCore.rotation.y = Math.PI;
   exhaustCore.position.set(0, 0.50, box.min.z + 0.34);
   exhaustCore.renderOrder = 4;
@@ -722,7 +722,7 @@ export function buildCar(gltf) {
   fxMeshes.add(exhaustCore);
 
   const exhaustGlow = new THREE.Mesh(sharedGlowPlaneGeo, exhaustGlowMat);
-  exhaustGlow.scale.set(0.28, 0.28, 1);
+  exhaustGlow.scale.set(0.17, 0.17, 1);
   exhaustGlow.rotation.y = Math.PI;
   exhaustGlow.position.set(0, 0.50, box.min.z + 0.32);
   exhaustGlow.renderOrder = 4;
@@ -734,21 +734,26 @@ export function buildCar(gltf) {
 
   if (!sharedShadowGeo) sharedShadowGeo = new THREE.PlaneGeometry(1, 1);
   const shMat = new THREE.MeshBasicMaterial({
-    map: getShadowTexture(), transparent: true, depthWrite: false, opacity: 0.75, color: 0x000000,
+    map: getShadowTexture(), transparent: true, depthWrite: false, depthTest: true, fog: true, opacity: 0.68, color: 0x000000,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
   const shMesh = new THREE.Mesh(sharedShadowGeo, shMat);
   shMesh.rotation.x = -Math.PI / 2;
-  shMesh.scale.set(halfW * 2 + 0.5, box.max.z - box.min.z + 0.7, 1);
-  shMesh.position.set(0, 0.015, (box.max.z + box.min.z) / 2);
+  shMesh.scale.set(halfW * 2 + 0.55, box.max.z - box.min.z + 0.75, 1);
+  shMesh.position.set(0, 0.02, (box.max.z + box.min.z) / 2);
   shMesh.renderOrder = 1;
   root.add(shMesh);
   fxMeshes.add(shMesh);
   ownedDisposables.push(shMat);
 
-  // Stateful thermal & animation scalars (zero allocations per frame)
+  // Stateful thermal, animation, and grounded world-lighting cache (zero allocations per frame)
   let brakeHeat = 0;
   let blurPhase = 0;
+  let lastEnvMul = -1;
+  let lastShadowF = -1;
+  let tintApplied = false;
+  const tmpTint = new THREE.Color(1, 1, 1);
+  const lastTint = new THREE.Color(-1, -1, -1);
 
   function setBrakeGlow(intensity = 0, dt = null) {
     const target = Math.max(0, Math.min(1, Number(intensity) || 0));
