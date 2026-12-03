@@ -814,27 +814,29 @@ export class World {
     const sunC = new THREE.Color(B.sunColor ?? 0xfff0d8);
     const sunRad = ((B.sunAz ?? 180) * Math.PI) / 180;
     const PAL = {
-      deepdark: { low: 0x0b1620, mid: 0x122634, top: 0x185c6e, step: 22, amp: 320, mode: 'cavern' },
-      nether: { low: 0x3b0e08, mid: 0x621a0e, top: 0xb83a14, step: 20, amp: 290, mode: 'fortress' },
-      peaks: { low: 0x4b5c72, mid: 0x6c7c92, top: 0xeef4fc, step: 18, amp: 380, mode: 'alpine' },
-      badlands: { low: 0x9c4c28, mid: 0xc86b36, top: 0xe29d5e, step: 24, amp: 210, mode: 'mesa' },
-      desert: { low: 0xc8a46e, mid: 0xdcb87c, top: 0xead09c, step: 14, amp: 155, mode: 'dune' },
-      cherry: { low: 0x5c7292, mid: 0x9288a8, top: 0xf4d2e0, step: 16, amp: 260, mode: 'fuji' },
-      shore: { low: 0x4f6d82, mid: 0x708b94, top: 0xaabcc6, step: 16, amp: 200, mode: 'coast' },
-      ocean: { low: 0x0a3e54, mid: 0x105872, top: 0x1e809a, step: 14, amp: 180, mode: 'reef' },
-      jungle: { low: 0x2a5634, mid: 0x3f7044, top: 0x689066, step: 18, amp: 240, mode: 'karst' },
-      taiga: { low: 0x385248, mid: 0x556c6a, top: 0xd0dce6, step: 18, amp: 290, mode: 'alpine' },
-      arctic: { low: 0x6286b0, mid: 0x8eb8dc, top: 0xeaf4ff, step: 18, amp: 250, mode: 'alpine' },
-      darkforest: { low: 0x2e4a32, mid: 0x466248, top: 0x6e886e, step: 14, amp: 155, mode: 'hills' },
-      meadow: { low: 0x4a7048, mid: 0x6a8670, top: 0xdbe6f2, step: 18, amp: 270, mode: 'alpine' },
-      plains: { low: 0x5c7a52, mid: 0x7a9274, top: 0x9eb2a8, step: 12, amp: 130, mode: 'hills' },
+      deepdark: { low: 0x0b1a26, mid: 0x153142, top: 0x20849c, step: 20, amp: 340, mode: 'cavern' },
+      nether: { low: 0x42100a, mid: 0x722012, top: 0xd44b18, step: 18, amp: 320, mode: 'fortress' },
+      peaks: { low: 0x4e647e, mid: 0x768ca6, top: 0xf4f8ff, step: 16, amp: 420, mode: 'alpine' },
+      badlands: { low: 0xa44e28, mid: 0xd27038, top: 0xeba864, step: 22, amp: 245, mode: 'mesa' },
+      desert: { low: 0xcba872, mid: 0xe2be82, top: 0xf2d8a6, step: 14, amp: 180, mode: 'dune' },
+      cherry: { low: 0x607898, mid: 0x9b8fb0, top: 0xf8d8e6, step: 16, amp: 290, mode: 'fuji' },
+      shore: { low: 0x4c708a, mid: 0x72939e, top: 0xb6cad6, step: 16, amp: 230, mode: 'coast' },
+      ocean: { low: 0x0a425a, mid: 0x12627e, top: 0x2692b0, step: 14, amp: 205, mode: 'reef' },
+      jungle: { low: 0x2a5c36, mid: 0x437a49, top: 0x729c6e, step: 16, amp: 275, mode: 'karst' },
+      taiga: { low: 0x3b584e, mid: 0x5c7674, top: 0xdce6f0, step: 16, amp: 325, mode: 'alpine' },
+      arctic: { low: 0x648ab6, mid: 0x92bee4, top: 0xf0f8ff, step: 16, amp: 280, mode: 'alpine' },
+      darkforest: { low: 0x305036, mid: 0x4c6b4e, top: 0x789678, step: 14, amp: 180, mode: 'hills' },
+      meadow: { low: 0x4c784a, mid: 0x709078, top: 0xe4eef8, step: 16, amp: 300, mode: 'alpine' },
+      plains: { low: 0x608256, mid: 0x809c7c, top: 0xaac0b4, step: 12, amp: 155, mode: 'hills' },
     };
     const pal = PAL[st] || PAL.plains;
     const cLow = new THREE.Color(pal.low), cMid = new THREE.Color(pal.mid), cTop = new THREE.Color(pal.top);
     const pos = [], col = [], idx = [];
+    // 3 concentric horizon rings (all safely inside camera.far=2200) for deep aerial perspective
     const rings = [
-      { R: 1260, segs: 96, hScale: 0.68, fogMix: 0.42, seedOff: 1.3 },
-      { R: 1640, segs: 128, hScale: 1.0, fogMix: 0.64, seedOff: 5.7 },
+      { R: 1280, segs: 112, hScale: 0.54, fogMix: 0.34, seedOff: 1.3 },
+      { R: 1620, segs: 128, hScale: 0.84, fogMix: 0.54, seedOff: 5.7 },
+      { R: 1960, segs: 144, hScale: 1.12, fogMix: 0.74, seedOff: 11.4 },
     ];
     const tmp = new THREE.Color();
     for (const rg of rings) {
@@ -843,14 +845,14 @@ export class World {
       const hs = new Float32Array(segs);
       for (let i = 0; i < segs; i++) {
         const a = (i / segs) * Math.PI * 2;
-        const nx = Math.cos(a) * 2.4 + seedOff, nz = Math.sin(a) * 2.4 - seedOff;
-        let v = 0.5 + 0.5 * this.noise.fbm(nx, nz, 3);
-        const r2 = this.noise2.ridge(nx * 1.9, nz * 1.9, 3);
+        const nx = Math.cos(a) * 2.5 + seedOff, nz = Math.sin(a) * 2.5 - seedOff;
+        const v = 0.5 + 0.5 * this.noise.fbm(nx, nz, 3);
+        const r2 = this.noise2.ridge(nx * 2.0, nz * 2.0, 3);
         let h;
         if (pal.mode === 'mesa') {
-          h = v > 0.52 ? 0.85 : v > 0.34 ? 0.46 : 0.14;
+          h = v > 0.56 ? 0.92 : v > 0.42 ? 0.58 : v > 0.28 ? 0.34 : 0.14;
         } else if (pal.mode === 'fortress' || pal.mode === 'cavern') {
-          h = 0.45 + 0.55 * Math.pow(r2, 1.3) + (i % 7 === 0 ? 0.24 : 0);
+          h = 0.46 + 0.54 * Math.pow(r2, 1.25) + (i % 7 === 0 ? 0.26 : 0);
         } else if (pal.mode === 'fuji') {
           const fuji = Math.exp(-Math.pow(((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI, 2) * 5.0);
           h = 0.22 + 0.42 * v + 0.72 * fuji;
