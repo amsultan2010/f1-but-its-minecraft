@@ -2993,7 +2993,9 @@ export class World {
             for (let dx = 0; dx < w; dx++) tmask[mRow + dx] = 0;
           }
           const x0 = i * S, z0 = j * S, x1 = (i + w) * S, z1 = (j + hRun) * S;
-          geo.top(x0, z0, x1, z1, h0, t0, 1, 1, 1, 1, ox + x0, oz + z0);
+          // Subtle tonal micro-variation on far greedy quads prevents large distant plateaus from looking like flat single-color slabs
+          const tone = S >= 4 ? (0.955 + 0.065 * hash2(ox + x0, oz + z0, 51)) : 1;
+          geo.top(x0, z0, x1, z1, h0, t0, tone, tone, tone, tone, ox + x0, oz + z0);
         }
       }
     }
