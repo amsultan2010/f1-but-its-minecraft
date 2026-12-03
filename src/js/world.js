@@ -403,7 +403,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           normal = normalize((viewMatrix * vec4(pn, 0.0)).xyz);
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 1.85 : 2.6);
+        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * vec3(1.12, 0.92, 0.66) * (uDeepDark > 0.5 ? 1.55 : 1.72);
         if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.4 : 3.2);
         ${A.magma != null ? `if (abs(L - ${A.magma}.0) < 0.5) {
           float crack = smoothstep(0.28, 0.72, texel.r - texel.b * 0.65);
@@ -516,7 +516,7 @@ export function makeBlockMaterial(tex, A, opts = {}) {
         vec4 texel = textureGrad(tArr, vec3(fract(vTUV), L), dFdx(vTUV), dFdy(vTUV));
         diffuseColor *= texel;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 1.65 : 2.3);
+        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * vec3(1.10, 0.90, 0.65) * (uDeepDark > 0.5 ? 1.45 : 1.60);
         if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.1 : 2.8);
         ${A.magma != null ? `if (abs(L - ${A.magma}.0) < 0.5) {
           float crack = smoothstep(0.28, 0.72, texel.r - texel.b * 0.65);
@@ -2144,12 +2144,12 @@ export class World {
     else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.16 ? 'spike' : null) : c.top === A.stone ? null : rr < 0.38 ? 'tallspruce' : rr < 0.72 ? 'spruce' : 'spike';
     else if (k === 'nether') {
       const reg = this.netherRegion(x, z);
-      if (reg === 'crimson') type = rr < 0.86 ? 'crimson' : 'glow';
-      else if (reg === 'warped') type = rr < 0.86 ? 'warped' : 'glow';
+      if (reg === 'crimson') type = rr < 0.95 ? 'crimson' : 'glow';
+      else if (reg === 'warped') type = rr < 0.95 ? 'warped' : 'glow';
       else if (reg === 'fortress') type = rr < 0.45 ? 'crimson' : rr < 0.78 ? 'soul_brazier' : 'pillar';
-      else if (reg === 'basalt') type = rr < 0.80 ? 'pillar' : 'glow';
+      else if (reg === 'basalt') type = rr < 0.88 ? 'pillar' : 'glow';
       else if (reg === 'soul') type = rr < 0.48 ? 'soul_brazier' : rr < 0.82 ? 'pillar' : 'spire';
-      else type = rr < 0.42 ? 'pillar' : rr < 0.78 ? 'spire' : 'glow';
+      else type = rr < 0.46 ? 'pillar' : rr < 0.88 ? 'spire' : 'glow';
     }
     else if (k === 'shore') type = c.top !== A.grass ? null : rr < 0.48 ? 'palm' : rr < 0.76 ? 'oak' : rr < 0.90 ? 'birch' : 'bush';
     else if (k === 'plains') type = c.top !== A.grass ? null : rr < 0.34 ? 'oak' : rr < 0.64 ? 'bigoak' : rr < 0.82 ? 'birch' : 'bush';
@@ -2587,13 +2587,12 @@ export class World {
           if (rr2 > rad * rad) continue;
           if (dy < 0 && rr2 < (rad - 1.35) * (rad - 1.35)) continue; // hollow skirt under cap
           const hv = hash2(x + dx * 3, z + dz * 5 + dy * 7, 3);
-          const underGlow = (dy === -1 || dy === -2) && rr2 < (rad - 0.5) * (rad - 0.5) && hv < 0.34;
-          put(x + dx, y + h + dy, z + dz, (underGlow || hv < 0.10) ? A.shroomlight : wart);
+          const underGlow = (dy === -1 || dy === -2) && rr2 < (rad - 0.6) * (rad - 0.6) && hv < 0.085;
+          put(x + dx, y + h + dy, z + dz, (underGlow || hv < 0.022) ? A.shroomlight : wart);
         }
-        // Tuck 2-3 bright golden shroomlights right under the wart cap crown so fungi glow dramatically from below!
-        put(x + 1, y + h - 1, z, A.shroomlight);
-        put(x - 1, y + h - 1, z, A.shroomlight);
-        put(x, y + h - 2, z + 1, A.shroomlight);
+        // Tastefully tuck 1-2 warm golden shroomlights deep under the wart cap crown (matching Minecraft Crimson/Warped forests!)
+        if (t.h2 < 0.58) put(x + 1, y + h - 1, z, A.shroomlight);
+        if (r > 0.72) put(x, y + h - 2, z - 1, A.shroomlight);
         // Delicate hanging weeping vines draping from Crimson fungi caps
         if (cr) {
           const wvT = A.weeping_vines ?? A.wart;
@@ -3437,9 +3436,9 @@ export class World {
         for (let ty = 1; ty < slabH; ty++) cPut(x + dx, ceilY + ty, z + dz, ty === 1 ? roofT : blkT);
         if (rr < 0.26) cPut(x + dx, ceilY - 1, z + dz, roofT);
       }
-      // 1. Multi-block hanging Glowstone clusters studding the vaulted Nether ceiling (Screenshot #1!)
-      if (rr < 0.0085 && u < 0.82) {
-        const gDepth = 3 + Math.floor(hash2(x, z, 88) * 4);
+      // 1. Spaced-out hanging Glowstone clusters tucked along the cavernous side vaults (Screenshot #1, zero centerline bloom clutter!)
+      if (rr < 0.0014 && u > 0.22 && u < 0.84) {
+        const gDepth = 3 + Math.floor(hash2(x, z, 88) * 3);
         for (let k = 1; k <= gDepth; k++) {
           cPut(x, ceilY - k, z, A.glowstone);
           if (k <= 2) {
@@ -4538,7 +4537,7 @@ export class World {
           const y00 = ceilAt(wx, wz), y10 = ceilAt(wx + S, wz);
           const y11 = ceilAt(wx + S, wz + S), y01 = ceilAt(wx, wz + S);
           const rr = hash2(wx, wz, 87);
-          const rt = rr < 0.04 ? A.glowstone : rr < 0.78 ? A.netherrack : blkT;
+          const rt = (rr < 0.004 && dd[k] > 24) ? A.glowstone : rr < 0.78 ? A.netherrack : blkT;
           ceilGeo.bottomH(x0, z0, x1, z1, y00, y10, y11, y01, rt, 0.80, wx, wz);
         }
       }
