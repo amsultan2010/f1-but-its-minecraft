@@ -912,20 +912,27 @@ function drawDeepDarkBadge() {
   const c = document.createElement('canvas'); c.width = c.height = 32;
   const g = c.getContext('2d');
   g.fillStyle = '#0b1118'; g.fillRect(0, 0, 32, 32);
-  // Deepslate bricks
+  // Deepslate bricks + warm dripstone top-right + lush moss bottom-left
   g.fillStyle = '#18222e';
   for (let y = 0; y < 32; y += 8) for (let x = 0; x < 32; x += 8) {
     g.fillRect(x + ((y / 8) % 2 ? 2 : 0), y + 1, 6, 6);
   }
+  // Dripstone warm terracotta stalactite hints
+  g.fillStyle = '#8b634b'; g.fillRect(20, 0, 4, 8); g.fillRect(21, 8, 2, 4);
+  g.fillStyle = '#a4795d'; g.fillRect(26, 0, 3, 6);
+  // Lush moss + glow-berry corner
+  g.fillStyle = '#4e7a2b'; g.fillRect(0, 22, 10, 10);
+  g.fillStyle = '#6da638'; g.fillRect(2, 24, 6, 4);
+  g.fillStyle = '#ffb838'; g.fillRect(6, 18, 2, 3);
   // Glowing cyan sculk crystal flecks
-  const pts = [[5, 6], [6, 7], [22, 5], [23, 6], [12, 14], [14, 15], [15, 16], [16, 15], [17, 14], [9, 23], [10, 24], [24, 22], [25, 21], [26, 23]];
+  const pts = [[5, 6], [6, 7], [12, 14], [14, 15], [15, 16], [16, 15], [17, 14], [24, 22], [25, 21], [26, 23]];
   for (const [x, y] of pts) {
     g.fillStyle = (x + y) % 2 ? '#38f0f0' : '#0f8c96';
     g.fillRect(x, y, 2, 2);
   }
-  // Lava fissure glint in corner
-  g.fillStyle = '#ff6b22'; g.fillRect(2, 26, 4, 2);
-  g.fillStyle = '#ffd24d'; g.fillRect(3, 27, 2, 1);
+  // Amethyst sparkle
+  g.fillStyle = '#c06eff'; g.fillRect(22, 14, 3, 3);
+  g.fillStyle = '#f0c8ff'; g.fillRect(23, 15, 1, 1);
   return c;
 }
 
