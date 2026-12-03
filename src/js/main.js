@@ -559,7 +559,7 @@ function buildStartLine() {
   startLine = new THREE.Mesh(geo, mat);
   startLine.rotation.order = 'YXZ';
   startLine.rotation.set(-Math.PI / 2, Math.atan2(t.TX[0], t.TZ[0]), 0);
-  startLine.position.set(t.X[0], t.H[0] + 0.04, t.Z[0]);
+  startLine.position.set(t.X[0], t.H[0] + (world.roadY ?? 0.048) + 0.006, t.Z[0]);
   startLine.castShadow = false;
   startLine.receiveShadow = true;
   startLine.matrixAutoUpdate = false;
@@ -740,9 +740,10 @@ function placeCarAt(s) {
   const yaw = Math.atan2(t.TX[i], t.TZ[i]);
   if (!veh || veh.P !== PHYS[sel.era]) veh = new Vehicle(PHYS[sel.era], car);
   veh.assist = { tc: settings.tc, abs: settings.abs, steer: settings.steer };
-  veh.reset(t.X[i], t.H[i], t.Z[i], yaw);
+  const roadOff = world.roadY ?? 0.048;
+  veh.reset(t.X[i], t.H[i] + roadOff, t.Z[i], yaw);
   t.hint = i;
-  carY = t.H[i]; carVy = 0; prevGy = null;
+  carY = t.H[i] + roadOff; carVy = 0; prevGy = null;
   syncCarTransform(0);
 }
 
@@ -2895,14 +2896,14 @@ function simulate(dt) {
     world.surface(tmpV.x, tmpV.z, sW);
     const wi = (w.front ? 0 : 2) + (w.side > 0 ? 1 : 0);
     if (sW.path && sl > 1.25 && spd > 3) {
-      activeSkid.add(wi, tmpV.x, sW.y + 0.03, tmpV.z, rx, rz, clamp((sl - 1.25) * 1.5, 0.15, 1));
+      activeSkid.add(wi, tmpV.x, sW.y + 0.006, tmpV.z, rx, rz, clamp((sl - 1.25) * 1.5, 0.15, 1));
       if (settings.particles && sl > 1.65 && Math.random() < (sl - 1.55) * 0.35) {
         const amt = clamp((sl - 1.55) * 0.65, 0.12, 0.8);
-        if (vfx) vfx.smoke.emit(tmpV.x, sW.y, tmpV.z, veh.vx, veh.vz, amt);
-        else smoke.emit(tmpV.x, sW.y, tmpV.z, veh.vx, veh.vz, amt);
+        if (vfx) vfx.smoke.emit(tmpV.x, sW.y + 0.02, tmpV.z, veh.vx, veh.vz, amt);
+        else smoke.emit(tmpV.x, sW.y + 0.02, tmpV.z, veh.vx, veh.vz, amt);
       }
     } else activeSkid.add(wi, 0, 0, 0, 0, 0, 0);
-    if (settings.particles && !sW.path && spd > 4 && !w.front && Math.random() < spd / 35) debris.emit(tmpV.x, sW.y, tmpV.z, veh.vx, veh.vz, B.particle, 1);
+    if (settings.particles && !sW.path && spd > 4 && !w.front && Math.random() < spd / 35) debris.emit(tmpV.x, sW.y + 0.02, tmpV.z, veh.vx, veh.vz, B.particle, 1);
   }
   if (vfx && settings.particles && veh.bottoming > 0.35 && spd > 35 && Math.random() < veh.bottoming * 0.7) {
     vfx.sparks.emitBottoming(car.root.position.x, carY + 0.08, car.root.position.z, veh.vx, veh.vz, veh.bottoming);
