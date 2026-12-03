@@ -2649,17 +2649,29 @@ export class World {
         const di = dIdx === 0 ? 1 : dIdx === 1 ? -1 : 0, dj = dIdx === 2 ? 1 : dIdx === 3 ? -1 : 0;
         const kn = (j + dj) * W + i + di;
         let hn = hg[kn], hTop = h;
+        let retainingWall = false;
         if (sm[k]) {
-          if (sm[kn]) continue;
-          const e0 = dIdx === 0 ? c10 : dIdx === 1 ? c00 : dIdx === 2 ? c01 : c00;
-          const e1 = dIdx === 0 ? c11 : dIdx === 1 ? c01 : dIdx === 2 ? c11 : c10;
-          hTop = Math.min(e0, e1);
+          if (sm[kn]) {
+            // Switchback retaining wall (Monaco Fairmont): when upper smooth road borders lower smooth road, close the gap with masonry!
+            if (h - hn <= 0.45) continue;
+            hTop = h;
+            hn = hn - 0.6;
+            retainingWall = true;
+          } else {
+            const e0 = dIdx === 0 ? c10 : dIdx === 1 ? c00 : dIdx === 2 ? c01 : c00;
+            const e1 = dIdx === 0 ? c11 : dIdx === 1 ? c01 : dIdx === 2 ? c11 : c10;
+            hTop = Math.min(e0, e1);
+          }
         } else if (sm[kn]) hn -= 0.4;
         const border = (i + di === 0 || i + di === W - 1 || j + dj === 0 || j + dj === W - 1);
         if (border) hn = Math.min(hn, hTop) - skirtDepth;   // skirts hide LOD cracks across S=1..16
         if (hn >= hTop - (S >= 8 && !border ? 0.75 : 0.001)) continue;
         const hh = hTop;
         const fsh = FACE_SHADE[dIdx];
+        if (retainingWall) {
+          geo.side(dIdx, x0, z0, x1, z1, hn, hh, this.st === 'nether' ? A.nether_brick : A.stone_brick, fsh * 0.86, wx, wz, fsh * 0.84, fsh, fsh, fsh * 0.84);
+          continue;
+        }
         if (S >= 8) {
           // Ultra-fast single-quad far-LOD cliff wall (zero neighbor AO probes)
           geo.side(dIdx, x0, z0, x1, z1, hn, hh, hh - hn <= 2 ? sideTop[k] : band[k] ? A.tc_orange : sub[k], fsh * 0.92, wx, wz, fsh * 0.92, fsh, fsh, fsh * 0.92);
