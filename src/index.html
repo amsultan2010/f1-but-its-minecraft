@@ -736,46 +736,51 @@ html:not(.racing) #fpsBox{top:54px;right:18px}
         <button class="mcb ghost" id="bControls">Controls</button>
       </div>
     </div>
-    <div class="qsec">
-      <div class="qhdr"><span>Era &amp; Car</span><b id="qtCarLbl"></b></div>
-      <div class="qeras" id="qtEras"></div>
-      <div class="qcars" id="qtCars"></div>
-    </div>
-    <div id="titleBtns">
-      <button class="mcb full primary" id="bRace">Race<span class="kerb"></span></button>
-      <button class="mcb" id="bTracks">Tracks</button>
-      <button class="mcb" id="bGarage">Garage</button>
-      <button class="mcb" id="bOptions">Graphics</button>
-      <button class="mcb" id="bControls">Controls</button>
+
+    <div id="titleMetaBar">
+      <span id="ver">F1 BUT IT'S MINECRAFT · RTX SIM</span>
+      <a id="legal" href="https://www.amsultan.site" target="_blank" rel="noopener">Built by Abdullah Sultan</a>
     </div>
   </div>
-  <div id="carShimmer" class="mct hidden">Loading car…</div>
-  <div id="titleSel" class="mct"><span class="sw" id="selSw"></span><span id="selTxt"></span></div>
-  <div id="ver" class="mct">F1 but it's Minecraft 2.0</div>
-  <button class="mcb hidden" id="fsBtn">Fullscreen</button>
-  <a id="legal" class="mct" href="https://www.amsultan.site" target="_blank" rel="noopener">Built by Abdullah Sultan</a>
+  <div id="carShimmer" class="hidden">Loading car…</div>
 </div>
 
-<!-- TRACKS -->
-<div id="tracks" class="screen mcScreen dirt hidden">
-  <div class="hdr mct">Select Track</div>
-  <div class="body"><div class="list" id="trackList"></div></div>
+<!-- TRACKS: Circuit Gallery -->
+<div id="tracks" class="screen mcScreen hidden">
+  <div class="hdr">
+    <div class="hdrTitleGroup">
+      <span class="hdrBar"></span>
+      <span class="hdrTitle">Circuit Gallery</span>
+      <span class="hdrCount" id="trackCount">14 CIRCUITS</span>
+    </div>
+    <div id="trackFilters"></div>
+  </div>
+  <div class="body"><div id="trackList"></div></div>
   <div class="ftr">
-    <button class="mcb primary" id="tRace" style="width:210px">Race Track<span class="kerb"></span></button>
-    <button class="mcb" id="tBack" style="width:180px">Done</button>
+    <div id="trackSelInfo"></div>
+    <div class="ftrActions">
+      <button class="mcb ghost" id="tBack">Back</button>
+      <button class="mcb primary" id="tRace" style="min-width:190px">RACE CIRCUIT<span class="kerb"></span></button>
+    </div>
   </div>
 </div>
 
-<!-- GARAGE -->
+<!-- GARAGE: Floating Bottom Paddock Dock -->
 <div id="garage" class="screen hidden">
-  <div class="inv">
-    <div class="tabs" id="eraTabs"></div>
-    <h3 id="chassisName">Garage</h3>
-    <div class="slots" id="teamSlots"></div>
-    <div class="tooltip" id="tip"></div>
-    <div style="display:flex;gap:8px;margin-top:10px">
-      <button class="mcb primary" id="gRace" style="flex:1;height:44px;font-size:21px">Race<span class="kerb"></span></button>
-      <button class="mcb" id="gBack" style="flex:1">Done</button>
+  <div id="garageDock">
+    <div class="garageHdr">
+      <div class="tabs" id="eraTabs"></div>
+      <h3 id="chassisName">Paddock Garage</h3>
+    </div>
+    <div class="garageBody">
+      <div class="slots" id="teamSlots"></div>
+      <div class="garageSpecs">
+        <div class="tooltip" id="tip"></div>
+        <div class="garageBtns">
+          <button class="mcb ghost" id="gBack">Back</button>
+          <button class="mcb primary" id="gRace" style="min-width:160px">RACE<span class="kerb"></span></button>
+        </div>
+      </div>
     </div>
   </div>
 </div>
