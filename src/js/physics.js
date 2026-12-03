@@ -222,18 +222,18 @@ export class Vehicle {
     // Authentic F1 gear-specific torque map (smooths 1st/2nd wheelspin without muting punch)
     const gearMap = this.gear === 1 ? 0.84 : this.gear === 2 ? 0.94 : 1.0;
     if (this.assist.tc > 0 && this.gear !== -1) {
-      // Progressive anti-bog TC: modulates smoothly around peak rear tyre slip without slamming power off
-      const kLim = this.assist.tc === 2 ? this.kappaPk * 0.72 : this.kappaPk * 0.98;
+      // Progressive anti-bog TC: TC=1 allows lively rear rotation; TC=2 plants launches cleanly
+      const kLim = this.assist.tc === 2 ? this.kappaPk * 0.78 : this.kappaPk * 1.06;
       const kap = Math.max(W[2].kappa, W[3].kappa);
-      const latOver = Math.max(0, this.slipR - (this.assist.tc === 2 ? 1.02 : 1.18)) * 0.09;
+      const latOver = Math.max(0, this.slipR - (this.assist.tc === 2 ? 1.04 : 1.24)) * 0.085;
       const over = Math.max(kap - kLim, latOver);
-      const targetCut = over > 0 ? clamp(over * 6.5, 0, 0.84) : 0;
-      const tcRate = targetCut > this.tcCut ? 42 : 15;
+      const targetCut = over > 0 ? clamp(over * 6.2, 0, 0.82) : 0;
+      const tcRate = targetCut > this.tcCut ? 45 : 18;
       this.tcCut += (targetCut - this.tcCut) * Math.min(1, dt * tcRate);
       thrEff *= 1 - this.tcCut;
     } else this.tcCut = 0;
     this.sinceShift += dt;
-    if (this.shiftT > 0) { this.shiftT -= dt; thrEff *= P.mode === 'turbo' ? 0 : 0.45; }
+    if (this.shiftT > 0) { this.shiftT -= dt; thrEff *= P.mode === 'turbo' ? 0.08 : 0.68; }
 
     let Tdrive = 0;
     const clutchLock = P.rpmLaunch * 0.94;
