@@ -798,6 +798,26 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     return getStats();
   }
 
+  function resize(w, h, pr) {
+    if (Number.isFinite(w) && w > 0) viewW = Math.max(1, w | 0);
+    if (Number.isFinite(h) && h > 0) viewH = Math.max(1, h | 0);
+    if (Number.isFinite(pr) && pr > 0) basePr = Math.max(0.5, Math.min(2.0, pr));
+    else {
+      renderer.getDrawingBufferSize(viewSz);
+      if (!pr && typeof window !== 'undefined') basePr = Math.min(window.devicePixelRatio || 1, 2);
+    }
+
+    const lvl = ADAPTIVE_LEVELS[adaptLevel];
+    appliedPr = Math.max(0.5, Math.min(2.0, +(basePr * lvl.resScale).toFixed(3)));
+    renderer.setPixelRatio(appliedPr);
+    renderer.setSize(viewW, viewH, false);
+    if (camera.isPerspectiveCamera && viewH > 0) {
+      camera.aspect = viewW / viewH;
+      camera.updateProjectionMatrix();
+    }
+    post.resize(viewW, viewH);
+  }
+
   function dispose() {
     post.dispose();
   }
@@ -807,6 +827,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     update,
     render,
     stepAdaptiveFPS,
+    resize,
     dispose,
     post,
     upgradeWater: (m) => findAndUpgradeWater(m),
