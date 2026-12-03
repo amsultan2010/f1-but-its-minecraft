@@ -773,8 +773,8 @@ export function buildCar(gltf) {
   function setBrakeGlow(intensity = 0, dt = null) {
     const target = Math.max(0, Math.min(1, Number(intensity) || 0));
     if (dt != null && dt > 0) {
-      // Carbon-carbon brakes heat fast under heavy braking and cool gradually through the apex
-      const rate = target > brakeHeat ? 6.5 : 1.6;
+      // Carbon-ceramic brakes heat rapidly under heavy braking and glow smoothly through the apex
+      const rate = target > brakeHeat ? 7.2 : 1.5;
       brakeHeat += (target - brakeHeat) * Math.min(1, dt * rate);
     } else {
       brakeHeat = target;
@@ -782,14 +782,15 @@ export function buildCar(gltf) {
 
     const active = brakeHeat > 0.015;
     if (active) {
-      // Physically-inspired blackbody shift: cherry red -> molten orange -> bright orange-gold
-      const rCol = Math.min(1, 0.65 + brakeHeat * 0.55);
-      const gCol = Math.pow(brakeHeat, 1.55) * 0.68;
-      const bCol = Math.pow(brakeHeat, 3.2) * 0.22;
+      // HDR blackbody curve: deep cherry red -> incandescent molten orange -> bright orange-gold bloom peak
+      const hdr = 0.85 + Math.pow(brakeHeat, 1.35) * 1.15;
+      const rCol = Math.min(2.1, (0.72 + brakeHeat * 0.52) * hdr);
+      const gCol = Math.pow(brakeHeat, 1.48) * 0.86 * hdr;
+      const bCol = Math.pow(brakeHeat, 3.0) * 0.28 * hdr;
       brakeDiscMat.color.setRGB(rCol, gCol, bCol);
-      brakeDiscMat.opacity = Math.min(0.92, brakeHeat * 0.92);
-      brakeHaloMat.color.setRGB(1.0, Math.pow(brakeHeat, 1.4) * 0.52, Math.pow(brakeHeat, 3.0) * 0.14);
-      brakeHaloMat.opacity = Math.max(0, (brakeHeat - 0.20) * 0.42);
+      brakeDiscMat.opacity = Math.min(0.96, brakeHeat * 0.96);
+      brakeHaloMat.color.setRGB(1.35 * hdr * 0.65, Math.pow(brakeHeat, 1.35) * 0.62 * hdr, Math.pow(brakeHeat, 2.9) * 0.16 * hdr);
+      brakeHaloMat.opacity = Math.max(0, (brakeHeat - 0.16) * 0.48);
     } else {
       brakeDiscMat.opacity = 0;
       brakeHaloMat.opacity = 0;
@@ -797,7 +798,7 @@ export function buildCar(gltf) {
 
     for (const w of wheels) {
       w.brakeDisc.visible = active;
-      w.brakeHalo.visible = active && brakeHeat > 0.20;
+      w.brakeHalo.visible = active && brakeHeat > 0.16;
     }
   }
 
