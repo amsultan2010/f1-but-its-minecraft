@@ -662,6 +662,19 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       shC.addScaledVector(shFwd, R * 0.42);
     }
 
+    // Texel-snap shadow frustum center in light space -> zero shadow shimmer on voxel blocks!
+    const mapW = Math.max(1, sun.shadow.mapSize?.x || 1024);
+    const texel = (2 * R) / mapW;
+    shR.crossVectors(curSunDir, UP);
+    if (shR.lengthSq() < 0.01) shR.set(1, 0, 0);
+    else shR.normalize();
+    shU.crossVectors(shR, curSunDir).normalize();
+
+    const a = Math.round(shC.dot(shR) / texel) * texel;
+    const b = Math.round(shC.dot(shU) / texel) * texel;
+    const c = shC.dot(curSunDir);
+    shC.copy(shR).multiplyScalar(a).addScaledVector(shU, b).addScaledVector(curSunDir, c);
+
     sun.position.copy(shC).addScaledVector(curSunDir, 280);
     sun.target.position.copy(shC);
     sun.target.updateMatrixWorld();
