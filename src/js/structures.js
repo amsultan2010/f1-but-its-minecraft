@@ -73,6 +73,49 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-6.5, 10.5, -3.5, 6.5, 13, -2.2, A.wool_white);
       box(-1.2, 6, -3.5, 1.2, 18, -2.2, A.wool_white);
       return true;
+    case 'lavaspire': {
+      const H = 24 + Math.floor(st.r * 20);
+      box(-4.5, -2, -4.5, 4.5, H * 0.45, 4.5, A.netherrack);
+      box(-2.5, H * 0.45, -2.5, 2.5, H, 2.5, A.netherrack);
+      box(-1.5, H, -1.5, 1.5, H + 2, 1.5, A.glowstone);
+      box(-0.8, 0, 2.5, 0.8, H * 0.78, 4.2, A.lava);
+      return true;
+    }
+    case 'obsidian_spire': {
+      const H = 22 + Math.floor(st.r * 18);
+      box(-3.5, -2, -3.5, 3.5, H * 0.5, 3.5, A.obsidian);
+      box(-2, H * 0.5, -2, 2, H, 2, A.obsidian);
+      box(-1, H, -1, 1, H + 2, 1, A.glowstone);
+      return true;
+    }
+    case 'nether_fortress_arch':
+      box(-8.5, -3, -2.5, -5.5, 17, 2.5, A.nether_brick);
+      box(5.5, -3, -2.5, 8.5, 17, 2.5, A.nether_brick);
+      box(-7, 13, -2.5, 7, 16, 2.5, A.nether_brick);
+      box(-7.5, 17, -1, -6.5, 19, 1, A.glowstone);
+      box(6.5, 17, -1, 7.5, 19, 1, A.glowstone);
+      return true;
+    case 'ancient_portal': {
+      const brickT = A.deepslate_bricks ?? A.obsidian, soulT = A.soul_lantern ?? A.blue_ice;
+      box(-11.5, -2, -2.5, -8.5, 19, 2.5, brickT);
+      box(8.5, -2, -2.5, 11.5, 19, 2.5, brickT);
+      box(-12, 17, -2.5, 12, 22, 2.5, brickT);
+      box(-3, 18, -2.8, 3, 20, 2.8, soulT);
+      return true;
+    }
+    case 'dripstone_cluster': {
+      const dripT = A.dripstone ?? A.tc_brown;
+      box(-5, -2, -5, 5, 6, 5, dripT);
+      box(-2.5, 6, -2.5, 2.5, 16, 2.5, dripT);
+      return true;
+    }
+    case 'amethyst_geode':
+      box(-6, -1, -6, 6, 11, 6, A.deepslate ?? A.basalt);
+      box(-4, 1, -4, 4, 9, 4, A.amethyst ?? A.coral_purple);
+      return true;
+    case 'bridge':
+      box(-2.5, 4, -36, 2.5, 7, 36, A.nether_brick);
+      return true;
   }
   return false;
 }
