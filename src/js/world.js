@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TRACK_WIDTH } from './data.js';
 import { Simplex, hash2, smoothstep, lerp, clamp } from './noise.js';
 import { fogU, fogPatch } from './fx.js';
-import { pickStructure, buildStructure, isMajorStructure, vkey, vdec } from './structures.js';
+import { pickStructure, buildStructure, emitStructureProxy, isMajorStructure, vkey, vdec } from './structures.js';
 
 const DECOR_G = 6;               // grid for rocks, logs and shrubs
 const TILE_N = 32;                // columns per tile edge (any LOD)
@@ -3213,13 +3213,21 @@ export class World {
         }
       }
     }
-    if (S <= this.structMaxS) {
+    const maxStructProxyS = Math.max(this.structMaxS, 16);
+    if (S <= maxStructProxyS) {
+      const useProxy = S >= 8;
       const ao4s = (s1, s2, c) => AO[s1 && s2 ? 3 : s1 + s2 + c];
       const fastStructAO = S >= 4;
-      for (const st of this.structsNear(ox, oz, ox + size, oz + size)) {
+      for (const st of this.structsNear(ox, oz, ox + size, oz + size, !useProxy)) {
         if (st.x < ox || st.x >= ox + size || st.z < oz || st.z >= oz + size) continue;
-        if (S >= 8 && !isMajorStructure(st.type)) continue;
+        if (useProxy) {
+          if (S >= 16 && !isMajorStructure(st.type)) continue;
+          emitStructureProxy(this, st, geo, ox, oz);
+          continue;
+        }
+        if (S > this.structMaxS) continue;
         const svox = st.vox;
+        if (!svox) continue;
         const gbT = A.glow_berries ?? -1;
         const socc = (qx, qy, qz) => {
           const nt = svox.get(vkey(qx, qy, qz));
