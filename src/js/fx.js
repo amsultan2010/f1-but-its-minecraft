@@ -232,18 +232,39 @@ export class Post {
     this._mood = BIOME_GRADE_MOODS[k] || (k === 'jeddah' || k === 'cave' ? BIOME_GRADE_MOODS.deepdark : BIOME_GRADE_MOODS.default);
     this._applyMood();
   }
-  setQuality(_q) { /* kept for compatibility with main.js */ }
+  setQuality(q) {
+    if (typeof q === 'string') this._qualityKey = q.toLowerCase();
+    else if (typeof q === 'number') this._qualityKey = q >= 2 ? 'ultra' : (q === 1 ? 'high' : 'low');
+    this._applyMood();
+  }
   _applyMood() {
-    if (!this.grade) return;
-    const g = this.grade.uniforms, m = this._mood;
-    g.shadowTint.value.setRGB(m.sh[0], m.sh[1], m.sh[2]);
-    g.hiTint.value.setRGB(m.hi[0], m.hi[1], m.hi[2]);
-    g.sat.value = m.sat;
+    const m = this._mood;
+    if (this.grade) {
+      const g = this.grade.uniforms;
+      g.shadowTint.value.setRGB(m.sh[0], m.sh[1], m.sh[2]);
+      g.hiTint.value.setRGB(m.hi[0], m.hi[1], m.hi[2]);
+      g.sat.value = m.sat;
+      g.contrast.value = m.contrast ?? 1.16;
+    }
+    if (this.bloom) {
+      this.bloom.threshold = m.thresh ?? 1.14;
+    }
+  }
+  _disposeComposer() {
+    if (this.bloom) { this.bloom.dispose?.(); this.bloom = null; }
+    if (this.grade) { this.grade.dispose?.(); this.grade = null; }
+    if (this._output) { this._output.dispose?.(); this._output = null; }
+    if (this.composer) { this.composer.dispose?.(); this.composer = null; }
+    if (this._rt) { this._rt.dispose?.(); this._rt = null; }
   }
   setup(q) {
-    if (this.composer && q === this.q) return;
+    const r = this.renderer;
+    const maxSamples = r.capabilities.isWebGL2 ? Math.min(4, r.capabilities.maxSamples || 0) : 0;
+    const samples = Math.max(0, Math.min(maxSamples, this.msaa ?? 4));
+    if (this.composer && q === this.q && samples === this._samples) return;
     this.q = q;
-    if (this.composer) { this.composer.dispose?.(); this.composer = null; }
+    this._samples = samples;
+    this._disposeComposer();
     if (q === 0) { this.enabled = false; return; }
     this.enabled = true;
     const r = this.renderer;
