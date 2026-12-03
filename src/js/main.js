@@ -1287,7 +1287,7 @@ function buildShowcaseMap(k) {
   if (showcaseMapCache.has(k)) return showcaseMapCache.get(k);
   const pts = TRACKS[k];
   const B = BIOMES[k] || {};
-  const W = 460, H = 250;
+  const W = 480, H = 228;
   const base = document.createElement('canvas'); base.width = W; base.height = H;
   const g = base.getContext('2d');
   g.imageSmoothingEnabled = false;
@@ -1299,7 +1299,7 @@ function buildShowcaseMap(k) {
     if (x < minX) minX = x; if (x > maxX) maxX = x;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
   }
-  const padX = 44, padY = 34;
+  const padX = 44, padY = 26;
   const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
   const sc = Math.min((W - padX * 2) / spanX, (H - padY * 2) / spanZ);
   const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
@@ -1379,7 +1379,7 @@ function renderTrackShowcase(k) {
       </div>
     </div>
     <div class="scMapWrap">
-      <canvas id="trackMapCv" width="460" height="250"></canvas>
+      <canvas id="trackMapCv" width="480" height="228"></canvas>
       <div class="scLegend">
         <span><i style="background:${SECTOR_COLS[0]}"></i>S1</span>
         <span><i style="background:${SECTOR_COLS[1]}"></i>S2</span>
