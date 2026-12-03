@@ -471,7 +471,21 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
 #tower .row span{color:var(--mc-gray)}
 #tower .row b{font-weight:400}
 #cur{font-size:28px;line-height:1.05;color:#fff}
-#delta{min-height:18px;font-size:18px}
+#delta{min-height:18px;font-size:17px;font-variant-numeric:tabular-nums}
+#sectors{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:4px 0 2px}
+.secBox{
+  background:rgba(16,16,22,.88);border:2px solid #000;border-top:3px solid #484856;
+  padding:2px 3px;text-align:center;font-variant-numeric:tabular-nums;
+}
+.secBox span{display:block;font-size:11px;line-height:1;color:var(--mc-gray)}
+.secBox b{display:block;font-size:13px;line-height:1.15;font-weight:400;color:#d6d6d6}
+.secBox.active{border-top-color:#fff;background:rgba(36,38,52,.92)}
+.secBox.purple{border-top-color:var(--f1-purple);background:rgba(92,24,132,.8)}
+.secBox.purple b,.secBox.purple span{color:#f5d8ff}
+.secBox.green{border-top-color:var(--mc-green);background:rgba(22,86,24,.8)}
+.secBox.green b,.secBox.green span{color:#d8ffbe}
+.secBox.yellow{border-top-color:var(--mc-yellow);background:rgba(116,94,14,.82)}
+.secBox.yellow b,.secBox.yellow span{color:#fff7b8}
 #last{color:#e8e8e8}
 #best{color:var(--f1-purple)}
 #vmax{color:var(--f1-cyan)}
