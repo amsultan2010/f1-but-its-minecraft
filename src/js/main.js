@@ -753,7 +753,14 @@ window.addEventListener('mousemove', (e) => {
 });
 function applyQuality() {
   const Q = QUALITY[settings.q];
-  if (sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  const shSize = SHADOW_SIZES[settings.shadows] || 0;
+  sun.castShadow = shSize > 0;
+  renderer.shadowMap.enabled = shSize > 0;
+  if (shSize > 0 && sun.shadow.mapSize.x !== shSize) {
+    sun.shadow.mapSize.set(shSize, shSize);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  }
   const psz = 128;
   if (probe && probe.size !== psz) { probe.rt.dispose(); probe = null; }
   if (Q.probe && !probe) { probe = new EnvProbe(renderer, psz); probe.size = psz; }
@@ -762,7 +769,26 @@ function applyQuality() {
   post.ao = Q.ao; post.fx = Q.fx;
   if (Q.fx) sharedUniforms.uBump.value = Q.fx.bump;
   swapBlockMats();
-  if (curBiome) { scene.fog.density = curBiome.fogDensity * (Q.pbr ? 0.62 : 1); applyLightLevels(); }
+  if (curBiome) {
+    applyFogDensity();
+    applyLightLevels();
+    cloudLayer.configure(curBiome, settings.clouds);
+  }
+  debris.mesh.visible = settings.particles;
+  if (vfx) {
+    vfx.setQuality(Q.key);
+    vfx.setEnabled(settings.particles);
+    smoke.pts.visible = false;
+    weather.p.visible = false;
+    skid.mesh.visible = false;
+  } else {
+    smoke.pts.visible = settings.particles;
+    weather.p.visible = settings.particles && weather.active();
+  }
+  world?.setQuality?.(Q.key, false);
+  post.setQuality?.(Q.key);
+  const fpsEl = $('fpsBox');
+  if (fpsEl) fpsEl.classList.toggle('hidden', !settings.fps);
 }
 
 // ---- volume slider (always visible) and mute
@@ -940,14 +966,17 @@ const skid = (() => {
   });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false;
   let n = 0;
-  const last = [null, null, null, null];
+  const lastX = new Float32Array(4), lastY = new Float32Array(4), lastZ = new Float32Array(4), lastOk = new Uint8Array(4);
   return {
     mesh,
-    clear() { pos.fill(0); col.fill(0); g.attributes.position.needsUpdate = true; g.attributes.a.needsUpdate = true; last.fill(null); },
+    clear() { pos.fill(0); col.fill(0); g.attributes.position.needsUpdate = true; g.attributes.a.needsUpdate = true; lastOk.fill(0); },
     add(w, x, y, z, rx, rz, a) {
-      const p = last[w];
-      if (!p || a <= 0) { last[w] = a > 0 ? [x, y, z] : null; return; }
-      const dx = x - p[0], dz = z - p[2];
+      if (!lastOk[w] || a <= 0) {
+        if (a > 0) { lastX[w] = x; lastY[w] = y; lastZ[w] = z; lastOk[w] = 1; } else lastOk[w] = 0;
+        return;
+      }
+      const px = lastX[w], py = lastY[w], pz = lastZ[w];
+      const dx = x - px, dz = z - pz;
       if (dx * dx + dz * dz < 0.25) return;
       const hw = 0.17, i = n % MAX; n++;
       pos.set([p[0] - rx * hw, p[1], p[2] - rz * hw, p[0] + rx * hw, p[1], p[2] + rz * hw, x + rx * hw, y, z + rz * hw, x - rx * hw, y, z - rz * hw], i * 12);
