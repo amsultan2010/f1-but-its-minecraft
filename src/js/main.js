@@ -818,7 +818,7 @@ const CIRCUIT_TURNS = {
   jeddah: 27, coast: 19, badlands: 20, plains: 18, arctic: 14, suzuka: 18,
   vegas: 17, spa: 19, desert: 16, monza: 11, miami: 19, jungle: 15, mexico: 17, forest: 10,
 };
-const ERA_TAB_LABELS = { '2026': '2026 HYBRID', '2010': '2010 V8', '2006': '2006 V10' };
+const ERA_TAB_LABELS = { '2026': '2026 HYBRID', '2010': '2010 V8', '2006': '2006 V8' };
 
 function orderedBiomes() {
   const list = BIOME_ORDER.filter((k) => BIOMES[k] && TRACKS[k]);
