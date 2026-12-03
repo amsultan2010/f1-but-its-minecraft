@@ -231,6 +231,31 @@ img,canvas.px{image-rendering:pixelated}
 .tcard-best{color:var(--f1-purple);text-shadow:1px 1px 0 #000}
 .tcard-best.empty{color:#787878;text-shadow:none}
 
+/* Sticky Right Showcase Panel */
+#trackShowcase{
+  position:sticky;top:0;display:flex;flex-direction:column;gap:10px;
+  background:#16161c;border:3px solid #000;padding:12px;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),inset -2px -2px 0 rgba(0,0,0,.78);
+}
+#trackShowcase::before{
+  content:'';position:absolute;left:0;right:0;top:0;height:5px;
+  background:repeating-linear-gradient(90deg,var(--f1-red) 0 14px,#f4f4f4 14px 28px);
+  border-bottom:2px solid #000;
+}
+.scHdr{display:flex;align-items:center;gap:10px;padding-top:4px}
+.scIcon{
+  width:52px;height:52px;flex:none;border:2px solid #000;background:#0e0e12;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.22);
+}
+.scIcon canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+.scTitleBox{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.scName{font-size:26px;line-height:1;color:#fff;text-shadow:2px 2px 0 #000}
+.scBadgeRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.scBadge{
+  font-size:13px;padding:2px 7px;border:2px solid #000;background:rgba(0,0,0,.7);
+  color:var(--sc-accent,#80ff20);text-shadow:1px 1px 0 #000;
+}
+
 /* ---------- Classic Minecraft Inventory Garage (#c6c6c6 GUI + #100010 Purple Tooltip) ---------- */
 #garage{
   justify-content:flex-end;align-items:center;padding:12px 16px 18px;pointer-events:none;
