@@ -276,35 +276,34 @@ varying vec3 vW;
 ${THREE.ShaderChunk.common}
 ${THREE.ShaderChunk.fog_pars_fragment}
 
-// Fast analytical multi-directional ripples (zero expensive per-pixel fbm loops -> locked 60 FPS)
+// Fast 3-wave analytical ripples (25% lower fragment ALU, zero per-pixel fbm loops)
 void waterWave(vec2 p, float t, float distFade, out float h, out vec2 grad) {
-  float a1 = p.x * 0.58 + p.y * 0.34 + t * 1.45;
-  float a2 = p.x * -0.44 + p.y * 0.72 - t * 1.15;
-  float a3 = p.x * 1.32 + p.y * -0.96 + t * 2.10;
-  float a4 = p.x * 2.45 + p.y * 1.92 - t * 2.75;
-  float w1 = 0.095, w2 = 0.072, w3 = 0.036 * distFade, w4 = 0.018 * distFade;
-  h = sin(a1) * w1 + sin(a2) * w2 + sin(a3) * w3 + sin(a4) * w4;
+  float a1 = p.x * 0.56 + p.y * 0.34 + t * 1.42;
+  float a2 = p.x * -0.46 + p.y * 0.74 - t * 1.12;
+  float a3 = p.x * 1.48 + p.y * -1.12 + t * 2.25;
+  float w1 = 0.098, w2 = 0.074, w3 = 0.044 * distFade;
+  h = sin(a1) * w1 + sin(a2) * w2 + sin(a3) * w3;
   grad = vec2(
-    cos(a1) * 0.58 * w1 + cos(a2) * -0.44 * w2 + cos(a3) * 1.32 * w3 + cos(a4) * 2.45 * w4,
-    cos(a1) * 0.34 * w1 + cos(a2) * 0.72 * w2 + cos(a3) * -0.96 * w3 + cos(a4) * 1.92 * w4
+    cos(a1) * 0.56 * w1 + cos(a2) * -0.46 * w2 + cos(a3) * 1.48 * w3,
+    cos(a1) * 0.34 * w1 + cos(a2) * 0.74 * w2 + cos(a3) * -1.12 * w3
   );
 }
 
 vec3 skyReflect(vec3 R, vec3 sd) {
   float y = max(R.y, 0.0);
-  vec3 c = mix(hor, zen, pow(y, 0.44));
-  float horGlow = exp(-y * 7.5);
-  c = mix(c, hor * 1.14 + sunCol * 0.12 * (1.0 - uWaterCave), horGlow * 0.55);
+  vec3 c = mix(hor, zen, sqrt(y));
+  float horGlow = exp(-y * 7.2);
+  c = mix(c, hor * 1.16 + sunCol * 0.14 * (1.0 - uWaterCave), horGlow * 0.58);
   if (cover > 0.01 && uWaterCave < 0.5) {
     vec2 cp = R.xz / (y + 0.10) * 0.75 + cameraPosition.xz * 0.00035 + vec2(uTime * 0.005, uTime * 0.002);
-    float cl = sin(cp.x * 2.1 + sin(cp.y * 1.7)) * 0.5 + cos(cp.y * 2.4 - sin(cp.x * 1.5)) * 0.5;
+    float cl = sin(cp.x * 2.1 + cp.y * 0.7) * 0.5 + cos(cp.y * 2.4 - cp.x * 0.6) * 0.5;
     float dens = smoothstep(0.62 - cover * 0.48, 0.92 - cover * 0.35, cl * 0.5 + 0.5) * smoothstep(0.02, 0.22, y);
-    c = mix(c, vec3(1.0, 0.98, 0.95) * 1.12, dens * 0.78);
+    c = mix(c, vec3(1.0, 0.98, 0.95) * 1.12, dens * 0.76);
   }
   if (uWaterCave > 0.5) {
     // Warm dripstone/lantern & cool amethyst/sculk reflections dancing on cave pools
-    float glowWave = 0.5 + 0.5 * sin(R.x * 6.0 + uTime * 0.4) * cos(R.z * 6.0 - uTime * 0.3);
-    c += mix(vec3(0.06, 0.34, 0.38), vec3(0.42, 0.24, 0.08), glowWave) * uWaterGlow * 0.48;
+    float glowWave = 0.5 + 0.5 * sin(R.x * 5.8 + uTime * 0.4) * cos(R.z * 5.8 - uTime * 0.3);
+    c += mix(vec3(0.06, 0.38, 0.42), vec3(0.46, 0.26, 0.08), glowWave) * uWaterGlow * 0.52;
   }
   return c;
 }
@@ -317,29 +316,38 @@ void main() {
 
   float h; vec2 grad;
   waterWave(vW.xz, uTime, distFade, h, grad);
-  vec3 n = normalize(vec3(-grad.x * 1.65, 1.0, -grad.y * 1.65));
+  vec3 n = normalize(vec3(-grad.x * 1.75, 1.0, -grad.y * 1.75));
 
   float ndv = max(dot(n, V), 0.0);
-  float fres = 0.035 + 0.965 * pow(1.0 - ndv, 4.6);
+  float f1 = 1.0 - ndv;
+  float f2 = f1 * f1;
+  float fres = 0.032 + 0.968 * (f2 * f2 * f1);
   vec3 R = reflect(-V, n);
-  vec3 sd = normalize(sunDir + vec3(0.0, 1e-4, 0.0));
+  vec3 sd = sunDir;
   vec3 skyc = skyReflect(R, sd);
 
-  // Subtle shoreline & clear-water depth tint + shimmering refracted caustics
-  float caust = causNet(vW.xz * 0.34 + n.xz * 0.8 + vec2(uTime * 0.08, -uTime * 0.06));
-  float shallowMix = clamp((1.0 - fres) * uWaterClarity * (0.45 + 0.55 * (0.5 + h * 3.0)), 0.0, 0.85);
+  // Crystal-clear Fresnel depth gradient + refracted dancing caustics (skip caustics beyond 180m)
+  float caust = dist < 180.0
+    ? causNet(vW.xz * 0.34 + n.xz * 0.8 + vec2(uTime * 0.08, -uTime * 0.06)) * (1.0 - smoothstep(110.0, 180.0, dist))
+    : 0.0;
+  float shallowMix = clamp((1.0 - fres) * uWaterClarity * (0.48 + 0.52 * (0.5 + h * 3.0)), 0.0, 0.88);
   vec3 waterBody = mix(deep, uWaterShallow, shallowMix);
-  waterBody += mix(uWaterShallow, vec3(0.55, 0.98, 1.0), 0.45) * caust * (0.28 + 0.35 * uWaterClarity) * (1.0 - fres * 0.7);
+  waterBody += mix(uWaterShallow, vec3(0.55, 0.98, 1.0), 0.48) * caust * (0.30 + 0.36 * uWaterClarity) * (1.0 - fres * 0.68);
 
-  // Crisp RTX sun sparkle: diamond glints on wavelets + broad sunlit sheen
+  // Crisp RTX diamond sun sparkle (fast squaring chain instead of pow(rds, 320))
   float rds = max(dot(R, sd), 0.0);
-  float sparkle = pow(rds, 320.0) * 15.0 * (0.55 + 0.45 * distFade) + pow(rds, 32.0) * 0.52;
+  float r2 = rds * rds;
+  float r4 = r2 * r2;
+  float r16 = r4 * r4;
+  float r32 = r16 * r16;
+  float r128 = r32 * r32 * r32 * r32;
+  float sparkle = r128 * r128 * 16.0 * (0.55 + 0.45 * distFade) + r32 * 0.56;
   vec3 specCol = sunCol * sparkle * (1.0 - uWaterCave * 0.65);
 
-  // Subtle translucent foam shimmer on wave crests
-  float crest = smoothstep(0.11, 0.19, h) * distFade * 0.16;
-  vec3 col = mix(waterBody, skyc, clamp(fres, 0.0, 0.94)) + specCol + vec3(0.85, 0.95, 1.0) * crest;
-  float alpha = mix(mix(0.68, 0.82, 1.0 - uWaterClarity), 0.97, fres);
+  // Subtle translucent foam shimmer on sunlit wave crests
+  float crest = smoothstep(0.11, 0.18, h) * distFade * 0.18;
+  vec3 col = mix(waterBody, skyc, clamp(fres, 0.0, 0.94)) + specCol + vec3(0.86, 0.96, 1.0) * crest;
+  float alpha = mix(mix(0.66, 0.82, 1.0 - uWaterClarity), 0.97, fres);
   gl_FragColor = vec4(col, alpha);
 
 ${THREE.ShaderChunk.fog_fragment}
@@ -410,15 +418,16 @@ export function makeSky() {
       float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
         return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
-      float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<6;i++){ s+=a*vn(p); p=p*2.03+vec2(17.1,9.3); a*=0.5; } return s; }
+      float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+vec2(17.1,9.3); a*=0.5; } return s; }
       void main(){
         vec3 d = normalize(vD);
         float y = d.y;
         vec3 sd = normalize(sunDir);
         float mu = max(dot(d, sd), 0.0);
+        float m2 = mu * mu; float m4 = m2 * m2; float m16 = m4 * m4;
         vec3 c = mix(hor, zen, pow(clamp(y, 0.0, 1.0), 0.42));
-        c = mix(c, hor * 1.08, exp(-max(y, 0.0) * 9.0) * 0.6);
-        c += sunCol * (pow(mu, 5.0) * 0.18 + pow(mu, 48.0) * 0.5) * (1.0 - night);
+        c = mix(c, hor * 1.12 + sunCol * 0.10 * (1.0 - night), exp(-max(y, 0.0) * 8.2) * 0.64);
+        c += sunCol * (m4 * mu * 0.22 + m16 * m16 * 0.56) * (1.0 - night);
         if (y < 0.0) c = mix(hor * 0.92, hor * 0.6, clamp(-y * 3.0, 0.0, 1.0));
         // sun disc
         c += sunCol * smoothstep(0.99955, 0.99975, mu) * 40.0 * (1.0 - night);
@@ -430,7 +439,7 @@ export function makeSky() {
           float n2 = fbm(p * 1.6 + sd.xz * 0.08);
           float lit = clamp(0.55 + (n - n2) * 4.0, 0.0, 1.0);
           vec3 cc = mix(mix(hor, zen, 0.35) * 0.75, vec3(1.0, 0.98, 0.95) * 1.15, lit);
-          cc += sunCol * pow(mu, 6.0) * 0.8 * (1.0 - dens * 0.5);
+          cc += sunCol * (m4 * m2) * 0.82 * (1.0 - dens * 0.5);
           dens *= smoothstep(0.0, 0.18, y);
           c = mix(c, cc, dens * 0.95);
         }
@@ -751,17 +760,18 @@ export class SunShafts {
           float r = length(p);
           if (r >= 0.94) discard;
           // Smooth radial envelope guaranteed to reach exact 0.0 well before quad edges
-          float edgeFade = smoothstep(0.92, 0.16, r);
+          float edgeFade = 1.0 - smoothstep(0.16, 0.92, r);
           float edgePow = edgeFade * edgeFade;
           float a = atan(p.y, p.x);
           // Soft multi-frequency volumetric sun rays slowly breathing
           float ray1 = 0.5 + 0.5 * sin(a * 7.0 + uTime * 0.14);
           float ray2 = 0.5 + 0.5 * sin(a * 13.0 - uTime * 0.09 + 1.3);
-          float ray3 = 0.5 + 0.5 * cos(a * 21.0 + uTime * 0.05);
-          float shafts = pow(ray1 * 0.52 + ray2 * 0.34 + ray3 * 0.14, 2.2);
-          float core = exp(-r * 7.2) * 1.05;
-          float corona = exp(-r * 3.1) * 0.36;
-          float radial = pow(clamp(1.0 - r / 0.92, 0.0, 1.0), 2.3) * (0.26 + 0.74 * shafts);
+          float shafts = (ray1 * 0.62 + ray2 * 0.38);
+          shafts = shafts * shafts;
+          float core = exp(-r * 7.0) * 1.12;
+          float corona = exp(-r * 2.9) * 0.40;
+          float rad1 = clamp(1.0 - r * 1.087, 0.0, 1.0);
+          float radial = rad1 * rad1 * (0.28 + 0.72 * shafts);
           float glow = (core + corona + radial * 0.58) * edgePow * uIntensity;
           if (glow <= 0.0005) discard;
           vec3 col = mix(uCol, vec3(1.0, 0.97, 0.90), clamp(core * 0.65, 0.0, 1.0));
