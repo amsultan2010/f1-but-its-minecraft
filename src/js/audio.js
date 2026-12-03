@@ -42,14 +42,46 @@ class Eng {
   }
   rnd(){ this.seed=(this.seed*1664525+1013904223)>>>0; return this.seed/4294967296; }
   build(era){
-    this.era=era; const e=ERA[era]; this.e=e;
+    this.era=era; const e=ERA[era] || ERA[0]; this.e=e;
     this.res=e.formants.map(([f,q,g])=>{ const r=new Res(Math.min(f, this.sr*0.45), q, this.sr); r.g=g; return r; });
     this.comb=new Float32Array(Math.max(2, Math.round(e.comb*this.sr/1000))); this.ci=0;
   }
-  setParams(d){ const era=d.era; Object.assign(this.p,d); if(era!==undefined && era!==this.era) this.build(era); }
+  triggerShift(dir, intensity){
+    const k = Math.max(0.25, Math.min(1.5, intensity || 1));
+    if (dir > 0) {
+      // Crisp upshift ignition cut (~28ms) followed by exhaust bark
+      this.shiftCut = Math.round(this.sr * 0.028);
+      this.shiftBark = 0.85 * k;
+    } else if (dir < 0) {
+      // Downshift overrun crackle cluster
+      this.pop = Math.max(this.pop, 0.75 * k);
+      this.crackleN = Math.max(this.crackleN, 3 + Math.floor(this.rnd() * 3));
+      this.crackleWait = Math.round(this.sr * (0.022 + this.rnd() * 0.025));
+    }
+  }
+  setParams(d){
+    const era=d.era;
+    const prevL = this.p.load;
+    Object.assign(this.p, d);
+    if (era !== undefined && era !== this.era) this.build(era);
+    if (d.shift) {
+      this.triggerShift(d.shift, d.shiftInt || 1);
+      this.p.shift = 0;
+    }
+    // Detect sudden throttle lift at high RPM -> overrun crackles + turbo wastegate flutter
+    const rn = this.s.rpm / Math.max(1000, this.p.rmax);
+    if (d.load !== undefined && prevL - d.load > 0.35 && rn > 0.45) {
+      if (this.e.turbo > 0 && this.s.boost > 0.35) this.bov = Math.min(1, this.s.boost);
+      if (this.crackleN === 0) {
+        this.crackleN = 2 + Math.floor(this.rnd() * 4);
+        this.crackleWait = Math.round(this.sr * (0.03 + this.rnd() * 0.04));
+      }
+    }
+    this.prevLoad = this.p.load;
+  }
   sample(){
     const p=this.p, s=this.s, e=this.e, sr=this.sr;
-    s.rpm += (p.rpm - s.rpm) * 0.004; s.load += (p.load - s.load) * 0.004; s.boost += (p.boost - s.boost) * 0.002;
+    s.rpm += (p.rpm - s.rpm) * 0.004; s.load += (p.load - s.load) * 0.004; s.boost += (p.boost - s.boost) * 0.0025;
     s.gwF += (p.gwF - s.gwF) * 0.01; s.gwA += (p.gwA - s.gwA) * 0.003; s.vol += (p.vol - s.vol) * 0.003; s.lp += (p.lp - s.lp) * 0.002;
     const load=s.load, nC=p.cyl, rn=s.rpm/p.rmax;
     // ---- combustion pulses (fractional timing, so the pitch is clean even at 1,300 Hz)
