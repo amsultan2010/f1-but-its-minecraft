@@ -119,6 +119,28 @@ const BIOME_RTX = {
     flare: 0.38,
     bloomMul: 1.04,
   },
+  arctic: {
+    mood: 'arctic',
+    sunWarm: [1.16, 1.00, 0.92],
+    skyBounce: [0.68, 0.88, 1.26],
+    groundBounce: [0.08, 0.10, 0.13],
+    hazeCol: 0xe6e0ee,
+    hazeAmt: 0.36,
+    emissive: 1.22,
+    specBoost: 1.15, // crisp specular glints on ice spikes & snow
+    sunMul: 1.18,
+    hemiMul: 1.10,
+    exposureMul: 1.00,
+    waterDeep: 0x0e4668,
+    waterShallow: 0x4ec8e4,
+    waterClarity: 0.72,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.48,
+    flare: 0.34,
+    bloomMul: 0.90,
+  },
 };
 
 const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
