@@ -979,10 +979,15 @@ const skid = (() => {
       const dx = x - px, dz = z - pz;
       if (dx * dx + dz * dz < 0.25) return;
       const hw = 0.17, i = n % MAX; n++;
-      pos.set([p[0] - rx * hw, p[1], p[2] - rz * hw, p[0] + rx * hw, p[1], p[2] + rz * hw, x + rx * hw, y, z + rz * hw, x - rx * hw, y, z - rz * hw], i * 12);
-      col.set([a, a, a, a], i * 4);
+      const o = i * 12, rxw = rx * hw, rzw = rz * hw;
+      pos[o] = px - rxw; pos[o + 1] = py; pos[o + 2] = pz - rzw;
+      pos[o + 3] = px + rxw; pos[o + 4] = py; pos[o + 5] = pz + rzw;
+      pos[o + 6] = x + rxw; pos[o + 7] = y; pos[o + 8] = z + rzw;
+      pos[o + 9] = x - rxw; pos[o + 10] = y; pos[o + 11] = z - rzw;
+      const c0 = i * 4;
+      col[c0] = col[c0 + 1] = col[c0 + 2] = col[c0 + 3] = a;
       g.attributes.position.needsUpdate = true; g.attributes.a.needsUpdate = true;
-      last[w] = [x, y, z];
+      lastX[w] = x; lastY[w] = y; lastZ[w] = z;
     },
   };
 })();
@@ -1072,8 +1077,9 @@ const weather = (() => {
   let kind = null;
   return {
     p,
+    active() { return !!kind; },
     set(k) {
-      kind = k; p.visible = !!k;
+      kind = k; p.visible = !!k && settings.particles;
       if (k === 'snow') { mat.color.setHex(0xffffff); mat.size = 0.15; mat.opacity = 0.9; }
       else if (k === 'ash') { mat.color.setHex(0x9a3a14); mat.size = 0.06; mat.opacity = 0.9; }
       else if (k === 'bubbles') { mat.color.setHex(0xd8fbff); mat.size = 0.09; mat.opacity = 0.6; }
@@ -1095,6 +1101,15 @@ const weather = (() => {
   };
 })();
 scene.add(weather.p);
+
+// Optional unified VFX manager from fx.js (sparks, voxel tyre smoke, skidmarks, biome weather)
+const vfx = typeof fx.createVFX === 'function' ? fx.createVFX({ quality: QUALITY[settings.q].key }) : null;
+if (vfx) {
+  scene.add(vfx.group);
+  smoke.pts.visible = false;
+  weather.p.visible = false;
+  skid.mesh.visible = false;
+}
 
 // ---------------------------------------------------------------- race flow
 const lap = { n: 0, start: 0, armed: false, prevS: null, last: null, valid: true, splits: [], bestSplits: null, off: 0, curS: 0 };
