@@ -346,7 +346,6 @@ export function buildStructure(world, st) {
       break;
     }
     case 'reef': {
-      // a large coral reef: several mounds of mixed coral blocks with branches
       const cs = [A.coral_pink, A.coral_yellow, A.coral_blue, A.coral_purple];
       for (let m = 0; m < 6; m++) {
         const mx = Math.round((h(m, 1, 9) - 0.5) * 16), mz = Math.round((h(m, 2, 9) - 0.5) * 16), R = 2 + h(m, 3, 9) * 2.5, ct = cs[Math.floor(h(m, 4, 9) * 4)];
@@ -374,7 +373,7 @@ export function buildStructure(world, st) {
         for (let x = -12; x <= 12; x++) for (let z = -12; z <= 12; z++) {
           const n = h(x, z, 0) * 1.6;
           if (x * x + z * z > (rr + n) * (rr + n)) continue;
-          put(x, y, z, y >= H - 1 ? A.snow : h(x, y, z) < 0.18 ? A.blue_ice : A.packed_ice);
+          put(x, y, z, y >= H - 1 ? A.snow : h(x, y, z) < 0.22 ? A.blue_ice : A.packed_ice);
         }
       }
       break;
@@ -396,10 +395,9 @@ export function buildStructure(world, st) {
       const H = 24 + Math.floor(st.r * 22);
       for (let y = -2; y < H; y++) {
         const w = Math.max(0, Math.round((1 - y / H) * 4.2));
-        for (let x = -w; x <= w; x++) for (let z = -w; z <= w; z++) if (x * x + z * z <= w * w + 0.5) put(x, y, z, h(x, z, y) < 0.08 ? A.glowstone : A.netherrack);
+        for (let x = -w; x <= w; x++) for (let z = -w; z <= w; z++) if (x * x + z * z <= w * w + 0.5) put(x, y, z, h(x, z, y) < 0.1 ? A.glowstone : A.netherrack);
       }
       for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) put(x, H, z, A.glowstone);
-      // lava fall pouring down one face
       const top = Math.floor(H * 0.75), side = Math.round((1 - top / H) * 4.2) + 1;
       const [fx, fz] = rot(0, side);
       for (let y = top; y >= -1; y--) put(fx, y, fz, A.lava);
