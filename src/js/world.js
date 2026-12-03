@@ -2573,11 +2573,11 @@ export class World {
       }
       const dl = Math.min(dist, dp * 1.35);
       const S = size / TILE_N;
-      // Extended ultra-far LOD transitions:
-      // S=1 (32m), S=2 (64m), S=4 (128m), S=8 (256m -> ~640m scenic horizon), S=16 (512m -> 1100m+ vista)
-      const splitMult = S >= 16 ? 1.25 : S >= 8 ? 1.05 : S >= 4 ? 0.92 : 0.85;
+      // Crisp mid-distance mountain & landmark LOD transitions:
+      // S=1 (32m), S=2 (64m), S=4 (128m -> ~310m detailed ridges), S=8 (256m -> ~740m vistas), S=16 (512m -> 1100m+ horizon)
+      const splitMult = S >= 16 ? 1.48 : S >= 8 ? 1.24 : S >= 4 ? 1.08 : 0.90;
       const tq = this.track.near(mx, mz, false), tdist = tq.d > 1e8 ? 1e9 : Math.max(0, tq.d - size * 0.71);
-      const nearTrack = this.noCorridor || S >= 16 || tdist < (S >= 8 ? size * 2.8 + 120 : size * 2.2 + 40);
+      const nearTrack = this.noCorridor || S >= 16 || tdist < (S >= 8 ? size * 3.8 + 180 : S >= 4 ? size * 2.8 + 90 : size * 2.2 + 45);
       if (S > 1 && dl < size * splitMult * detail && nearTrack) {
         const h = size / 2;
         visit(ox, oz, h); visit(ox + h, oz, h); visit(ox, oz + h, h); visit(ox + h, oz + h, h);
