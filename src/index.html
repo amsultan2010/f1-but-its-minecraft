@@ -596,10 +596,14 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
 #pause .mcb{width:100%}
 
 /* ---------- Responsive ---------- */
+@media (max-width:860px){
+  #trackLayout{grid-template-columns:1fr}
+  #trackShowcase{position:static;order:-1}
+  .scMapWrap{height:164px}
+}
 @media (max-width:760px){
   #logo{width:min(400px,calc(var(--aw,100vw) * 0.84))}
-  .tcard.featured{grid-column:span 1}
-  #trackList{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+  #trackList{grid-template-columns:1fr;gap:7px}
   .garageBody{grid-template-columns:1fr}
   #mapItem{width:118px;height:118px;padding:5px}
   #fpsBox{top:138px;font-size:14px}
