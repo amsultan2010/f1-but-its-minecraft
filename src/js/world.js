@@ -606,8 +606,8 @@ export class World {
     this.want = null;
     this.pool = null;
     this._uploadQueue = [];
-    this.uploadBudgetMs = 2.5;
-    this.maxUploadsPerFrame = 4;
+    this.uploadBudgetMs = 2.0;
+    this.maxUploadsPerFrame = 6;
     this._preloadCb = null;
     this._prevCx = null;
     this._prevCz = null;
@@ -2648,18 +2648,21 @@ export class World {
     for (let i = r0x; i <= r1x; i++) for (let j = r0z; j <= r1z; j++) visit(i * ROOT, j * ROOT, ROOT);
     // Drain finished worker tiles within per-frame upload budget (eliminates GPU upload lag spikes)
     const upBudget = budgetMs >= 20 ? budgetMs * 0.65 : this.uploadBudgetMs;
-    const upMax = budgetMs >= 20 ? 24 : this.maxUploadsPerFrame;
+    const upMax = budgetMs >= 20 ? 28 : this.maxUploadsPerFrame;
     this._drainUploads(upBudget, upMax);
     const todo = [];
     for (const [k, w] of want) if (!this.tiles.has(k)) todo.push([k, w]);
     todo.sort((a, b) => a[1].dist - b[1].dist);
     let pending;
     if (this.pool && this.pool.ok) {
-      // background builders: keep all workers saturated with the most urgent forward tiles
-      for (const [k, w] of todo) {
-        if (this.inflight.has(k)) continue;
-        if (!this.pool.request(this, k, w.ox, w.oz, w.S)) break;
-        this.inflight.add(k);
+      if (typeof this.pool.syncQueue === 'function') {
+        this.pool.syncQueue(this, todo);
+      } else {
+        for (const [k, w] of todo) {
+          if (this.inflight.has(k)) continue;
+          if (!this.pool.request(this, k, w.ox, w.oz, w.S)) break;
+          this.inflight.add(k);
+        }
       }
       pending = todo.length + this._uploadQueue.length;
     } else {
