@@ -292,8 +292,15 @@ export function makePbrTexture(img, A) {
     if (/ice/.test(n)) return [0.06, 0.6];
     if (n === 'glass') return [0.05, 0.3];
     if (n === 'amethyst' || n === 'amethyst_cluster') return [0.09, 1.9];
-    if (n === 'soul_lantern' || n === 'soul_fire') return [0.14, 1.2];
-    if (n === 'obsidian') return [0.12, 1.4];
+    if (n === 'soul_lantern' || n === 'soul_fire' || n === 'lantern' || n === 'sea_lantern') return [0.14, 1.2];
+    if (n === 'obsidian' || n === 'gilded_blackstone') return [0.16, 1.5];
+    if (n === 'blackstone' || n === 'magma') return [0.48, 1.8];
+    if (n === 'prismarine_bricks' || n === 'prismarine' || n === 'dark_prismarine') return [0.34, 1.5];
+    if (n === 'coral_red' || n === 'coral_pink' || n === 'coral_blue' || n === 'coral_yellow' || n === 'coral_purple') return [0.64, 1.9];
+    if (n === 'turtle_shell' || n === 'dolphin_skin' || n === 'clownfish') return [0.36, 1.0];
+    if (n === 'chest_front') return [0.54, 1.8];
+    if (n === 'chain') return [0.28, 1.4];
+    if (n === 'weeping_vines' || n === 'sea_pickle' || n === 'bubbles') return [0.46, 1.1];
     if (n === 'calcite') return [0.34, 1.1];
     if (n === 'sculk' || n === 'sculk_catalyst') return [0.42, 1.5];
     if (/deepslate|tuff/.test(n)) return [0.50, 1.7];
@@ -348,7 +355,7 @@ export const sharedUniforms = { uTime: { value: 0 }, uBump: { value: 0.7 }, uDee
 // highlights, sky reflections from the environment map, leaf translucency.
 export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, alphaTest: opts.alphaTest ?? 0.5, side: opts.side || THREE.FrontSide, metalness: 0, roughness: 0.7 });
-  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : [])];
+  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : []), ...(A.weeping_vines != null ? [A.weeping_vines] : []), ...(A.bubbles != null ? [A.bubbles] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
   const leafy = [...wave, A.leaves_o, A.jungleleaves_o, A.pine_needles_o, A.aspen_leaves_o, A.acacia_leaves_o, A.cherry_leaves_o, A.darkoak_leaves_o, ...plants];
   m.onBeforeCompile = (sh) => {
@@ -396,8 +403,28 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           normal = normalize((viewMatrix * vec4(pn, 0.0)).xyz);
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 1.85 : 2.6);
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.4 : 3.0);
+        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * vec3(1.12, 0.92, 0.66) * (uDeepDark > 0.5 ? 1.55 : 1.72);
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.4 : 3.2);
+        ${A.magma != null ? `if (abs(L - ${A.magma}.0) < 0.5) {
+          float crack = smoothstep(0.28, 0.72, texel.r - texel.b * 0.65);
+          float pulse = 0.86 + 0.18 * sin(uTime * 2.6 + vTUV.x * 4.0);
+          totalEmissiveRadiance += texel.rgb * crack * vec3(2.4, 1.45, 0.55) * pulse;
+        }` : ''}
+        ${A.lantern != null ? `if (abs(L - ${A.lantern}.0) < 0.5) {
+          float flame = smoothstep(0.30, 0.68, texel.r - texel.b * 0.45);
+          totalEmissiveRadiance += texel.rgb * flame * vec3(2.4, 1.75, 0.65);
+        }` : ''}
+        ${A.sea_lantern != null ? `if (abs(L - ${A.sea_lantern}.0) < 0.5) {
+          float core = smoothstep(0.58, 0.92, texel.g);
+          totalEmissiveRadiance += texel.rgb * (0.85 + core * 1.35) * vec3(0.75, 1.35, 1.42);
+        }` : ''}
+        ${A.sea_pickle != null ? `if (abs(L - ${A.sea_pickle}.0) < 0.5) {
+          float tip = smoothstep(0.52, 0.85, texel.g) * smoothstep(0.42, 0.80, texel.r);
+          totalEmissiveRadiance += texel.rgb * tip * vec3(1.65, 1.95, 0.75);
+        }` : ''}
+        ${A.bubbles != null ? `if (abs(L - ${A.bubbles}.0) < 0.5) {
+          totalEmissiveRadiance += texel.rgb * vec3(0.45, 0.82, 0.95) * 0.65;
+        }` : ''}
         ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5 || abs(L - ${A.sculk_catalyst}.0) < 0.5) {
           float cyanSpeck = smoothstep(0.16, 0.52, texel.b - texel.r * 0.85);
           totalEmissiveRadiance += texel.rgb * cyanSpeck * vec3(0.28, 1.35, 1.55) * (0.86 + 0.18 * sin(uTime * 2.2));
@@ -460,7 +487,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
 
 export function makeBlockMaterial(tex, A, opts = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: opts.alphaTest ?? 0.5, side: opts.side || THREE.FrontSide });
-  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : [])];
+  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : []), ...(A.weeping_vines != null ? [A.weeping_vines] : []), ...(A.bubbles != null ? [A.bubbles] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tArr = { value: tex };
@@ -489,8 +516,24 @@ export function makeBlockMaterial(tex, A, opts = {}) {
         vec4 texel = textureGrad(tArr, vec3(fract(vTUV), L), dFdx(vTUV), dFdy(vTUV));
         diffuseColor *= texel;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 1.65 : 2.3);
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.1 : 2.7);
+        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * vec3(1.10, 0.90, 0.65) * (uDeepDark > 0.5 ? 1.45 : 1.60);
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.1 : 2.8);
+        ${A.magma != null ? `if (abs(L - ${A.magma}.0) < 0.5) {
+          float crack = smoothstep(0.28, 0.72, texel.r - texel.b * 0.65);
+          totalEmissiveRadiance += texel.rgb * crack * vec3(2.2, 1.35, 0.50);
+        }` : ''}
+        ${A.lantern != null ? `if (abs(L - ${A.lantern}.0) < 0.5) {
+          float flame = smoothstep(0.30, 0.68, texel.r - texel.b * 0.45);
+          totalEmissiveRadiance += texel.rgb * flame * vec3(2.2, 1.65, 0.60);
+        }` : ''}
+        ${A.sea_lantern != null ? `if (abs(L - ${A.sea_lantern}.0) < 0.5) {
+          float core = smoothstep(0.58, 0.92, texel.g);
+          totalEmissiveRadiance += texel.rgb * (0.75 + core * 1.2) * vec3(0.72, 1.28, 1.35);
+        }` : ''}
+        ${A.sea_pickle != null ? `if (abs(L - ${A.sea_pickle}.0) < 0.5) {
+          float tip = smoothstep(0.52, 0.85, texel.g) * smoothstep(0.42, 0.80, texel.r);
+          totalEmissiveRadiance += texel.rgb * tip * vec3(1.5, 1.8, 0.7);
+        }` : ''}
         ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5 || abs(L - ${A.sculk_catalyst}.0) < 0.5) {
           float cyanSpeck = smoothstep(0.16, 0.52, texel.b - texel.r * 0.85);
           totalEmissiveRadiance += texel.rgb * cyanSpeck * vec3(0.28, 1.25, 1.45) * (0.86 + 0.18 * sin(uTime * 2.2));
@@ -595,6 +638,7 @@ export class World {
     this.noise3 = new Simplex(biome.seed + 2000);
     this.water = biome.water; this.lava = biome.lava ?? -999;
     this.hw = (biome.width || TRACK_WIDTH) / 2;   // half width of the road
+    this.roadY = 0.048;                            // rendered asphalt ribbon height above track centerline H
     this.flat = this.hw + 5;                       // max half width of the smooth (exact-height) zone
     if (biome.sea) this._coastSetup(biome);
     this.track = new Track(trackPts);
@@ -616,6 +660,8 @@ export class World {
     this.structGrid = { desert: 125, jungle: 120, taiga: 130, nether: 112, arctic: 118, shore: 74, plains: 140, darkforest: 120, cherry: 112, peaks: 125, ocean: 84, badlands: 118, meadow: 135, deepdark: 108 }[this.st] ?? 130;
     this.structCache = new Map();
     this._structVoxKeys = [];
+    this._fixedStructs = null;
+    if (this.st === 'shore') this._setupCoastLandmarks();
     this.inflight = new Set();
     this.voxTreeMaxS = 2;   // real voxel trees out to the 64 m tiles, so trees never visibly swap
     this.floraDensity = 1.0;
@@ -1121,6 +1167,27 @@ export class World {
     }
     this.coastF = { f, G, x0, z0, W, H };
   }
+  // Monaco deterministic harbor landmarks: EXACTLY ONE iconic lighthouse on the harbor headland
+  // and a small curated handful of 6 well-spaced sailboats/yachts across the scenic bay.
+  _setupCoastLandmarks() {
+    const G = this.structGrid;
+    const map = this._fixedStructs = new Map();
+    const place = (type, x, z, dir, r) => {
+      const gx = Math.floor(x / G), gz = Math.floor(z / G);
+      const c = this.column(x, z);
+      const y = type === 'sailboat' ? Math.floor(this.water) : Math.floor(c.h);
+      map.set(gx + ',' + gz, { type, x, z, y, r, dir, key: gx + ',' + gz, fixed: true });
+    };
+    // 1 iconic lighthouse on Monaco's prominent harbor headland point (visible across the whole bay!)
+    place('lighthouse', 110, 615, 0, 0.5);
+    // 6 well-spaced sailboats/yachts across the harbor bay (open, scenic Mediterranean water!)
+    place('sailboat', -142, 165, 1, 0.2);
+    place('sailboat', -132, 355, 0, 0.5);
+    place('sailboat', 24, 198, 0, 0.7);
+    place('sailboat', 68, 398, 1, 0.3);
+    place('sailboat', 222, 265, 0, 0.8);
+    place('sailboat', 368, 128, 1, 0.4);
+  }
   inland(x, z) {
     const c = this.coastF, fx = clamp((x - c.x0) / c.G, 0, c.W - 1.001), fz = clamp((z - c.z0) / c.G, 0, c.H - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, f = c.f, W = c.W;
@@ -1210,14 +1277,60 @@ export class World {
       }
     return out;
   }
+  // Las Vegas 5-Zone Authentic Minecraft Nether (~6.8 km lap):
+  //   1. fortress (26%: u >= 0.90 || u < 0.16) — Nether Fortress & Bastion Bridges over glowing lava seas
+  //   2. crimson  (22%: 0.16..0.38)            — Dense Crimson Forest, shroomlights, weeping vines & lava curtains
+  //   3. warped   (24%: 0.38..0.62)            — Vivid Cyan Warped Forest contrasting with Crimson across glowing lava lake!
+  //   4. basalt   (18%: 0.62..0.80)            — Basalt Deltas, jagged blackstone columns & magma-rimmed lava pools
+  //   5. soul     (10%: 0.80..0.90)            — Soul Sand Valley, bone fossils & flickering blue soul-fire braziers
+  netherZone(s) {
+    if (this.st !== 'nether') return 'crimson';
+    const N = this.track ? this.track.N : 6826;
+    const u = (((s % N) + N) % N) / N;
+    if (u >= 0.90 || u < 0.16) return 'fortress';
+    if (u < 0.38) return 'crimson';
+    if (u < 0.62) return 'warped';
+    if (u < 0.80) return 'basalt';
+    return 'soul';
+  }
   netherRegion(x, z) {
-    const v = this.noise3.fbm(x / 420 + 9, z / 420 - 4, 3);
-    if (v > 0.22) return 'crimson';
-    if (v < -0.25) return 'warped';
-    const s2 = this.noise2.n2(x / 34, z / 34);
-    if (s2 > 0.45) return 'soul';
-    if (s2 < -0.5) return 'basalt';
-    return 'rack';
+    if (this.st !== 'nether' || !this.track) {
+      const v = this.noise3.fbm(x / 420 + 9, z / 420 - 4, 3);
+      if (v > 0.22) return 'crimson';
+      if (v < -0.25) return 'warped';
+      return 'rack';
+    }
+    const q = this.track.near(x + 0.5, z + 0.5, false);
+    const warp = this.noise3.fbm(x / 220 + 5, z / 220 - 3, 2) * 140;
+    const N = this.track.N;
+    const s = q.d < 1e8 ? q.s + warp : (x * 2 + z * 3);
+    const u = (((s % N) + N) % N) / N;
+    if (u >= 0.90 || u < 0.16) {
+      // Fortress & Bastion zone: dark blackstone/nether-brick stronghold fringed by Crimson cliffs
+      return this.noise2.n2(x / 70, z / 70) > 0.28 ? 'crimson' : 'fortress';
+    }
+    if (u < 0.38) return 'crimson';
+    if (u < 0.62) {
+      // Iconic dual-coast lava lake contrast: cyan Warped Forest on one shore, scarlet Crimson Forest across the lava lake!
+      if (u < 0.54 && q.d < 1e8 && q.lat < -14 + 22 * this.noise2.n2(x / 95, z / 95)) return 'crimson';
+      return 'warped';
+    }
+    if (u < 0.80) return 'basalt';
+    return 'soul';
+  }
+  // Miami 4-Zone Authentic Minecraft Ocean Biomes (~5.9 km lap beneath sunlit ocean surface at y=72):
+  //   1. coral_reef     (36%: u >= 0.88 || u < 0.24) — Warm Ocean sprawling multi-color branching coral reefs & turtles/fish
+  //   2. ruins          (24%: 0.24..0.48)            — Sunken sandstone/stone-brick ocean ruins, chests & reef arches
+  //   3. kelp_shipwreck (24%: 0.48..0.72)            — Lush towering kelp forests, sunken shipwrecks & dolphins
+  //   4. monument_deep  (16%: 0.72..0.88)            — Prismarine Ocean Monument, deep rock stacks & magma bubble vents
+  oceanZone(s) {
+    if (this.st !== 'ocean') return 'coral_reef';
+    const N = this.track ? this.track.N : 5933;
+    const u = (((s % N) + N) % N) / N;
+    if (u >= 0.88 || u < 0.24) return 'coral_reef';
+    if (u < 0.48) return 'ruins';
+    if (u < 0.72) return 'kelp_shipwreck';
+    return 'monument_deep';
   }
   // Jeddah 7-Zone Grand Subterranean Circuit (~6.07 km lap):
   //   1. ancient_city        (18%: u >= 0.90 || u < 0.08) — Warden Portal Arch + Ancient City Ruins + Sculk
@@ -1279,9 +1392,72 @@ export class World {
     }
     return { d: Math.sqrt(bestD2), s: bestI };
   }
-  // Clean underground floor-biome minimap sampler for Jeddah/cave worlds (returns null for surface worlds).
-  // Samples smooth cavern floor biome palette & gentle terraced elevation contours — NEVER noisy ceiling static!
+  // Clean floor-biome minimap sampler for Jeddah (cave), Las Vegas (nether), and Miami (ocean).
+  // Samples smooth biome palettes & elevation contours — NEVER noisy ceiling static!
   minimapSample(x, z) {
+    if (this.st === 'nether') {
+      const q = this.track.near(x + 0.5, z + 0.5, false);
+      let d = q.d, s = q.s;
+      if (d > 1e8) { const co = this._nearestTrackCoarse(x, z); d = co.d; s = co.s; }
+      const c = this.column(Math.floor(x), Math.floor(z));
+      const kind = d < this.hw ? 1 : d < this.hw + 3.5 ? 2 : 0;
+      const outerFade = smoothstep(140, 620, d);
+      if (c.fluid === 2) {
+        // Bright glowing orange-gold lava sea
+        const gl = 0.92 + 0.10 * this.noise3.n2(x / 36, z / 36);
+        const f = lerp(1.0, 0.72, outerFade);
+        return { r: clamp(Math.round(244 * gl * f), 10, 255), g: clamp(Math.round(112 * gl * f), 10, 255), b: clamp(Math.round(22 * gl * f), 8, 255), h: this.lava, fluid: 2, kind, zone: 'lava' };
+      }
+      const reg = this.netherRegion(x, z);
+      const n2 = this.noise2.n2(x / 55, z / 55);
+      let r, g, b;
+      if (reg === 'crimson') { r = lerp(132, 186, 0.5 + 0.5 * n2); g = lerp(24, 38, 0.5 + 0.5 * n2); b = lerp(32, 46, 0.5 + 0.5 * n2); }
+      else if (reg === 'warped') { r = lerp(18, 34, 0.5 + 0.5 * n2); g = lerp(136, 186, 0.5 + 0.5 * n2); b = lerp(132, 174, 0.5 + 0.5 * n2); }
+      else if (reg === 'fortress') { r = lerp(46, 72, 0.5 + 0.5 * n2); g = lerp(34, 48, 0.5 + 0.5 * n2); b = lerp(48, 66, 0.5 + 0.5 * n2); if (n2 > 0.62) { r = 198; g = 148; b = 46; } }
+      else if (reg === 'soul') { r = lerp(74, 102, 0.5 + 0.5 * n2); g = lerp(58, 82, 0.5 + 0.5 * n2); b = lerp(52, 74, 0.5 + 0.5 * n2); if (n2 > 0.55) { r = 46; g = 196; b = 216; } }
+      else { r = lerp(58, 86, 0.5 + 0.5 * n2); g = lerp(54, 78, 0.5 + 0.5 * n2); b = lerp(66, 92, 0.5 + 0.5 * n2); }
+      const lit = lerp(1.08, 0.54, outerFade);
+      return { r: clamp(Math.round(r * lit), 8, 255), g: clamp(Math.round(g * lit), 8, 255), b: clamp(Math.round(b * lit), 8, 255), h: c.h, fluid: 0, kind, zone: reg };
+    }
+    if (this.st === 'ocean') {
+      const q = this.track.near(x + 0.5, z + 0.5, false);
+      let d = q.d, s = q.s;
+      if (d > 1e8) { const co = this._nearestTrackCoarse(x, z); d = co.d; s = co.s; }
+      const n1 = this.noise.fbm(x / 180, z / 180, 2);
+      const n2 = this.noise2.fbm(x / 85 + 3.7, z / 85 - 2.9, 2);
+      const n3 = this.noise3.n2(x / 32, z / 32);
+      const sWarp = s + smoothstep(30, 180, d) * 160 * n1;
+      const oz = this.oceanZone(sWarp);
+      const outerFade = smoothstep(130, 560, d);
+      const kind = d < this.hw ? 1 : d < this.hw + 3.5 ? 2 : 0;
+      const h = this.B.base + 5 * n1;
+      let r, g, b;
+      if (oz === 'coral_reef') {
+        // Sunlit warm turquoise sand dotted with colorful pink, blue, purple, yellow & red coral reef clusters!
+        if (n2 > 0.14) {
+          const ci = Math.floor(hash2(Math.floor(x / 18), Math.floor(z / 18), 67) * 5);
+          const pal = [[232, 92, 168], [52, 134, 244], [242, 206, 56], [174, 82, 224], [228, 64, 72]];
+          [r, g, b] = pal[ci];
+        } else {
+          r = lerp(32, 98, 0.5 + 0.5 * n3); g = lerp(152, 206, 0.5 + 0.5 * n3); b = lerp(188, 214, 0.5 + 0.5 * n3);
+        }
+      } else if (oz === 'ruins') {
+        // Warm sunlit sandstone ruins & coral shoals
+        if (n2 > 0.22) { r = 198; g = 182; b = 136; }
+        else if (n2 < -0.18) { r = 216; g = 96; b = 166; }
+        else { r = 38; g = 148; b = 184; }
+      } else if (oz === 'kelp_shipwreck') {
+        // Lush emerald kelp forest beds over sunlit azure ocean
+        const kelp = smoothstep(-0.1, 0.35, n2);
+        r = lerp(24, 38, kelp); g = lerp(124, 168, kelp); b = lerp(168, 112, kelp);
+      } else {
+        // Deep sapphire ocean trench + glowing teal prismarine monument highlights
+        if (n2 > 0.26) { r = 74; g = 212; b = 204; }
+        else { r = lerp(14, 26, 0.5 + 0.5 * n3); g = lerp(66, 108, 0.5 + 0.5 * n3); b = lerp(126, 168, 0.5 + 0.5 * n3); }
+      }
+      const lit = lerp(1.06, 0.58, outerFade);
+      return { r: clamp(Math.round(r * lit), 8, 255), g: clamp(Math.round(g * lit), 8, 255), b: clamp(Math.round(b * lit), 8, 255), h, fluid: 0, kind, zone: oz };
+    }
     if (!this.isCave) return null;
     const q = this.track.near(x + 0.5, z + 0.5, false);
     let d = q.d, s = q.s;
@@ -1360,6 +1536,7 @@ export class World {
   terrainRaw(x, z, d) {
     const n = this.noise, n2 = this.noise2, n3 = this.noise3, B = this.B, b = B.base;
     const away = smoothstep(28, 210, d);
+    const nearSide = smoothstep(this.hw + 11, this.hw + 26, d);
     const wx = x + 55 * n3.n2(x / 340 + 7.1, z / 340 - 3.3), wz = z + 55 * n3.n2(x / 340 - 11.7, z / 340 + 5.9);
     let h;
     switch (this.st) {
@@ -1368,19 +1545,24 @@ export class World {
         const mask = smoothstep(-0.55, 0.15, n2.fbm(x / 1500 + 3, z / 1500, 3));
         const mount = 190 * Math.pow(n.ridge(wx / 600, wz / 600, 5), 2.1) * mask * (0.15 + 0.85 * away);
         h = b + hills + mount;
-        const rv = Math.abs(n2.n2(wx / 900, wz / 900));
-        const river = (1 - smoothstep(0.02, 0.07, rv)) * (0.3 + 0.7 * away);
-        h = lerp(h, this.water - 4, river * smoothstep(this.water - 6, this.water + 30, h));
+        const rv = Math.abs(n2.n2(wx / 720, wz / 720));
+        const river = (1 - smoothstep(0.025, 0.08, rv)) * nearSide;
+        const lake = smoothstep(0.28, 0.44, n2.fbm(wx / 240, wz / 240, 2)) * nearSide * (1 - smoothstep(130, 260, d));
+        const wb = Math.max(river, lake);
+        h = lerp(h, this.water - 5, wb * smoothstep(this.water - 6, this.water + 34, h));
         break;
       }
       case 'jungle': {
-        const hills = 34 * n.fbm(wx / 380, wz / 380, 4) + 14 * n.fbm(wx / 120, wz / 120, 3) + 4 * n.fbm(wx / 40, wz / 40, 2);
+        const hills = 30 * n.fbm(wx / 380, wz / 380, 4) + 12 * n.fbm(wx / 120, wz / 120, 3) + 4 * n.fbm(wx / 40, wz / 40, 2);
         const kmask = smoothstep(0.0, 0.45, n2.fbm(x / 800, z / 800, 2));
         const karst = 85 * Math.pow(n.ridge(wx / 170, wz / 170, 3), 4) * kmask * (0.2 + 0.8 * away);
         h = b + hills + karst;
-        const rv = Math.abs(n2.n2(wx / 700, wz / 700));
-        const river = (1 - smoothstep(0.03, 0.09, rv));
-        h = lerp(h, this.water - 5, river * 0.95);
+        // Interlagos ("between the lakes"): shimmering tropical lagoons & winding emerald rainforest rivers right beside the circuit
+        const rv = Math.abs(n2.n2(wx / 620, wz / 620));
+        const river = (1 - smoothstep(0.025, 0.085, rv)) * nearSide;
+        const lagoon = smoothstep(0.20, 0.36, n2.fbm(wx / 220, wz / 220, 2)) * nearSide;
+        const wb = Math.max(river, lagoon);
+        h = lerp(h, this.water - 5.5, wb * 0.96);
         break;
       }
       case 'desert': {
@@ -1389,12 +1571,15 @@ export class World {
         let mesa = smoothstep(0.12, 0.2, m) * (34 + 22 * n.fbm(x / 170, z / 170, 2));
         mesa = Math.floor(mesa / 6) * 6 + smoothstep(0, 1, (mesa % 6) / 6) * 0.0;
         h = b + dunes + mesa * (0.1 + 0.9 * away);
+        // Shimmering desert oasis lagoons nestled between dunes near the circuit
+        const oasis = smoothstep(0.28, 0.44, n2.fbm(wx / 200 + 3.1, wz / 200 - 2.4, 2)) * nearSide * (1 - smoothstep(0.06, 0.15, m));
+        h = lerp(h, this.water - 4.2, oasis);
         break;
       }
       case 'arctic': {
         const land = b + 4 + 14 * n.fbm(wx / 300, wz / 300, 4) + 4 * n.fbm(wx / 60, wz / 60, 2);
         const lake = b - 9 + 3 * n.fbm(wx / 90, wz / 90, 3);
-        const island = 1 - smoothstep(70, 210, d + 60 * n2.n2(x / 300, z / 300));
+        const island = 1 - smoothstep(42, 130, d + 48 * n2.n2(x / 260, z / 260));
         const mask = smoothstep(-0.1, 0.4, n2.fbm(x / 1300, z / 1300, 3));
         const mount = 170 * Math.pow(n.ridge(wx / 520, wz / 520, 5), 2.5) * mask * smoothstep(260, 620, d);
         h = lerp(lake, land, island) + mount;
@@ -1412,10 +1597,11 @@ export class World {
         break;
       }
       case 'darkforest': {
-        // flat royal-park ground under a closed canopy, a few ponds
+        // royal-park ground with tranquil woodland lakes & clearings beside the circuit
         h = b + 4 * n.fbm(wx / 520, wz / 520, 3) + 2 * n.fbm(wx / 120, wz / 120, 2) + 30 * Math.pow(n.ridge(wx / 900, wz / 900, 3), 2.5) * smoothstep(300, 800, d);
-        const pond = smoothstep(0.42, 0.55, n2.fbm(x / 160, z / 160, 2)) * smoothstep(40, 90, d);
-        h = lerp(h, this.water - 3, pond);
+        const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 185, wz / 185, 2)) * nearSide;
+        const stream = (1 - smoothstep(0.02, 0.065, Math.abs(n3.n2(wx / 680, wz / 680)))) * nearSide;
+        h = lerp(h, this.water - 4.2, Math.max(pond, stream));
         break;
       }
       case 'cherry': {
@@ -1423,25 +1609,35 @@ export class World {
         const mask = smoothstep(-0.4, 0.2, n2.fbm(x / 1300, z / 1300, 3));
         const mount = 150 * Math.pow(n.ridge(wx / 560, wz / 560, 5), 2.2) * mask * (0.1 + 0.9 * away);
         h = b + hills + mount;
-        const rv = Math.abs(n2.n2(wx / 800, wz / 800));
-        h = lerp(h, this.water - 3, (1 - smoothstep(0.02, 0.06, rv)) * smoothstep(50, 120, d));
+        const cr = this.track && this.track.cross;
+        const awayCross = cr ? smoothstep(65, 110, Math.hypot(x - cr.x, z - cr.z)) : 1;
+        const rv = Math.abs(n2.n2(wx / 720, wz / 720));
+        const river = (1 - smoothstep(0.025, 0.075, rv)) * nearSide * awayCross;
+        const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 210, wz / 210, 2)) * nearSide * awayCross * (1 - smoothstep(120, 240, d));
+        h = lerp(h, this.water - 4.5, Math.max(river, pond));
         break;
       }
       case 'peaks': {
-        // a high plateau ringed by jagged, snow-capped peaks that rise right behind the verge
+        // a high plateau ringed by jagged, snow-capped peaks + crystal glacial alpine lakes in the valley beside the track
         const plat = b + 5 * n.fbm(wx / 400, wz / 400, 3) + 3 * n.fbm(wx / 110, wz / 110, 2);
         const big = 300 * Math.pow(n.ridge(wx / 420, wz / 420, 5), 1.9) * smoothstep(70, 420, d);
         const jag = 90 * Math.pow(n.ridge(wx / 150, wz / 150, 3), 3) * smoothstep(60, 240, d);
         h = plat + big + jag;
+        const alpineLake = smoothstep(0.26, 0.42, n2.fbm(wx / 210 + 4.2, wz / 210 - 1.7, 2)) * nearSide * (1 - smoothstep(115, 220, d));
+        h = lerp(h, this.water - 5.5, alpineLake);
         break;
       }
       case 'ocean': {
-        // sea floor: sand ripples, reef mounds and deep ravines away from the road
-        const rip = 1.2 * Math.pow(n.ridge(x / 14, z / 34, 2), 2);
-        const reef = 14 * Math.pow(Math.max(0, n2.fbm(wx / 110, wz / 110, 3)), 1.5) * (0.3 + 0.7 * away);
-        const rv = Math.abs(n3.n2(wx / 520, wz / 520));
-        const ravine = (1 - smoothstep(0.02, 0.07, rv)) * 26 * smoothstep(40, 120, d);
-        h = b + 6 * n.fbm(wx / 300, wz / 300, 3) + 3 * n.fbm(wx / 70, wz / 70, 2) + rip + reef - ravine + 60 * Math.pow(n.ridge(wx / 700, wz / 700, 4), 3) * smoothstep(250, 700, d);
+        // Multi-biome sunlit sea floor: gently undulating coral-reef sand shoals, sandstone ruin terraces,
+        // lush kelp valleys, and dramatic deep-ocean trenches & layered rock stacks!
+        const rip = 1.1 * Math.pow(n.ridge(x / 14, z / 34, 2), 2);
+        const reef = 11 * Math.pow(Math.max(0, n2.fbm(wx / 95, wz / 95, 3)), 1.4) * (0.25 + 0.75 * nearSide);
+        const rv = Math.abs(n3.n2(wx / 460, wz / 460));
+        const ravine = (1 - smoothstep(0.02, 0.08, rv)) * 18 * nearSide;
+        const outerStack = 34 * Math.pow(n.ridge(wx / 340, wz / 340, 4), 2.6) * smoothstep(90, 320, d);
+        h = b + 4.5 * n.fbm(wx / 280, wz / 280, 3) + 2.4 * n.fbm(wx / 72, wz / 72, 2) + rip + reef - ravine + outerStack;
+        // Never breach the ocean ceiling at y = 72
+        h = Math.min(h, this.water - 5);
         break;
       }
       case 'badlands': {
@@ -1461,22 +1657,42 @@ export class World {
         const mask = smoothstep(-0.55, 0.15, n2.fbm(x / 1500 + 3, z / 1500, 3));
         const mount = 200 * Math.pow(n.ridge(wx / 600, wz / 600, 5), 2.1) * mask * (0.12 + 0.88 * away);
         h = b + hills + mount;
+        // Sparkling Styrian alpine lakes & mountain brooks right beside the meadow slopes
+        const rv = Math.abs(n2.n2(wx / 700, wz / 700));
+        const brook = (1 - smoothstep(0.025, 0.085, rv)) * nearSide;
+        const lake = smoothstep(0.22, 0.38, n2.fbm(wx / 220 - 2.3, wz / 220 + 5.1, 2)) * nearSide * (1 - smoothstep(130, 260, d));
+        h = lerp(h, this.water - 5, Math.max(brook, lake) * smoothstep(this.water - 6, this.water + 34, h));
         break;
       }
       case 'plains': {
-        // gently rolling English countryside with a few low ridges far off
+        // gently rolling English countryside with winding streams & scenic wildflower ponds near the track
         const roll = 7 * n.fbm(wx / 650, wz / 650, 3) + 3 * n.fbm(wx / 180, wz / 180, 2);
         const ridge = 60 * Math.pow(n.ridge(wx / 900, wz / 900, 4), 2.4) * smoothstep(380, 900, d);
         h = b + roll + ridge;
-        const rv = Math.abs(n2.n2(wx / 1100, wz / 1100));
-        h = lerp(h, this.water - 3, (1 - smoothstep(0.015, 0.05, rv)) * smoothstep(60, 140, d));
+        const rv = Math.abs(n2.n2(wx / 760, wz / 760));
+        const stream = (1 - smoothstep(0.02, 0.07, rv)) * nearSide;
+        const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 215 + 1.9, wz / 215 - 3.7, 2)) * nearSide;
+        h = lerp(h, this.water - 4.2, Math.max(stream, pond));
         break;
       }
       case 'nether': {
-        const hills = 40 * n.fbm(wx / 420, wz / 420, 4) + 16 * n.fbm(wx / 130, wz / 130, 3) + 6 * n.fbm(wx / 45, wz / 45, 2);
-        const peaks = 95 * Math.pow(n.ridge(wx / 260, wz / 260, 4), 3) * (0.2 + 0.8 * away);
-        const sea = smoothstep(-0.1, 0.3, n2.fbm(x / 520, z / 520, 3)) * away;
-        h = b + hills + peaks - sea * 48;
+        // Dramatic multi-biome Nether terrain: expansive glowing lava seas right beside the circuit,
+        // stepped Crimson & Warped nylium cliffs, Bastion ridges, and jagged Basalt Deltas!
+        const hills = 24 * n.fbm(wx / 360, wz / 360, 4) + 12 * n.fbm(wx / 120, wz / 120, 3) + 4 * n.fbm(wx / 42, wz / 42, 2);
+        const peaks = 62 * Math.pow(n.ridge(wx / 220, wz / 220, 4), 2.5) * smoothstep(55, 220, d);
+        const reg = this.netherRegion(x, z);
+        // Sculpt expansive glowing lava seas cleanly starting right past the safe circuit shoulder (hw + 11..26m)
+        const seaNoise = n2.fbm(wx / 240, wz / 240, 3);
+        const seaBias = reg === 'fortress' ? 0.14 : reg === 'warped' ? 0.10 : reg === 'basalt' ? 0.08 : -0.04;
+        const lavaSea = smoothstep(0.08 - seaBias, 0.34 - seaBias, seaNoise) * nearSide;
+        // Also carve a dramatic river-like lava channel hugging one side of the track in fortress & dual-coast warped/crimson zones
+        const rv = Math.abs(n3.n2(wx / 460, wz / 460));
+        const lavaChan = (1 - smoothstep(0.025, 0.10, rv)) * nearSide;
+        const lavaMask = Math.max(lavaSea, lavaChan);
+        // Outer vaulted cavern walls rise sharply beyond 85m so the Nether feels cavernous and monumental
+        const outerWall = smoothstep(78, 165, d) * (36 + 22 * n.ridge(wx / 140, wz / 140, 3));
+        h = b + hills + peaks + outerWall;
+        h = lerp(h, this.lava - 5.5, lavaMask * 0.96);
         break;
       }
       case 'deepdark': {
@@ -1659,12 +1875,35 @@ export class World {
       }
       case 'nether': {
         const reg = this.netherRegion(x, z);
+        const r = hash2(x, z, 68);
+        const blkT = A.blackstone ?? A.basalt;
+        const gildT = A.gilded_blackstone ?? blkT;
+        const magT = A.magma ?? A.netherrack;
         c.sub = A.netherrack; c.deep = A.netherrack; c.sideTop = A.netherrack;
-        if (reg === 'crimson') c.top = A.crimson_nylium;
-        else if (reg === 'warped') c.top = A.warped_nylium;
-        else if (reg === 'soul') { c.top = A.nether_sand; c.sideTop = A.soul_soil; c.sub = A.soul_soil; }
-        else if (reg === 'basalt') { c.top = A.basalt_top; c.sideTop = A.basalt; c.sub = A.basalt; }
-        else c.top = A.netherrack;
+        // Glowing cracked magma & dark blackstone shorelines rimming the lava seas!
+        if (H <= this.lava + 2 && c.kind === 0) {
+          c.top = r < 0.42 ? magT : r < 0.78 ? blkT : A.basalt_top;
+          c.sideTop = blkT; c.sub = A.basalt; c.deep = A.obsidian;
+          break;
+        }
+        if (reg === 'crimson') {
+          c.top = r < 0.82 ? A.crimson_nylium : A.netherrack;
+          c.sideTop = A.netherrack;
+        } else if (reg === 'warped') {
+          c.top = r < 0.84 ? A.warped_nylium : A.netherrack;
+          c.sideTop = A.netherrack; c.sub = A.netherrack;
+        } else if (reg === 'fortress') {
+          c.top = r < 0.46 ? blkT : r < 0.78 ? A.nether_brick : r < 0.88 ? gildT : A.crimson_nylium;
+          c.sideTop = blkT; c.sub = blkT; c.deep = A.obsidian;
+        } else if (reg === 'soul') {
+          c.top = r < 0.62 ? A.nether_sand : A.soul_soil;
+          c.sideTop = A.soul_soil; c.sub = A.soul_soil; c.deep = A.basalt;
+        } else if (reg === 'basalt') {
+          c.top = r < 0.48 ? A.basalt_top : r < 0.82 ? blkT : magT;
+          c.sideTop = A.basalt; c.sub = blkT; c.deep = A.obsidian;
+        } else {
+          c.top = A.netherrack;
+        }
         break;
       }
       case 'shore': {
@@ -1708,11 +1947,44 @@ export class World {
         break;
       }
       case 'ocean': {
-        const reef = this.noise2.fbm(x / 110, z / 110, 3), r = hash2(x, z, 66);
-        if (reef > 0.12 && this.noise3.n2(x / 7, z / 7) > -0.3) { const cs = [A.coral_pink, A.coral_yellow, A.coral_blue, A.coral_purple]; c.top = cs[Math.floor(hash2(Math.floor(x / 4), Math.floor(z / 4), 67) * 4)]; c.sideTop = c.top; c.sub = A.sand; c.deep = A.stone; break; }
-        const pv = this.noise3.n2(x / 23 + 5, z / 23);
-        c.top = pv > 0.45 ? A.gravel : pv < -0.6 ? A.clay : r < 0.04 ? A.silver_sand : A.sand; c.sideTop = c.top === A.clay ? A.clay : A.sand; c.sub = A.sand; c.deep = A.stone;
-        break;
+        const oz = this.oceanZone(c.s);
+        const reef = this.noise2.fbm(x / 85, z / 85, 3), r = hash2(x, z, 66);
+        const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
+        const pbT = A.prismarine_bricks ?? A.prismarine;
+        const magT = A.magma ?? A.obsidian;
+        if (oz === 'coral_reef') {
+          if (reef > 0.04 && this.noise3.n2(x / 7, z / 7) > -0.25) {
+            c.top = cs[Math.floor(hash2(Math.floor(x / 3), Math.floor(z / 3), 67) * 5)];
+            c.sideTop = c.top; c.sub = A.sand; c.deep = A.sandstone; break;
+          }
+          c.top = r < 0.14 ? A.silver_sand : A.sand; c.sideTop = A.sand; c.sub = A.sand; c.deep = A.sandstone; break;
+        }
+        if (oz === 'ruins') {
+          if (reef > 0.18) {
+            c.top = r < 0.55 ? A.sandstone : r < 0.85 ? A.stone_brick : A.sandstone_block;
+            c.sideTop = A.sandstone; c.sub = A.sandstone; c.deep = A.stone; break;
+          }
+          if (reef < -0.14 && this.noise3.n2(x / 7, z / 7) > -0.2) {
+            c.top = cs[Math.floor(hash2(Math.floor(x / 3), Math.floor(z / 3), 67) * 5)];
+            c.sideTop = c.top; c.sub = A.sand; c.deep = A.stone; break;
+          }
+          c.top = r < 0.16 ? A.silver_sand : A.sand; c.sideTop = A.sand; c.sub = A.sand; c.deep = A.sandstone; break;
+        }
+        if (oz === 'kelp_shipwreck') {
+          const pv = this.noise3.n2(x / 20 + 5, z / 20);
+          c.top = pv > 0.36 ? A.gravel : pv < -0.45 ? A.clay : A.sand;
+          c.sideTop = c.top; c.sub = A.sand; c.deep = A.stone; break;
+        }
+        // monument_deep: deep ocean stone/prismarine floor with glowing hydrothermal magma vents in trenches!
+        if (H < b - 4 && this.noise3.n2(x / 8, z / 8) > 0.48) {
+          c.top = r < 0.65 ? magT : A.obsidian; c.sideTop = A.obsidian; c.sub = A.basalt; c.deep = A.obsidian; break;
+        }
+        if (reef > 0.16) {
+          c.top = r < 0.55 ? pbT : r < 0.82 ? A.prismarine : A.dark_prismarine;
+          c.sideTop = A.prismarine; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break;
+        }
+        c.top = r < 0.52 ? A.gravel : r < 0.80 ? A.stone : A.sand;
+        c.sideTop = A.stone; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break;
       }
       case 'badlands': {
         if (H < this.water + 1) { c.top = A.red_sand; c.sideTop = A.red_sand; c.sub = A.red_sand; c.deep = A.tc_orange; break; }
@@ -1834,13 +2106,13 @@ export class World {
       case 'jungle': dens = 0.74 + 0.24 * smoothstep(-0.35, 0.25, fn); break;
       case 'desert': dens = 0.28; break;
       case 'arctic': dens = 0.30 + 0.50 * smoothstep(-0.25, 0.3, fn); break;
-      case 'nether': { const reg = this.netherRegion(x, z); dens = reg === 'crimson' || reg === 'warped' ? 0.88 : 0.56; break; }
+      case 'nether': { const reg = this.netherRegion(x, z); dens = reg === 'crimson' || reg === 'warped' ? 0.90 : reg === 'fortress' ? 0.34 : 0.62; break; }
       case 'shore': dens = this.inland(x, z) < 10 ? 0 : 0.28 + 0.38 * smoothstep(-0.25, 0.3, fn); break;
       case 'plains': dens = 0.16 + 0.48 * smoothstep(0.05, 0.45, fn); break;
       case 'darkforest': dens = 0.80 + 0.18 * smoothstep(-0.45, 0.15, fn); break;
       case 'cherry': dens = 0.58 + 0.38 * smoothstep(-0.35, 0.25, fn); break;
       case 'peaks': dens = 0.30 + 0.46 * smoothstep(-0.25, 0.25, fn); break;
-      case 'ocean': dens = 0.46 + 0.42 * smoothstep(-0.1, 0.35, this.noise2.fbm(x / 110, z / 110, 3)); break;
+      case 'ocean': dens = 0.62 + 0.34 * smoothstep(-0.2, 0.3, this.noise2.fbm(x / 95, z / 95, 3)); break;
       case 'badlands': dens = 0.30; break;
       case 'meadow': dens = 0.16 + 0.36 * smoothstep(0.1, 0.48, fn); break;
       case 'deepdark': dens = 0.62; break;
@@ -1850,6 +2122,10 @@ export class World {
     // Bring rich biome trees & formations right up to the track shoulders while keeping clear road & camera lanes
     const clearance = k === 'darkforest' || k === 'cherry' || k === 'jungle' ? 4.2 : k === 'deepdark' || k === 'ocean' || k === 'arctic' || k === 'nether' ? 4.6 : k === 'plains' ? 7.0 : 5.5;
     if (c.d < this.hw + clearance + 3.2 * hash2(cx, cz, seed + 6) || c.fluid || c.smooth) return null;
+    // Naturally open lakeside/riverbank sightlines along water-facing banks so sparkling water is unmistakably visible
+    const nearBank = !this.under && this.water > -100 && c.d < 62 && c.h <= this.water + 5.5
+      && (k === 'jungle' || k === 'darkforest' || k === 'taiga' || k === 'cherry' || k === 'meadow' || k === 'plains' || k === 'peaks');
+    if (nearBank && hash2(cx, cz, seed + 19) > (k === 'jungle' || k === 'darkforest' ? 0.16 : 0.28)) return null;
     const cr = this.track.cross;
     if (cr && Math.abs(x - cr.x) < 60 && Math.abs(z - cr.z) < 60) {
       if (this.track._nearWin(x + 0.5, z + 0.5, cr.iUp, this.track.qb).d < this.hw + clearance + 2.5) return null;
@@ -1862,23 +2138,36 @@ export class World {
       else type = rr < 0.18 ? 'oak' : rr < 0.32 ? 'birch' : rr < 0.66 ? 'tallspruce' : rr < 0.88 ? 'spruce' : rr < 0.94 ? 'bigoak' : 'bush';
     } else if (k === 'jungle') {
       if (c.top === A.stone || c.top === A.clay) type = null;
+      else if (nearBank) type = rr < 0.55 ? 'palm' : 'bush';
       else type = rr < 0.34 ? 'giant' : rr < 0.72 ? 'jungle' : rr < 0.92 ? 'bush' : 'oak';
     } else if (k === 'desert') type = c.band ? null : c.h < this.water + 5 ? (rr < 0.85 ? 'palm' : null) : rr < 0.80 ? 'cactus' : rr < 0.92 ? 'acacia' : 'deadbush';
     else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.16 ? 'spike' : null) : c.top === A.stone ? null : rr < 0.38 ? 'tallspruce' : rr < 0.72 ? 'spruce' : 'spike';
     else if (k === 'nether') {
       const reg = this.netherRegion(x, z);
-      if (reg === 'crimson') type = rr < 0.80 ? 'crimson' : 'glow';
-      else if (reg === 'warped') type = rr < 0.80 ? 'warped' : 'glow';
-      else if (reg === 'basalt') type = rr < 0.76 ? 'pillar' : 'glow';
-      else if (reg === 'soul') type = rr < 0.42 ? 'spire' : 'glow';
-      else type = rr < 0.42 ? 'pillar' : rr < 0.78 ? 'spire' : 'glow';
+      if (reg === 'crimson') type = rr < 0.95 ? 'crimson' : 'glow';
+      else if (reg === 'warped') type = rr < 0.95 ? 'warped' : 'glow';
+      else if (reg === 'fortress') type = rr < 0.45 ? 'crimson' : rr < 0.78 ? 'soul_brazier' : 'pillar';
+      else if (reg === 'basalt') type = rr < 0.88 ? 'pillar' : 'glow';
+      else if (reg === 'soul') type = rr < 0.48 ? 'soul_brazier' : rr < 0.82 ? 'pillar' : 'spire';
+      else type = rr < 0.46 ? 'pillar' : rr < 0.88 ? 'spire' : 'glow';
     }
     else if (k === 'shore') type = c.top !== A.grass ? null : rr < 0.48 ? 'palm' : rr < 0.76 ? 'oak' : rr < 0.90 ? 'birch' : 'bush';
     else if (k === 'plains') type = c.top !== A.grass ? null : rr < 0.34 ? 'oak' : rr < 0.64 ? 'bigoak' : rr < 0.82 ? 'birch' : 'bush';
     else if (k === 'darkforest') type = c.top === A.dirt ? null : rr < 0.74 ? 'darkoak' : rr < 0.83 ? 'redmush' : rr < 0.90 ? 'brownmush' : rr < 0.96 ? 'oak' : 'bush';
     else if (k === 'cherry') type = c.top !== A.grass ? null : rr < 0.50 ? 'bigcherry' : rr < 0.88 ? 'cherry' : rr < 0.96 ? 'cbush' : 'oak';
     else if (k === 'peaks') type = c.top === A.snow || c.top === A.packed_ice ? (rr < 0.24 ? 'spike' : null) : c.top === A.grass ? (rr < 0.48 ? 'tallspruce' : rr < 0.92 ? 'spruce' : 'bush') : rr < 0.35 ? 'spruce' : null;
-    else if (k === 'ocean') type = rr < 0.74 ? 'coral' : 'pillar_p';
+    else if (k === 'ocean') {
+      const oz = this.oceanZone(c.s);
+      if (oz === 'coral_reef') {
+        type = rr < 0.72 ? 'coral' : rr < 0.83 ? 'wildlife_fish' : rr < 0.91 ? 'wildlife_turtle' : rr < 0.96 ? 'wildlife_dolphin' : 'magma_vent';
+      } else if (oz === 'ruins') {
+        type = rr < 0.54 ? 'coral' : rr < 0.72 ? 'pillar_p' : rr < 0.84 ? 'wildlife_turtle' : rr < 0.94 ? 'wildlife_fish' : 'wildlife_dolphin';
+      } else if (oz === 'kelp_shipwreck') {
+        type = rr < 0.56 ? 'kelp_grove' : rr < 0.76 ? 'coral' : rr < 0.88 ? 'wildlife_dolphin' : rr < 0.95 ? 'wildlife_fish' : 'magma_vent';
+      } else {
+        type = rr < 0.46 ? 'rock_stack_ocean' : rr < 0.66 ? 'pillar_p' : rr < 0.82 ? 'magma_vent' : rr < 0.92 ? 'wildlife_dolphin' : 'coral';
+      }
+    }
     else if (k === 'badlands') type = c.top === A.grass || c.top === A.dry_dirt ? (rr < 0.72 ? 'oak' : 'deadbush') : c.band ? null : rr < 0.68 ? 'cactus' : 'deadbush';
     else if (k === 'meadow') type = c.top !== A.grass ? null : rr < 0.30 ? 'oak' : rr < 0.60 ? 'bigoak' : rr < 0.84 ? 'birch' : 'bush';
     else if (k === 'deepdark') {
@@ -2042,21 +2331,174 @@ export class World {
         break;
       }
       case 'coral': {
-        // reef formation: a mound of coral with a few branches reaching up
-        const cs = [A.coral_pink, A.coral_yellow, A.coral_blue, A.coral_purple], c1 = cs[Math.floor(r * 4)], c2 = cs[Math.floor(t.h2 * 4)];
-        blob(x, y, z, 1.6 + r * 1.4, 1.3, c1, 0.8);
-        for (let k = 0; k < 4; k++) {
-          const a2 = k * 1.57 + t.h2 * 3, len = 2 + Math.floor(hash2(x + k, z, 13) * 4);
-          let px = x + Math.round(Math.cos(a2) * 1.5), pz = z + Math.round(Math.sin(a2) * 1.5);
-          for (let i = 0; i < len; i++) { put(px, y + 1 + i, pz, k & 1 ? c2 : c1); if (i === len - 2) { px += Math.round(Math.cos(a2)); pz += Math.round(Math.sin(a2)); } }
+        // Sprawling, organic, multi-color branching Minecraft coral reef formation (all 5 coral colors + fans + glowing sea pickles!)
+        const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
+        const c1 = cs[Math.floor(r * 5)], c2 = cs[Math.floor(t.h2 * 5)], c3 = cs[Math.floor(hash2(x, z, 15) * 5)];
+        const style = Math.floor(hash2(x, z, 16) * 3);
+        if (style === 0) {
+          // Tall branching staghorn/tube coral tree (Screenshot #4!)
+          blob(x, y, z, 1.8 + r * 1.4, 1.3, c1, 0.82);
+          const branches = 4 + Math.floor(r * 3);
+          for (let k = 0; k < branches; k++) {
+            const a2 = k * (6.28 / branches) + t.h2 * 3, len = 3 + Math.floor(hash2(x + k, z, 13) * 6);
+            let px = x + Math.round(Math.cos(a2) * 1.6), pz = z + Math.round(Math.sin(a2) * 1.6);
+            const col = k % 3 === 0 ? c1 : k % 3 === 1 ? c2 : c3;
+            for (let i = 0; i < len; i++) {
+              put(px, y + 1 + i, pz, col);
+              if (i === Math.floor(len * 0.5) || i === len - 2) {
+                px += Math.round(Math.cos(a2)); pz += Math.round(Math.sin(a2));
+                put(px, y + 1 + i, pz, col);
+              }
+            }
+            if (putCross && hash2(px, pz, 18) < 0.55) {
+              putCross(px, y + 1 + len, pz, (k & 1) ? A.p_coral_a : A.p_coral_b, r, 0.48, 0.95);
+            }
+          }
+        } else if (style === 1) {
+          // Layered mushroom-table / brain coral terraces with glowing sea pickles!
+          const tiers = 2 + Math.floor(r * 2);
+          for (let ti = 0; ti < tiers; ti++) {
+            const rad = 2.6 - ti * 0.6 + t.h2 * 0.8;
+            const cy = y + ti * 2;
+            const col = ti === 0 ? c1 : c2;
+            for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+              if (dx * dx + dz * dz <= rad * rad) put(x + dx, cy, z + dz, col);
+            }
+            if (ti > 0) put(x, cy - 1, z, c1);
+          }
+          if (putCross && A.sea_pickle != null) putCross(x, y + tiers * 2 - 1, z, A.sea_pickle, r, 0.44, 0.9);
+        } else {
+          // Sweeping dual-arch coral cluster with bright coral fans
+          const h = 4 + Math.floor(r * 5);
+          blob(x, y, z, 2.2, 1.5, c1, 0.85);
+          for (let i = 1; i <= h; i++) {
+            const ox = Math.round(Math.sin(i * 0.6 + t.h2 * 6) * 1.4);
+            put(x + ox, y + i, z, i > h * 0.5 ? c2 : c1);
+            if (i < h - 1) put(x + ox + 1, y + i, z + (i & 1), c1);
+          }
+          if (putCross && A.sea_pickle != null && t.h2 < 0.6) putCross(x + 1, y + 2, z, A.sea_pickle, t.h2, 0.42, 0.85);
         }
         break;
       }
       case 'pillar_p': {
-        // Underwater prismarine column crowned with glowing sea-lantern
-        const h = 4 + Math.floor(r * r * 15);
-        for (let i = 0; i < h; i++) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) put(x + a, y + i, z + b, hash2(x + a, y + i, z + b) < 0.45 ? A.prismarine : A.dark_prismarine);
-        put(x, y + h, z, A.glowstone); put(x + 1, y + h, z + 1, A.glowstone);
+        // Underwater carved prismarine pillar crowned with glowing Aqua Sea Lantern!
+        const pbT = A.prismarine_bricks ?? A.prismarine;
+        const slT = A.sea_lantern ?? A.glowstone;
+        const h = 5 + Math.floor(r * r * 14);
+        for (let i = 0; i < h; i++) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+          put(x + a, y + i, z + b, (i % 4 === 0) ? A.dark_prismarine : hash2(x + a, y + i, z + b) < 0.55 ? pbT : A.prismarine);
+        }
+        put(x, y + h, z, slT); put(x + 1, y + h, z + 1, slT);
+        break;
+      }
+      case 'rock_stack_ocean': {
+        // Towering layered deep-ocean grey-blue stone/prismarine rock stack encrusted with purple/pink coral (Screenshot #6!)
+        const pbT = A.prismarine_bricks ?? A.prismarine;
+        const slT = A.sea_lantern ?? A.glowstone;
+        const deepT = A.deepslate ?? A.stone;
+        const h = 10 + Math.floor(r * 14);
+        for (let i = 0; i < h; i++) {
+          const w = i < h * 0.35 ? 2 : i < h * 0.72 ? 1 : 0;
+          for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) {
+            if (Math.abs(a) + Math.abs(b) > w + (i < 3 ? 1 : 0)) continue;
+            const hv = hash2(x + a * 3, z + b * 5 + i * 7, 43);
+            const tile = (i === Math.floor(h * 0.6) && a === 0 && b === 0) ? slT
+              : hv < 0.14 ? (t.h2 < 0.5 ? A.coral_purple : A.coral_pink)
+              : hv < 0.45 ? A.stone : hv < 0.72 ? pbT : deepT;
+            put(x + a, y + i, z + b, tile);
+          }
+        }
+        break;
+      }
+      case 'magma_vent': {
+        // Hydrothermal seabed magma vent shooting a luminous rising column of bubbles toward the surface! (Screenshot #6!)
+        const magT = A.magma ?? A.lava;
+        const bubT = A.bubbles;
+        for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+          put(x + dx, y, z + dz, (dx === 0 && dz === 0) ? magT : A.obsidian);
+        }
+        put(x, y + 1, z, magT);
+        if (putCross && bubT != null) {
+          const bh = Math.min(20, Math.max(8, Math.floor(this.water - y - 4)));
+          for (let i = 2; i <= bh; i += 2) {
+            putCross(x, y + i, z, bubT, hash2(x, z + i, 55), 0.46, 1.8);
+          }
+        }
+        break;
+      }
+      case 'kelp_grove': {
+        // Lush cluster of towering swaying underwater kelp stalks reaching toward the sunlit surface!
+        if (putCross) {
+          const stalks = 5 + Math.floor(r * 4);
+          for (let k = 0; k < stalks; k++) {
+            const ox = Math.round((hash2(x + k, z, 61) - 0.5) * 4);
+            const oz = Math.round((hash2(x, z + k, 62) - 0.5) * 4);
+            const kh = Math.min(22, Math.max(8, Math.floor((8 + hash2(x + k, z + k, 63) * 14))));
+            for (let i = 0; i < kh; i++) {
+              if (y + i >= this.water - 3) break;
+              putCross(x + ox, y + i, z + oz, A.p_kelp, hash2(x + ox, z + oz, 64), 0.46, 1.0);
+            }
+          }
+        }
+        break;
+      }
+      case 'wildlife_turtle': {
+        // Charming blocky Minecraft Voxel Sea Turtle swimming gracefully above the coral reef! (Screenshots #5 & #6!)
+        const shT = A.turtle_shell ?? A.moss;
+        const bellyT = A.sand;
+        const swimY = Math.min(this.water - 6, y + 7 + Math.floor(r * 7));
+        const dir = t.h2 < 0.5 ? 1 : 0;
+        const rot = (a, b) => (dir ? [b, a] : [a, b]);
+        // Domed green mosaic shell (3x4) + pale sand plastron belly
+        for (let a = -1; a <= 2; a++) for (let b = -1; b <= 1; b++) {
+          const [px, pz] = rot(a, b);
+          put(x + px, swimY, z + pz, bellyT, false, false, true);
+          put(x + px, swimY + 1, z + pz, shT, false, false, true);
+        }
+        // Outstretched front & rear green flippers
+        for (const [a, b] of [[1, -2], [1, -3], [1, 2], [1, 3], [-2, -1], [-2, 1]]) {
+          const [px, pz] = rot(a, b);
+          put(x + px, swimY, z + pz, shT, false, false, true);
+        }
+        // Blocky turtle head swimming forward
+        { const [hx, hz] = rot(3, 0); put(x + hx, swimY, z + hz, shT, false, false, true); }
+        break;
+      }
+      case 'wildlife_dolphin': {
+        // Sleek blocky Minecraft Voxel Dolphin gliding overhead in the sunlit blue water! (Screenshot #6!)
+        const dolT = A.dolphin_skin ?? A.silver_sand;
+        const swimY = Math.min(this.water - 5, y + 9 + Math.floor(r * 8));
+        const dir = t.h2 < 0.5 ? 1 : 0;
+        const rot = (a, b) => (dir ? [b, a] : [a, b]);
+        // Streamlined body + snout + dorsal fin + pectoral flippers + horizontal tail fluke
+        for (let a = -3; a <= 3; a++) {
+          const [px, pz] = rot(a, 0);
+          put(x + px, swimY, z + pz, dolT, false, false, true);
+          if (a >= -1 && a <= 2) put(x + px, swimY + 1, z + pz, dolT, false, false, true);
+        }
+        // Snout tip
+        { const [sx, sz] = rot(4, 0); put(x + sx, swimY, z + sz, dolT, false, false, true); }
+        // Dorsal fin
+        { const [dx, dz] = rot(0, 0); put(x + dx, swimY + 2, z + dz, dolT, false, false, true); }
+        // Side flippers + horizontal tail fluke
+        for (const [a, b] of [[1, -1], [1, 1], [-4, -1], [-4, 0], [-4, 1]]) {
+          const [px, pz] = rot(a, b);
+          put(x + px, swimY, z + pz, dolT, false, false, true);
+        }
+        break;
+      }
+      case 'wildlife_fish': {
+        // School of bright orange-and-white Minecraft Voxel Clownfish & Tropical Fish hovering over the coral reef! (Screenshot #6!)
+        const cfT = A.clownfish ?? A.tc_orange;
+        const baseSwimY = Math.min(this.water - 5, y + 4 + Math.floor(r * 5));
+        const count = 4 + Math.floor(t.h2 * 3);
+        for (let f = 0; f < count; f++) {
+          const fx = x + Math.round((hash2(x + f, z, 71) - 0.5) * 6);
+          const fz = z + Math.round((hash2(x, z + f, 72) - 0.5) * 6);
+          const fy = baseSwimY + Math.floor(hash2(x + f, z + f, 73) * 4);
+          const ft = f % 3 === 0 ? cfT : f % 3 === 1 ? A.coral_yellow : cfT;
+          put(fx, fy, fz, ft, false, false, true);
+        }
         break;
       }
       case 'cactus': {
@@ -2130,20 +2572,57 @@ export class World {
         blob(x, y + 1, z, 1.5, 1.2, A.glowstone, 0.8);
         break;
       case 'crimson': case 'warped': {
+        // Towering authentic Minecraft Crimson & Warped giant fungi with bright shroomlights tucked under wart caps + weeping vines!
         const cr = t.type === 'crimson';
-        const h = 5 + Math.floor(r * 9), stem = cr ? A.crimson_stem : A.warped_stem, wart = cr ? A.wart : A.warped_wart;
-        for (let i = 0; i < h; i++) put(x, y + i, z, stem);
-        const R = 2.4 + r * 1.6;
-        for (let dy = -2; dy <= 1; dy++) for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
-          const rr2 = dx * dx + dz * dz, rad = R * (dy === 1 ? 0.6 : 1);
-          if (rr2 > rad * rad) continue;
-          if (dy < 0 && rr2 < (rad - 1.2) * (rad - 1.2)) continue; // hollow underside
-          put(x + dx, y + h + dy, z + dz, hash2(x + dx * 3, z + dz * 5 + dy, 3) < 0.12 ? A.shroomlight : wart);
+        const h = 7 + Math.floor(r * 11), stem = cr ? A.crimson_stem : A.warped_stem, wart = cr ? A.wart : A.warped_wart;
+        const thick = r > 0.62;
+        for (let i = 0; i < h; i++) {
+          put(x, y + i, z, stem);
+          if (thick && i < h - 2) { put(x + 1, y + i, z, stem); put(x, y + i, z + 1, stem); }
         }
-        if (cr) for (let k = 0; k < 6; k++) { // weeping vines
-          const a = k * 1.05 + t.h2 * 6, vx = x + Math.round(Math.cos(a) * (R - 0.8)), vz = z + Math.round(Math.sin(a) * (R - 0.8));
-          const len = 2 + Math.floor(hash2(vx, vz, 8) * 5);
-          for (let i = 1; i <= len; i++) put(vx, y + h - 2 - i, vz, A.wart, true);
+        const R = 2.8 + r * 1.9;
+        for (let dy = -3; dy <= 2; dy++) for (let dx = -5; dx <= 5; dx++) for (let dz = -5; dz <= 5; dz++) {
+          const rr2 = dx * dx + dz * dz;
+          const rad = R * (dy === 2 ? 0.48 : dy === 1 ? 0.76 : dy === -3 ? 0.96 : 1.0);
+          if (rr2 > rad * rad) continue;
+          if (dy < 0 && rr2 < (rad - 1.35) * (rad - 1.35)) continue; // hollow skirt under cap
+          const hv = hash2(x + dx * 3, z + dz * 5 + dy * 7, 3);
+          const underGlow = (dy === -1 || dy === -2) && rr2 < (rad - 0.6) * (rad - 0.6) && hv < 0.085;
+          put(x + dx, y + h + dy, z + dz, (underGlow || hv < 0.022) ? A.shroomlight : wart);
+        }
+        // Tastefully tuck 1-2 warm golden shroomlights deep under the wart cap crown (matching Minecraft Crimson/Warped forests!)
+        if (t.h2 < 0.58) put(x + 1, y + h - 1, z, A.shroomlight);
+        if (r > 0.72) put(x, y + h - 2, z - 1, A.shroomlight);
+        // Delicate hanging weeping vines draping from Crimson fungi caps
+        if (cr) {
+          const wvT = A.weeping_vines ?? A.wart;
+          for (let k = 0; k < 6; k++) {
+            const a = k * 1.05 + t.h2 * 6, vx = x + Math.round(Math.cos(a) * (R - 0.7)), vz = z + Math.round(Math.sin(a) * (R - 0.7));
+            const len = 2 + Math.floor(hash2(vx, vz, 8) * 5);
+            for (let i = 1; i <= len; i++) {
+              if (putCross && A.weeping_vines != null) putCross(vx, y + h - 3 - i, vz, wvT, hash2(vx, vz + i, 8), 0.42, 1.0);
+              else put(vx, y + h - 3 - i, vz, A.wart, true);
+            }
+          }
+        }
+        break;
+      }
+      case 'soul_brazier': {
+        // Blackstone/basalt Nether brazier topped with roaring cyan soul fire or warm golden lantern
+        const blkT = A.blackstone ?? A.basalt;
+        const gildT = A.gilded_blackstone ?? blkT;
+        const isSoul = this.netherRegion(x, z) === 'soul';
+        const h = 4 + Math.floor(r * 5);
+        for (let i = 0; i < h; i++) put(x, y + i, z, i === 0 || i === h - 1 ? gildT : blkT);
+        for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) put(x + ox, y, z + oz, blkT);
+        if (isSoul) {
+          put(x, y + h, z, A.soul_soil ?? blkT);
+          if (putCross && A.soul_fire != null) putCross(x, y + h + 1, z, A.soul_fire, r, 0.56, 1.8);
+          else put(x, y + h + 1, z, A.soul_lantern ?? A.glowstone);
+        } else {
+          put(x, y + h, z, A.netherrack);
+          if (putCross && A.lantern != null) putCross(x, y + h + 1, z, A.lantern, r, 0.48, 1.2);
+          else put(x, y + h + 1, z, A.shroomlight);
         }
         break;
       }
@@ -2315,15 +2794,25 @@ export class World {
       case 'cherry': return { y0: 4, y1: 10 + r * 2, rad: 4.4, tile: A.cherry_leaves_o, trunk: A.cherry_log };
       case 'bigcherry': return { y0: 5, y1: 13 + r * 2, rad: 5.4, tile: A.cherry_leaves_o, trunk: A.cherry_log };
       case 'cbush': return { y0: 0, y1: 2.5, rad: 2, tile: A.cherry_leaves_o };
-      case 'coral': return { y0: 0, y1: 3 + r * 3, rad: 2, tile: A.coral_pink };
-      case 'pillar_p': return { y0: 0, y1: 3 + r * r * 14, rad: 1, tile: A.stone };
+      case 'coral': {
+        const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
+        return { y0: 0, y1: 4 + r * 5, rad: 2.4, tile: cs[Math.floor(r * 5)] };
+      }
+      case 'pillar_p': return { y0: 0, y1: 5 + r * r * 14, rad: 1.2, tile: A.prismarine_bricks ?? A.prismarine };
+      case 'rock_stack_ocean': return { y0: 0, y1: 10 + r * 14, rad: 2.0, tile: A.stone, cone: true };
+      case 'magma_vent': return { y0: 0, y1: 2, rad: 1.4, tile: A.magma ?? A.obsidian };
+      case 'kelp_grove': return { y0: 0, y1: 14, rad: 1.6, tile: A.moss };
+      case 'wildlife_turtle': return null;
+      case 'wildlife_dolphin': return null;
+      case 'wildlife_fish': return null;
       case 'palm': return { y0: 5, y1: 7 + r * 4, rad: 2.5, tile: A.leaves_o, trunk: A.jungletree };
       case 'spike': return { y0: 0, y1: 8 + r * r * 26, rad: 1, tile: A.packed_ice };
       case 'pillar': return { y0: 0, y1: 4 + r * r * 22, rad: r > 0.55 ? 1 : 0.5, tile: A.basalt };
       case 'spire': return { y0: 0, y1: 10 + r * r * 30, rad: 1.8, tile: A.netherrack, cone: true };
       case 'glow': return { y0: 0, y1: 2.5, rad: 1.4, tile: A.glowstone };
-      case 'crimson': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.wart, trunk: A.crimson_stem };
-      case 'warped': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.warped_wart, trunk: A.warped_stem };
+      case 'crimson': return { y0: 5 + r * 10 - 2, y1: 7 + r * 11 + 2, rad: 3.0 + r * 1.9, tile: A.wart, trunk: A.crimson_stem };
+      case 'warped': return { y0: 5 + r * 10 - 2, y1: 7 + r * 11 + 2, rad: 3.0 + r * 1.9, tile: A.warped_wart, trunk: A.warped_stem };
+      case 'soul_brazier': return { y0: 0, y1: 5 + r * 5, rad: 1.0, tile: A.blackstone ?? A.basalt };
       case 'stalagmite': return { y0: 0, y1: 8 + r * r * 19, rad: 1.5, tile: A.dripstone ?? A.tc_brown, cone: true };
       case 'dripstone_col': return { y0: 0, y1: 32 + r * 13, rad: 2.0, tile: A.dripstone ?? A.tc_brown };
       case 'sculk_pillar': return { y0: 0, y1: 10 + r * 12, rad: 1.1, tile: A.deepslate_bricks ?? A.obsidian };
@@ -2912,6 +3401,111 @@ export class World {
     }
   }
 
+  // Real Minecraft Nether vaulted cavern roof (50-64m high, non-shadow-casting ceilGeo):
+  // studded with hanging glowstone chandeliers, delicate crimson weeping vines, tall glowing vertical
+  // lava curtains pouring into the lava seas, and overhead Nether Fortress / Bastion bridge arches!
+  buildNetherRoof(ox, oz, size, put, cPut, putCross, S) {
+    const A = this.A, n = this.noise3, n2 = this.noise2, hw = this.hw;
+    const blkT = A.blackstone ?? A.basalt;
+    const gildT = A.gilded_blackstone ?? blkT;
+    const wvT = A.weeping_vines ?? A.wart;
+    const chT = A.chain;
+    const lanT = A.lantern;
+    const step = S >= 2 ? 2 : 1;
+    const maxSpan = 86;
+    const slabH = S >= 2 ? 4 : 3;
+    for (let z = oz - 1; z <= oz + size; z += step) for (let x = ox - 1; x <= ox + size; x += step) {
+      const q = this.track.near(x + 0.5, z + 0.5, false);
+      if (q.d > maxSpan) continue;
+      const u = clamp(q.d / maxSpan, 0, 1);
+      const h = Math.round(q.h);
+      const roofWave = 4.5 * n.n2(x / 32, z / 32) + 2.2 * n2.n2(x / 11, z / 11);
+      const ceilY = h + Math.round(58 + roofWave - 14 * u * u);
+      const reg = this.netherRegion(x, z);
+      const zone = this.netherZone(q.s);
+      const rr = hash2(x, z, 83);
+      const patch = n2.n2(x / 20, z / 20);
+      // Airtight multi-layer vaulted Nether roof slab into ceilGeo (castShadow = false, zero sky slits on slopes!)
+      const roofT = (reg === 'fortress' || reg === 'basalt')
+        ? (rr < 0.55 ? blkT : rr < 0.85 ? A.netherrack : A.basalt)
+        : (patch > 0.35 && reg === 'crimson' && rr < 0.35) ? A.wart
+        : (patch > 0.38 && reg === 'warped' && rr < 0.25) ? A.warped_wart
+        : (rr < 0.80 ? A.netherrack : blkT);
+      for (let dz = 0; dz < step; dz++) for (let dx = 0; dx < step; dx++) {
+        cPut(x + dx, ceilY, z + dz, roofT);
+        for (let ty = 1; ty < slabH; ty++) cPut(x + dx, ceilY + ty, z + dz, ty === 1 ? roofT : blkT);
+        if (rr < 0.26) cPut(x + dx, ceilY - 1, z + dz, roofT);
+      }
+      // 1. Spaced-out hanging Glowstone clusters tucked along the cavernous side vaults (Screenshot #1, zero centerline bloom clutter!)
+      if (rr < 0.0014 && u > 0.22 && u < 0.84) {
+        const gDepth = 3 + Math.floor(hash2(x, z, 88) * 3);
+        for (let k = 1; k <= gDepth; k++) {
+          cPut(x, ceilY - k, z, A.glowstone);
+          if (k <= 2) {
+            cPut(x + 1, ceilY - k, z, A.glowstone);
+            cPut(x - 1, ceilY - k, z, A.glowstone);
+            cPut(x, ceilY - k, z + 1, A.glowstone);
+            cPut(x, ceilY - k, z - 1, A.glowstone);
+          }
+        }
+      }
+      // 2. Delicate Crimson weeping vines draping down from the ceiling
+      if (putCross && S <= 2 && (reg === 'crimson' || reg === 'fortress') && rr > 0.962 && u < 0.86) {
+        const vlen = 4 + Math.floor(hash2(x, z, 89) * 10);
+        for (let k = 1; k <= vlen; k++) putCross(x, ceilY - k, z, wvT, hash2(x, z + k, 89), 0.44, 1.0);
+      }
+      // 3. Tall dramatic glowing vertical Lava Curtains pouring from the Nether roof down into the lava sea! (Screenshots #1 & #2)
+      if (q.d >= hw + 14 && q.d <= 74) {
+        const lPeriod = zone === 'crimson' || zone === 'fortress' ? 44 : 62;
+        const lSlot = ((q.s % lPeriod) + lPeriod) % lPeriod;
+        // Alternate sides along the lap so glowing curtains frame both sides without cluttering
+        const sideSign = (Math.floor(q.s / lPeriod) & 1) === 0 ? 1 : -1;
+        const targetDist = 26 + Math.floor(hash2(Math.floor(q.s / lPeriod), 7, 91) * 34);
+        if (lSlot < 2.2 && q.lat * sideSign > 0 && Math.abs(q.d - targetDist) < 1.35) {
+          const botY = Math.max(this.lava - 1, h - 18);
+          for (let y = botY; y <= ceilY - 1; y++) cPut(x, y, z, A.lava);
+        }
+      }
+      // 4. Monumental overhead Nether Fortress & Bastion Bridge Arches straddling the Strip in 'fortress' zone! (Screenshot #2)
+      if (zone === 'fortress' && q.d <= hw + 22) {
+        const bPeriod = 104;
+        const bSlot = ((q.s % bPeriod) + bPeriod) % bPeriod;
+        if (bSlot < 6.2) {
+          const edge = bSlot < 1.1 || bSlot > 5.1;
+          const deckY = h + 16;
+          if (q.d >= hw + 6 && q.d <= hw + 13) {
+            // Massive blackstone & nether-brick fortress bridge piers outside the track shoulders
+            for (let y = this.lava - 2; y <= deckY + 3; y++) {
+              const trim = (y === deckY + 3) || (y % 5 === 0 && edge);
+              const bt = trim ? (hash2(x, y, z) < 0.28 ? gildT : blkT) : (hash2(x, y, z) < 0.48 ? blkT : A.nether_brick);
+              put(x, y, z, bt);
+            }
+            // Flaming golden brazier / lantern on outer parapet pier top
+            if (bSlot >= 2.2 && bSlot <= 3.8 && Math.abs(q.d - (hw + 9.5)) < 1.1) {
+              put(x, deckY + 4, z, A.shroomlight);
+            }
+          } else if (q.d < hw + 18) {
+            // Overhead fortress bridge span + spiky battlements + hanging chains & glowing golden lanterns!
+            const archLift = Math.round(2.5 * (1 - clamp(q.d / (hw + 12), 0, 1) ** 2));
+            const by = deckY + archLift;
+            cPut(x, by, z, edge ? blkT : A.nether_brick);
+            cPut(x, by + 1, z, edge ? (hash2(x, z, 94) < 0.22 ? gildT : blkT) : A.nether_brick);
+            if (edge) {
+              cPut(x, by + 2, z, blkT);
+              if (((Math.floor(q.lat) & 1) === 0)) cPut(x, by + 3, z, blkT); // fortress battlement merlons!
+              // Hanging iron chains + glowing golden lanterns suspended cleanly above the track (13m+ clearance!)
+              if (putCross && S <= 2 && chT != null && lanT != null && Math.abs(Math.abs(q.lat) - (hw - 1.5)) < 0.8 && bSlot < 1.1) {
+                putCross(x, by - 1, z, chT, 0.25, 0.42, 1.0);
+                putCross(x, by - 2, z, chT, 0.25, 0.42, 1.0);
+                putCross(x, by - 3, z, lanT, 0.25, 0.50, 1.1);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   // Stony Shore: the sea cave the road runs through (natural rock + recessed warm tunnel lights)
   buildStreet(ox, oz, size, put) {
     const A = this.A, n = this.noise3;
@@ -2943,7 +3537,7 @@ export class World {
     const G = this.treeGrid;
     const cx = Math.floor(ix / G), cz = Math.floor(iz / G);
     const t = this.treeAtCell(cx, cz);
-    if (!t || t.type === 'bush' || t.type === 'glow') return null;
+    if (!t || t.type === 'bush' || t.type === 'glow' || t.type === 'kelp_grove' || t.type === 'wildlife_turtle' || t.type === 'wildlife_dolphin' || t.type === 'wildlife_fish') return null;
     if (t.hs) return Math.abs(ix - t.x) <= t.hs && Math.abs(iz - t.z) <= t.hs ? t : null;
     const w = t.type === 'giant' || t.type === 'darkoak' || t.type === 'pillar_p' || t.type === 'dripstone_col' || t.type === 'ruined_arch_pier' ? 2 : t.type === 'pillar' && t.r > 0.55 ? 2 : t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' ? 2 : 1;
     const o = t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' || t.type === 'dripstone_col' || t.type === 'ruined_arch_pier' ? -1 : 0;
@@ -2958,7 +3552,8 @@ export class World {
     const onKerb = q.d >= this.hw - 0.14 && q.d <= this.hw + 1.24 && ((q.lat >= 0 ? this.track.kerbP[q.i] : this.track.kerbM[q.i]) === 1);
     out.kerb = onKerb ? 1 : 0;
     if (q.d < this.flat && q.d < this.runoff(x, z)) {
-      out.y = q.h + (onKerb ? 0.08 : 0); out.path = q.d < this.hw; out.fluid = 0; out.smooth = true;
+      out.path = q.d <= this.hw;
+      out.y = q.h + (onKerb ? 0.12 : out.path ? this.roadY : 0); out.fluid = 0; out.smooth = true;
       out.grip = out.path ? 1 : onKerb ? 0.90 : Math.max(0.84, this.B.offGrip);
       out.drag = out.path ? 0 : onKerb ? 0.04 : this.B.offDrag * 0.3;
       return out;
@@ -3023,6 +3618,21 @@ export class World {
       }
       return null;
     }
+    if (this.st === 'nether') {
+      const q = t.near(x, z, false);
+      if (q.d <= 86) {
+        const u = clamp(q.d / 86, 0, 1);
+        const h = Math.round(q.h);
+        const roofWave = 4.5 * this.noise3.n2(x / 32, z / 32) + 2.2 * this.noise2.n2(x / 11, z / 11);
+        let ceilY = h + Math.round(58 + roofWave - 14 * u * u);
+        if (this.netherZone(q.s) === 'fortress' && q.d <= this.hw + 14) {
+          const bSlot = ((q.s % 104) + 104) % 104;
+          if (bSlot < 6.2) ceilY = Math.min(ceilY, h + 16);
+        }
+        return ceilY - 0.5;
+      }
+      return null;
+    }
     if (this.st === 'shore' && this.B.tunnel) {
       const q = t.near(x, z, false);
       const R = this.runoff(x, z);
@@ -3055,6 +3665,7 @@ export class World {
     let occ = 0;
     const t = this.track;
     // 1. Sea-cave tunnel (smooth 8m portal fade) & figure-8 bridge underside
+    if (this.st === 'nether') return 0.62;
     if (this.st === 'shore' && this.B.tunnel) {
       const q = t.near(x, z, false);
       const T = this.B.tunnel;
@@ -3667,7 +4278,14 @@ export class World {
           emitWall(hn, hh - 4, deep[k]);
         }
       }
-      if (fl[k] === 1 && this.water > h) { fmask[(j - 1) * n + (i - 1)] = 1; hasWater = true; }
+      if (fl[k] === 1 && this.water > h) {
+        // Mark shallow/near-shore cells (3) for smooth per-corner depth UVs; deep open ocean (1) stays 2D greedy-meshed
+        const deepCell = (this.water - h >= 14.0)
+          && (this.water - hg[k - 1] >= 14.0) && (this.water - hg[k + 1] >= 14.0)
+          && (this.water - hg[k - W] >= 14.0) && (this.water - hg[k + W] >= 14.0);
+        fmask[(j - 1) * n + (i - 1)] = deepCell ? 1 : 3;
+        hasWater = true;
+      }
       else if (fl[k] === 2 && this.lava > h) { fmask[(j - 1) * n + (i - 1)] = 2; hasLava = true; }
       if (S === 1 && (!fl[k] || (fl[k] === 1 && this.st === 'shore')) && !sm[k]) {
         const p = this.plantFor(wx, wz, top[k], h);
@@ -3722,12 +4340,32 @@ export class World {
       }
     }
 
-    // 2D greedy meshing for water & lava surfaces (10-30x fewer triangles on lakes/oceans/lava seas)
-    if (hasWater || hasLava) {
+    // 2D greedy meshing for water & lava surfaces + smooth corner-interpolated shoreline depth UVs
+    if (this.under) {
+      // Shimmering overhead sunlit ocean surface (Snell's Window) for underwater circuits like Miami (2 tris/tile)
+      water.flat(0, 0, n * S, n * S, this.water - 0.12, 1.0, 0.0);
+    } else if (hasWater || hasLava) {
+      const wy = this.water - 0.12;
+      const cornerDepthUV = (ci, cj) => {
+        // Average 4 surrounding column heights at grid corner (ci, cj) in 1..n+1 space
+        const hAvg = 0.25 * (hg[(cj - 1) * W + (ci - 1)] + hg[(cj - 1) * W + ci] + hg[cj * W + (ci - 1)] + hg[cj * W + ci]);
+        const dep = Math.max(0, this.water - hAvg);
+        return [clamp(dep / 14.0, 0.0, 1.0), clamp(1.0 - dep / 2.2, 0.0, 1.0)];
+      };
       for (let j = 0; j < n; j++) {
         for (let i = 0; i < n; i++) {
           const kind = fmask[j * n + i];
           if (!kind) continue;
+          if (kind === 3) {
+            fmask[j * n + i] = 0;
+            const x0 = i * S, z0 = j * S, x1 = x0 + S, z1 = z0 + S;
+            const [u00, v00] = cornerDepthUV(i + 1, j + 1);
+            const [u10, v10] = cornerDepthUV(i + 2, j + 1);
+            const [u11, v11] = cornerDepthUV(i + 2, j + 2);
+            const [u01, v01] = cornerDepthUV(i + 1, j + 2);
+            water.waterQuad(x0, z0, x1, z1, wy, u00, v00, u10, v10, u11, v11, u01, v01);
+            continue;
+          }
           let w = 1;
           while (i + w < n && fmask[j * n + i + w] === kind) w++;
           let h = 1;
@@ -3741,7 +4379,7 @@ export class World {
             for (let dx = 0; dx < w; dx++) fmask[row + dx] = 0;
           }
           const x0 = i * S, z0 = j * S, x1 = (i + w) * S, z1 = (j + h) * S;
-          if (kind === 1) water.flat(x0, z0, x1, z1, this.water - 0.12);
+          if (kind === 1) water.flat(x0, z0, x1, z1, wy, 1.0, 0.0);
           else lava.top(x0, z0, x1, z1, this.lava - 0.12, A.lava, 1, 1, 1, 1, ox + x0, oz + z0);
         }
       }
@@ -3763,14 +4401,14 @@ export class World {
         vox.set(key, tile | (leaf ? 256 : 0) | (snowCap ? 512 : 0) | (noShadow ? 1024 : 0));
       };
       const ceilPut = (x, y, z, tile, leaf = false) => put(x, y, z, tile, leaf, false, true);
-      const putFoliage = (x, y, z, tile, leaf = false, snowCap = false) => {
+      const putFoliage = (x, y, z, tile, leaf = false, snowCap = false, noShadow = false) => {
         const lx = x - ox, lz = z - oz;
         if (lx < -1 || lz < -1 || lx > size || lz > size || y < 0 || y > 255) return;
         // Keep the racing surface & chase-camera envelope clear of low overhanging branches/rocks
         const ci = clamp(Math.floor(lx / S) + 1, 0, W - 1), cj = clamp(Math.floor(lz / S) + 1, 0, W - 1);
         const ck = cj * W + ci;
         if (dd[ck] < this.hw + 1.1 && y >= hg[ck] - 0.5 && y < hg[ck] + 5.0) return;
-        put(x, y, z, tile, leaf, snowCap);
+        put(x, y, z, tile, leaf, snowCap, noShadow);
       };
       const putCross = (x, y, z, tile, rot = 0.25, sc = 0.45, h = 1.0) => {
         const lx = x - ox, lz = z - oz;
@@ -3795,6 +4433,7 @@ export class World {
       };
       if (this.st === 'shore') this.buildStreet(ox, oz, size, put);
       if (this.isCave) this.buildCaveVault(ox, oz, size, put, ceilPut, putCross, S);
+      if (this.st === 'nether') this.buildNetherRoof(ox, oz, size, put, ceilPut, putCross, S);
       if (this.track.cross) this.buildBridge(ox, oz, size, put);
       const opaqueOf = { [A.leaves]: A.leaves_o, [A.jungleleaves]: A.jungleleaves_o, [A.pine_needles]: A.pine_needles_o, [A.aspen_leaves]: A.aspen_leaves_o, [A.acacia_leaves]: A.acacia_leaves_o, [A.cherry_leaves]: A.cherry_leaves_o, [A.darkoak_leaves]: A.darkoak_leaves_o };
       // 3D occupancy check for baked per-vertex Minecraft AO (includes terrain contact AO)
@@ -3882,6 +4521,26 @@ export class World {
             geo.box(lx + 0.5 - t.rad, t.y, lz + 0.5 - t.rad, lx + 0.5 + t.rad, t.y + t.rad + 0.6, lz + 0.5 + t.rad, this.st === 'arctic' ? A.snow : this.st === 'desert' ? A.desert_stone : this.st === 'nether' ? A.netherrack : this.st === 'deepdark' ? (A.tuff ?? A.basalt) : this.st === 'plains' ? A.dry_grass : this.st === 'badlands' ? A.tc_orange : this.st === 'ocean' ? A.stone : this.st === 'shore' || this.st === 'peaks' ? A.stone : A.mossycobble, 0.85, ox, oz);
           }
       }
+      // Watertight stitched non-shadow-casting far-LOD vaulted Nether roof (zero Venetian-blind sky slits on slopes!)
+      if (this.st === 'nether' && S <= 8) {
+        const blkT = A.blackstone ?? A.basalt;
+        const ceilAt = (wx, wz) => {
+          const q = this.track.near(wx, wz, false);
+          const u = clamp(q.d / 86, 0, 1);
+          return q.h + 58 - 14 * u * u;
+        };
+        for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
+          const k = j * W + i;
+          if (dd[k] > 88) continue;
+          const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
+          const wx = ox + x0, wz = oz + z0;
+          const y00 = ceilAt(wx, wz), y10 = ceilAt(wx + S, wz);
+          const y11 = ceilAt(wx + S, wz + S), y01 = ceilAt(wx, wz + S);
+          const rr = hash2(wx, wz, 87);
+          const rt = (rr < 0.004 && dd[k] > 24) ? A.glowstone : rr < 0.78 ? A.netherrack : blkT;
+          ceilGeo.bottomH(x0, z0, x1, z1, y00, y10, y11, y01, rt, 0.80, wx, wz);
+        }
+      }
       // Lightweight non-shadow-casting far-LOD organic cave roof so long Jeddah straights stay richly vaulted
       if (this.isCave && S <= 8) {
         const deepT = A.deepslate ?? A.basalt;
@@ -3962,9 +4621,15 @@ export class World {
         const svox = st.vox;
         if (!svox) continue;
         const gbT = A.glow_berries ?? -1;
+        const wvT = A.weeping_vines ?? -1;
+        const chT = A.chain ?? -1;
+        const lanT = A.lantern ?? -1;
+        const spT = A.sea_pickle ?? -1;
+        const bubT = A.bubbles ?? -1;
+        const isCutout = (t) => t === A.glass || t === A.vine || t === gbT || t === A.water || t === wvT || t === chT || t === lanT || t === spT || t === bubT;
         const socc = (qx, qy, qz) => {
           const nt = svox.get(vkey(qx, qy, qz));
-          return (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== gbT && nt !== A.water) ? 1 : 0;
+          return (nt !== undefined && !isCutout(nt)) ? 1 : 0;
         };
         for (const [key, tile] of svox) {
           const dx = (key & 255) - 128, dy = (key >> 16) - 64, dz = ((key >> 8) & 255) - 128;
@@ -3974,12 +4639,12 @@ export class World {
           if (gh === undefined) { gh = this.column(wx, wz).h; st.ground.set(gk, gh); }
           if (y < gh - 1.01) continue;
           const lx = wx - ox, lz = wz - oz;
-          const isVine = tile === A.vine || tile === gbT;
+          const isVine = tile === A.vine || tile === gbT || tile === wvT || tile === chT || tile === lanT || tile === spT || tile === bubT;
           for (let f = 0; f < 6; f++) {
             const nx = dx + (f === 0 ? 1 : f === 1 ? -1 : 0), ny = dy + (f === 4 ? 1 : f === 5 ? -1 : 0), nz = dz + (f === 2 ? 1 : f === 3 ? -1 : 0);
             const nt = svox.get(vkey(nx, ny, nz));
-            if (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== gbT && nt !== A.water && !isVine) continue;
-            if (nt !== undefined && isVine && (nt === A.vine || nt === gbT)) continue;
+            if (nt !== undefined && !isCutout(nt) && !isVine) continue;
+            if (nt !== undefined && isVine && nt === tile) continue;
             const fsh = FACE_SHADE[f];
             if (fastStructAO) {
               geo.cubeAO(f, lx, y, lz, tile, fsh, fsh, fsh, fsh, ox, oz);
@@ -4065,10 +4730,16 @@ export class World {
       }
     } else if (k === 'ocean') {
       if (top === A.sand || top === A.silver_sand) {
-        if (patch > 0.12 && r < 0.16) return -3;
-        if (r < 0.26) return A.p_seagrass;
-      } else if (top === A.gravel) { if (r < 0.10) return -3; }
-      else if (top !== A.clay && r < 0.24) return r < 0.12 ? A.p_coral_a : A.p_coral_b;
+        if (patch > 0.08 && r < 0.16) return -3;
+        if (A.sea_pickle != null && r < 0.045) return A.sea_pickle;
+        if (r < 0.34) return A.p_seagrass;
+      } else if (top === A.gravel || top === A.stone) {
+        if (r < 0.14) return -3;
+        if (r < 0.24) return A.p_seagrass;
+      } else if (top !== A.clay && top !== A.magma && top !== A.obsidian) {
+        if (A.sea_pickle != null && r < 0.08) return A.sea_pickle;
+        if (r < 0.34) return r < 0.20 ? A.p_coral_a : A.p_coral_b;
+      }
     } else if (k === 'darkforest') {
       if (top === A.grass && r < 0.28) return r < 0.14 ? A.p_grass : A.p_fern;
       if (top === A.coniferous_litter && r < 0.10) return A.p_mushroom;
@@ -4233,10 +4904,18 @@ export class GeoBuilder {
     this._v(x1, y, z0, 0, 1, 0, wx + du, wz, t, a10);
     this._q(a00 + a11 < a01 + a10);
   }
-  flat(x0, z0, x1, z1, y) {
+  flat(x0, z0, x1, z1, y, u = 1.0, v = 0.0) {
     if (this.vCount + 4 > this._cap || this.iCount + 6 > this.ix.length) this._grow(this.vCount + 4, this.iCount + 6);
-    this._v(x0, y, z0, 0, 1, 0, 0, 0, 0, 1); this._v(x0, y, z1, 0, 1, 0, 0, 0, 0, 1);
-    this._v(x1, y, z1, 0, 1, 0, 0, 0, 0, 1); this._v(x1, y, z0, 0, 1, 0, 0, 0, 0, 1);
+    this._v(x0, y, z0, 0, 1, 0, u, v, 0, 1); this._v(x0, y, z1, 0, 1, 0, u, v, 0, 1);
+    this._v(x1, y, z1, 0, 1, 0, u, v, 0, 1); this._v(x1, y, z0, 0, 1, 0, u, v, 0, 1);
+    this._q(false);
+  }
+  waterQuad(x0, z0, x1, z1, y, u00, v00, u10, v10, u11, v11, u01, v01) {
+    if (this.vCount + 4 > this._cap || this.iCount + 6 > this.ix.length) this._grow(this.vCount + 4, this.iCount + 6);
+    this._v(x0, y, z0, 0, 1, 0, u00, v00, 0, 1);
+    this._v(x0, y, z1, 0, 1, 0, u01, v01, 0, 1);
+    this._v(x1, y, z1, 0, 1, 0, u11, v11, 0, 1);
+    this._v(x1, y, z0, 0, 1, 0, u10, v10, 0, 1);
     this._q(false);
   }
   topH(x0, z0, x1, z1, y00, y10, y11, y01, t, wx, wz) {
@@ -4286,6 +4965,15 @@ export class GeoBuilder {
     this._v(x0, y, z0, 0, -1, 0, wx, wz, t, a0); this._v(x1, y, z0, 0, -1, 0, wx + (x1 - x0), wz, t, a1);
     this._v(x1, y, z1, 0, -1, 0, wx + (x1 - x0), wz + (z1 - z0), t, a2); this._v(x0, y, z1, 0, -1, 0, wx, wz + (z1 - z0), t, a3);
     this._q(a0 + a2 < a1 + a3);
+  }
+  bottomH(x0, z0, x1, z1, y00, y10, y11, y01, t, a, wx, wz) {
+    if (this.vCount + 4 > this._cap || this.iCount + 6 > this.ix.length) this._grow(this.vCount + 4, this.iCount + 6);
+    const du = x1 - x0, dv = z1 - z0;
+    this._v(x0, y00, z0, 0, -1, 0, wx, wz, t, a);
+    this._v(x1, y10, z0, 0, -1, 0, wx + du, wz, t, a);
+    this._v(x1, y11, z1, 0, -1, 0, wx + du, wz + dv, t, a);
+    this._v(x0, y01, z1, 0, -1, 0, wx, wz + dv, t, a);
+    this._q(false);
   }
   box(x0, y0, z0, x1, y1, z1, t, a, ox, oz) {
     const wx = ox + x0, wz = oz + z0;

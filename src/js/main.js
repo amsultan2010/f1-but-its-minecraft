@@ -329,10 +329,10 @@ const seaTop = new THREE.Mesh(new THREE.PlaneGeometry(3400, 3400, 1, 1), new THR
       vec2 p = vW.xz * 0.08;
       float r = n(p + vec2(t * 0.4, t * 0.25)) * 0.5 + n(p * 2.3 - vec2(t * 0.6, -t * 0.3)) * 0.3 + n(p * 5.1 + t) * 0.2;
       float d = length(vW - cameraPosition);
-      float window = exp(-pow(length(vW.xz - cameraPosition.xz) / 90.0, 2.0));
-      vec3 c = mix(vec3(0.35, 0.75, 0.85), vec3(0.85, 1.0, 1.0), 0.5 + 0.5 * r) * (0.75 + 0.9 * window);
-      c = mix(c, fogC, 1.0 - exp(-d * dens * 0.8));
-      gl_FragColor = vec4(c, 0.92);
+      float window = exp(-pow(length(vW.xz - cameraPosition.xz) / 105.0, 2.0));
+      vec3 c = mix(vec3(0.18, 0.74, 0.88), vec3(0.88, 1.0, 1.0), 0.5 + 0.5 * r) * (0.82 + 0.95 * window);
+      c = mix(c, fogC, 1.0 - exp(-d * dens * 0.75));
+      gl_FragColor = vec4(c, 0.88);
     }`,
 }));
 seaTop.rotation.x = -Math.PI / 2; seaTop.visible = false; seaTop.renderOrder = -1;
@@ -360,7 +360,7 @@ function applyBiomeLook(B) {
   skyU.cover.value = deepDark ? 0 : B.clouds;
   skyU.night.value = deepDark ? 2 : (B.night ? 1 : 0);
   scene.fog.color.setHex(deepDark ? (B.fogColor ?? 0x07151c) : (B.fogColor ?? B.horizon));
-  seaTop.visible = !!B.underwater; seaTop.position.y = B.water; seaTop.material.uniforms.fogC.value.copy(scene.fog.color); seaTop.material.uniforms.dens.value = B.fogDensity;
+  seaTop.visible = !!B.underwater; seaTop.position.y = (B.water ?? 72) + 0.14; seaTop.material.uniforms.fogC.value.copy(scene.fog.color); seaTop.material.uniforms.dens.value = B.fogDensity;
   fogU.uCaus.value = B.underwater ? 0.42 : 0; fogU.uCausTop.value = B.water;
   fogU.uFogSun.value.copy(sunDir);
   fogU.uFogSunCol.value.copy(sunCol).multiplyScalar(deepDark ? 0.35 : (B.night ? 0 : 0.72));
@@ -430,36 +430,67 @@ function sampleCarSunOcclusion(px, py, pz, inTunnel, deepDark) {
 function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
   const B = curBiome; if (!B) return;
   const deepDark = isDeepDark(B);
-  const night = !!B.night && !deepDark;
-  const under = !!B.underwater;
   const st = B.style || B.key;
+  const isNether = st === 'nether';
+  const isOcean = !!B.underwater || st === 'ocean';
+  const night = !!B.night && !deepDark && !isNether;
+  const curS = world?.track?.hint ?? lap.curS ?? 0;
 
-  let envMul, shadowFactor, lightScale, ambientTint = null, groundBounce = 0.22;
+  let envMul, shadowFactor, lightScale, ambientTint = null, groundBounce = null;
   if (deepDark) {
-    // Jeddah 3-biome cavern: grounded ambient bounce from soul lanterns, lava & glow berries so livery stays legible
+    // Jeddah 7-biome cavern: grounded ambient bounce from soul lanterns, lava & glow berries so livery stays legible
     envMul = lerp(0.20, 0.16, clamp(occ, 0, 1));
     shadowFactor = 0.64;
     lightScale = lerp(0.84, 0.76, clamp(occ, 0, 1));
     ambientTint = 0xa8dce6;
-    groundBounce = 0.36;
+    groundBounce = 0x3298a8;
   } else if (inTunnel) {
     envMul = 0.08;
     shadowFactor = 0.28;
     lightScale = 0.48;
     ambientTint = 0x566a82;
-    groundBounce = 0.18;
+    groundBounce = 0x3a4858;
+  } else if (isNether) {
+    // Las Vegas real Minecraft Nether: warm crimson-amber firelight bounce (or cyan glow in Warped Forest)
+    const nz = typeof world?.netherZone === 'function' ? world.netherZone(curS) : 'crimson';
+    envMul = 0.15;
+    shadowFactor = 0.56;
+    lightScale = 0.72;
+    if (nz === 'warped') {
+      ambientTint = 0x5ccac2;
+      groundBounce = 0x2ca89e;
+    } else if (nz === 'soul') {
+      ambientTint = 0xb88464;
+      groundBounce = 0x4ac8e8;
+    } else if (nz === 'basalt') {
+      ambientTint = 0xc8744c;
+      groundBounce = 0xd85c20;
+    } else {
+      ambientTint = 0xdc7848;
+      groundBounce = 0xf06e24;
+    }
   } else if (night) {
-    envMul = 0.10;
-    shadowFactor = 0.36;
-    lightScale = 0.58;
-    ambientTint = 0x9c563c;
-    groundBounce = 0.24;
-  } else if (under) {
     envMul = 0.11;
-    shadowFactor = 0.50;
-    lightScale = 0.62;
-    ambientTint = 0x3c98b0;
-    groundBounce = 0.22;
+    shadowFactor = 0.40;
+    lightScale = 0.60;
+    ambientTint = 0x9c563c;
+    groundBounce = 0x663826;
+  } else if (isOcean) {
+    // Miami real Minecraft Ocean: bright sunlit turquoise-aqua underwater bounce + overhead sunbeams
+    const oz = typeof world?.oceanZone === 'function' ? world.oceanZone(curS) : 'coral_reef';
+    envMul = 0.16;
+    shadowFactor = 0.74;
+    lightScale = 0.80;
+    if (oz === 'kelp_shipwreck') {
+      ambientTint = 0x5cd8cc;
+      groundBounce = 0x38b89e;
+    } else if (oz === 'monument_deep') {
+      ambientTint = 0x54bee4;
+      groundBounce = 0x389cb8;
+    } else {
+      ambientTint = 0x74e0ee;
+      groundBounce = 0x4ad2df;
+    }
   } else {
     // Open sunlit track matches voxel AO exposure (~0.76); shadows darken car cleanly (~0.48)
     const brightDay = st === 'shore' || st === 'arctic' || st === 'peaks' || st === 'desert';
@@ -470,16 +501,17 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
     shadowFactor = lerp(1.0, 0.22, c);
     lightScale = lerp(brightDay ? 0.78 : 0.74, 0.48, c);
     ambientTint = c > 0.25 ? B.hemi[0] : B.fog;
+    groundBounce = B.hemi?.[1] ?? 0x6a7a64;
   }
 
   carEnvCur = envMul;
-  const sunScale = (deepDark ? 0.52 : (night ? 0.36 : 0.80)) * shadowFactor;
+  const sunScale = (deepDark ? 0.52 : (isNether ? 0.48 : (night ? 0.36 : 0.80))) * shadowFactor;
   carLightU.uCarSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunScale);
   carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.28 + 0.38 * shadowFactor));
   carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.52);
   car?.setWorldLighting?.((_worldLightOpts.envMul = envMul, _worldLightOpts.shadowFactor = shadowFactor, _worldLightOpts.ambientTint = ambientTint, _worldLightOpts.lightScale = lightScale, _worldLightOpts.groundBounce = groundBounce, _worldLightOpts));
 }
-const _worldLightOpts = { envMul: 0.14, shadowFactor: 1, ambientTint: null, lightScale: 0.76, groundBounce: 0.22 };
+const _worldLightOpts = { envMul: 0.14, shadowFactor: 1, ambientTint: null, lightScale: 0.76, groundBounce: null };
 
 function updateGroundedCarLighting(dt, inTunnel = false) {
   if (!car || !curBiome) return;
@@ -559,7 +591,7 @@ function buildStartLine() {
   startLine = new THREE.Mesh(geo, mat);
   startLine.rotation.order = 'YXZ';
   startLine.rotation.set(-Math.PI / 2, Math.atan2(t.TX[0], t.TZ[0]), 0);
-  startLine.position.set(t.X[0], t.H[0] + 0.04, t.Z[0]);
+  startLine.position.set(t.X[0], t.H[0] + (world.roadY ?? 0.048) + 0.006, t.Z[0]);
   startLine.castShadow = false;
   startLine.receiveShadow = true;
   startLine.matrixAutoUpdate = false;
@@ -740,9 +772,10 @@ function placeCarAt(s) {
   const yaw = Math.atan2(t.TX[i], t.TZ[i]);
   if (!veh || veh.P !== PHYS[sel.era]) veh = new Vehicle(PHYS[sel.era], car);
   veh.assist = { tc: settings.tc, abs: settings.abs, steer: settings.steer };
-  veh.reset(t.X[i], t.H[i], t.Z[i], yaw);
+  const roadOff = world.roadY ?? 0.048;
+  veh.reset(t.X[i], t.H[i] + roadOff, t.Z[i], yaw);
   t.hint = i;
-  carY = t.H[i]; carVy = 0; prevGy = null;
+  carY = t.H[i] + roadOff; carVy = 0; prevGy = null;
   syncCarTransform(0);
 }
 
@@ -1060,24 +1093,75 @@ function sampleBiomeMapRGB(k, B, wx, wz, dTrack, frac, ct) {
       col = blendRgb(rgbOf('grass', [98, 154, 62]), rgbOf('leaves', [64, 118, 42]), n2 > 0.56 ? 0.65 : 0.15);
     }
   } else if (st === 'ocean') {
-    isFluid = true;
-    const sand = rgbOf('sand', [208, 198, 148]);
-    col = blendRgb([16, 86, 114], [32, 136, 156], n1);
-    if (n2 > 0.52) col = blendRgb(col, [sand[0] * 0.45 + 18, sand[1] * 0.55 + 56, sand[2] * 0.55 + 78], 0.55);
-    if (n2 > 0.64 && n3 > 0.52) {
-      const reefs = [rgbOf('coral_pink', [224, 108, 158]), rgbOf('coral_yellow', [228, 202, 74]), rgbOf('coral_blue', [64, 144, 232]), rgbOf('coral_purple', [176, 88, 212])];
-      col = blendRgb(col, reefs[Math.floor(n3 * 16) % 4], 0.62);
+    // Miami multi-biome ocean: Warm Ocean coral reefs, Underwater Ruins, Kelp Forest, Deep Ocean Monument
+    const f = (frac + (n1 - 0.5) * 0.05 + 1) % 1;
+    const sand = rgbOf('sand', [214, 202, 152]);
+    if (f < 0.30 || f > 0.88) {
+      // Warm Ocean bright turquoise shallows + vivid branching coral reefs
+      isFluid = true;
+      col = blendRgb([22, 134, 168], [48, 186, 204], n1);
+      if (n2 > 0.44) col = blendRgb(col, [sand[0] * 0.48 + 26, sand[1] * 0.56 + 66, sand[2] * 0.54 + 84], 0.58);
+      if (n2 > 0.54 && n3 > 0.44) {
+        const reefs = [
+          rgbOf('coral_pink', [236, 102, 162]),
+          rgbOf('coral_yellow', [244, 208, 68]),
+          rgbOf('coral_blue', [58, 138, 242]),
+          rgbOf('coral_purple', [182, 82, 224]),
+          rgbOf('coral_red', [226, 72, 72]),
+        ];
+        col = blendRgb(col, reefs[Math.floor(n3 * 25) % reefs.length], 0.72);
+      }
+    } else if (f < 0.52) {
+      // Sunlit Underwater Ruins: sandstone & stone-brick ruins + warm coral pockets
+      isFluid = true;
+      col = blendRgb([18, 118, 156], [36, 164, 188], n1);
+      if (n2 > 0.52) col = blendRgb(col, [186, 174, 136], 0.62);
+      if (n3 > 0.68) col = blendRgb(col, [94, 212, 198], 0.55);
+    } else if (f < 0.72) {
+      // Kelp Forest & Shipwreck: rich emerald-teal kelp beds over sandy seabed
+      isFluid = true;
+      col = blendRgb([14, 96, 128], [26, 138, 150], n1);
+      if (n2 > 0.45) col = blendRgb(col, [32, 146, 106], clamp((n2 - 0.45) * 2.2, 0.25, 0.85));
+      if (n3 > 0.78 && n2 > 0.55) col = blendRgb(col, [148, 104, 62], 0.65);
+    } else {
+      // Deep Ocean & Prismarine Monument trench
+      isFluid = true;
+      col = blendRgb([10, 56, 114], [18, 94, 154], n1);
+      if (n2 > 0.58) col = blendRgb(col, [62, 168, 154], 0.65);
+      if (n3 > 0.76 && n2 > 0.52) col = blendRgb(col, [168, 246, 236], 0.75);
     }
   } else if (st === 'nether') {
-    const nr = rgbOf('netherrack', [118, 42, 38]);
-    const cr = rgbOf('crimson_nylium', [146, 36, 46]);
-    const wp = rgbOf('warped_nylium', [34, 124, 116]);
-    const bs = rgbOf('basalt', [72, 72, 82]);
-    if (n1 < 0.34 && dTrack > 28) { isFluid = true; col = blendRgb([224, 84, 18], [252, 158, 42], n2); }
-    else if (n2 > 0.66) col = wp;
-    else if (n1 > 0.64) col = cr;
-    else if (n2 < 0.38) col = bs;
-    else col = nr;
+    // Las Vegas real Minecraft Nether: Crimson Forest, Fortress/Bastion over Lava Sea, Warped Forest, Basalt/Soul Valley
+    const f = (frac + (n1 - 0.5) * 0.05 + 1) % 1;
+    const nr = rgbOf('netherrack', [112, 38, 36]);
+    const cr = rgbOf('crimson_nylium', [168, 34, 46]);
+    const wp = rgbOf('warped_nylium', [28, 148, 138]);
+    const bs = rgbOf('basalt', [64, 64, 76]);
+    const blk = rgbOf('blackstone', [44, 40, 48]);
+    const lavaC = blendRgb([232, 82, 14], [255, 168, 36], n2);
+    if (n1 < 0.34 && dTrack > 22) {
+      isFluid = true;
+      col = lavaC;
+    } else if (f < 0.28 || f > 0.88) {
+      // Crimson Forest: scarlet nylium + crimson wart + shroomlight flecks
+      col = blendRgb(nr, cr, clamp(n1 * 1.25, 0.25, 0.95));
+      if (n2 > 0.62) col = blendRgb(col, [196, 36, 52], 0.68);
+      if (n3 > 0.78 && n2 > 0.5) col = blendRgb(col, [252, 198, 84], 0.78);
+    } else if (f < 0.52) {
+      // Nether Fortress & Bastion Bridge spanning molten lava sea
+      if (n1 < 0.46 && dTrack > 18) { isFluid = true; col = lavaC; }
+      else col = blendRgb(blk, [96, 38, 42], n2 > 0.5 ? 0.68 : 0.25);
+      if (!isFluid && n3 > 0.78) col = blendRgb(col, [242, 178, 52], 0.58);
+    } else if (f < 0.74) {
+      // Warped Forest: vivid cyan-teal nylium & fungi contrasting against lava lakes
+      col = blendRgb(nr, wp, clamp(0.45 + n1 * 0.85, 0.35, 0.96));
+      if (n2 > 0.58) col = blendRgb(col, [34, 192, 176], 0.72);
+      if (n3 > 0.80) col = blendRgb(col, [250, 196, 86], 0.65);
+    } else {
+      // Basalt Deltas & Soul Sand Valley
+      col = blendRgb(bs, [74, 56, 46], n2 > 0.54 ? 0.62 : 0.2);
+      if (n3 > 0.78) col = blendRgb(col, [72, 214, 242], 0.72); // soul-fire braziers
+    }
   } else if (st === 'badlands') {
     const band = Math.floor((n1 * 10 + n2 * 2) % 5);
     const pal = [rgbOf('red_sand', [194, 104, 52]), rgbOf('tc_orange', [168, 92, 50]), rgbOf('tc_red', [144, 62, 46]), rgbOf('tc_yellow', [192, 142, 64]), rgbOf('tc_brown', [112, 68, 48])];
@@ -1126,7 +1210,7 @@ function paintBiomeTerrainBg(g, W, H, k, B, pts, cx, cz, sc, ox, oy, cellPx) {
   const cols = Math.ceil(W / cellPx), rows = Math.ceil(H / cellPx);
   const ct = makeCoarseTrack(pts);
   const prevH = new Float32Array(cols);
-  const useWorldSample = !!(world && worldKey === k && typeof world.minimapSample === 'function' && (B.style === 'deepdark' || k === 'jeddah'));
+  const useWorldSample = !!(world && worldKey === k && typeof world.minimapSample === 'function' && (B.style === 'deepdark' || k === 'jeddah' || B.style === 'nether' || k === 'vegas' || B.style === 'ocean' || k === 'miami'));
 
   for (let ry = -1; ry < rows; ry++) {
     const py = ry * cellPx;
@@ -1475,6 +1559,12 @@ function renderTracks() {
 }
 async function switchWorld() {
   await ensureWorld();
+  if (typeof world?.minimapSample === 'function') {
+    showcaseMapCache.delete(sel.biome);
+    for (const key of trackThumbCache.keys()) {
+      if (key.startsWith(sel.biome + '|')) trackThumbCache.delete(key);
+    }
+  }
   placeCarAt(world.track.N - 30);
   updateTitleSel();
 }
@@ -2477,10 +2567,13 @@ function paintMap(world, W, full) {
   const img = g.createImageData(W, W), D = img.data;
   const prev = new Float32Array(W);
   const isCave = world.st === 'deepdark' || !!world.isCave;
+  const isNether = world.st === 'nether';
+  const isOcean = world.st === 'ocean' || !!world.under;
   const hasMinimapSample = typeof world.minimapSample === 'function';
+  const useSampleMap = isCave || (hasMinimapSample && (isNether || isOcean || world.minimapSample(Math.floor(cx), Math.floor(cz)) != null));
 
-  if (isCave) {
-    // Jeddah underground cave-biome floor map: sample at 2x2 Minecraft map cells for crisp topography & zero TV static
+  if (useSampleMap) {
+    // Clean floor-biome minimap for Jeddah caverns, Las Vegas Nether (zero roof static!), & Miami Ocean reefs
     const step = W >= 200 ? 2 : 1;
     const cols = Math.ceil(W / step);
     const prevC = new Float32Array(cols);
@@ -2488,7 +2581,7 @@ function paintMap(world, W, full) {
     const tStep = Math.max(1, Math.floor(t.N / 96));
     for (let i = 0; i < t.N; i += tStep) trackPts.push([t.X[i], t.Z[i]]);
     const ct = makeCoarseTrack(trackPts);
-    const seed = world.B?.seed || 211;
+    const biomeKey = world.B?.key || world.st;
 
     for (let ry = -1; ry * step < W; ry++) {
       const py0 = ry * step;
@@ -2499,7 +2592,7 @@ function paintMap(world, W, full) {
         let ms = hasMinimapSample ? world.minimapSample(Math.floor(wx), Math.floor(wz)) : null;
         if (!ms) {
           const near = nearestCoarse(ct, wx, wz);
-          ms = sampleJeddahCaveRGB(wx, wz, near.d, near.frac, seed);
+          ms = sampleBiomeMapRGB(biomeKey, world.B || { style: world.st }, wx, wz, near.d, near.frac, ct);
         }
         const h = ms.h ?? 64;
         if (ry < 0) { prevC[rx] = h; continue; }
@@ -2554,7 +2647,7 @@ function paintMap(world, W, full) {
   for (let i = 0; i < t.N; i += stride) mapped.push(mapXf(t.X[i], t.Z[i]));
   const M = mapped.length;
   const s1Idx = Math.floor(M / 3), s2Idx = Math.floor((2 * M) / 3);
-  const darkMap = isCave || world.st === 'nether' || !!world.under;
+  const darkMap = isCave || isNether || isOcean;
 
   g.lineJoin = 'round'; g.lineCap = 'round';
   const traceAll = () => {
@@ -2615,6 +2708,7 @@ function paintMap(world, W, full) {
   const landmarkColors = {
     pyramid: '#e0b060', well: '#e0d0a0', temple: '#5a8a3a', boulder: '#999',
     cabin: '#a0703a', igloo: '#e8f4ff', iceberg: '#9cc8ff', bridge: '#8a2222', lavaspire: '#ff7020',
+    fortress: '#a83428', bastion: '#d4a030', monument: '#48e0d0', shipwreck: '#b07e4a', ruins: '#cfc29a',
   };
   if (!isCave) {
     const st = world.structsNear(b.minX - 200, b.minZ - 200, b.maxX + 200, b.maxZ + 200);
@@ -2895,14 +2989,14 @@ function simulate(dt) {
     world.surface(tmpV.x, tmpV.z, sW);
     const wi = (w.front ? 0 : 2) + (w.side > 0 ? 1 : 0);
     if (sW.path && sl > 1.25 && spd > 3) {
-      activeSkid.add(wi, tmpV.x, sW.y + 0.03, tmpV.z, rx, rz, clamp((sl - 1.25) * 1.5, 0.15, 1));
+      activeSkid.add(wi, tmpV.x, sW.y + 0.006, tmpV.z, rx, rz, clamp((sl - 1.25) * 1.5, 0.15, 1));
       if (settings.particles && sl > 1.65 && Math.random() < (sl - 1.55) * 0.35) {
         const amt = clamp((sl - 1.55) * 0.65, 0.12, 0.8);
-        if (vfx) vfx.smoke.emit(tmpV.x, sW.y, tmpV.z, veh.vx, veh.vz, amt);
-        else smoke.emit(tmpV.x, sW.y, tmpV.z, veh.vx, veh.vz, amt);
+        if (vfx) vfx.smoke.emit(tmpV.x, sW.y + 0.02, tmpV.z, veh.vx, veh.vz, amt);
+        else smoke.emit(tmpV.x, sW.y + 0.02, tmpV.z, veh.vx, veh.vz, amt);
       }
     } else activeSkid.add(wi, 0, 0, 0, 0, 0, 0);
-    if (settings.particles && !sW.path && spd > 4 && !w.front && Math.random() < spd / 35) debris.emit(tmpV.x, sW.y, tmpV.z, veh.vx, veh.vz, B.particle, 1);
+    if (settings.particles && !sW.path && spd > 4 && !w.front && Math.random() < spd / 35) debris.emit(tmpV.x, sW.y + 0.02, tmpV.z, veh.vx, veh.vz, B.particle, 1);
   }
   if (vfx && settings.particles && veh.bottoming > 0.35 && spd > 35 && Math.random() < veh.bottoming * 0.7) {
     vfx.sparks.emitBottoming(car.root.position.x, carY + 0.08, car.root.position.z, veh.vx, veh.vz, veh.bottoming);
@@ -2981,9 +3075,10 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   } else {
     carTailLight.intensity = 0;
   }
+  const curS = world?.track?.hint ?? lap.curS ?? 0;
+  const st = curBiome?.style || curBiome?.key;
   if (deepDark) {
     // Overhead cavern bounce reflects Jeddah's Deep Dark (cyan), Dripstone (amber), Lush (emerald-gold), & Amethyst (lavender)
-    const curS = world?.track?.hint ?? lap.curS ?? 0;
     let cHex = 0x80dce8;
     if (typeof world?.caveZone === 'function') {
       const z = world.caveZone(curS);
@@ -2995,6 +3090,22 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
     carCaveBounce.position.set(p.x - sy * 1.1, p.y + 3.5, p.z - cy * 1.1);
     carCaveBounce.intensity = 11.5;
+  } else if (st === 'nether') {
+    // Las Vegas Nether: warm hellish crimson-amber firelight bounce (warped cyan in Warped Forest, soul-fire blue in Soul Valley)
+    const nz = typeof world?.netherZone === 'function' ? world.netherZone(curS) : 'crimson';
+    const cHex = nz === 'warped' ? 0x42e0d2 : nz === 'soul' ? 0x68d4f4 : nz === 'basalt' ? 0xff9238 : 0xff702c;
+    const flicker = 0.94 + 0.06 * Math.sin(performance.now() * 0.0055);
+    carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
+    carCaveBounce.position.set(p.x - sy * 0.8, p.y + 2.8, p.z - cy * 0.8);
+    carCaveBounce.intensity = 9.2 * flicker;
+  } else if (curBiome?.underwater || st === 'ocean') {
+    // Miami Ocean: bright sunlit turquoise-aqua underwater sunbeam & seabed caustic bounce
+    const oz = typeof world?.oceanZone === 'function' ? world.oceanZone(curS) : 'coral_reef';
+    const cHex = oz === 'kelp_shipwreck' ? 0x5cdcc0 : oz === 'monument_deep' ? 0x52c2e8 : 0x7cecf6;
+    const shimmer = 0.92 + 0.08 * Math.sin(performance.now() * 0.0028);
+    carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
+    carCaveBounce.position.set(p.x + sy * 0.4, p.y + 4.2, p.z + cy * 0.4);
+    carCaveBounce.intensity = 7.4 * shimmer;
   } else {
     carCaveBounce.intensity = 0;
   }
@@ -3002,17 +3113,24 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
 
 const _wheelOpts = { wf: 0, wr: 0, steer: 0, speed: 0, dt: 0 };
 const _carLightsOpts = { braking: false, ers: false, throttle: 0, night: false, time: 0 };
+const getSprungNode = (c) => (c?.wheels?.[0]?.steer?.parent === c.chassis ? c.body : c.chassis);
 function syncCarTransform(dt) {
   const sy = Math.sin(veh.yaw), cy = Math.cos(veh.yaw), rx = -cy, rz = sy;
   const cg = car.halfWB - veh.a;
   const ox = veh.x - sy * cg, oz = veh.z - cy * cg;
-  const hw = (car.trackF + car.trackR) / 4;
-  const hFL = world.surface(ox + sy * car.frontAxleZ - rx * hw, oz + cy * car.frontAxleZ - rz * hw, sW).y;
-  const hFR = world.surface(ox + sy * car.frontAxleZ + rx * hw, oz + cy * car.frontAxleZ + rz * hw, sW).y;
-  const hRL = world.surface(ox + sy * car.rearAxleZ - rx * hw, oz + cy * car.rearAxleZ - rz * hw, sW).y;
-  const hRR = world.surface(ox + sy * car.rearAxleZ + rx * hw, oz + cy * car.rearAxleZ + rz * hw, sW).y;
-  const gy = (hFL + hFR + hRL + hRR) / 4;
+  const hwF = car.trackF * 0.5, hwR = car.trackR * 0.5;
+  world.surface(ox + sy * car.frontAxleZ - rx * hwF, oz + cy * car.frontAxleZ - rz * hwF, sW);
+  const hFL = sW.y, smFL = !!sW.smooth, kbFL = !!sW.kerb;
+  world.surface(ox + sy * car.frontAxleZ + rx * hwF, oz + cy * car.frontAxleZ + rz * hwF, sW);
+  const hFR = sW.y, smFR = !!sW.smooth, kbFR = !!sW.kerb;
+  world.surface(ox + sy * car.rearAxleZ - rx * hwR, oz + cy * car.rearAxleZ - rz * hwR, sW);
+  const hRL = sW.y, smRL = !!sW.smooth, kbRL = !!sW.kerb;
+  world.surface(ox + sy * car.rearAxleZ + rx * hwR, oz + cy * car.rearAxleZ + rz * hwR, sW);
+  const hRR = sW.y, smRR = !!sW.smooth, kbRR = !!sW.kerb;
+  const gy = (hFL + hFR + hRL + hRR) * 0.25;
   const onTrack = world.surface(veh.x, veh.z, sW).smooth;
+  const allSmooth = onTrack && smFL && smFR && smRL && smRR;
+  const anyKerb = kbFL || kbFR || kbRL || kbRR || !!sW.kerb;
   const gVel = dt > 0 && prevGy != null ? clamp((gy - prevGy) / dt, -30, 30) : 0;
   prevGy = gy;
   if (dt > 0 && !onTrack && carY > gy + 0.05) {
@@ -3021,23 +3139,26 @@ function syncCarTransform(dt) {
     carVy -= gEff * dt; carY += carVy * dt;
     if (carY < gy) { if (carVy < -5) audio.thump(Math.min(1.2, -carVy / 12)); carY = gy; carVy = Math.min(0, gVel); }
   } else { carY = gy; carVy = onTrack ? gVel : clamp(gVel, -30, 1.5); }
-  const gPitch = Math.atan2((hFL + hFR) / 2 - (hRL + hRR) / 2, car.frontAxleZ - car.rearAxleZ);
-  const gRoll = Math.atan2((hFL + hRL) / 2 - (hFR + hRR) / 2, hw * 2);
+  const gPitch = Math.atan2((hFL + hFR) * 0.5 - (hRL + hRR) * 0.5, car.frontAxleZ - car.rearAxleZ);
+  const gRoll = Math.atan2((hFL + hRL) * 0.5 - (hFR + hRR) * 0.5, hwF + hwR);
   car.root.position.set(ox, carY, oz);
   car.root.rotation.order = 'YXZ';
-  // ground tilt is smoothed so block edges near the verge do not rock the car
-  const kg = dt > 0 ? Math.min(1, dt * 9) : 1;
+  // On smooth asphalt track the exact spline slope 1:1 (zero hill/crest tyre float!); smooth only over kerb edges & off-track blocks
+  const kg = dt <= 0 || (allSmooth && !anyKerb) ? 1 : Math.min(1, dt * (allSmooth ? 28 : 10));
   gTilt.p += (gPitch - gTilt.p) * kg; gTilt.r += (gRoll - gTilt.r) * kg;
   car.root.rotation.set(-gTilt.p, veh.yaw, gTilt.r);
+  const sprung = getSprungNode(car);
   if (dt > 0) {
     const P = veh.P;
     const spd = Math.abs(veh.u);
     const dn = 0.5 * 1.2 * veh.u * veh.u * lerp(P.claZ, P.claX, veh.aeroMode);
-    car.chassis.position.y += ((-dn / 900000) - car.chassis.position.y) * Math.min(1, dt * 10);
-    const tgtPitch = veh.pitch != null ? clamp(veh.pitch, -0.03, 0.03) : clamp(-veh.ax * 0.0008, -0.015, 0.015);
-    const tgtRoll = veh.roll != null ? clamp(veh.roll, -0.02, 0.02) : clamp(-veh.ay * 0.00035, -0.007, 0.007);
-    car.chassis.rotation.x += (tgtPitch - car.chassis.rotation.x) * Math.min(1, dt * 6);
-    car.chassis.rotation.z += (tgtRoll - car.chassis.rotation.z) * Math.min(1, dt * 4.5);
+    const tgtHeave = clamp(-dn / 900000, -0.022, 0);
+    sprung.position.y += (tgtHeave - sprung.position.y) * Math.min(1, dt * 10);
+    const tgtPitch = veh.pitch != null ? clamp(veh.pitch, -0.020, 0.020) : clamp(-veh.ax * 0.0006, -0.014, 0.014);
+    const tgtRoll = veh.roll != null ? clamp(veh.roll, -0.015, 0.015) : clamp(-veh.ay * 0.0003, -0.007, 0.007);
+    sprung.rotation.x += (tgtPitch - sprung.rotation.x) * Math.min(1, dt * 7);
+    sprung.rotation.z += (tgtRoll - sprung.rotation.z) * Math.min(1, dt * 5.5);
+    if (sprung !== car.chassis) { car.chassis.position.y = 0; car.chassis.rotation.set(0, 0, 0); }
 
     // Wheel spin & steering from physics telemetry (supports both new car2.js hooks & legacy wheels)
     const steerAng = veh.steerAngle != null ? veh.steerAngle : veh.delta;
@@ -3095,6 +3216,7 @@ function syncCarTransform(dt) {
     synthBrakeHeat = 0; shiftFlashT = 0;
     updateGroundedCarLighting(0, false);
     car.chassis.position.y = 0; car.chassis.rotation.set(0, 0, 0);
+    if (car.body) { car.body.position.y = 0; car.body.rotation.set(0, 0, 0); }
     if (typeof car.updateWheels === 'function') {
       _wheelOpts.wf = 0; _wheelOpts.wr = 0; _wheelOpts.steer = 0; _wheelOpts.speed = 0; _wheelOpts.dt = 0;
       car.updateWheels(_wheelOpts);
@@ -3267,8 +3389,8 @@ function raceCamera(dt) {
     camState.yaw = yaw;
     camState.yawVel = 0;
 
-    const d0 = (isFar ? 8.2 : 5.8) + spd * 0.008;
-    const hgt = isFar ? 2.95 : 2.08;
+    const d0 = (isFar ? 8.1 : 5.65) + spd * 0.008;
+    const hgt = isFar ? 2.78 : 1.94;
     const cyaw = yaw + look.yaw;
     const d = d0 * Math.cos(look.pitch);
     const tx = root.position.x - Math.sin(cyaw) * d;
@@ -3277,7 +3399,7 @@ function raceCamera(dt) {
     const ground = world.surface(tx, tz, sW).y;
     const blockTop = world.obstacle(tx, tz, ty - 0.6);
     ty = Math.max(ty, ground + 0.85, blockTop != null ? blockTop + 0.6 : -1e9);
-    // Cave ceiling clearance so Jeddah Deep Dark cavern rock never clips the chase camera
+    // Cave & Nether vaulted roof clearance so cavern rock never clips the chase camera
     if (typeof world.ceiling === 'function') {
       const ceil = world.ceiling(tx, tz);
       if (ceil != null) ty = Math.min(ty, ceil - 1.15);
@@ -3288,16 +3410,16 @@ function raceCamera(dt) {
     if (camState.pos.lengthSq() === 0 || camState.pos.distanceToSquared(root.position) > 400) {
       camState.pos.set(tx, ty, tz);
     } else {
-      // Lock XZ directly to car heading (zero turn lag), gently smooth Y over bumps
+      // Lock XZ directly to car heading (zero turn lag), track hills tightly so car framing stays grounded
       camState.pos.x = tx;
       camState.pos.z = tz;
-      camState.pos.y = lerp(camState.pos.y, ty, Math.min(1, cdt * 16));
+      camState.pos.y = lerp(camState.pos.y, ty, Math.min(1, cdt * 22));
     }
     camera.position.set(camState.pos.x + shX * 0.025, camState.pos.y + shY * 0.022, camState.pos.z);
     const la = (isFar ? 12.0 : 8.5) * Math.max(0, Math.cos(look.yaw));
     camState.look.set(
       root.position.x + Math.sin(yaw) * la,
-      root.position.y + 1.0,
+      root.position.y + (isFar ? 0.96 : 0.88),
       root.position.z + Math.cos(yaw) * la,
     );
     camera.up.set(0, 1, 0);
@@ -3310,12 +3432,13 @@ function raceCamera(dt) {
     const p = onboardPos(car)[idx];
     const isTcam = idx === 0, isCockpit = idx === 1;
     // Lateral-G head lean into corners + brake dive + upshift jolt
+    const sprungMat = getSprungNode(car).matrixWorld;
     const leanX = (isTcam ? 0.55 : isCockpit ? 0.85 : 0.15) * camState.headLean;
     camera.position.set(
       p[0] - leanX + shX * (isCockpit ? 0.012 : 0.008),
       p[1] - camState.dive * (isTcam ? 0.032 : 0.024) + shY * (isCockpit ? 0.014 : 0.009),
       p[2] + camState.dive * 0.045 - camState.shiftKick * 0.028,
-    ).applyMatrix4(car.chassis.matrixWorld);
+    ).applyMatrix4(sprungMat);
 
     // Look cleanly over front nose & steering front tyres down the apex
     const apexLead = (isTcam ? 2.4 : isCockpit ? 3.1 : 0.8) * camState.apex;
@@ -3324,7 +3447,7 @@ function raceCamera(dt) {
       p[0] - apexLead,
       p[1] + lookDrop - camState.dive * 0.24,
       p[2] + 18,
-    ).applyMatrix4(car.chassis.matrixWorld);
+    ).applyMatrix4(sprungMat);
 
     const leanRoll = (isTcam ? 0.55 : isCockpit ? 0.85 : 0.2) * camState.rollLag;
     camUpTmp.set(Math.sin(leanRoll), Math.cos(leanRoll), 0).applyQuaternion(car.root.quaternion);
@@ -3345,7 +3468,7 @@ function raceCamera(dt) {
   camera.fov = camState.fov; camera.updateProjectionMatrix();
 }
 let menuT = 0;
-const garageOrbit = { angle: 0.56, pitch: 0.24, drag: false, lastX: 0, lastY: 0, idle: 9 };
+const garageOrbit = { angle: 0.56, pitch: 0.21, drag: false, lastX: 0, lastY: 0, idle: 9 };
 canvas.addEventListener('pointerdown', (e) => {
   if (screen !== 'garage' || e.button !== 0) return;
   garageOrbit.drag = true; garageOrbit.lastX = e.clientX; garageOrbit.lastY = e.clientY; garageOrbit.idle = 0;
@@ -3377,7 +3500,7 @@ function menuCamera(dt) {
     const horiz = r * Math.cos(garageOrbit.pitch);
     const cx = p.x + Math.sin(a) * horiz, cz = p.z + Math.cos(a) * horiz;
     const gy = world.surface(cx, cz, sW).y;
-    let cy = Math.max(p.y + 0.55 + r * Math.sin(garageOrbit.pitch), gy + 0.85);
+    let cy = Math.max(p.y + 0.48 + r * Math.sin(garageOrbit.pitch), gy + 0.72);
     if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
     camera.position.set(cx, cy, cz);
     // Aim slightly below car center so the entire F1 car floats cleanly above the bottom paddock dock
@@ -3484,7 +3607,7 @@ function frame(now) {
   const focus = car.root.position;
   sky.position.copy(camera.position);
   const deepDark = isDeepDark(curBiome);
-  if (sunShafts) sunShafts.update(camera, sunDir, sunCol, t, !curBiome?.night && !curBiome?.underwater && !deepDark);
+  if (sunShafts) sunShafts.update(camera, sunDir, sunCol, t, !curBiome?.night && !deepDark);
   cloudLayer.update(t, camera.position.x, camera.position.z);
   if (seaTop.visible) { seaTop.position.x = camera.position.x; seaTop.position.z = camera.position.z; seaTop.material.uniforms.t.value = t; fogU.uCausT.value = t; }
   // the reflection probe renders one cube face every third frame (it re-draws the world)

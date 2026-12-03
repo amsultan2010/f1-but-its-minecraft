@@ -183,6 +183,7 @@ export function clearCarCache(url) {
 }
 
 let sharedShadowTex = null;
+let sharedTyreShadowTex = null;
 let sharedShadowGeo = null;
 let sharedRimBlurTex = null;
 let sharedBrakeTex = null;
@@ -192,38 +193,126 @@ let sharedGlowPlaneGeo = null;
 
 function getShadowTexture() {
   if (sharedShadowTex) return sharedShadowTex;
-  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512;
   const g = c.getContext('2d');
-  g.clearRect(0, 0, 128, 256);
-  // Dual-layer motorsport contact shadow: soft outer ambient penumbra + crisp dark floor/plank core
-  // Guaranteed to reach exact alpha 0 well before all 4 quad edges (zero black rectangle artifact).
+  g.clearRect(0, 0, 256, 512);
+  // Sculpted F1 under-chassis ambient occlusion shadow:
+  // Canvas top (y=0) -> -Z (rear diffuser/wing); canvas bottom (y=512) -> +Z (nose/front wing).
+  // Guaranteed to reach exact alpha 0 well before all 4 quad edges (zero rectangle artifacts).
+
+  // 1. Soft outer ambient penumbra hugging the whole car silhouette
   g.save();
-  g.translate(64, 128);
-  g.scale(0.45, 0.90);
-  const outer = g.createRadialGradient(0, 0, 14, 0, 0, 122);
-  outer.addColorStop(0.0, 'rgba(0,0,0,0.74)');
-  outer.addColorStop(0.46, 'rgba(0,0,0,0.46)');
-  outer.addColorStop(0.76, 'rgba(0,0,0,0.14)');
-  outer.addColorStop(1.0, 'rgba(0,0,0,0)');
-  g.fillStyle = outer;
+  g.translate(128, 256);
+  g.scale(0.42, 0.88);
+  const penumbra = g.createRadialGradient(0, -10, 22, 0, -10, 240);
+  penumbra.addColorStop(0.0, 'rgba(0,0,0,0.72)');
+  penumbra.addColorStop(0.45, 'rgba(0,0,0,0.44)');
+  penumbra.addColorStop(0.76, 'rgba(0,0,0,0.14)');
+  penumbra.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = penumbra;
   g.beginPath();
-  g.arc(0, 0, 122, 0, Math.PI * 2);
-  g.fill();
-  // Tighter dark under-floor contact occlusion core
-  g.scale(0.68, 0.84);
-  const core = g.createRadialGradient(0, 2, 6, 0, 2, 108);
-  core.addColorStop(0.0, 'rgba(0,0,0,0.78)');
-  core.addColorStop(0.55, 'rgba(0,0,0,0.44)');
-  core.addColorStop(1.0, 'rgba(0,0,0,0)');
-  g.fillStyle = core;
-  g.beginPath();
-  g.arc(0, 2, 108, 0, Math.PI * 2);
+  g.arc(0, -10, 240, 0, Math.PI * 2);
   g.fill();
   g.restore();
+
+  // 2. Deep dark under-floor, sidepod & rear diffuser occlusion core (3cm ground-effect clearance!)
+  g.save();
+  g.translate(128, 224);
+  g.scale(0.56, 1.0);
+  const floorCore = g.createRadialGradient(0, 0, 14, 0, 0, 148);
+  floorCore.addColorStop(0.0, 'rgba(0,0,0,0.94)');
+  floorCore.addColorStop(0.48, 'rgba(0,0,0,0.82)');
+  floorCore.addColorStop(0.78, 'rgba(0,0,0,0.34)');
+  floorCore.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = floorCore;
+  g.beginPath();
+  g.arc(0, 0, 148, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  // 3. Rear diffuser & beam-wing dark anchor pocket
+  g.save();
+  g.translate(128, 128);
+  g.scale(0.84, 0.56);
+  const diffuser = g.createRadialGradient(0, 0, 8, 0, 0, 96);
+  diffuser.addColorStop(0.0, 'rgba(0,0,0,0.84)');
+  diffuser.addColorStop(0.55, 'rgba(0,0,0,0.46)');
+  diffuser.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = diffuser;
+  g.beginPath();
+  g.arc(0, 0, 96, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  // 4. Tapered nose cone & front wing shadow footprint (near +Z)
+  g.save();
+  g.translate(128, 368);
+  g.scale(0.30, 0.72);
+  const nose = g.createRadialGradient(0, 0, 6, 0, 0, 108);
+  nose.addColorStop(0.0, 'rgba(0,0,0,0.74)');
+  nose.addColorStop(0.58, 'rgba(0,0,0,0.34)');
+  nose.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = nose;
+  g.beginPath();
+  g.arc(0, 0, 108, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  g.save();
+  g.translate(128, 412);
+  g.scale(1.18, 0.34);
+  const frontWing = g.createRadialGradient(0, 0, 8, 0, 0, 82);
+  frontWing.addColorStop(0.0, 'rgba(0,0,0,0.68)');
+  frontWing.addColorStop(0.56, 'rgba(0,0,0,0.32)');
+  frontWing.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = frontWing;
+  g.beginPath();
+  g.arc(0, 0, 82, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
   sharedShadowTex = new THREE.CanvasTexture(c);
   sharedShadowTex.wrapS = THREE.ClampToEdgeWrapping;
   sharedShadowTex.wrapT = THREE.ClampToEdgeWrapping;
   return sharedShadowTex;
+}
+
+function getTyreShadowTexture() {
+  if (sharedTyreShadowTex) return sharedTyreShadowTex;
+  const sz = 128, half = sz / 2;
+  const c = document.createElement('canvas'); c.width = sz; c.height = sz;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, sz, sz);
+  // Crisp elliptical tyre-to-asphalt contact patch: pitch-dark loaded rubber footprint + tight sidewall AO
+  g.save();
+  g.translate(half, half);
+  g.scale(0.86, 0.96);
+  const outer = g.createRadialGradient(0, 0, 10, 0, 0, 56);
+  outer.addColorStop(0.0, 'rgba(0,0,0,0.96)');
+  outer.addColorStop(0.38, 'rgba(0,0,0,0.86)');
+  outer.addColorStop(0.68, 'rgba(0,0,0,0.36)');
+  outer.addColorStop(0.88, 'rgba(0,0,0,0.08)');
+  outer.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = outer;
+  g.beginPath();
+  g.arc(0, 0, 56, 0, Math.PI * 2);
+  g.fill();
+  // Dense inner rubber contact patch core
+  g.scale(0.76, 0.78);
+  const core = g.createRadialGradient(0, 0, 4, 0, 0, 44);
+  core.addColorStop(0.0, 'rgba(0,0,0,0.98)');
+  core.addColorStop(0.58, 'rgba(0,0,0,0.72)');
+  core.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = core;
+  g.beginPath();
+  g.arc(0, 0, 44, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  sharedTyreShadowTex = new THREE.CanvasTexture(c);
+  sharedTyreShadowTex.wrapS = THREE.ClampToEdgeWrapping;
+  sharedTyreShadowTex.wrapT = THREE.ClampToEdgeWrapping;
+  return sharedTyreShadowTex;
 }
 
 function getRimBlurTexture() {
@@ -614,6 +703,7 @@ export function buildCar(gltf) {
 
       const r = validBox ? Math.max(wSize.y, wSize.z) * 0.5 : (n.userData?.radius || 0.33);
       const width = n.userData?.width || (validBox ? wSize.x : 0.34);
+      const rawMinY = validBox ? wBox.min.y : (ax.y - r);
 
       // High-speed rim motion-blur ring on outer wheel face (attached to steer so it steers with knuckle)
       const blurRing = new THREE.Mesh(sharedGlowPlaneGeo, rimBlurMat);
@@ -645,13 +735,16 @@ export function buildCar(gltf) {
       steer.add(brakeHalo);
       fxMeshes.add(brakeHalo);
 
-      chassis.add(steer);
+      // Mount unsprung wheel knuckles directly on root so braking dive / cornering roll
+      // on car.chassis NEVER lifts any tyre off the asphalt!
+      root.add(steer);
       prep(n, true);
 
       const wheelEntry = {
-        tag, steer, spin, front: isFront, side, r, width,
+        tag, steer, spin, front: isFront, side, r, width, rawMinY,
         base: steer.position.clone(),
         blurRing, brakeDisc, brakeHalo,
+        contactShadow: null,
       };
       wheels.push(wheelEntry);
       wheelByTag[tag] = wheelEntry;
@@ -659,6 +752,26 @@ export function buildCar(gltf) {
       body.add(n); prep(n, false);
       box.expandByObject(n);
     }
+  }
+
+  // Seat every single wheel dead-flush at y = -0.008m (8mm realistic loaded rubber contact squish)
+  // so ZERO GLB model floats on any axle, and lower sprung body cleanly in sync with >= 1.5cm floor clearance.
+  const TARGET_TYRE_MIN_Y = -0.008;
+  const lowestWheelY = wheels.length ? Math.min(...wheels.map((w) => w.rawMinY)) : 0;
+  if (!box.isEmpty()) {
+    const desiredBodyDrop = lowestWheelY - TARGET_TYRE_MIN_Y;
+    const maxSafeDrop = Math.max(0, box.min.y - 0.015);
+    const bodyDrop = Math.max(-0.02, Math.min(desiredBodyDrop, maxSafeDrop));
+    if (Math.abs(bodyDrop) > 1e-4) {
+      body.position.y -= bodyDrop;
+      box.min.y -= bodyDrop;
+      box.max.y -= bodyDrop;
+    }
+  }
+  for (const w of wheels) {
+    const shiftY = TARGET_TYRE_MIN_Y - w.rawMinY;
+    w.steer.position.y += shiftY;
+    w.base.copy(w.steer.position);
   }
   const front = wheels.filter((w) => w.front), rear = wheels.filter((w) => !w.front);
   const halfWB = (front[0].base.z - rear[0].base.z) / 2;
@@ -747,18 +860,41 @@ export function buildCar(gltf) {
   ownedDisposables.push(rainMat, rainGlowMat, exhaustCoreMat, exhaustGlowMat);
 
   if (!sharedShadowGeo) sharedShadowGeo = new THREE.PlaneGeometry(1, 1);
+  // 1. Sculpted under-chassis / diffuser / front-wing ambient occlusion shadow (sits 6mm above roadY,
+  // strong polygonOffset -6/-6 prevents z-fighting & keeps grid paint underneath the car shadow)
   const shMat = new THREE.MeshBasicMaterial({
-    map: getShadowTexture(), transparent: true, depthWrite: false, depthTest: true, fog: true, opacity: 0.68, color: 0x000000,
-    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    map: getShadowTexture(), transparent: true, depthWrite: false, depthTest: true, fog: true, opacity: 0.90, color: 0x000000,
+    polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
   });
   const shMesh = new THREE.Mesh(sharedShadowGeo, shMat);
   shMesh.rotation.x = -Math.PI / 2;
-  shMesh.scale.set(halfW * 2 + 0.55, box.max.z - box.min.z + 0.75, 1);
-  shMesh.position.set(0, 0.02, (box.max.z + box.min.z) / 2);
-  shMesh.renderOrder = 1;
+  shMesh.scale.set(halfW * 2 + 0.36, box.max.z - box.min.z + 0.44, 1);
+  shMesh.position.set(0, 0.006, (box.max.z + box.min.z) / 2);
+  shMesh.renderOrder = 2;
   root.add(shMesh);
   fxMeshes.add(shMesh);
   ownedDisposables.push(shMat);
+
+  // 2. Four crisp elliptical tyre contact-patch shadows anchored directly under FL/FR/RL/RR wheels
+  const tyreShMat = new THREE.MeshBasicMaterial({
+    map: getTyreShadowTexture(), transparent: true, depthWrite: false, depthTest: true, fog: true, opacity: 0.94, color: 0x000000,
+    polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7,
+  });
+  ownedDisposables.push(tyreShMat);
+  const tyreShadows = [];
+  for (const w of wheels) {
+    const tSh = new THREE.Mesh(sharedShadowGeo, tyreShMat);
+    tSh.name = `tyreShadow_${w.tag}`;
+    tSh.rotation.order = 'YXZ';
+    tSh.rotation.x = -Math.PI / 2;
+    tSh.scale.set(w.width * 1.66, w.r * 1.72, 1);
+    tSh.position.set(w.base.x, 0.007, w.base.z);
+    tSh.renderOrder = 3;
+    root.add(tSh);
+    w.contactShadow = tSh;
+    tyreShadows.push(tSh);
+    fxMeshes.add(tSh);
+  }
 
   // Exclude additive FX quads and contact shadow plane from directional shadow passes
   for (const fxm of fxMeshes) {
@@ -833,7 +969,9 @@ export function buildCar(gltf) {
       if (w.front) {
         // Subtle Ackermann geometry: inside wheel turns slightly tighter than outside wheel
         const ack = 1 + (Math.sign(steer) === w.side ? 0.06 : -0.04) * Math.min(1, Math.abs(steer) * 2.5);
-        w.steer.rotation.y = -steer * ack;
+        const steerRot = -steer * ack;
+        w.steer.rotation.y = steerRot;
+        if (w.contactShadow) w.contactShadow.rotation.y = steerRot * 0.85;
       }
     }
     const refSpeed = speed != null ? speed : Math.max(Math.abs(wf), Math.abs(wr)) * (front[0]?.r || 0.34);
@@ -908,12 +1046,15 @@ export function buildCar(gltf) {
       else if (typeof ambientTint === 'object' && 'r' in ambientTint) { tmpTint.setRGB(ambientTint.r, ambientTint.g, ambientTint.b); hasTint = true; }
     }
     if (groundBounce !== undefined && groundBounce !== null) {
-      if (groundBounce.isColor) tmpBounce.copy(groundBounce);
-      else if (typeof groundBounce === 'number') tmpBounce.setHex(groundBounce);
-      else if (Array.isArray(groundBounce) && groundBounce.length >= 3) tmpBounce.setRGB(groundBounce[0], groundBounce[1], groundBounce[2]);
-      else if (typeof groundBounce === 'object' && 'r' in groundBounce) tmpBounce.setRGB(groundBounce.r, groundBounce.g, groundBounce.b);
-      if (hasTint) tmpTint.lerp(tmpBounce, 0.22);
-      else { tmpTint.copy(tmpBounce); hasTint = true; }
+      let hasBounce = false;
+      if (groundBounce.isColor) { tmpBounce.copy(groundBounce); hasBounce = true; }
+      else if (typeof groundBounce === 'number' && groundBounce > 1) { tmpBounce.setHex(groundBounce); hasBounce = true; }
+      else if (Array.isArray(groundBounce) && groundBounce.length >= 3) { tmpBounce.setRGB(groundBounce[0], groundBounce[1], groundBounce[2]); hasBounce = true; }
+      else if (typeof groundBounce === 'object' && 'r' in groundBounce) { tmpBounce.setRGB(groundBounce.r, groundBounce.g, groundBounce.b); hasBounce = true; }
+      if (hasBounce) {
+        if (hasTint) tmpTint.lerp(tmpBounce, 0.22);
+        else { tmpTint.copy(tmpBounce); hasTint = true; }
+      }
     }
 
     const envChanged = Math.abs(envTarget - lastEnvMul) > 0.002;
@@ -957,7 +1098,9 @@ export function buildCar(gltf) {
     }
 
     if (sfChanged) {
-      shMat.opacity = 0.34 + 0.46 * sf;
+      // Keep under-floor AO & tyre contact patches rich and grounded even in shade, caves, Nether, or Ocean
+      shMat.opacity = 0.70 + 0.25 * sf;
+      tyreShMat.opacity = 0.80 + 0.16 * sf;
       const rb = 0.38 + 0.62 * sf;
       rimBlurMat.color.setRGB(0.76 * rb, 0.80 * rb, 0.86 * rb);
     }
@@ -966,7 +1109,7 @@ export function buildCar(gltf) {
   }
 
   const car = {
-    root, chassis, body, wheels, shadow: shMesh, team: null,
+    root, chassis, body, wheels, shadow: shMesh, tyreShadows, team: null,
     fl: wheelByTag.FL?.spin || null,
     fr: wheelByTag.FR?.spin || null,
     rl: wheelByTag.RL?.spin || null,
