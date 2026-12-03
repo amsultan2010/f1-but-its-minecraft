@@ -1987,10 +1987,13 @@ export class World {
         break;
       }
       case 'glow_cluster': {
-        // Bioluminescent sculk / glowing ore crystal cluster
-        const ores = [A.blue_ice, A.warped_wart, A.coral_purple, A.coral_yellow, A.shroomlight];
-        const ct = ores[Math.floor(t.h2 * ores.length)];
-        blob(x, y + 1, z, 1.5 + r * 0.8, 1.4, ct, 0.8);
+        // Bioluminescent sculk catalyst / amethyst / warm shroomlight cluster
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const catT = A.sculk_catalyst ?? A.warped_wart;
+        const ameT = A.amethyst ?? A.coral_purple;
+        const ct = t.h2 < 0.45 ? catT : t.h2 < 0.75 ? ameT : A.shroomlight;
+        put(x, y, z, sculkT);
+        blob(x, y + 1, z, 1.3 + r * 0.6, 1.2, ct, 0.78);
         break;
       }
     }
@@ -2029,7 +2032,7 @@ export class World {
       case 'sculk_pillar': return { y0: 0, y1: 9 + r * 10, rad: 1.0, tile: A.deepslate_bricks ?? A.obsidian };
       case 'azalea': return { y0: 3, y1: 7 + r * 3, rad: 2.8, tile: A.moss, trunk: A.tree };
       case 'amethyst_spire': return { y0: 0, y1: 5 + r * 5, rad: 1.4, tile: A.amethyst ?? A.coral_purple };
-      case 'glow_cluster': return { y0: 0, y1: 2.4, rad: 1.4, tile: A.warped_wart };
+      case 'glow_cluster': return { y0: 0, y1: 2.4, rad: 1.4, tile: A.sculk_catalyst ?? A.warped_wart };
     }
     return null;
   }
@@ -2154,13 +2157,17 @@ export class World {
         put(x, y, z, A.prismarine); put(x, y + 1, z, A.glowstone);
         put(x + 1, y, z, A.coral_pink); put(x, y, z + 1, A.coral_yellow);
         break;
-      case 'sculk_sensor':
-        put(x, y, z, A.dark_prismarine); put(x, y + 1, z, A.prismarine);
-        if (r < 0.6) put(x, y + 2, z, A.warped_wart);
-        put(x + 1, y, z, A.warped_nylium); put(x, y, z + 1, A.dark_prismarine);
+      case 'sculk_sensor': {
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const catT = A.sculk_catalyst ?? A.prismarine;
+        const soulT = A.soul_lantern ?? A.warped_wart;
+        put(x, y, z, sculkT); put(x, y + 1, z, r < 0.45 ? catT : sculkT);
+        if (r < 0.45) put(x, y + 2, z, soulT);
+        put(x + 1, y, z, sculkT); put(x, y, z + 1, catT);
         break;
+      }
       case 'lava_seep':
-        put(x, y, z, A.lava); put(x + 1, y, z, A.basalt); put(x - 1, y, z, A.obsidian); put(x, y, z + 1, A.tc_brown);
+        put(x, y, z, A.lava); put(x + 1, y, z, A.deepslate ?? A.basalt); put(x - 1, y, z, A.obsidian); put(x, y, z + 1, A.dripstone ?? A.tc_brown);
         break;
     }
   }
