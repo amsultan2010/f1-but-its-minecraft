@@ -1396,12 +1396,16 @@ function updateHud(dt) {
   if (lap.n && lap.bestSplits && hudAcc >= 0.1) {
     hudAcc = 0;
     const ref = lap.bestSplits[Math.floor(lap.curS / 10)];
-    const de = $('delta');
-    if (ref != null) { const d = cur - ref; de.textContent = (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2); de.style.color = d >= 0 ? '#ff5555' : '#55ff55'; }
+    if (ref != null) {
+      const d = cur - ref;
+      setText('delta', hudDom.delta, (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2));
+      const dCol = d >= 0 ? '#ff5555' : '#55ff55';
+      if (hudPrev.dCol !== dCol) { hudPrev.dCol = dCol; hudDom.delta.style.color = dCol; }
+    }
   }
-  drawMap();
-  if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('msg').classList.remove('show'); }
-  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
+  if (mapAcc >= 0.04) { mapAcc = 0; drawMap(); }
+  if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) hudDom.msg.classList.remove('show'); }
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) hudDom.toast.classList.remove('show'); }
 }
 
 // ---------------------------------------------------------------- simulation
@@ -1466,25 +1470,38 @@ function simulate(dt) {
     if (q.d > world.hw + car.halfW + 1.0) { lap.off += dt; if (lap.off > 0.6 && lap.valid && lap.n) { lap.valid = false; flash('Track limits · lap invalidated', 1.6, '#ffb400'); } }
   }
   const spd = Math.abs(veh.u), B = world.B;
+  const activeSkid = vfx ? vfx.skids : skid;
   for (const w of car.wheels) {
     tmpV.copy(w.base).applyMatrix4(car.root.matrixWorld);
     const sl = w.front ? veh.slipF : veh.slipR;
     world.surface(tmpV.x, tmpV.z, sW);
     const wi = (w.front ? 0 : 2) + (w.side > 0 ? 1 : 0);
     if (sW.path && sl > 1.25 && spd > 3) {
-      skid.add(wi, tmpV.x, sW.y + 0.03, tmpV.z, rx, rz, clamp((sl - 1.25) * 1.5, 0.15, 1));
-      if (sl > 1.7 && Math.random() < (sl - 1.6) * 0.35) smoke.emit(tmpV.x, sW.y, tmpV.z, veh.vx, veh.vz, clamp((sl - 1.6) * 0.6, 0.1, 0.7));
-    } else skid.add(wi, 0, 0, 0, 0, 0, 0);
-    if (!sW.path && spd > 4 && !w.front && Math.random() < spd / 35) debris.emit(tmpV.x, sW.y, tmpV.z, veh.vx, veh.vz, B.particle, 1);
+      activeSkid.add(wi, tmpV.x, sW.y + 0.03, tmpV.z, rx, rz, clamp((sl - 1.25) * 1.5, 0.15, 1));
+      if (settings.particles && sl > 1.65 && Math.random() < (sl - 1.55) * 0.35) {
+        const amt = clamp((sl - 1.55) * 0.65, 0.12, 0.8);
+        if (vfx) vfx.smoke.emit(tmpV.x, sW.y, tmpV.z, veh.vx, veh.vz, amt);
+        else smoke.emit(tmpV.x, sW.y, tmpV.z, veh.vx, veh.vz, amt);
+      }
+    } else activeSkid.add(wi, 0, 0, 0, 0, 0, 0);
+    if (settings.particles && !sW.path && spd > 4 && !w.front && Math.random() < spd / 35) debris.emit(tmpV.x, sW.y, tmpV.z, veh.vx, veh.vz, B.particle, 1);
+  }
+  if (vfx && settings.particles && veh.bottoming > 0.35 && spd > 35 && Math.random() < veh.bottoming * 0.7) {
+    vfx.sparks.emitBottoming(car.root.position.x, carY + 0.08, car.root.position.z, veh.vx, veh.vz, veh.bottoming);
   }
   pushAudio(I);
-  for (const e of veh.events) if (e === 'up' || e === 'down') audio.click(sel.era === '2026' ? 0.12 : 0.2, sel.era === '2026' ? 2200 : 1500);
+  for (const e of veh.events) {
+    if (e === 'up' || e === 'down') {
+      if (typeof audio.shift === 'function') audio.shift(e);
+      else audio.click(sel.era === '2026' ? 0.12 : 0.2, sel.era === '2026' ? 2200 : 1500);
+    }
+  }
   veh.events.length = 0;
 }
 function pushAudio(I) {
   if (!audio.ready) return;
   const spd = Math.abs(veh.u);
-  const offroad = !sC.path && sC.d > world.hw + 1;
+  const offroad = veh.offTrack != null ? veh.offTrack : (!sC.path && sC.d > world.hw + 1);
   const gR = veh.gear > 0 ? veh.ratios[veh.gear - 1] : veh.ratios[0];
   const onboard = settings.cam >= 2;
   audio.update({
