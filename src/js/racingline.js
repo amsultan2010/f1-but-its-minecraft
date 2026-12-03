@@ -408,7 +408,9 @@ export function racingPhases(rl, P, geo, k = 0.96) {
       if (run < 4) for (let q = 0; q < run; q++) ph[(i + q) % N] = p0;
     }
   }
-  return { ph: ph2, v, vmax };
+  // Attach continuous heat onto ph so racingLineMesh(rl, ph, fogPatch) gets full gradients
+  ph.heat = heatS;
+  return { ph, heat: heatS, v, vmax };
 }
 
 // Zero-GC racing-line sampler for smooth AI steering, overtaking offsets, or lookahead queries.
@@ -441,16 +443,43 @@ export function sampleRacingLine(rl, prof, s, lateralOffset = 0, out = {}) {
   out.k = rl.K[i0] * mt + rl.K[i1] * t;
   out.v = prof ? prof.v[i0] * mt + prof.v[i1] * t : 0;
   out.ph = prof ? prof.ph[i0] : 0;
+  out.heat = prof && prof.heat ? prof.heat[i0] * mt + prof.heat[i1] * t : out.ph * 0.5;
   return out;
 }
 
+// 4-stop F1 racing-line color ramp: green -> yellow -> orange -> red
+const RAMP_STOPS = [0.0, 0.34, 0.66, 1.0];
+const RAMP_COLS = [
+  new THREE.Color('#1fe04b'), // full throttle green
+  new THREE.Color('#ffd81c'), // lift / coast / apex yellow
+  new THREE.Color('#ff7a14'), // trail-brake orange
+  new THREE.Color('#f01d18'), // heavy braking red
+];
+const _tmpCol = new THREE.Color();
+
+function sampleHeatColor(h, out) {
+  const hc = h <= 0 ? 0 : h >= 1 ? 1 : h;
+  for (let s = 0; s < 3; s++) {
+    if (hc <= RAMP_STOPS[s + 1]) {
+      const t = (hc - RAMP_STOPS[s]) / (RAMP_STOPS[s + 1] - RAMP_STOPS[s]);
+      out.copy(RAMP_COLS[s]).lerp(RAMP_COLS[s + 1], t);
+      return out;
+    }
+  }
+  return out.copy(RAMP_COLS[3]);
+}
+
 export function racingLineMesh(rl, ph, fogPatch) {
-  const { X, Z, Y, N } = rl, W = 0.38;
-  const pos = new Float32Array(N * 2 * 3), col = new Float32Array(N * 2 * 3);
+  const { X, Z, Y, N } = rl;
+  const W = 0.42; // crisp 0.84 m ribbon width
+  const coreW = W * 0.56;
+  const heat = ph && ph.heat ? ph.heat : null;
+  // 4 vertices per ring (outer-left, core-left, core-right, outer-right) for crisp core/edge shading in 1 draw call
+  const pos = new Float32Array(N * 4 * 3);
+  const col = new Float32Array(N * 4 * 3);
   let nSeg = 0;
   for (let i = 0; i < N; i++) if (i % 5 !== 4) nSeg++;
-  const idx = new Uint32Array(nSeg * 6);
-  const cols = [new THREE.Color('#2ad12a'), new THREE.Color('#ffd21a'), new THREE.Color('#ee2a1c')];
+  const idx = new Uint32Array(nSeg * 3 * 6);
   let ip = 0;
   for (let i = 0; i < N; i++) {
     let tx, tz;
@@ -461,19 +490,33 @@ export function racingLineMesh(rl, ph, fogPatch) {
       tx = X[b] - X[a]; tz = Z[b] - Z[a];
       const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
     }
-    const y = Y[i] + 0.06;
-    const p = i * 6;
-    pos[p] = X[i] - tz * W; pos[p + 1] = y; pos[p + 2] = Z[i] + tx * W;
-    pos[p + 3] = X[i] + tz * W; pos[p + 4] = y; pos[p + 5] = Z[i] - tx * W;
-    const c = cols[ph[i]];
-    col[p] = c.r; col[p + 1] = c.g; col[p + 2] = c.b;
-    col[p + 3] = c.r; col[p + 4] = c.g; col[p + 5] = c.b;
-    // dashed like an F1 game line: 4 m on, 1 m gap
+    // Slight elevation above asphalt (roadY=0.022) + polygonOffset prevents any z-fighting on hills/bridges
+    const y = Y[i] + 0.085;
+    const p = i * 12;
+    const nx = -tz, nz = tx;
+    pos[p]     = X[i] - nx * W;     pos[p + 1]  = y; pos[p + 2]  = Z[i] - nz * W;
+    pos[p + 3] = X[i] - nx * coreW; pos[p + 4]  = y; pos[p + 5]  = Z[i] - nz * coreW;
+    pos[p + 6] = X[i] + nx * coreW; pos[p + 7]  = y; pos[p + 8]  = Z[i] + nz * coreW;
+    pos[p + 9] = X[i] + nx * W;     pos[p + 10] = y; pos[p + 11] = Z[i] + nz * W;
+
+    const h = heat ? heat[i] : (ph[i] || 0) * 0.5;
+    const c = sampleHeatColor(h, _tmpCol);
+    const er = c.r * 0.72, eg = c.g * 0.72, eb = c.b * 0.72;
+    const cr = Math.min(1, c.r * 1.12), cg = Math.min(1, c.g * 1.12), cb = Math.min(1, c.b * 1.12);
+    col[p]     = er; col[p + 1]  = eg; col[p + 2]  = eb;
+    col[p + 3] = cr; col[p + 4]  = cg; col[p + 5]  = cb;
+    col[p + 6] = cr; col[p + 7]  = cg; col[p + 8]  = cb;
+    col[p + 9] = er; col[p + 10] = eg; col[p + 11] = eb;
+
+    // Dashed F1 racing-line cadence: 4 m on, 1 m gap
     if (i % 5 !== 4) {
       const i1 = i + 1 < N ? i + 1 : 0;
-      const v0 = i * 2, v1 = i1 * 2;
-      idx[ip++] = v0; idx[ip++] = v1; idx[ip++] = v0 + 1;
-      idx[ip++] = v0 + 1; idx[ip++] = v1; idx[ip++] = v1 + 1;
+      const v0 = i * 4, v1 = i1 * 4;
+      for (let s = 0; s < 3; s++) {
+        const a0 = v0 + s, a1 = v0 + s + 1, b0 = v1 + s, b1 = v1 + s + 1;
+        idx[ip++] = a0; idx[ip++] = b0; idx[ip++] = a1;
+        idx[ip++] = a1; idx[ip++] = b0; idx[ip++] = b1;
+      }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -481,8 +524,20 @@ export function racingLineMesh(rl, ph, fogPatch) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingSphere();
-  const m = fogPatch(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.82, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide, toneMapped: false }));
+  const mat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.86,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  const m = fogPatch ? fogPatch(mat) : mat;
   const mesh = new THREE.Mesh(g, m);
-  mesh.frustumCulled = false; mesh.renderOrder = 1;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
   return mesh;
 }
