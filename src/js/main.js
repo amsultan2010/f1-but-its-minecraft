@@ -936,6 +936,22 @@ function drawDeepDarkBadge() {
   return c;
 }
 
+function makeTrackThumb(k, B) {
+  const featured = k === 'jeddah';
+  const tIdx = B.thumbIdx !== undefined ? B.thumbIdx : (LEGACY_THUMB_IDX[k] ?? -1);
+  let ic;
+  if (featured && tIdx < 0) {
+    ic = drawDeepDarkBadge();
+  } else if (tIdx >= 0 && thumbsOk && thumbsImg.width >= (tIdx + 1) * THUMB) {
+    ic = document.createElement('canvas'); ic.width = ic.height = THUMB;
+    ic.getContext('2d').drawImage(thumbsImg, tIdx * THUMB, 0, THUMB, THUMB, 0, 0, THUMB, THUMB);
+  } else {
+    ic = tileCanvas(A[B.icon] ?? A.stone, 3);
+  }
+  ic.className = 'px';
+  return ic;
+}
+
 function drawCircuitOutline(k, accent, isFeatured) {
   const pts = TRACKS[k];
   const W = isFeatured ? 520 : 280, H = isFeatured ? 184 : 156;
