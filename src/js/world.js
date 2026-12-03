@@ -2224,35 +2224,50 @@ export class World {
       put(x, ceilY, z, roofTile);
       put(x, ceilY + 1, z, deepT);
 
-      // 2. Dramatic hanging ceiling features (strictly above h + 13 so chase/far-chase cameras NEVER clip!)
-      if (!ancient) {
-        // Tapered pointed dripstone stalactites hanging over the track & shoulders
-        if (rr < 0.062 && q.d > 2.0) {
-          const maxLen = Math.min(8, Math.max(2, ceilY - (h + 13)));
+      // 2. Signature hanging ceiling features (strictly above h + 14 so chase cameras NEVER clip!)
+      if (zone === 'dripstone') {
+        // Rich pointed terracotta dripstone stalactites hanging across the vaulted dome
+        if (rr < 0.088 && q.d > 1.5) {
+          const maxLen = Math.min(11, Math.max(2, ceilY - (h + 14)));
           const len = 2 + Math.floor(hash2(x, z, 84) * maxLen);
           for (let k = 1; k <= len; k++) {
-            put(x, ceilY - k, z, k === len ? A.desert_stone : k === 1 ? A.stone : A.tc_brown);
+            put(x, ceilY - k, z, k === 1 ? deepT : dripT);
           }
-        } else if (patch > 0.22 && rr > 0.83 && q.d > hw - 2) {
-          // Lush cave glow-berry vines glowing warmly along the cavern rim
-          const vlen = 2 + Math.floor(hash2(x, z, 85) * 5);
-          const safeLen = Math.min(vlen, Math.max(1, ceilY - (h + 13)));
-          for (let k = 1; k <= safeLen; k++) put(x, ceilY - k, z, k === safeLen ? A.shroomlight : A.vine, true);
+          // Wider root cluster on long stalactites
+          if (len >= 6 && q.d > hw * 0.6) {
+            put(x + 1, ceilY - 1, z, dripT); put(x, ceilY - 1, z + 1, dripT);
+            put(x + 1, ceilY - 2, z, dripT);
+          }
+        }
+      } else if (zone === 'lush') {
+        // Dense hanging warm-amber glow-berry vine curtains draping down from mossy vault!
+        if ((patch > -0.20 && rr < 0.14) || (q.d > hw - 1 && rr < 0.20)) {
+          const maxLen = Math.min(10, Math.max(2, ceilY - (h + 14)));
+          const vlen = 3 + Math.floor(hash2(x, z, 85) * maxLen);
+          for (let k = 1; k <= vlen; k++) put(x, ceilY - k, z, gbT, true);
+        } else if (rr > 0.96 && q.d > 3.5) {
+          // Occasional dripstone tooth on transition edges
+          const len = 2 + Math.floor(hash2(x, z, 84) * 5);
+          for (let k = 1; k <= len; k++) put(x, ceilY - k, z, dripT);
         }
       } else {
-        // Ancient City: colossal reinforced-deepslate overhead arches every ~44 m with hanging soul-fire chandeliers
-        const sMod = ((q.s % 44) + 44) % 44;
-        if (sMod < 2.6) {
-          const archBottom = h + Math.max(15, Math.round(21 - 6.0 * u * u));
+        // Deep Dark Ancient City: grand reinforced deepslate brick vaulted arches every 54m
+        const sMod = ((q.s % 54) + 54) % 54;
+        if (sMod < 2.8) {
+          const archBottom = h + Math.max(17, Math.round(25 - 8.5 * u * u));
           for (let y = archBottom; y < ceilY; y++) {
             const trim = y === archBottom || y === archBottom + 1;
-            put(x, y, z, trim ? A.dark_prismarine : ((x + y + z) & 1) ? A.stone_brick : A.obsidian);
+            put(x, y, z, trim ? sculkT : ((x + y + z) & 1) ? brickT : deepT);
           }
-          // Glowing cyan soul-fire lanterns suspended from the arch crown & shoulders
-          if ((Math.abs(q.d - (hw + 2.2)) < 0.8 || q.d < 1.0) && sMod < 1.2) {
-            put(x, archBottom - 1, z, A.basalt);
-            put(x, archBottom - 2, z, A.blue_ice);
+          // Hanging iron-framed cyan soul lanterns suspended from arch crown & shoulders
+          if ((Math.abs(q.d - (hw + 2.5)) < 0.85 || q.d < 1.0) && sMod < 1.2) {
+            put(x, archBottom - 1, z, deepT);
+            put(x, archBottom - 2, z, soulT);
           }
+        } else if (rr < 0.032 && q.d > hw * 0.7) {
+          // Creeping dark sculk stalactite ribs
+          const len = 2 + Math.floor(hash2(x, z, 84) * 4);
+          for (let k = 1; k <= len; k++) put(x, ceilY - k, z, k === len ? sculkT : deepT);
         }
       }
 
