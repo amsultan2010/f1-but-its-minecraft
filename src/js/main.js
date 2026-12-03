@@ -1354,34 +1354,46 @@ function initHudRefs() {
 }
 function setText(key, el, val) { if (hudPrev[key] !== val) { hudPrev[key] = val; el.textContent = val; } }
 function updateHud(dt) {
-  hudAcc += dt;
+  if (!hudDom) initHudRefs();
+  hudAcc += dt; mapAcc += dt;
   vmax = Math.max(vmax, Math.abs(veh.u));
-  $('vmax').textContent = Math.round(vmax * (settings.units === 'kmh' ? 3.6 : 2.237)) + (settings.units === 'kmh' ? ' km/h' : ' mph');
+  const isKmh = settings.units === 'kmh', mul = isKmh ? 3.6 : 2.237;
+  setText('vmax', hudDom.vmax, Math.round(vmax * mul) + (isKmh ? ' km/h' : ' mph'));
   const P = veh.P;
-  const v = Math.abs(veh.u) * (settings.units === 'kmh' ? 3.6 : 2.237);
-  $('spd').textContent = Math.round(v);
-  document.querySelector('#bar .u').textContent = settings.units === 'kmh' ? 'KM/H' : 'MPH';
-  $('gearLvl').textContent = veh.gear === -1 ? 'R' : (Math.abs(veh.u) < 0.5 && inp.thr < 0.05 && inp.brk < 0.05 ? 'N' : veh.gear);
-  $('rpm').textContent = Math.round(veh.rpm / 10) * 10;
-  $('thr').firstChild.style.height = (inp.thr * 100).toFixed(0) + '%';
-  $('brk').firstChild.style.height = (inp.brk * 100).toFixed(0) + '%';
+  setText('spd', hudDom.spd, String(Math.round(Math.abs(veh.u) * mul)));
+  if (hudDom.spdUnit) setText('unit', hudDom.spdUnit, isKmh ? 'KM/H' : 'MPH');
+  const gearStr = veh.gear === -1 ? 'R' : (Math.abs(veh.u) < 0.5 && inp.thr < 0.05 && inp.brk < 0.05 ? 'N' : String(veh.gear));
+  setText('gear', hudDom.gear, gearStr);
+  setText('rpm', hudDom.rpm, String(Math.round(veh.rpm / 10) * 10));
+  const thrPct = Math.round(inp.thr * 100), brkPct = Math.round(inp.brk * 100);
+  if (hudPrev.thr !== thrPct) { hudPrev.thr = thrPct; hudDom.thr.style.height = thrPct + '%'; }
+  if (hudPrev.brk !== brkPct) { hudPrev.brk = brkPct; hudDom.brk.style.height = brkPct + '%'; }
   const frac = clamp((veh.rpm - P.rpmIdle) / (P.rpmMax - P.rpmIdle), 0, 1);
   const lit = Math.round(frac * xpEls.length);
-  $('xp').classList.toggle('flash', veh.rpm > P.rpmMax * 0.975 && (performance.now() % 160 < 80));
-  for (let i = 0; i < xpEls.length; i++) xpEls[i].className = i < lit ? (i < 12 ? 'on' : i < 15 ? 'on r' : 'on b') : '';
-  let chips = '';
-  if (P.mode === 'active') chips += `<span class="chip ${veh.aeroMode > 0.5 ? 'on' : ''}">${veh.aeroMode > 0.5 ? 'X-MODE' : 'Z-MODE'}</span>`;
-  if (P.mode === 'drs') chips += `<span class="chip ${veh.drs ? 'on' : veh.drsReq ? 'warn' : ''}">DRS</span>`;
-  if (P.mode === 'none') chips += `<span class="chip on">V8</span>`;
-  if (P.mode === 'turbo') chips += `<span class="chip ${veh.boost > 0.7 ? 'on' : ''}">BOOST ${Math.round(veh.boost * 100)}</span>`;
-  chips += `<span class="chip ${veh.tcCut > 0.05 ? 'warn' : ''}">TC ${settings.tc ? ['', 'MED', 'HI'][settings.tc] : 'OFF'}</span>`;
-  $('modes').innerHTML = chips;
-  $('lapN').textContent = lap.n ? lap.n : '–';
+  const flashOn = veh.rpm > P.rpmMax * 0.975 && ((performance.now() & 128) === 0);
+  if (hudPrev.flash !== flashOn) { hudPrev.flash = flashOn; hudDom.xp.classList.toggle('flash', flashOn); }
+  if (hudPrev.lit !== lit) {
+    hudPrev.lit = lit;
+    for (let i = 0; i < xpEls.length; i++) xpEls[i].className = i < lit ? (i < 10 ? 'on' : i < 14 ? 'on r' : 'on b') : '';
+  }
+  let mTxt = 'V8', mCls = 'chip on';
+  if (P.mode === 'active') { mTxt = veh.aeroMode > 0.5 ? 'X-MODE' : 'Z-MODE'; mCls = veh.aeroMode > 0.5 ? 'chip on' : 'chip'; }
+  else if (P.mode === 'drs') { mTxt = 'DRS'; mCls = veh.drs ? 'chip on' : veh.drsReq ? 'chip warn' : 'chip'; }
+  else if (P.mode === 'turbo') { mTxt = 'BOOST ' + Math.round(veh.boost * 100); mCls = veh.boost > 0.7 ? 'chip on' : 'chip'; }
+  setText('mTxt', chipModeEl, mTxt);
+  if (hudPrev.mCls !== mCls) { hudPrev.mCls = mCls; chipModeEl.className = mCls; }
+  const tcTxt = 'TC ' + (settings.tc ? (settings.tc === 1 ? 'MED' : 'HI') : 'OFF');
+  const tcCls = veh.tcCut > 0.05 ? 'chip warn' : 'chip';
+  setText('tcTxt', chipTcEl, tcTxt);
+  if (hudPrev.tcCls !== tcCls) { hudPrev.tcCls = tcCls; chipTcEl.className = tcCls; }
+  setText('lapN', hudDom.lapN, lap.n ? String(lap.n) : '–');
   const cur = lap.n ? raceTime - lap.start : 0;
-  const ce = $('cur'); ce.textContent = fmt(lap.n ? cur : 0); ce.style.color = lap.valid ? '#fff' : '#ff6b6b';
-  $('last').textContent = fmt(lap.last);
-  $('best').textContent = fmt(bestTimes[bestKey()]);
-  if (lap.n && lap.bestSplits && hudAcc > 0.1) {
+  setText('cur', hudDom.cur, fmt(lap.n ? cur : 0));
+  const curCol = lap.valid ? '#fff' : '#ff6b6b';
+  if (hudPrev.curCol !== curCol) { hudPrev.curCol = curCol; hudDom.cur.style.color = curCol; }
+  setText('last', hudDom.last, fmt(lap.last));
+  setText('best', hudDom.best, fmt(bestTimes[bestKey()]));
+  if (lap.n && lap.bestSplits && hudAcc >= 0.1) {
     hudAcc = 0;
     const ref = lap.bestSplits[Math.floor(lap.curS / 10)];
     const de = $('delta');
