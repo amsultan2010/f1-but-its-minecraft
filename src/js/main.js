@@ -1096,7 +1096,8 @@ function optBtn(label, get, cycle) {
   upd();
   return b;
 }
-const CAMS = ['Chase', 'Far chase', 'T-cam', 'Cockpit', 'Nose', 'Rear wing'];
+const CAMS = ['Pro Chase', 'TV Pod', 'Cockpit', 'Nose', 'Far Chase'];
+const isChaseCam = (cm) => cm === 0 || cm === 4;
 function renderOptions() {
   const gfx = $('gfxGrid');
   if (gfx) {
@@ -1155,12 +1156,12 @@ function cycleCam() {
 // mouse look (chase cams): hold the right mouse button and move the mouse to swing the camera
 // around the car; let go and it drifts back behind the car
 const look = { yaw: 0, pitch: 0, idle: 9, drag: false };
-window.addEventListener('mousedown', (e) => { if (e.button === 2 && screen === 'race' && !paused && settings.cam <= 1) { look.drag = true; e.preventDefault(); } });
+window.addEventListener('mousedown', (e) => { if (e.button === 2 && screen === 'race' && !paused && isChaseCam(settings.cam)) { look.drag = true; e.preventDefault(); } });
 window.addEventListener('mouseup', (e) => { if (e.button === 2) look.drag = false; });
 window.addEventListener('blur', () => { look.drag = false; });
 window.addEventListener('contextmenu', (e) => { if (screen === 'race') e.preventDefault(); });
 window.addEventListener('mousemove', (e) => {
-  if (screen !== 'race' || paused || isTouch || settings.cam > 1) return;
+  if (screen !== 'race' || paused || isTouch || !isChaseCam(settings.cam)) return;
   if (!look.drag || !(e.buttons & 2)) { look.drag = false; return; }
   if (!e.movementX && !e.movementY) return;
   look.yaw = clamp(look.yaw - e.movementX * 0.006, -Math.PI, Math.PI);
@@ -1247,6 +1248,7 @@ $('bControls').onclick = () => showScreen('controls');
 if ($('qtPrev')) $('qtPrev').onclick = () => stepBiome(-1);
 if ($('qtNext')) $('qtNext').onclick = () => stepBiome(1);
 if ($('qtPill')) $('qtPill').onclick = () => showScreen('tracks');
+if ($('qcPill')) $('qcPill').onclick = () => showScreen('garage');
 $('tRace').onclick = () => startRace();
 $('tBack').onclick = () => showScreen('title');
 $('gRace').onclick = () => startRace();
@@ -1257,7 +1259,7 @@ function closeOptions() {
   else showScreen('title');
 }
 $('cDone').onclick = () => showScreen('title');
-document.addEventListener('pointerdown', (e) => { if (e.target.closest('button, .slot, .tab, .wrow, #legal')) { audio.init().then(() => { audio.setVolume(settings.vol); audio.setMuted(!settings.sound); audio.resume(); audio.uiClick(); }); } });
+document.addEventListener('pointerdown', (e) => { if (e.target.closest('button, .slot, .tab, .tcard, .fchip, #legal')) { audio.init().then(() => { audio.setVolume(settings.vol); audio.setMuted(!settings.sound); audio.resume(); audio.uiClick(); }); } });
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
@@ -1551,6 +1553,8 @@ async function startRace() {
   if (vfx) vfx.clear(); else skid.clear();
   camState.init = false;
   const Q = QUALITY[settings.q];
+  const preloadRange = getRenderRange();
+  world.preloadTrackTiles?.(null, { range: preloadRange, detail: Q.detail });
   let total = null;
   await new Promise((resolve) => {
     const tick = () => {
