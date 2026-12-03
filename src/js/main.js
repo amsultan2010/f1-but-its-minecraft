@@ -3279,8 +3279,8 @@ function raceCamera(dt) {
     camState.yaw = yaw;
     camState.yawVel = 0;
 
-    const d0 = (isFar ? 8.2 : 5.8) + spd * 0.008;
-    const hgt = isFar ? 2.95 : 2.08;
+    const d0 = (isFar ? 8.1 : 5.65) + spd * 0.008;
+    const hgt = isFar ? 2.78 : 1.94;
     const cyaw = yaw + look.yaw;
     const d = d0 * Math.cos(look.pitch);
     const tx = root.position.x - Math.sin(cyaw) * d;
@@ -3289,7 +3289,7 @@ function raceCamera(dt) {
     const ground = world.surface(tx, tz, sW).y;
     const blockTop = world.obstacle(tx, tz, ty - 0.6);
     ty = Math.max(ty, ground + 0.85, blockTop != null ? blockTop + 0.6 : -1e9);
-    // Cave ceiling clearance so Jeddah Deep Dark cavern rock never clips the chase camera
+    // Cave & Nether vaulted roof clearance so cavern rock never clips the chase camera
     if (typeof world.ceiling === 'function') {
       const ceil = world.ceiling(tx, tz);
       if (ceil != null) ty = Math.min(ty, ceil - 1.15);
@@ -3300,16 +3300,16 @@ function raceCamera(dt) {
     if (camState.pos.lengthSq() === 0 || camState.pos.distanceToSquared(root.position) > 400) {
       camState.pos.set(tx, ty, tz);
     } else {
-      // Lock XZ directly to car heading (zero turn lag), gently smooth Y over bumps
+      // Lock XZ directly to car heading (zero turn lag), track hills tightly so car framing stays grounded
       camState.pos.x = tx;
       camState.pos.z = tz;
-      camState.pos.y = lerp(camState.pos.y, ty, Math.min(1, cdt * 16));
+      camState.pos.y = lerp(camState.pos.y, ty, Math.min(1, cdt * 22));
     }
     camera.position.set(camState.pos.x + shX * 0.025, camState.pos.y + shY * 0.022, camState.pos.z);
     const la = (isFar ? 12.0 : 8.5) * Math.max(0, Math.cos(look.yaw));
     camState.look.set(
       root.position.x + Math.sin(yaw) * la,
-      root.position.y + 1.0,
+      root.position.y + (isFar ? 0.96 : 0.88),
       root.position.z + Math.cos(yaw) * la,
     );
     camera.up.set(0, 1, 0);
@@ -3358,7 +3358,7 @@ function raceCamera(dt) {
   camera.fov = camState.fov; camera.updateProjectionMatrix();
 }
 let menuT = 0;
-const garageOrbit = { angle: 0.56, pitch: 0.24, drag: false, lastX: 0, lastY: 0, idle: 9 };
+const garageOrbit = { angle: 0.56, pitch: 0.21, drag: false, lastX: 0, lastY: 0, idle: 9 };
 canvas.addEventListener('pointerdown', (e) => {
   if (screen !== 'garage' || e.button !== 0) return;
   garageOrbit.drag = true; garageOrbit.lastX = e.clientX; garageOrbit.lastY = e.clientY; garageOrbit.idle = 0;
@@ -3390,7 +3390,7 @@ function menuCamera(dt) {
     const horiz = r * Math.cos(garageOrbit.pitch);
     const cx = p.x + Math.sin(a) * horiz, cz = p.z + Math.cos(a) * horiz;
     const gy = world.surface(cx, cz, sW).y;
-    let cy = Math.max(p.y + 0.55 + r * Math.sin(garageOrbit.pitch), gy + 0.85);
+    let cy = Math.max(p.y + 0.48 + r * Math.sin(garageOrbit.pitch), gy + 0.72);
     if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
     camera.position.set(cx, cy, cz);
     // Aim slightly below car center so the entire F1 car floats cleanly above the bottom paddock dock
