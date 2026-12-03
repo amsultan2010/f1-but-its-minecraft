@@ -2699,21 +2699,32 @@ export class World {
   _drainUploads(budgetMs = this.uploadBudgetMs, maxCount = this.maxUploadsPerFrame) {
     const q = this._uploadQueue;
     if (!q.length) return 0;
-    if (q.length > 1 && this.want) {
+    // Prune stale/already-built items in one linear pass before sorting
+    const want = this.want, tiles = this.tiles;
+    let write = 0;
+    for (let i = 0; i < q.length; i++) {
+      const it = q[i];
+      if (!tiles.has(it.k) && (!want || want.has(it.k))) q[write++] = it;
+    }
+    q.length = write;
+    if (!write) return 0;
+    if (write > 1 && want) {
       q.sort((a, b) => {
-        const wa = this.want.get(a.k), wb = this.want.get(b.k);
+        const wa = want.get(a.k), wb = want.get(b.k);
         return (wa ? wa.dist : 1e9) - (wb ? wb.dist : 1e9);
       });
     }
     const t0 = performance.now();
     let uploaded = 0;
-    while (q.length && uploaded < maxCount) {
+    let cursor = 0;
+    while (cursor < q.length && uploaded < maxCount) {
       if (uploaded > 0 && performance.now() - t0 > budgetMs) break;
-      const item = q.shift();
-      if (this.tiles.has(item.k) || (this.want && !this.want.has(item.k))) continue;
-      this.tiles.set(item.k, this.meshesFrom(item.parts, item.ox, item.oz, item.S));
+      const item = q[cursor++];
+      if (tiles.has(item.k) || (want && !want.has(item.k))) continue;
+      tiles.set(item.k, this.meshesFrom(item.parts, item.ox, item.oz, item.S));
       uploaded++;
     }
+    if (cursor > 0) q.splice(0, cursor);
     return uploaded;
   }
   // a tile finished on a background builder
