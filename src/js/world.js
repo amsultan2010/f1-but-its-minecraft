@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TRACK_WIDTH } from './data.js';
 import { Simplex, hash2, smoothstep, lerp, clamp } from './noise.js';
 import { fogU, fogPatch } from './fx.js';
-import { pickStructure, buildStructure, vkey, vdec } from './structures.js';
+import { pickStructure, buildStructure, isMajorStructure, vkey, vdec } from './structures.js';
 
 const DECOR_G = 6;               // grid for rocks, logs and shrubs
 const TILE_N = 32;                // columns per tile edge (any LOD)
@@ -356,26 +356,38 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           normal = normalize((viewMatrix * vec4(pn, 0.0)).xyz);
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 2.6;
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 3.0;
+        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 1.85 : 2.6);
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.2 : 3.0);
         if (uDeepDark > 0.5) {
-          float pulse = 0.82 + 0.28 * sin(uTime * 2.2);
-          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += vec3(0.14, 0.92, 1.0) * 2.7;
-          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.78, 0.86) * pulse * 1.45;
-          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.56, 0.68) * pulse * 0.65;
-          else if (abs(L - ${A.coral_pink}.0) < 0.5 || abs(L - ${A.coral_yellow}.0) < 0.5 || abs(L - ${A.coral_purple}.0) < 0.5 || abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 1.15;
+          float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
+          vec3 tx = diffuseColor.rgb;
+          // Localized soul-fire lanterns get crisp HDR bloom; broad sculk veins stay textured & moody below bloom blowout
+          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += (vec3(0.08, 0.72, 0.86) + tx * vec3(0.18, 0.95, 1.0)) * 1.45;
+          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.12, 0.96, 1.0) * pulse * 0.52;
+          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.10, 0.78, 0.92) * pulse * 0.34;
+          else if (abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.24, 1.0, 1.15) * 1.15;
+          else if (abs(L - ${A.coral_yellow}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.15, 0.92, 0.28) * 1.05;
+          else if (abs(L - ${A.coral_pink}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.15, 0.28, 0.34) * 1.05;
+          else if (abs(L - ${A.coral_purple}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.92, 0.44, 1.15) * 1.10;
+          else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.16, 0.36, 0.20) * 0.18;
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // rough blocks hardly mirror the sky (no horizon occlusion otherwise -> blue sheen on gravel)
         reflectedLight.indirectSpecular *= pow(1.0 - roughnessFactor, 1.6) * 1.5;
-        // cheap bounce-light: sky fill picks up the warm colour of sunlit ground
-        reflectedLight.indirectDiffuse *= vec3(1.1, 1.02, 0.86);
+        // BSL/Complementary-style sky/cavern bounce-light so shadowed hills & cavern walls never crush black
+        if (uDeepDark > 0.5) {
+          reflectedLight.indirectDiffuse *= vec3(0.86, 1.08, 1.22);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.035, 0.062, 0.082);
+        } else {
+          float skyLift = 0.94 + 0.14 * max(vWN.y, 0.0);
+          reflectedLight.indirectDiffuse *= vec3(1.08, 1.06, 1.04) * skyLift;
+        }
         #if NUM_DIR_LIGHTS > 0
         if (leafy) {
           // light scattering through leaves when looking toward the sun
           vec3 Ls = directionalLights[0].direction;
           float back = pow(max(dot(normalize(-vViewPosition), Ls), 0.0), 4.0);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.25 + back * 0.9) * 0.35;
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.28 + back * 0.95) * 0.38;
         }
         #endif`);
   };
@@ -414,8 +426,8 @@ export function makeBlockMaterial(tex, A, opts = {}) {
         vec4 texel = textureGrad(tArr, vec3(fract(vTUV), L), dFdx(vTUV), dFdy(vTUV));
         diffuseColor *= texel;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 2.2;
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 2.6;
+        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 1.65 : 2.3);
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.0 : 2.7);
         if (uDeepDark > 0.5) {
           float pulse = 0.82 + 0.28 * sin(uTime * 2.2);
           if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += vec3(0.14, 0.92, 1.0) * 2.4;
