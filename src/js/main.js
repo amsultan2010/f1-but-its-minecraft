@@ -29,18 +29,18 @@ const isPhone = isTouch && Math.min(window.screen.width, window.screen.height) <
 const DPR = window.devicePixelRatio || 1;
 const QUALITY = [
   // Low: ultra-fast direct render, no post-processing, lightweight shadows
-  { key: 'low', name: 'Low', pr: isTouch ? Math.min(DPR, 1.1) : 1, range: isPhone ? 260 : 300, detail: 0.7, shadow: 1, clouds: false, particles: false, dist: 0, resScale: 1, budget: 3, probe: false, pbr: false, ao: false, vox: 1, msaa: 0, postQ: 0, fx: null },
-  // Medium: Vibrant Minecraft Shaders direct render (60-120fps on laptops/integrated GPUs)
-  { key: 'medium', name: 'Medium', pr: isTouch ? Math.min(DPR, 1.5) : Math.min(DPR, 1.25), range: 420, detail: 0.85, shadow: 2, clouds: true, particles: true, dist: 1, resScale: 2, budget: 4, probe: false, pbr: true, ao: false, vox: 1, msaa: 0, postQ: 0, fx: { bloom: 0, rays: 0, sharp: 0, aoAmt: 0, bump: 0.65, env: 0.52 } },
-  // High: full Vibrant Shaders + bloom + sun god rays + crisp 2048 shadows
-  { key: 'high', name: 'High', pr: isTouch ? Math.min(DPR, 1.75) : DPR >= 1.75 ? 1.5 : 1, range: 520, detail: 0.92, shadow: 3, clouds: true, particles: true, dist: 2, resScale: 2, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: 2, postQ: 1, fx: { bloom: 0.22, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.75, env: 0.56 } },
-  // Ultra: max draw distance, SSAO + bloom + god rays + high-detail voxel trees
-  { key: 'ultra', name: 'Ultra', pr: isTouch ? Math.min(DPR, 2) : DPR >= 1.75 ? 1.75 : 1.25, range: 640, detail: 1.0, shadow: 3, clouds: true, particles: true, dist: 3, resScale: 3, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: 4, postQ: 2, fx: { bloom: 0.26, rays: 0.42, sharp: 0.34, aoAmt: 0.85, bump: 0.85, env: 0.62 } },
+  { key: 'low', name: 'Low', pr: isTouch ? Math.min(DPR, 1.1) : 1, range: 420, detail: 0.72, shadow: 1, clouds: false, particles: false, dist: 0, resScale: 1, budget: 3, probe: false, pbr: false, ao: false, vox: 1, msaa: 0, postQ: 0, fx: null },
+  // Medium: Vibrant BSL/Complementary Minecraft Shaders direct render (60-120fps)
+  { key: 'medium', name: 'Medium', pr: isTouch ? Math.min(DPR, 1.5) : Math.min(DPR, 1.25), range: 620, detail: 0.86, shadow: 2, clouds: true, particles: true, dist: 1, resScale: 2, budget: 4, probe: false, pbr: true, ao: false, vox: 1, msaa: 0, postQ: 0, fx: { bloom: 0, rays: 0, sharp: 0, aoAmt: 0, bump: 0.65, env: 0.50 } },
+  // High: full Luminous RTX Shaders + bloom + sun god rays + crisp 2048 shadows + 850m horizon
+  { key: 'high', name: 'High', pr: isTouch ? Math.min(DPR, 1.75) : DPR >= 1.75 ? 1.5 : 1, range: 850, detail: 0.94, shadow: 3, clouds: true, particles: true, dist: 2, resScale: 2, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: 2, postQ: 1, fx: { bloom: 0.22, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.75, env: 0.54 } },
+  // Ultra: massive 1100m vista draw distance + full shaders + high-detail voxel flora
+  { key: 'ultra', name: 'Ultra', pr: isTouch ? Math.min(DPR, 2) : DPR >= 1.75 ? 1.75 : 1.25, range: 1100, detail: 1.0, shadow: 3, clouds: true, particles: true, dist: 3, resScale: 3, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: 4, postQ: 2, fx: { bloom: 0.26, rays: 0.42, sharp: 0.34, aoAmt: 0.85, bump: 0.85, env: 0.58 } },
 ];
 const SHADOW_SIZES = [0, 512, 1024, 2048];
 const SHADOW_LABELS = ['Off', 'Low', 'Medium', 'High'];
-const DIST_RANGES = [280, 420, 520, 640];
-const DIST_LABELS = ['Near', 'Normal', 'Far', 'Ultra'];
+const DIST_RANGES = [420, 620, 850, 1100];
+const DIST_LABELS = ['420m · Near', '620m · Normal', '850m · Far', '1100m · Ultra'];
 const RES_SCALES = [0.5, 0.75, 1.0, Math.min(DPR, 2)];
 const RES_LABELS = ['50%', '75%', '100%', 'Native'];
 
@@ -48,7 +48,7 @@ const defaultQ = isTouch ? 0 : 2;
 const savedQ = clamp(store.get('q4', defaultQ), 0, QUALITY.length - 1);
 const settings = {
   tc: store.get('tc', 1), abs: store.get('abs', true), steer: store.get('steer', true),
-  cam: Math.min(store.get('cam', 0), 5), walls: store.get('walls', true), vol: store.get('vol', 0.8),
+  cam: Math.min(store.get('cam', 0), 4), walls: store.get('walls', true), vol: store.get('vol', 0.8),
   line: store.get('line', true), q: savedQ, sound: store.get('sound', true), units: store.get('units', 'kmh'),
   shadows: clamp(store.get('shadows', QUALITY[savedQ].shadow), 0, 3),
   clouds: store.get('clouds', QUALITY[savedQ].clouds),
@@ -95,7 +95,7 @@ if (isSlowGpu && store.get('q4', null) === null) {
   settings.q = 1; settings.shadows = 1; settings.dist = 0; settings.resScale = 1;
 }
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 3000);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2200);
 const post = new Post(renderer, scene, camera);
 let probe = null;
 
@@ -139,14 +139,16 @@ scene.add(sky);
 const sunShafts = typeof fx.createSunShafts === 'function' ? fx.createSunShafts() : null;
 if (sunShafts) scene.add(sunShafts.mesh);
 
-// Dynamic car lighting for Deep Dark / cave / night circuits (headlamp beam + cyan sculk / brake tail bounce)
-const carHeadLight = new THREE.PointLight(0xfff4de, 0, 34, 1.5);
-const carTailLight = new THREE.PointLight(0xff2414, 0, 12, 1.8);
-const carSculkLight = new THREE.PointLight(0x16e8e0, 0, 18, 1.6);
-scene.add(carHeadLight, carTailLight, carSculkLight);
+// Forward-only headlamp SpotLight (aims strictly onto asphalt 5..28m AHEAD of nose — NEVER washes back onto car body!)
+const carHeadLight = new THREE.SpotLight(0xfff4df, 0, 54, Math.PI * 0.24, 0.72, 1.35);
+const carHeadTarget = new THREE.Object3D();
+carHeadLight.target = carHeadTarget;
+// Subtle localized rear rain/brake light glow strictly behind the diffuser
+const carTailLight = new THREE.PointLight(0xff2414, 0, 7.5, 2.0);
+scene.add(carHeadLight, carHeadTarget, carTailLight);
 
 function makeShaderSky() {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1500, 40, 20), new THREE.ShaderMaterial({
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1850, 40, 20), new THREE.ShaderMaterial({
     uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }',
     fragmentShader: `uniform vec3 zen, hor, sunDir, sunCol, camPos; uniform float cover, time, night; varying vec3 vD;
