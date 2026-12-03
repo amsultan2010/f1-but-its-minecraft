@@ -270,21 +270,24 @@ export function buildStructure(world, st) {
           if (v < 0.28) put(x, 1, z, v < 0.14 ? A.mossycobble : A.cherry_leaves);
         }
       }
+      // small glowing shroomlight garden lantern on one rock
+      put(3, 1, 0, A.cobble); put(3, 2, 0, A.shroomlight); put(3, 3, 0, A.cherry_leaves);
       break;
     }
-    case 'cabin': {
-      box(-5, -5, -4, 5, 0, 4, A.cobble);
-      for (let y = 1; y <= 4; y++) for (let x = -4; x <= 4; x++) for (let z = -3; z <= 3; z++) {
-        const edge = Math.abs(x) === 4 || Math.abs(z) === 3;
-        if (!edge) continue;
-        const corner = Math.abs(x) === 4 && Math.abs(z) === 3;
-        const win = (y === 2 || y === 3) && !corner && (Math.abs(x) === 2 || z === 0);
-        put(...(st.dir ? [z, y, x] : [x, y, z]), corner ? A.pine : win ? A.glass : A.pine_planks);
+    case 'shroom_grove': {
+      // dark forest cluster of 3 towering red & brown giant mushrooms on moss
+      const spots = [[0, 0, 7, true], [4, 2, 5, false], [-3, -2, 6, true]];
+      for (let s = 0; s < spots.length; s++) {
+        const [ox, oz, sh, isRed] = spots[s];
+        const hh = sh + Math.floor(h(s, 1, 3) * 3);
+        for (let y = -1; y < hh; y++) put(ox, y, oz, A.mush_stem);
+        const rad = isRed ? 2 : 3;
+        for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+          if (dx * dx + dz * dz > rad * rad + 1) continue;
+          put(ox + dx, hh, oz + dz, isRed ? A.mush_red : A.mush_brown);
+          if (isRed && (Math.abs(dx) === rad || Math.abs(dz) === rad)) put(ox + dx, hh - 1, oz + dz, A.mush_red);
+        }
       }
-      for (let y = 1; y <= 2; y++) { const [a, b] = rot(0, -3); del(a, y, b); }
-      for (let l = 0; l <= 4; l++) for (let x = -5; x <= 5; x++) for (const z of [-4 + l, 4 - l]) put(...(st.dir ? [z, 5 + l, x] : [x, 5 + l, z]), A.jungle_planks);
-      for (let x = -4; x <= 4; x++) for (let z = -3 + 0; z <= 3; z++) if (Math.abs(z) <= 3) { /* interior stays empty */ }
-      box(...(st.dir ? [2, 5, 3, 2, 10, 3] : [3, 5, 2, 3, 10, 2]), A.cobble);
       break;
     }
     case 'boulder': {
