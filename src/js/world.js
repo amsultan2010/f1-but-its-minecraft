@@ -1507,20 +1507,20 @@ export class World {
       case 'bigoak': return { y0: 5, y1: 12 + r * 4, rad: 4.5, tile: A.leaves_o, trunk: A.tree };
       case 'birch': return { y0: 4, y1: 9 + r * 4, rad: 2, tile: A.aspen_leaves_o, trunk: A.aspen };
       case 'spruce': return { y0: 2, y1: 10 + r * 10, rad: 2.2, tile: A.pine_needles_o, trunk: A.pine, cone: true };
+      case 'tallspruce': return { y0: 4, y1: 16 + r * 10, rad: 3.0, tile: A.pine_needles_o, trunk: A.pine, cone: true };
       case 'giant': return { y0: 14, y1: 24 + r * 10, rad: 5.5, tile: A.jungleleaves_o, trunk: A.jungletree };
       case 'jungle': return { y0: 7, y1: 11 + r * 8, rad: 3, tile: A.jungleleaves_o, trunk: A.jungletree };
       case 'bush': return { y0: 0, y1: 2.5, rad: 2, tile: this.st === 'jungle' ? A.jungleleaves_o : A.leaves_o };
       case 'acacia': return { y0: 5, y1: 7, rad: 3.2, tile: A.acacia_leaves_o, trunk: A.acacia };
-      case 'cactus': return { y0: 0, y1: 2 + r * 3, rad: 0.5, tile: A.cactus };
+      case 'cactus': return { y0: 0, y1: 3 + r * 4, rad: 0.6, tile: A.cactus };
       case 'darkoak': return { y0: 5, y1: 10 + r * 4, rad: 4.8, tile: A.darkoak_leaves_o, trunk: A.darkoak };
       case 'redmush': return { y0: 5 + r * 4 - 2, y1: 5 + r * 4 + 2, rad: 3, tile: A.mush_red, trunk: A.mush_stem };
       case 'brownmush': return { y0: 5 + r * 4, y1: 6 + r * 4, rad: 4, tile: A.mush_brown, trunk: A.mush_stem };
       case 'cherry': return { y0: 4, y1: 10 + r * 2, rad: 4.4, tile: A.cherry_leaves_o, trunk: A.cherry_log };
+      case 'bigcherry': return { y0: 5, y1: 13 + r * 2, rad: 5.4, tile: A.cherry_leaves_o, trunk: A.cherry_log };
       case 'cbush': return { y0: 0, y1: 2.5, rad: 2, tile: A.cherry_leaves_o };
       case 'coral': return { y0: 0, y1: 3 + r * 3, rad: 2, tile: A.coral_pink };
       case 'pillar_p': return { y0: 0, y1: 3 + r * r * 14, rad: 1, tile: A.stone };
-      case 'house': return { y0: -2, y1: t.tall + 3 + t.base, rad: t.hs + 0.5, tile: A.tc_white, solid: true };
-      case 'farmhouse': return { y0: 0, y1: 5, rad: t.hs + 0.5, tile: A.planks, solid: true };
       case 'palm': return { y0: 5, y1: 7 + r * 4, rad: 2.5, tile: A.leaves_o, trunk: A.jungletree };
       case 'spike': return { y0: 0, y1: 8 + r * r * 26, rad: 1, tile: A.packed_ice };
       case 'pillar': return { y0: 0, y1: 4 + r * r * 22, rad: r > 0.55 ? 1 : 0.5, tile: A.basalt };
@@ -1534,8 +1534,8 @@ export class World {
 
   // ---- small decor: boulders, fallen logs, shrubs (own grid, can sit close to the verge)
   decorAtCell(cx, cz) {
-    const key = 'd' + (cx * 100003 + cz);
-    const cached = this.treeCache.get(key);
+    const key = cx * 100003 + cz;
+    const cached = this.decorCache.get(key);
     if (cached !== undefined) return cached;
     const t = this._decorAtCell(cx, cz);
     this.treeCache.set(key, t);
