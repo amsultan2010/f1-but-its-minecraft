@@ -848,6 +848,52 @@ export class World {
       this._roadMeshes.push(gMesh);
       this._roadDisposables.push(gGeo, gMat);
     }
+
+    // 5. Permanent Figure-8 Bridge Deck Underside & Parapet Aprons (visible at ALL LODs & quality settings!)
+    if (t.cross) {
+      const bp = [], bn = [], bc = [], bi = [];
+      const bSpan = 36, bw = hw + 1.45;
+      const pushQuad = (a, b, c, d, nx, ny, nz, cr, cg, cb) => {
+        const base = bp.length / 3;
+        bp.push(...a, ...b, ...c, ...d);
+        bn.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+        bc.push(cr, cg, cb, cr, cg, cb, cr, cg, cb, cr, cg, cb);
+        bi.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      };
+      for (let k = -bSpan; k < bSpan; k++) {
+        const i0 = (t.cross.iUp + k + N) % N, i1 = (t.cross.iUp + k + 1 + N) % N;
+        const arch0 = Math.min(1, Math.abs(k) / bSpan), arch1 = Math.min(1, Math.abs(k + 1) / bSpan);
+        const th0 = 1.9 + arch0 * arch0 * 4.5, th1 = 1.9 + arch1 * arch1 * 4.5;
+        const x0 = t.X[i0], z0 = t.Z[i0], y0 = t.H[i0] - 0.04, rx0 = RX[i0], rz0 = RZ[i0];
+        const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1] - 0.04, rx1 = RX[i1], rz1 = RZ[i1];
+        const L0t = [x0 - rx0 * bw, y0, z0 - rz0 * bw], R0t = [x0 + rx0 * bw, y0, z0 + rz0 * bw];
+        const L1t = [x1 - rx1 * bw, y1, z1 - rz1 * bw], R1t = [x1 + rx1 * bw, y1, z1 + rz1 * bw];
+        const L0b = [x0 - rx0 * bw, y0 - th0, z0 - rz0 * bw], R0b = [x0 + rx0 * bw, y0 - th0, z0 + rz0 * bw];
+        const L1b = [x1 - rx1 * bw, y1 - th1, z1 - rz1 * bw], R1b = [x1 + rx1 * bw, y1 - th1, z1 + rz1 * bw];
+        pushQuad(L0b, R0b, R1b, L1b, 0, -1, 0, 0.42, 0.44, 0.46);
+        pushQuad(L0b, L1b, L1t, L0t, -rx0, 0, -rz0, 0.56, 0.58, 0.55);
+        pushQuad(R0t, R1t, R1b, R0b, rx0, 0, rz0, 0.52, 0.54, 0.51);
+        const L0in = [x0 - rx0 * (hw - 0.1), y0 + 0.02, z0 - rz0 * (hw - 0.1)];
+        const L1in = [x1 - rx1 * (hw - 0.1), y1 + 0.02, z1 - rz1 * (hw - 0.1)];
+        const R0in = [x0 + rx0 * (hw - 0.1), y0 + 0.02, z0 + rz0 * (hw - 0.1)];
+        const R1in = [x1 + rx1 * (hw - 0.1), y1 + 0.02, z1 + rz1 * (hw - 0.1)];
+        pushQuad(L0t, L1t, L1in, L0in, 0, 1, 0, 0.48, 0.52, 0.44);
+        pushQuad(R0in, R1in, R1t, R0t, 0, 1, 0, 0.48, 0.52, 0.44);
+      }
+      const bGeo = new THREE.BufferGeometry();
+      bGeo.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3));
+      bGeo.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3));
+      bGeo.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3));
+      bGeo.setIndex(bi);
+      bGeo.computeBoundingSphere();
+      const bMat = fogPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02 }));
+      const bMesh = new THREE.Mesh(bGeo, bMat);
+      bMesh.castShadow = true; bMesh.receiveShadow = true;
+      bMesh.matrixAutoUpdate = false; bMesh.updateMatrix();
+      this.group.add(bMesh);
+      this._roadMeshes.push(bMesh);
+      this._roadDisposables.push(bGeo, bMat);
+    }
   }
   // ---- Single-draw-call Far-Away Horizon Backdrop (3 layered Minecraft-stepped biome mountain/mesa/spire/reef rings)
   _buildBackdropMesh() {
