@@ -1748,6 +1748,21 @@ window.addEventListener('keydown', (e) => {
       stepBiome(e.code === 'ArrowRight' ? 1 : -1);
       return;
     }
+    if (screen === 'tracks' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) {
+      const list = orderedBiomes();
+      const activeF = TRACK_FILTERS.find((f) => f.id === trackFilter) || TRACK_FILTERS[0];
+      const vis = activeF.match ? list.filter((k) => activeF.match(k, BIOMES[k])) : list;
+      if (vis.length > 1) {
+        const idx = Math.max(0, vis.indexOf(sel.biome));
+        const delta = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowDown' ? 2 : -2;
+        const next = vis[(idx + delta + vis.length) % vis.length];
+        if (next !== sel.biome) {
+          sel.biome = next; store.set('biome', next); renderTracks(); switchWorld();
+          document.querySelector('#trackList .tcard.sel')?.scrollIntoView({ block: 'nearest' });
+        }
+      }
+      return;
+    }
     return;
   }
   // in race: Esc opens the menu; inside the menu it steps back (options -> menu -> race)
