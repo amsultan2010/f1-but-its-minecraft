@@ -1870,16 +1870,25 @@ export class World {
     else if (k === 'badlands') type = c.top === A.grass || c.top === A.dry_dirt ? (rr < 0.72 ? 'oak' : 'deadbush') : c.band ? null : rr < 0.68 ? 'cactus' : 'deadbush';
     else if (k === 'meadow') type = c.top !== A.grass ? null : rr < 0.30 ? 'oak' : rr < 0.60 ? 'bigoak' : rr < 0.84 ? 'birch' : 'bush';
     else if (k === 'deepdark') {
-      const zone = this.caveZone(c.s);
-      if (zone === 'deepdark') type = rr < 0.56 ? 'sculk_pillar' : rr < 0.84 ? 'glow_cluster' : 'stalagmite';
-      else if (zone === 'dripstone') type = rr < 0.34 ? 'dripstone_col' : rr < 0.86 ? 'stalagmite' : 'glow_cluster';
-      else type = rr < 0.42 ? 'azalea' : rr < 0.74 ? 'amethyst_spire' : rr < 0.90 ? 'stalagmite' : 'glow_cluster';
+      const sub = this.caveSubZone(c.s);
+      if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
+        type = rr < 0.44 ? 'sculk_pillar' : rr < 0.72 ? 'ruined_arch_pier' : rr < 0.90 ? 'glow_cluster' : 'stalagmite';
+      } else if (sub === 'dripstone_cathedral') {
+        type = rr < 0.36 ? 'dripstone_col' : rr < 0.92 ? 'stalagmite' : 'glow_cluster';
+      } else if (sub === 'lava_dripstone') {
+        type = rr < 0.34 ? 'dripstone_col' : rr < 0.88 ? 'stalagmite' : 'pillar';
+      } else if (sub === 'amethyst_geode') {
+        type = rr < 0.62 ? 'amethyst_spire' : rr < 0.84 ? 'stalagmite' : 'glow_cluster';
+      } else {
+        // Lush Moss River & Glow-Berry Waterfall Grotto: flowering azaleas & mossy rock mounds (NO purple clutter!)
+        type = rr < 0.68 ? 'azalea' : rr < 0.88 ? 'stalagmite' : 'glow_cluster';
+      }
     }
     if (!type) return null;
     return { type, x, z, y: c.h, r: hash2(cx, cz, seed + 4), h2: hash2(cx, cz, seed + 5) };
   }
 
-  buildTree(t, put) {
+  buildTree(t, put, putCross = null) {
     const A = this.A, { x, y, z } = t, r = t.r;
     const blob = (cx, cy, cz, rx, ry, tile, keep = 0.8) => {
       const R = Math.ceil(Math.max(rx, ry));
@@ -2127,99 +2136,149 @@ export class World {
         break;
       }
       case 'stalagmite': {
-        // Rising pointed terracotta-tan dripstone stalagmite (tapered Minecraft spire!)
+        // Tapered Minecraft dripstone stalagmite spire crowned with razor-sharp pointed dripstone tip + satellite spikes!
         const dripT = A.dripstone ?? A.tc_brown;
+        const tuffT = A.tuff ?? A.stone;
         const deepT = A.deepslate ?? A.stone;
-        const h = 7 + Math.floor(r * r * 16);
+        const pUp = A.pointed_dripstone_up;
+        const h = 8 + Math.floor(r * r * 19);
         for (let i = 0; i < h; i++) {
-          const w = i < h * 0.25 ? 2 : i < h * 0.62 ? 1 : 0;
+          const w = i < h * 0.24 ? 2 : i < h * 0.60 ? 1 : 0;
           for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) {
             if (Math.abs(a) + Math.abs(b) > w) continue;
             const hv = hash2(x + a * 3, z + b * 5 + i * 7, 93);
-            const tile = (i === 0 && hv < 0.35) ? deepT : hv < 0.82 ? dripT : A.tc_brown;
+            const tile = (i === 0 && hv < 0.40) ? (hv < 0.20 ? tuffT : deepT) : hv < 0.84 ? dripT : A.tc_brown;
             put(x + a, y + i, z + b, tile);
+          }
+        }
+        if (putCross && pUp != null) {
+          putCross(x, y + h, z, pUp, r, 0.50, 2.2);
+          // Satellite pointed spikes around the wet terraced base
+          for (const [sx, sz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+            const sr = hash2(x + sx, z + sz, 99);
+            if (sr < 0.65) putCross(x + sx, y + 1, z + sz, pUp, sr, 0.44, 1.4 + sr * 1.4);
           }
         }
         break;
       }
       case 'dripstone_col': {
-        // Colossal floor-to-ceiling hourglass dripstone column connecting cavern floor & roof!
+        // Colossal 32-44m floor-to-ceiling hourglass dripstone cathedral column!
         const dripT = A.dripstone ?? A.tc_brown;
+        const tuffT = A.tuff ?? A.stone;
         const deepT = A.deepslate ?? A.stone;
-        const h = 24 + Math.floor(r * 10);
+        const h = 32 + Math.floor(r * 13);
         for (let i = 0; i < h; i++) {
-          const f = Math.abs((i / h) - 0.5) * 2; // 1 at ends, 0 at waist
-          const w = f > 0.68 ? 2 : f > 0.22 ? 1 : 0;
+          const f = Math.abs((i / h) - 0.5) * 2; // 1 at floor/ceiling flares, 0 at slender waist
+          const w = f > 0.72 ? 3 : f > 0.44 ? 2 : f > 0.14 ? 1 : 0;
           for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) {
-            if (Math.abs(a) + Math.abs(b) > w + (f > 0.82 ? 1 : 0)) continue;
+            if (Math.abs(a) + Math.abs(b) > w + (f > 0.84 ? 1 : 0)) continue;
             const hv = hash2(x + a * 3, z + b * 5 + i * 7, 96);
-            put(x + a, y + i, z + b, (i < 2 || i > h - 3) && hv < 0.45 ? deepT : hv < 0.84 ? dripT : A.tc_brown);
+            put(x + a, y + i, z + b, (i < 3 || i > h - 4) && hv < 0.45 ? (hv < 0.22 ? tuffT : deepT) : hv < 0.84 ? dripT : A.tc_brown);
           }
         }
         break;
       }
       case 'sculk_pillar': {
-        // Ancient City deepslate brick column with creeping sculk & glowing wrought-iron soul lantern
+        // Ancient City ruined deepslate brick obelisk with creeping sculk, soul lantern & roaring cyan soul-fire brazier!
         const brickT = A.deepslate_bricks ?? A.stone_brick;
         const deepT = A.deepslate ?? A.basalt;
         const sculkT = A.sculk ?? A.dark_prismarine;
         const catT = A.sculk_catalyst ?? A.prismarine;
         const soulT = A.soul_lantern ?? A.blue_ice;
-        const h = 9 + Math.floor(r * 10);
+        const fireT = A.soul_fire;
+        const h = 10 + Math.floor(r * 12);
         for (let i = 0; i < h; i++) {
-          const base = i < 2;
+          const base = i < 3;
           for (let a = 0; a <= (base ? 1 : 0); a++) for (let b = 0; b <= (base ? 1 : 0); b++) {
             const hv = hash2(x + a, z + b + i * 3, 94);
-            const tile = (i === 0 && hv < 0.55) ? (hv < 0.18 ? catT : sculkT)
-              : (i === 1 && hv < 0.30) ? sculkT
+            const tile = (i === 0 && hv < 0.58) ? (hv < 0.18 ? catT : sculkT)
+              : (i === 1 && hv < 0.34) ? sculkT
               : (i % 3 === 0 ? brickT : deepT);
             put(x + a, y + i, z + b, tile);
           }
         }
         put(x, y + h, z, soulT);
-        put(x, y + h + 1, z, brickT);
+        put(x, y + h + 1, z, A.soul_soil ?? brickT);
+        if (putCross && fireT != null) putCross(x, y + h + 2, z, fireT, r, 0.52, 1.5);
+        break;
+      }
+      case 'ruined_arch_pier': {
+        // Monumental Ancient City ruined viaduct pier & broken corbelled battlements with soul-fire brazier
+        const brickT = A.deepslate_bricks ?? A.stone_brick;
+        const deepT = A.deepslate ?? A.basalt;
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const catT = A.sculk_catalyst ?? A.prismarine;
+        const fireT = A.soul_fire;
+        const h = 14 + Math.floor(r * 12);
+        const ax = t.h2 < 0.5 ? 1 : 0, az = ax ? 0 : 1;
+        for (let i = 0; i < h; i++) {
+          const wide = i < 3 || i >= h - 3;
+          for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+            if (!wide && Math.abs(a) + Math.abs(b) > 1) continue;
+            // Crumbled ruin top
+            if (i >= h - 2 && hash2(x + a * 5, z + b * 7 + i, 91) < 0.35) continue;
+            const hv = hash2(x + a, z + b + i * 3, 92);
+            const tile = (i <= 1 && hv < 0.42) ? (hv < 0.12 ? catT : sculkT) : (i % 2 === 0 ? brickT : deepT);
+            put(x + a, y + i, z + b, tile);
+          }
+        }
+        // Broken cantilevered viaduct stub extending sideways
+        for (let s = 2; s <= 4; s++) {
+          put(x + ax * s, y + h - 3, z + az * s, brickT);
+          if (s <= 3) put(x + ax * s, y + h - 2, z + az * s, deepT);
+        }
+        put(x, y + h, z, A.soul_soil ?? deepT);
+        if (putCross && fireT != null) putCross(x, y + h + 1, z, fireT, t.h2, 0.56, 1.8);
         break;
       }
       case 'azalea': {
-        // Lush Caves mossy azalea tree with pink flowering canopy & hanging glow-berry tendrils
+        // Authentic Lush Caves flowering azalea tree (organic mossy trunk + flowering azalea canopy + sparse delicate glow-berry cross strands!)
+        const azaT = A.azalea_leaves ?? A.leaves;
         const gbT = A.glow_berries ?? A.vine;
         const h = 4 + Math.floor(r * 3);
-        for (let i = 0; i < h; i++) put(x, y + i, z, A.tree);
-        blob(x, y + h, z, 2.8, 1.8, A.moss, 0.8);
-        blob(x, y + h + 1, z, 2.0, 1.2, r < 0.55 ? A.cherry_leaves : A.leaves, 0.72);
-        for (let k = 0; k < 4; k++) {
-          const ang = k * 1.57 + t.h2 * 5;
-          const vx = x + Math.round(Math.cos(ang) * 2), vz = z + Math.round(Math.sin(ang) * 2);
-          const vlen = 2 + Math.floor(hash2(vx, vz, 95) * 3);
-          for (let j = 1; j <= vlen; j++) put(vx, y + h - j, vz, gbT, true);
+        const leanX = t.h2 < 0.33 ? 1 : t.h2 < 0.66 ? -1 : 0;
+        for (let i = 0; i < h; i++) put(x + (i >= h - 1 ? leanX : 0), y + i, z, A.tree);
+        const cx = x + leanX;
+        blob(cx, y + h, z, 2.9, 1.7, azaT, 0.78);
+        blob(cx, y + h + 1, z, 2.0, 1.1, r < 0.65 ? azaT : A.moss, 0.72);
+        // Delicate crossed-quad glow-berry tendrils hanging from the canopy edge (NEVER bulky solid cubes!)
+        if (putCross) {
+          for (let k = 0; k < 3; k++) {
+            const ang = k * 2.1 + t.h2 * 6;
+            const vx = cx + Math.round(Math.cos(ang) * 2), vz = z + Math.round(Math.sin(ang) * 2);
+            const vlen = 2 + Math.floor(hash2(vx, vz, 95) * 3);
+            for (let j = 1; j <= vlen; j++) putCross(vx, y + h - j, vz, gbT, hash2(vx, vz + j, 95), 0.38, 1.0);
+          }
         }
         break;
       }
       case 'amethyst_spire': {
-        // Sparkling purple amethyst crystal formation rimmed with white calcite
+        // Crisp dark basalt -> white calcite -> faceted amethyst crystal spire bristling with crystalline shards!
         const ameT = A.amethyst ?? A.coral_purple;
+        const clusT = A.amethyst_cluster;
         const calT = A.calcite ?? A.tc_white;
         const deepT = A.deepslate ?? A.basalt;
         for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
           const d2 = dx * dx + dz * dz;
           if (d2 <= 4) put(x + dx, y, z + dz, d2 >= 3 ? deepT : calT);
         }
-        const h = 4 + Math.floor(r * 5);
+        const h = 5 + Math.floor(r * 6);
         for (let i = 1; i <= h; i++) put(x, y + i, z, ameT);
+        if (putCross && clusT != null) putCross(x, y + h + 1, z, clusT, r, 0.50, 1.4);
         for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const sh = 1 + Math.floor(hash2(x + ox, z + oz, 98) * (h - 1));
+          const sh = 1 + Math.floor(hash2(x + ox, z + oz, 98) * (h - 2));
           for (let i = 1; i <= sh; i++) put(x + ox, y + i, z + oz, ameT);
+          if (putCross && clusT != null) putCross(x + ox, y + sh + 1, z + oz, clusT, hash2(x + ox, z + oz, 97), 0.42, 1.1);
         }
         break;
       }
       case 'glow_cluster': {
-        // Bioluminescent sculk catalyst / amethyst / warm shroomlight cluster
+        // Subtle bioluminescent sculk catalyst or warm shroomlight/moss accent mound
         const sculkT = A.sculk ?? A.dark_prismarine;
         const catT = A.sculk_catalyst ?? A.warped_wart;
-        const ameT = A.amethyst ?? A.coral_purple;
-        const ct = t.h2 < 0.45 ? catT : t.h2 < 0.75 ? ameT : A.shroomlight;
+        const ct = t.h2 < 0.55 ? catT : A.shroomlight;
         put(x, y, z, sculkT);
-        blob(x, y + 1, z, 1.3 + r * 0.6, 1.2, ct, 0.78);
+        blob(x, y + 1, z, 1.2 + r * 0.5, 1.0, ct, 0.72);
         break;
       }
     }
@@ -2253,12 +2312,13 @@ export class World {
       case 'glow': return { y0: 0, y1: 2.5, rad: 1.4, tile: A.glowstone };
       case 'crimson': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.wart, trunk: A.crimson_stem };
       case 'warped': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.warped_wart, trunk: A.warped_stem };
-      case 'stalagmite': return { y0: 0, y1: 7 + r * r * 16, rad: 1.4, tile: A.dripstone ?? A.tc_brown, cone: true };
-      case 'dripstone_col': return { y0: 0, y1: 24 + r * 10, rad: 1.8, tile: A.dripstone ?? A.tc_brown };
-      case 'sculk_pillar': return { y0: 0, y1: 9 + r * 10, rad: 1.0, tile: A.deepslate_bricks ?? A.obsidian };
-      case 'azalea': return { y0: 3, y1: 7 + r * 3, rad: 2.8, tile: A.moss, trunk: A.tree };
-      case 'amethyst_spire': return { y0: 0, y1: 5 + r * 5, rad: 1.4, tile: A.amethyst ?? A.coral_purple };
-      case 'glow_cluster': return { y0: 0, y1: 2.4, rad: 1.4, tile: A.sculk_catalyst ?? A.warped_wart };
+      case 'stalagmite': return { y0: 0, y1: 8 + r * r * 19, rad: 1.5, tile: A.dripstone ?? A.tc_brown, cone: true };
+      case 'dripstone_col': return { y0: 0, y1: 32 + r * 13, rad: 2.0, tile: A.dripstone ?? A.tc_brown };
+      case 'sculk_pillar': return { y0: 0, y1: 10 + r * 12, rad: 1.1, tile: A.deepslate_bricks ?? A.obsidian };
+      case 'ruined_arch_pier': return { y0: 0, y1: 14 + r * 12, rad: 1.8, tile: A.deepslate_bricks ?? A.deepslate };
+      case 'azalea': return { y0: 3, y1: 7 + r * 3, rad: 2.8, tile: A.azalea_leaves ?? A.moss, trunk: A.tree };
+      case 'amethyst_spire': return { y0: 0, y1: 6 + r * 6, rad: 1.5, tile: A.amethyst ?? A.coral_purple };
+      case 'glow_cluster': return { y0: 0, y1: 2.2, rad: 1.3, tile: A.sculk_catalyst ?? A.warped_wart };
     }
     return null;
   }
@@ -3411,9 +3471,14 @@ export class World {
         if (dd[ck] < this.hw + 1.1 && y >= hg[ck] - 0.5 && y < hg[ck] + 5.0) return;
         put(x, y, z, tile, leaf, snowCap);
       };
+      const putCross = (x, y, z, tile, rot = 0.25, sc = 0.45, h = 1.0) => {
+        const lx = x - ox, lz = z - oz;
+        if (lx < 0 || lz < 0 || lx >= size || lz >= size || y < 0 || y > 255) return;
+        plants.crossScaled(lx + 0.5, y, lz + 0.5, tile, rot, sc, h, 0.88, 1.0);
+      };
       for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
         const t = this.treeAtCell(cx, cz);
-        if (t) this.buildTree(t, putFoliage);
+        if (t) this.buildTree(t, putFoliage, putCross);
       }
       for (let cz = Math.floor((oz - 4) / DECOR_G); cz <= Math.floor((oz + size + 4) / DECOR_G); cz++)
         for (let cx = Math.floor((ox - 4) / DECOR_G); cx <= Math.floor((ox + size + 4) / DECOR_G); cx++) {
