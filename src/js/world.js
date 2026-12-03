@@ -2570,7 +2570,10 @@ export class World {
           emitWall(Math.max(hn, hh - 1), hh, sideTop[k]);
           for (let y = Math.floor(hh) - 1; y >= Math.floor(hn); y -= 1) {
             const y0 = Math.max(hn, y), y1 = Math.min(hh - 1, y + 1);
-            if (y1 > y0) emitWall(y0, y1, TC_BANDS[((Math.floor(y / 2) % 8) + 8) % 8]);
+            if (y1 > y0) {
+              const bandTile = (this.st === 'badlands' && hash2(wx, wz + y * 11, 79) < 0.03) ? A.coral_yellow : TC_BANDS[((Math.floor(y / 2) % 8) + 8) % 8];
+              emitWall(y0, y1, bandTile);
+            }
           }
         } else {
           emitWall(Math.max(hn, hh - 1), hh, sideTop[k]);
@@ -2587,6 +2590,38 @@ export class World {
         else if (p === -3) { const bh = 6 + Math.floor(hash2(wx, wz, 78) * 14); for (let ii = 0; ii < bh; ii++) plants.cross(x0 + 0.5, h + ii, z0 + 0.5, A.p_kelp, hash2(wx, wz, 77)); }
       }
       if (S === 1 && fl[k] === 1 && (this.st === 'jungle' || this.st === 'taiga') && hash2(wx, wz, 91) < 0.045 * this.floraDensity) plants.top(x0, z0, x1, z1, this.water - 0.09, A.waterlily, 1, 1, 1, 1, wx, wz);
+    }
+
+    // 2D greedy meshing for flat uniform-AO top surfaces (slashes vertex & triangle count across all LODs)
+    if (hasGreedyTop) {
+      for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+          if (!tmask[j * n + i]) continue;
+          const k0 = (j + 1) * W + (i + 1);
+          const h0 = hg[k0], t0 = top[k0];
+          let w = 1;
+          while (i + w < n && tmask[j * n + i + w]) {
+            const kk = (j + 1) * W + (i + w + 1);
+            if (hg[kk] !== h0 || top[kk] !== t0) break;
+            w++;
+          }
+          let hRun = 1;
+          outerTop: while (j + hRun < n) {
+            const mRow = (j + hRun) * n + i;
+            const gRow = (j + hRun + 1) * W + (i + 1);
+            for (let dx = 0; dx < w; dx++) {
+              if (!tmask[mRow + dx] || hg[gRow + dx] !== h0 || top[gRow + dx] !== t0) break outerTop;
+            }
+            hRun++;
+          }
+          for (let dy = 0; dy < hRun; dy++) {
+            const mRow = (j + dy) * n + i;
+            for (let dx = 0; dx < w; dx++) tmask[mRow + dx] = 0;
+          }
+          const x0 = i * S, z0 = j * S, x1 = (i + w) * S, z1 = (j + hRun) * S;
+          geo.top(x0, z0, x1, z1, h0, t0, 1, 1, 1, 1, ox + x0, oz + z0);
+        }
+      }
     }
 
     // 2D greedy meshing for water & lava surfaces (10-30x fewer triangles on lakes/oceans/lava seas)
@@ -2672,7 +2707,7 @@ export class World {
             if (tile === A.tree) ft = A.tree_top; else if (tile === A.jungletree) ft = A.jungletree_top; else if (tile === A.pine) ft = A.pine_top;
             else if (tile === A.aspen) ft = A.aspen_top; else if (tile === A.cherry_log) ft = A.cherry_log_top; else if (tile === A.darkoak) ft = A.darkoak_top; else if (tile === A.mush_stem) ft = A.mush_stem; else if (tile === A.crimson_stem || tile === A.warped_stem) ft = tile; else if (tile === A.acacia) ft = A.acacia_top; else if (tile === A.cactus) ft = A.cactus_top; else if (tile === A.basalt) ft = A.basalt_top;
           }
-          const fsh = leaf ? (f === 5 ? 0.65 : f === 4 ? 1.0 : 0.90) : FACE_SHADE[f];
+          const fsh = leaf ? ((f === 5 ? 0.78 : f === 4 ? 1.0 : 0.94) * (0.94 + 0.10 * hash2(ox + lx + y * 3, oz + lz - y * 5, 97))) : FACE_SHADE[f];
           let a0, a1, a2, a3;
           if (f === 0) {
             const ym = occ(nx, y - 1, lz), yp = occ(nx, y + 1, lz), zm = occ(nx, y, lz - 1), zp = occ(nx, y, lz + 1);
@@ -2725,17 +2760,19 @@ export class World {
             geo.box(lx + 0.5 - t.rad, t.y, lz + 0.5 - t.rad, lx + 0.5 + t.rad, t.y + t.rad + 0.6, lz + 0.5 + t.rad, this.st === 'arctic' ? A.snow : this.st === 'desert' ? A.desert_stone : this.st === 'nether' ? A.netherrack : this.st === 'deepdark' ? A.basalt : this.st === 'plains' ? A.dry_grass : this.st === 'badlands' ? A.tc_orange : this.st === 'ocean' ? A.stone : this.st === 'shore' || this.st === 'peaks' ? A.stone : A.mossycobble, 0.85, ox, oz);
           }
       }
-      // Lightweight far-LOD cave roof over the track so long Jeddah straights stay enclosed in the distance
+      // Lightweight far-LOD cave roof over the track so long Jeddah straights stay richly enclosed in the distance
       if (this.isCave && S <= 8) {
-        const roofSpan = this.hw + 22;
+        const roofSpan = this.hw + 24;
         for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
           const k = j * W + i;
           if (dd[k] > roofSpan) continue;
           const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
           const wx = ox + x0, wz = oz + z0;
           const u = clamp(dd[k] / roofSpan, 0, 1);
-          const cy = hg[k] + 25 - 10 * u * u;
-          geo.bottom(x0, z0, x1, z1, cy, A.obsidian, 0.52, wx, wz);
+          const cy = hg[k] + 26 - 11 * u * u;
+          const rr = hash2(wx, wz, 87);
+          const rt = rr < 0.025 ? A.warped_wart : rr < 0.04 ? A.glowstone : rr < 0.48 ? A.basalt : A.stone;
+          geo.bottom(x0, z0, x1, z1, cy, rt, 0.72, wx, wz);
         }
       }
       for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
