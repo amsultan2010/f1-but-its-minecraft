@@ -840,12 +840,17 @@ function updateTitleSel() {
   if ($('qtName')) $('qtName').textContent = B.circuit;
   if ($('qtBiome')) {
     const bEl = $('qtBiome');
-    bEl.textContent = biomeDisplayName(sel.biome, B).toUpperCase();
+    bEl.textContent = biomeCardName(sel.biome, B).toUpperCase();
     bEl.style.color = acc;
-    bEl.style.borderColor = acc + '66';
-    bEl.style.background = acc + '1f';
+    bEl.style.borderColor = '#000';
+    bEl.style.background = 'rgba(10,12,18,0.88)';
   }
   if ($('qtAccent')) $('qtAccent').style.background = acc;
+  if ($('qtThumb')) {
+    const th = $('qtThumb');
+    th.innerHTML = '';
+    th.appendChild(makeTrackThumb(sel.biome, B, 64));
+  }
   if ($('qtDist')) $('qtDist').textContent = `${circuitKm(sel.biome)} km · ${circuitTurns(sel.biome)} turns`;
   if ($('qtSub')) $('qtSub').textContent = isDeepDark(B) ? 'FEATURED' : 'CIRCUITS';
 }

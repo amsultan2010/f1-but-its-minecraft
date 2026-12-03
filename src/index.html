@@ -81,57 +81,79 @@ img,canvas.px{image-rendering:pixelated}
 /* ---------- Classic Minecraft Title Screen ---------- */
 #title{
   justify-content:flex-start;align-items:center;
-  padding:max(calc(var(--ah,100vh) * 0.045),18px) 16px 14px;
+  padding:max(calc(var(--ah,100vh) * 0.028),14px) 16px 14px;
   pointer-events:none;
 }
 #titleTop{display:flex;flex-direction:column;align-items:center;width:100%}
 #logoWrap{position:relative;display:inline-flex;flex-direction:column;align-items:center;pointer-events:none}
 #logo{
-  width:min(580px,calc(var(--aw,100vw) * 0.78));height:auto;image-rendering:pixelated;
-  filter:drop-shadow(0 6px 0 rgba(0,0,0,.48));
+  width:min(660px,calc(var(--aw,100vw) * 0.84));height:auto;image-rendering:pixelated;
+  filter:drop-shadow(0 8px 0 rgba(0,0,0,.52));
 }
 #splash{
-  position:absolute;right:-6px;top:72%;color:var(--mc-yellow);
-  text-shadow:2px 2px 0 #3f3f00;font-size:clamp(14px,calc(var(--aw,100vw) * 0.02),21px);
-  white-space:nowrap;transform:rotate(-16deg);animation:splash .55s ease-in-out infinite alternate;
+  position:absolute;right:-10px;top:73%;color:var(--mc-yellow);
+  text-shadow:3px 3px 0 #3f3f00;font-size:clamp(16px,calc(var(--aw,100vw) * 0.022),25px);
+  white-space:nowrap;transform:rotate(-15deg);animation:splash .55s ease-in-out infinite alternate;
   transform-origin:center;pointer-events:none;
 }
-@keyframes splash{from{transform:rotate(-16deg) scale(1)}to{transform:rotate(-16deg) scale(1.08)}}
+@keyframes splash{from{transform:rotate(-15deg) scale(1)}to{transform:rotate(-15deg) scale(1.08)}}
 
 #titleBottom{
-  margin-top:max(calc(var(--ah,100vh) * 0.03),12px);
-  display:flex;flex-direction:column;align-items:center;gap:8px;
-  width:min(430px,calc(var(--aw,100vw) * 0.92));pointer-events:auto;
+  margin-top:max(calc(var(--ah,100vh) * 0.02),12px);
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+  width:min(560px,calc(var(--aw,100vw) * 0.92));pointer-events:auto;
 }
 #cmdBar{
-  width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;
+  width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px;
 }
-#bRace{grid-column:1/3;width:100%;height:48px;font-size:24px}
-.cmdNav{grid-column:1/3;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.cmdNav .mcb{width:100%;height:40px;font-size:19px}
+#bRace{grid-column:1/3;width:100%;height:58px;font-size:30px;letter-spacing:.04em}
+#bRace .kerb{height:6px}
+.cmdNav{grid-column:1/3;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cmdNav .mcb{width:100%;height:48px;font-size:22px}
 
-/* Compact Minecraft selection bar underneath buttons */
-.cmdCircuit{grid-column:1/3;display:flex;align-items:stretch;gap:4px}
-.qnav{width:34px;min-width:34px;height:36px;padding:0;font-size:20px}
+/* Bold Minecraft×F1 Track Selector Card on Title Screen */
+.cmdCircuit{grid-column:1/3;display:flex;align-items:stretch;gap:6px}
+.qnav{width:46px;min-width:46px;height:74px;padding:0;font-size:26px}
 .cmdPill{
-  flex:1;min-width:0;height:36px;display:flex;align-items:center;gap:8px;padding:0 10px;
-  background:rgba(16,16,20,.82);border:2px solid #000;color:#fff;cursor:pointer;text-align:left;outline:none;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),inset -2px -2px 0 rgba(0,0,0,.65);
+  position:relative;flex:1;min-width:0;height:74px;display:flex;align-items:center;gap:10px;padding:6px 10px 6px 12px;
+  background:var(--deep-bg) center/48px repeat, rgba(16,18,24,.92);border:3px solid #000;color:#fff;cursor:pointer;text-align:left;outline:none;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.22),inset -2px -3px 0 rgba(0,0,0,.72),0 4px 0 rgba(0,0,0,.45);
 }
-.cmdPill:hover,.cmdPill:focus-visible{border-color:#fff;color:var(--mc-yellow)}
-.pillAccent{width:6px;height:20px;flex:none;border:1px solid #000}
-.pillText{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.pillTop{display:flex;align-items:center;gap:6px;min-width:0}
-.pillName{font-size:16px;text-shadow:2px 2px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pillBadge{font-size:13px;color:var(--mc-yellow);white-space:nowrap;flex:none;text-shadow:1px 1px 0 #000}
-.pillMeta{font-size:14px;color:var(--mc-gray);white-space:nowrap;flex:none}
+.cmdPill::after{
+  content:'';position:absolute;left:0;right:0;top:0;height:4px;
+  background:repeating-linear-gradient(90deg,var(--f1-red) 0 12px,#f4f4f4 12px 24px);
+  border-bottom:1px solid #000;pointer-events:none;
+}
+.cmdPill:hover,.cmdPill:focus-visible{border-color:var(--mc-yellow);color:var(--mc-yellow);filter:brightness(1.08)}
+.pillAccent{position:absolute;left:0;top:4px;bottom:0;width:5px;border-right:1px solid #000;pointer-events:none}
+.pillThumb{
+  width:56px;height:56px;flex:none;margin-top:3px;background:#0c0f15;border:2px solid #000;overflow:hidden;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.85),inset -2px -2px 0 rgba(255,255,255,.22);
+}
+.pillThumb canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+.pillText{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px;margin-top:3px}
+.pillTop{display:flex;align-items:center;gap:7px;min-width:0}
+.pillName{font-size:21px;line-height:1.05;color:#fff;text-shadow:2px 2px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pillBadge{
+  font-size:12px;padding:1px 6px;border:2px solid #000;white-space:nowrap;flex:none;
+  text-shadow:1px 1px 0 #000;line-height:1.15;
+}
+.pillMetaRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.pillMeta{font-size:14px;color:#cfcfcf;text-shadow:1px 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pillAction{
+  flex:none;font-size:13px;padding:3px 7px;color:var(--mc-yellow);text-shadow:1px 1px 0 #000;
+  background:var(--btn-bg) center/48px repeat, #52525c;border:2px solid #000;
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.35),inset -1px -2px 0 rgba(0,0,0,.55);
+}
 #qtSub{display:none}
 
 .cmdCar{grid-column:1/3;display:flex}
-.cmdCar .cmdPill{width:100%}
-#selSw{width:18px;height:18px;border:2px solid #000;flex:none}
-#qcEra{font-size:13px;color:var(--mc-yellow);flex:none}
-#qcEngine{font-size:13px;color:var(--mc-gray);overflow:hidden;text-overflow:ellipsis}
+.cmdCar .cmdPill{width:100%;height:46px;padding:4px 10px 4px 12px}
+.cmdCar .cmdPill::after{display:none}
+.cmdCar .pillText{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;margin-top:0}
+#selSw{width:24px;height:24px;border:2px solid #000;flex:none;box-shadow:inset 1px 1px 0 rgba(255,255,255,.3)}
+#qcEra{font-size:13px;padding:1px 6px;background:#1a1a24;border:1px solid #000;color:var(--mc-yellow);flex:none}
+#qcEngine{font-size:14px;color:var(--mc-gray);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 #carShimmer{
   position:fixed;left:50%;bottom:16px;transform:translateX(-50%);
@@ -673,10 +695,13 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
 .touch #lights{top:16%;transform:translateX(-50%) scale(.62);transform-origin:top center}
 .touch #toast{top:auto;bottom:calc(150px + env(safe-area-inset-bottom))}
 .touch .mcb{min-height:42px}
-.short #title{padding-top:10px}
+.short #title{padding-top:8px}
 .short #logo{width:min(360px,calc(var(--aw,100vw) * 0.65))}
-.short #titleBottom{margin-top:8px;gap:5px}
+.short #titleBottom{margin-top:6px;gap:5px}
 .short .cmdNav .mcb,.short #bRace{height:36px;font-size:18px}
+.short .cmdPill,.short .qnav{height:52px}
+.short .pillThumb{width:40px;height:40px}
+.short .cmdCar .cmdPill{height:36px}
 .short #garageDock{padding:8px 10px 10px;max-height:calc(var(--ah,100vh) * 0.64);overflow-y:auto}
 .short #mapItem{width:118px;height:118px;padding:5px}
 </style>
@@ -711,10 +736,12 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
         <button class="mcb qnav" id="qtPrev" aria-label="Previous circuit">&lt;</button>
         <button class="cmdPill" id="qtPill" aria-label="Select Track">
           <span class="pillAccent" id="qtAccent"></span>
+          <span class="pillThumb" id="qtThumb"></span>
           <span class="pillText">
             <span class="pillTop"><span class="pillName" id="qtName"></span><span class="pillBadge" id="qtBiome"></span></span>
-            <span class="pillMeta"><span id="qtDist"></span><span id="qtSub"></span></span>
+            <span class="pillMetaRow"><span class="pillMeta"><span id="qtDist"></span><span id="qtSub"></span></span></span>
           </span>
+          <span class="pillAction">TRACKS &#9656;</span>
         </button>
         <button class="mcb qnav" id="qtNext" aria-label="Next circuit">&gt;</button>
       </div>
@@ -725,6 +752,7 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
             <span class="pillTop"><span class="pillName" id="selTxt"></span><span id="qcEra"></span></span>
             <span class="pillMeta" id="qcEngine"></span>
           </span>
+          <span class="pillAction">GARAGE &#9656;</span>
         </button>
       </div>
     </div>
