@@ -490,6 +490,9 @@ export class Post {
     this._output = null;
     this._qualityKey = 'high';
     this._mood = BIOME_GRADE_MOODS.default;
+    this._bloomResScale = 1.0;
+    this._bloomStrengthMul = 1.0;
+    this._raysMul = 1.0;
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this._sz = new THREE.Vector2();
@@ -505,6 +508,17 @@ export class Post {
     else if (typeof q === 'number') this._qualityKey = q >= 2 ? 'ultra' : (q === 1 ? 'high' : 'low');
     this._applyMood();
   }
+  setAdaptiveScales({ bloomResScale = 1.0, bloomStrengthMul = 1.0, raysMul = 1.0 } = {}) {
+    const nextRes = THREE.MathUtils.clamp(bloomResScale, 0.35, 1.0);
+    const resChanged = Math.abs(nextRes - this._bloomResScale) > 0.06;
+    this._bloomResScale = nextRes;
+    this._bloomStrengthMul = THREE.MathUtils.clamp(bloomStrengthMul, 0, 1.2);
+    this._raysMul = THREE.MathUtils.clamp(raysMul, 0, 1.2);
+    if (resChanged && this.bloom && this.composer) {
+      const sz = this.renderer.getDrawingBufferSize(this._sz);
+      this.bloom.setSize(Math.max(1, sz.x | 0), Math.max(1, sz.y | 0));
+    }
+  }
   _applyMood() {
     const m = this._mood;
     if (this.grade) {
@@ -512,10 +526,10 @@ export class Post {
       g.shadowTint.value.setRGB(m.sh[0], m.sh[1], m.sh[2]);
       g.hiTint.value.setRGB(m.hi[0], m.hi[1], m.hi[2]);
       g.sat.value = m.sat;
-      g.contrast.value = m.contrast ?? 1.16;
+      g.contrast.value = m.contrast ?? 1.18;
     }
     if (this.bloom) {
-      this.bloom.threshold = m.thresh ?? 1.14;
+      this.bloom.threshold = m.thresh ?? 1.12;
     }
   }
   _disposeComposer() {
@@ -547,16 +561,20 @@ export class Post {
     const c = this.composer = new EffectComposer(r, rt);
     c.addPass(new RenderPass(this.scene, this.camera));
 
-    // Half-res selective bloom (capped for locked 60+ FPS on Retina/High/Ultra)
-    const maxBloomW = q >= 2 ? 1024 : 800;
-    const bw = Math.max(1, Math.min(maxBloomW, Math.round(w * 0.5)));
-    const bh = Math.max(1, Math.round(bw * (h / w)));
+    // Half-res selective bloom (strictly capped for locked 60 FPS on Retina/High/Ultra)
+    const maxBloomW = q >= 2 ? 960 : 768;
+    const calcBloom = (width, height) => {
+      const sc = 0.5 * this._bloomResScale;
+      const tw = Math.max(1, Math.min(maxBloomW, Math.round(width * sc)));
+      const th = Math.max(1, Math.round(tw * (Math.max(1, height) / Math.max(1, width))));
+      return [tw, th];
+    };
+    const [bw, bh] = calcBloom(w, h);
     this._bloomSz.set(bw, bh);
-    this.bloom = new UnrealBloomPass(this._bloomSz, 0.20, 0.48, this._mood.thresh ?? 1.14);
+    this.bloom = new UnrealBloomPass(this._bloomSz, 0.22, 0.46, this._mood.thresh ?? 1.12);
     const origSetSize = this.bloom.setSize.bind(this.bloom);
     this.bloom.setSize = (width, height) => {
-      const tw = Math.max(1, Math.min(maxBloomW, Math.round(width * 0.5)));
-      const th = Math.max(1, Math.round(tw * (Math.max(1, height) / Math.max(1, width))));
+      const [tw, th] = calcBloom(width, height);
       origSetSize(tw, th);
     };
     c.addPass(this.bloom);
@@ -584,12 +602,12 @@ export class Post {
     g.aspect.value = this.camera.aspect;
     const sz = this.renderer.getDrawingBufferSize(this._sz);
     g.px.value.set(1 / Math.max(1, sz.x), 1 / Math.max(1, sz.y));
-    g.flare.value = this.noFlare ? 0 : 0.42;
+    g.flare.value = this.noFlare ? 0 : 0.38 * this._raysMul;
     if (this.fx) {
-      const bStr = (this.fx.bloom ?? 0) * (this._mood?.bloom ?? 1.0);
+      const bStr = (this.fx.bloom ?? 0) * (this._mood?.bloom ?? 1.0) * this._bloomStrengthMul;
       this.bloom.strength = bStr;
       this.bloom.enabled = bStr > 0.002;
-      g.rays.value = this.fx.rays ?? 0.36;
+      g.rays.value = (this.fx.rays ?? 0.42) * this._raysMul;
       g.sharp.value = this.fx.sharp ?? 0.30;
     } else {
       this.bloom.enabled = this.bloom.strength > 0.002;
