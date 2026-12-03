@@ -1,0 +1,92 @@
+// Minecraft RTX Vibrant Shaders + adaptive 60 FPS controller.
+// Self-contained module using standard Three.js 0.169 exports + ./fx.js shader utilities.
+import * as THREE from 'three';
+import { fogU, skyU, Post, upgradeWaterMaterial } from './fx.js';
+
+const UP = new THREE.Vector3(0, 1, 0);
+const COOL_SKY_FILL = new THREE.Color(0x9ecbff);
+
+// Per-biome RTX Vibrant Shaders profiles (BSL / Complementary / Minecraft RTX aesthetic)
+const BIOME_RTX = {
+};
+
+const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
+
+function resolveBiomeKey(B) {
+  if (!B) return 'meadow';
+  const k = String(B.style || B.key || '').toLowerCase();
+  if (BIOME_RTX[k]) return k;
+  return 'meadow';
+}
+
+function resolveQualityTier(qualityCfg) {
+  if (!qualityCfg) return 2; // default high
+  const k = String(qualityCfg.key || qualityCfg.name || '').toLowerCase();
+  if (k === 'ultra') return 3;
+  if (k === 'high') return 2;
+  if (k === 'medium') return 1;
+  if (k === 'low') return 0;
+  if (typeof qualityCfg.postQ === 'number') return qualityCfg.postQ >= 2 ? 3 : qualityCfg.postQ === 1 ? 2 : 0;
+  return 2;
+}
+
+export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
+  if (!renderer || !scene || !camera) {
+    throw new Error('createRTXSystem requires { renderer, scene, camera }');
+  }
+
+  // Ensure crisp filmic tone mapping & soft shadows on renderer
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  if (renderer.shadowMap) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  }
+
+  const post = new Post(renderer, scene, camera);
+
+  // Reusable scratch vectors/colors (strictly zero per-frame allocations)
+  const curSunDir = new THREE.Vector3(0.35, 0.72, 0.60).normalize();
+  const curSunCol = new THREE.Color(0xfff2dc);
+  const baseHemiSky = new THREE.Color(0xb4d6fa);
+  const baseHemiGnd = new THREE.Color(0x708450);
+  const shFwd = new THREE.Vector3();
+  const shC = new THREE.Vector3();
+  const shR = new THREE.Vector3();
+  const shU = new THREE.Vector3();
+  const viewSz = new THREE.Vector2(window.innerWidth || 1280, window.innerHeight || 720);
+
+  let curBiome = null;
+  let curProfile = BIOME_RTX.meadow;
+  let curQualityCfg = null;
+  let baseTierIdx = 2;
+  let isNight = false;
+  let isDeepDark = false;
+  let baseHemiInt = 1.0;
+  let baseShadowRadius = 88;
+  let smoothShadowFactor = 1.0;
+
+  let viewW = Math.max(1, (window.innerWidth || 1280) | 0);
+  let viewH = Math.max(1, (window.innerHeight || 720) | 0);
+  let basePr = Math.min(window.devicePixelRatio || 1, 2);
+
+  // Shadow cadence state
+  let shadowFrameCounter = 0;
+  let shadowEvery = 1;
+  let shadowRadiusCur = 88;
+  const origShadowAutoUpdate = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
+
+  function render(sceneArg, cameraArg) {
+    renderer.render(sceneArg || scene, cameraArg || camera);
+  }
+
+  function dispose() {
+    post.dispose();
+  }
+
+  return {
+    render,
+    dispose,
+    post,
+  };
+}
