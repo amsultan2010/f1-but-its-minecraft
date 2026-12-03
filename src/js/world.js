@@ -429,11 +429,16 @@ export function makeBlockMaterial(tex, A, opts = {}) {
         if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 1.65 : 2.3);
         if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.0 : 2.7);
         if (uDeepDark > 0.5) {
-          float pulse = 0.82 + 0.28 * sin(uTime * 2.2);
-          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += vec3(0.14, 0.92, 1.0) * 2.4;
-          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.78, 0.86) * pulse * 1.25;
-          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.56, 0.68) * pulse * 0.55;
-          else if (abs(L - ${A.coral_pink}.0) < 0.5 || abs(L - ${A.coral_yellow}.0) < 0.5 || abs(L - ${A.coral_purple}.0) < 0.5 || abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 1.0;
+          float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
+          vec3 tx = diffuseColor.rgb;
+          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += (vec3(0.08, 0.68, 0.82) + tx * vec3(0.16, 0.90, 1.0)) * 1.35;
+          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.12, 0.92, 1.0) * pulse * 0.48;
+          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.10, 0.74, 0.88) * pulse * 0.30;
+          else if (abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.24, 0.96, 1.1) * 1.05;
+          else if (abs(L - ${A.coral_yellow}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.1, 0.88, 0.28) * 0.95;
+          else if (abs(L - ${A.coral_pink}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.1, 0.28, 0.34) * 0.95;
+          else if (abs(L - ${A.coral_purple}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.88, 0.42, 1.1) * 1.0;
+          else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.14, 0.32, 0.18) * 0.16;
         }`);
   };
   m.customProgramCacheKey = () => 'block' + (opts.side || 0);
@@ -515,13 +520,13 @@ export class World {
     this.tiles = new Map();
     this.col = { h: 0, top: 0, smooth: 0, d: 0, s: 0, kind: 0, sideTop: 0, sub: 0, deep: 0, fluid: 0, raw: 0, band: 0 };
     this.pathTiles = biome.path.map((n) => A[n]);
-    this.treeGrid = { desert: 7, jungle: 4, taiga: 5, nether: 6, arctic: 6, shore: 6, plains: 7, darkforest: 4, cherry: 5, peaks: 6, ocean: 5, badlands: 8, meadow: 7, deepdark: 7 }[this.st] ?? 7;
+    this.treeGrid = { desert: 7, jungle: 4, taiga: 5, nether: 5, arctic: 5, shore: 6, plains: 6, darkforest: 4, cherry: 4, peaks: 6, ocean: 4, badlands: 7, meadow: 6, deepdark: 6 }[this.st] ?? 6;
     const t = this.track;
     this.start = { x: t.X[0], z: t.Z[0], tx: t.TX[0], tz: t.TZ[0] };
     this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone, deepdark: A.basalt }[this.st] ?? A.stone;
     this.treeCache = new Map();
     this.decorCache = new Map();
-    this.structGrid = { desert: 170, jungle: 165, taiga: 180, nether: 150, arctic: 165, shore: 88, plains: 185, darkforest: 165, cherry: 160, peaks: 175, ocean: 105, badlands: 165, meadow: 185, deepdark: 145 }[this.st] ?? 180;
+    this.structGrid = { desert: 125, jungle: 120, taiga: 130, nether: 112, arctic: 118, shore: 74, plains: 140, darkforest: 120, cherry: 112, peaks: 125, ocean: 84, badlands: 118, meadow: 135, deepdark: 108 }[this.st] ?? 130;
     this.structCache = new Map();
     this.inflight = new Set();
     this.voxTreeMaxS = 2;   // real voxel trees out to the 64 m tiles, so trees never visibly swap
@@ -542,6 +547,7 @@ export class World {
       sub: new Uint8Array(W * W), deep: new Uint8Array(W * W), fl: new Uint8Array(W * W),
       sm: new Uint8Array(W * W), band: new Uint8Array(W * W), dd: new Float32Array(W * W),
       ch: new Float32Array(CW * CW), fmask: new Uint8Array(TILE_N * TILE_N),
+      tmask: new Uint8Array(TILE_N * TILE_N),
     };
     this._voxMap = new Map();
     const cool = this.st !== 'nether';
@@ -798,12 +804,15 @@ export class World {
       this._roadDisposables.push(gGeo, gMat);
     }
   }
-  // ---- Single-draw-call Far-Away Horizon Backdrop Ring (layered Minecraft-stepped biome silhouettes)
+  // ---- Single-draw-call Far-Away Horizon Backdrop (3 layered Minecraft-stepped biome mountain/mesa/spire/reef rings)
   _buildBackdropMesh() {
     const B = this.B, st = this.st;
-    const baseY = (B.water > -500 && !this.under ? Math.min(B.base, B.water) : B.base) - 45;
+    const baseY = (B.water > -500 && !this.under ? Math.min(B.base, B.water) : B.base) - 52;
     const fogHex = B.fogColor ?? B.horizon ?? 0xc8daf2;
     const fogC = new THREE.Color(fogHex);
+    const horC = new THREE.Color(B.horizon ?? fogHex);
+    const sunC = new THREE.Color(B.sunColor ?? 0xfff0d8);
+    const sunRad = ((B.sunAz ?? 180) * Math.PI) / 180;
     const PAL = {
       deepdark: { low: 0x0b1620, mid: 0x122634, top: 0x185c6e, step: 22, amp: 320, mode: 'cavern' },
       nether: { low: 0x3b0e08, mid: 0x621a0e, top: 0xb83a14, step: 20, amp: 290, mode: 'fortress' },
