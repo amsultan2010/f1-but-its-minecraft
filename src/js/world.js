@@ -3414,7 +3414,8 @@ export class World {
     const lanT = A.lantern;
     const step = S >= 2 ? 2 : 1;
     const maxSpan = 86;
-    for (let z = oz; z < oz + size; z += step) for (let x = ox; x < ox + size; x += step) {
+    const slabH = S >= 2 ? 4 : 3;
+    for (let z = oz - 1; z <= oz + size; z += step) for (let x = ox - 1; x <= ox + size; x += step) {
       const q = this.track.near(x + 0.5, z + 0.5, false);
       if (q.d > maxSpan) continue;
       const u = clamp(q.d / maxSpan, 0, 1);
@@ -3425,7 +3426,7 @@ export class World {
       const zone = this.netherZone(q.s);
       const rr = hash2(x, z, 83);
       const patch = n2.n2(x / 20, z / 20);
-      // Organic vaulted Nether roof slab into ceilGeo (castShadow = false!)
+      // Airtight multi-layer vaulted Nether roof slab into ceilGeo (castShadow = false, zero sky slits on slopes!)
       const roofT = (reg === 'fortress' || reg === 'basalt')
         ? (rr < 0.55 ? blkT : rr < 0.85 ? A.netherrack : A.basalt)
         : (patch > 0.35 && reg === 'crimson' && rr < 0.35) ? A.wart
@@ -3433,6 +3434,7 @@ export class World {
         : (rr < 0.80 ? A.netherrack : blkT);
       for (let dz = 0; dz < step; dz++) for (let dx = 0; dx < step; dx++) {
         cPut(x + dx, ceilY, z + dz, roofT);
+        for (let ty = 1; ty < slabH; ty++) cPut(x + dx, ceilY + ty, z + dz, ty === 1 ? roofT : blkT);
         if (rr < 0.26) cPut(x + dx, ceilY - 1, z + dz, roofT);
       }
       // 1. Multi-block hanging Glowstone clusters studding the vaulted Nether ceiling (Screenshot #1!)
@@ -4520,20 +4522,24 @@ export class World {
             geo.box(lx + 0.5 - t.rad, t.y, lz + 0.5 - t.rad, lx + 0.5 + t.rad, t.y + t.rad + 0.6, lz + 0.5 + t.rad, this.st === 'arctic' ? A.snow : this.st === 'desert' ? A.desert_stone : this.st === 'nether' ? A.netherrack : this.st === 'deepdark' ? (A.tuff ?? A.basalt) : this.st === 'plains' ? A.dry_grass : this.st === 'badlands' ? A.tc_orange : this.st === 'ocean' ? A.stone : this.st === 'shore' || this.st === 'peaks' ? A.stone : A.mossycobble, 0.85, ox, oz);
           }
       }
-      // Lightweight non-shadow-casting far-LOD vaulted Nether roof so long Vegas straights show a continuous cavern ceiling!
+      // Watertight stitched non-shadow-casting far-LOD vaulted Nether roof (zero Venetian-blind sky slits on slopes!)
       if (this.st === 'nether' && S <= 8) {
         const blkT = A.blackstone ?? A.basalt;
+        const ceilAt = (wx, wz) => {
+          const q = this.track.near(wx, wz, false);
+          const u = clamp(q.d / 86, 0, 1);
+          return q.h + 58 - 14 * u * u;
+        };
         for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
           const k = j * W + i;
           if (dd[k] > 88) continue;
           const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
           const wx = ox + x0, wz = oz + z0;
-          const q = this.track.near(wx + S * 0.5, wz + S * 0.5, false);
-          const u = clamp(dd[k] / 86, 0, 1);
-          const cy = q.h + 58 - 14 * u * u;
+          const y00 = ceilAt(wx, wz), y10 = ceilAt(wx + S, wz);
+          const y11 = ceilAt(wx + S, wz + S), y01 = ceilAt(wx, wz + S);
           const rr = hash2(wx, wz, 87);
           const rt = rr < 0.04 ? A.glowstone : rr < 0.78 ? A.netherrack : blkT;
-          ceilGeo.bottom(x0, z0, x1, z1, cy, rt, 0.80, wx, wz);
+          ceilGeo.bottomH(x0, z0, x1, z1, y00, y10, y11, y01, rt, 0.80, wx, wz);
         }
       }
       // Lightweight non-shadow-casting far-LOD organic cave roof so long Jeddah straights stay richly vaulted
@@ -4960,6 +4966,15 @@ export class GeoBuilder {
     this._v(x0, y, z0, 0, -1, 0, wx, wz, t, a0); this._v(x1, y, z0, 0, -1, 0, wx + (x1 - x0), wz, t, a1);
     this._v(x1, y, z1, 0, -1, 0, wx + (x1 - x0), wz + (z1 - z0), t, a2); this._v(x0, y, z1, 0, -1, 0, wx, wz + (z1 - z0), t, a3);
     this._q(a0 + a2 < a1 + a3);
+  }
+  bottomH(x0, z0, x1, z1, y00, y10, y11, y01, t, a, wx, wz) {
+    if (this.vCount + 4 > this._cap || this.iCount + 6 > this.ix.length) this._grow(this.vCount + 4, this.iCount + 6);
+    const du = x1 - x0, dv = z1 - z0;
+    this._v(x0, y00, z0, 0, -1, 0, wx, wz, t, a);
+    this._v(x1, y10, z0, 0, -1, 0, wx + du, wz, t, a);
+    this._v(x1, y11, z1, 0, -1, 0, wx + du, wz + dv, t, a);
+    this._v(x0, y01, z1, 0, -1, 0, wx, wz + dv, t, a);
+    this._q(false);
   }
   box(x0, y0, z0, x1, y1, z1, t, a, ox, oz) {
     const wx = ox + x0, wz = oz + z0;
