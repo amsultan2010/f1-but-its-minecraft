@@ -192,22 +192,32 @@ let sharedGlowPlaneGeo = null;
 
 function getShadowTexture() {
   if (sharedShadowTex) return sharedShadowTex;
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
   const g = c.getContext('2d');
-  g.clearRect(0, 0, 64, 128);
-  // Elliptical radial gradient scaled to fit strictly inside the 64x128 bounds
-  // so alpha reaches exact 0 well before all 4 quad edges (zero black rectangle artifact).
+  g.clearRect(0, 0, 128, 256);
+  // Dual-layer motorsport contact shadow: soft outer ambient penumbra + crisp dark floor/plank core
+  // Guaranteed to reach exact alpha 0 well before all 4 quad edges (zero black rectangle artifact).
   g.save();
-  g.translate(32, 64);
+  g.translate(64, 128);
   g.scale(0.45, 0.90);
-  const gr = g.createRadialGradient(0, 0, 6, 0, 0, 62);
-  gr.addColorStop(0.0, 'rgba(0,0,0,0.88)');
-  gr.addColorStop(0.48, 'rgba(0,0,0,0.52)');
-  gr.addColorStop(0.80, 'rgba(0,0,0,0.14)');
-  gr.addColorStop(1.0, 'rgba(0,0,0,0)');
-  g.fillStyle = gr;
+  const outer = g.createRadialGradient(0, 0, 16, 0, 0, 122);
+  outer.addColorStop(0.0, 'rgba(0,0,0,0.68)');
+  outer.addColorStop(0.46, 'rgba(0,0,0,0.42)');
+  outer.addColorStop(0.76, 'rgba(0,0,0,0.12)');
+  outer.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = outer;
   g.beginPath();
-  g.arc(0, 0, 62, 0, Math.PI * 2);
+  g.arc(0, 0, 122, 0, Math.PI * 2);
+  g.fill();
+  // Tighter dark under-floor contact occlusion core
+  g.scale(0.68, 0.84);
+  const core = g.createRadialGradient(0, 2, 8, 0, 2, 108);
+  core.addColorStop(0.0, 'rgba(0,0,0,0.72)');
+  core.addColorStop(0.55, 'rgba(0,0,0,0.40)');
+  core.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = core;
+  g.beginPath();
+  g.arc(0, 2, 108, 0, Math.PI * 2);
   g.fill();
   g.restore();
   sharedShadowTex = new THREE.CanvasTexture(c);
