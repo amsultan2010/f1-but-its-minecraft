@@ -317,16 +317,26 @@ function applyBiomeLook(B) {
     w.deep.value.setHex({ jungle: 0x0f3b2c, desert: 0x0e5a5a, shore: 0x08788c, plains: 0x2a4a44, darkforest: 0x1f3a30, cherry: 0x2a5a6a, peaks: 0x14506e, badlands: 0x3a5a5a, meadow: 0x1e4a5a }[B.style || B.key] ?? 0x0b3550); w.cover.value = B.clouds;
   }
 }
+function applyFogDensity() {
+  if (!curBiome) return;
+  const distScale = 480 / getRenderRange();
+  const pbrMul = QUALITY[settings.q].pbr ? 0.62 : 0.92;
+  scene.fog.density = curBiome.fogDensity * pbrMul * clamp(distScale, 0.72, 1.35);
+}
 
-// fixed neutral studio light for the car, scaled against the biome's exposure so it reads the same everywhere
+// studio + subtle biome-tinted reflections so the F1 car paint pops in every biome
 let studioEnv = null;
+const tmpCarCol = new THREE.Color();
 function carStudio() {
   const B = curBiome; if (!B) return;
   const k = 1 / (B.exposure * (QUALITY[settings.q].pbr ? 1.0 : 0.96));
-  carLightU.uCarSun.value.setRGB(5.2 * k, 5.1 * k, 4.95 * k);
-  carLightU.uCarSky.value.setRGB(0.65 * k, 0.67 * k, 0.7 * k);
-  carLightU.uCarGround.value.setRGB(0.16 * k, 0.16 * k, 0.16 * k);
-  if (car) car.setEnvIntensity(0.7 * k);
+  tmpCarCol.setHex(B.sunColor);
+  const wr = lerp(1.0, tmpCarCol.r, 0.22), wg = lerp(1.0, tmpCarCol.g, 0.22), wb = lerp(1.0, tmpCarCol.b, 0.22);
+  carLightU.uCarSun.value.setRGB(5.35 * k * wr, 5.15 * k * wg, 4.95 * k * wb);
+  tmpCarCol.setHex(B.hemi[0]);
+  carLightU.uCarSky.value.setRGB(0.68 * k * lerp(1, tmpCarCol.r, 0.25), 0.7 * k * lerp(1, tmpCarCol.g, 0.25), 0.74 * k * lerp(1, tmpCarCol.b, 0.25));
+  carLightU.uCarGround.value.setRGB(0.18 * k, 0.18 * k, 0.18 * k);
+  if (car) car.setEnvIntensity(0.78 * k);
 }
 function getStudioEnv() {
   if (!studioEnv) studioEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -335,9 +345,11 @@ function getStudioEnv() {
 function applyLightLevels() {
   const B = curBiome; if (!B) return;
   const pbr = QUALITY[settings.q].pbr;
-  // PBR blocks get sky light from the environment map, so the flat ambient term drops
-  hemi.intensity = B.hemi[2] * (pbr ? 0.5 : 0.82);
-  sun.intensity = B.sun * (pbr ? 1.18 : 1.1);
+  const st = B.style || B.key;
+  // Lift daytime hemisphere shadow fill so shadowed F1 asphalt keeps visible grain & white lines
+  const shadowBoost = !B.night && (st === 'cherry' || st === 'darkforest' || st === 'taiga' || st === 'jungle') ? 1.24 : 1.08;
+  hemi.intensity = B.hemi[2] * (B.night ? (pbr ? 0.65 : 0.88) : (pbr ? 0.96 : 1.08) * shadowBoost);
+  sun.intensity = B.sun * (pbr ? 1.12 : 1.06);
   renderer.toneMappingExposure = B.exposure * (pbr ? 1.0 : 0.96);
   if (matsP) for (const k of ['solid', 'plant', 'lava']) matsP[k].envMapIntensity = (B.night ? 0.8 : 1) * (QUALITY[settings.q].fx?.env ?? 0.5);
   carStudio();
