@@ -1894,6 +1894,25 @@ const lap = {
 let raceTime = 0, lights = null, sectorPopT = 0;
 const bestKey = () => sel.biome + '|' + sel.era;
 
+function resetLapSectors() {
+  lap.secDone = [false, false, false];
+  lap.curSec = [null, null, null];
+  lap.secColor = [null, null, null];
+  syncSectorBoxes();
+}
+function syncSectorBoxes() {
+  const N = world?.track?.N || 1;
+  const activeIdx = lap.n > 0 ? (lap.curS < N / 3 ? 0 : lap.curS < (2 * N) / 3 ? 1 : 2) : -1;
+  for (let i = 0; i < 3; i++) {
+    const el = $('sec' + i);
+    if (!el) continue;
+    const col = lap.secColor[i];
+    el.className = 'secBox' + (col ? ' ' + col : (i === activeIdx ? ' active' : ''));
+    const b = el.querySelector('b');
+    if (b) b.textContent = lap.curSec[i] != null ? lap.curSec[i].toFixed(2) : '–.––';
+  }
+}
+
 async function startRace() {
   audio.init().then(() => { audio.setVolume(settings.vol); audio.setMuted(!settings.sound); audio.setEra(sel.era, PHYS[sel.era]); });
   showScreen('loading');
