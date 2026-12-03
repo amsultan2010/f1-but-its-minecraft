@@ -388,35 +388,38 @@ function polishMaterial(mat, isWheel) {
   const curRough = mat.roughness !== undefined ? mat.roughness : 0.5;
   const curMetal = mat.metalness !== undefined ? mat.metalness : 0;
 
-  if (RE_GLASS.test(name) || mat.transparent) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(mat.roughness, 0.16);
+  if (isGlass) {
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.14, 0.28);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.15);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = Math.min(Math.max(mat.clearcoat || 0, 0.45), 0.65);
-      mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.14, 0.12);
+      mat.clearcoat = THREE.MathUtils.clamp(mat.clearcoat || 0.26, 0.20, 0.32);
+      mat.clearcoatRoughness = 0.16;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.68, 0.68);
     }
-    baseEnv = 0.85;
-  } else if (RE_TYRE.test(name)) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.max(mat.roughness, 0.82);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(mat.metalness, 0.04);
-    if (mat.isMeshPhysicalMaterial) mat.clearcoat = 0;
-    baseEnv = 0.25;
-  } else if (RE_METAL.test(name)) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.26), 0.42);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(Math.max(mat.metalness, 0.55), 0.88);
-    baseEnv = 0.78;
-  } else if (RE_CARBON.test(name)) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.45), 0.68);
+    baseEnv = 0.38;
+  } else if (isTyre) {
+    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.84);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.02);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = Math.min(mat.clearcoat || 0.15, 0.2);
-      mat.clearcoatRoughness = Math.max(mat.clearcoatRoughness ?? 0.35, 0.32);
+      mat.clearcoat = 0;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.24, 0.24);
     }
-    baseEnv = 0.45;
-  } else if (!isWheel && (RE_PAINT.test(name) || mat.alphaTest === 0)) {
-    // Realistic F1 automotive PBR with restrained clearcoat so dark biomes & shadows stay grounded
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.32), 0.52);
+    baseEnv = 0.08;
+  } else if (isMetal) {
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.28, 0.46);
+    if (mat.metalness !== undefined) mat.metalness = THREE.MathUtils.clamp(curMetal, 0.45, 0.78);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = Math.min(Math.max(mat.clearcoat || 0, 0.32), 0.45);
-      mat.clearcoatRoughness = Math.min(Math.max(mat.clearcoatRoughness ?? 0.18, 0.14), 0.24);
+      mat.clearcoat = 0;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.60, 0.60);
+    }
+    baseEnv = 0.38;
+  } else if (isCarbon) {
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.46, 0.72);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.12);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = Math.min(mat.clearcoat || 0.10, 0.12);
+      mat.clearcoatRoughness = Math.max(mat.clearcoatRoughness ?? 0.34, 0.32);
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.36, 0.36);
     }
     baseEnv = 0.65;
   } else if (isWheel) {
