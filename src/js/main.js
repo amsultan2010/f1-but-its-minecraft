@@ -2982,10 +2982,16 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
     carTailLight.intensity = 0;
   }
   if (deepDark) {
-    // Overhead cavern bounce reflects Jeddah's Deep Dark (cyan), Dripstone (amber), and Lush (glow-berry/moss) ceiling lights
+    // Overhead cavern bounce reflects Jeddah's Deep Dark (cyan), Dripstone (amber), Lush (emerald-gold), & Amethyst (lavender)
     const curS = world?.track?.hint ?? lap.curS ?? 0;
-    const frac = world?.track?.N ? (((curS % world.track.N) + world.track.N) % world.track.N) / world.track.N : 0;
-    const cHex = frac < 0.34 ? 0x80dce8 : (frac < 0.68 ? 0xf2bc86 : 0xc6ea96);
+    let cHex = 0x80dce8;
+    if (typeof world?.caveZone === 'function') {
+      const z = world.caveZone(curS);
+      cHex = z === 'dripstone' ? 0xf2bc86 : z === 'lush' ? 0xc6ea96 : z === 'amethyst' ? 0xd4a4ff : 0x80dce8;
+    } else {
+      const frac = world?.track?.N ? (((curS % world.track.N) + world.track.N) % world.track.N) / world.track.N : 0;
+      cHex = frac < 0.34 ? 0x80dce8 : (frac < 0.68 ? 0xf2bc86 : 0xc6ea96);
+    }
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
     carCaveBounce.position.set(p.x - sy * 1.1, p.y + 3.5, p.z - cy * 1.1);
     carCaveBounce.intensity = 11.5;
