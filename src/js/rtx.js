@@ -732,7 +732,15 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
   }
 
   function render(sceneArg, cameraArg) {
-    renderer.render(sceneArg || scene, cameraArg || camera);
+    const s = sceneArg || scene;
+    const c = cameraArg || camera;
+    if (!post.enabled || !post.composer || baseTierIdx === 0) {
+      renderer.render(s, c);
+      return;
+    }
+    post.scene = s;
+    post.camera = c;
+    post.render(curSunDir, curSunCol, isNight || isDeepDark);
   }
 
   function dispose() {
