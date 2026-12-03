@@ -339,8 +339,8 @@ html:not(.racing) #fpsBox{top:12px}
   <div class="hdr mct">Select Track</div>
   <div class="body"><div class="list" id="trackList"></div></div>
   <div class="ftr">
-    <button class="mcb" id="tRace" style="width:200px">Race Selected Track</button>
-    <button class="mcb" id="tBack" style="width:200px">Done</button>
+    <button class="mcb primary" id="tRace" style="width:210px">Race Track<span class="kerb"></span></button>
+    <button class="mcb" id="tBack" style="width:180px">Done</button>
   </div>
 </div>
 
@@ -352,30 +352,38 @@ html:not(.racing) #fpsBox{top:12px}
     <div class="slots" id="teamSlots"></div>
     <div class="tooltip" id="tip"></div>
     <div style="display:flex;gap:8px;margin-top:10px">
-      <button class="mcb" id="gRace" style="flex:1">Race</button>
+      <button class="mcb primary" id="gRace" style="flex:1;height:44px;font-size:21px">Race<span class="kerb"></span></button>
       <button class="mcb" id="gBack" style="flex:1">Done</button>
     </div>
   </div>
 </div>
 
-<!-- OPTIONS -->
+<!-- OPTIONS & GRAPHICS -->
 <div id="options" class="screen mcScreen dirt hidden">
-  <div class="hdr mct">Options</div>
-  <div class="body"><div class="optwrap"><div class="optgrid" id="optGrid"></div><button class="mcb" id="oDone" style="width:220px">Done</button></div></div>
+  <div class="hdr mct">Graphics &amp; Options</div>
+  <div class="body"><div class="optwrap">
+    <div class="optsec">
+      <h4>Graphics &amp; FPS</h4>
+      <div class="optgrid" id="gfxGrid"></div>
+    </div>
+    <div class="optsec">
+      <h4>Driving &amp; Audio</h4>
+      <div class="optgrid" id="optGrid"></div>
+    </div>
+    <button class="mcb" id="oDone" style="width:220px">Done</button>
+  </div></div>
 </div>
 
 <!-- CONTROLS -->
 <div id="controls" class="screen mcScreen dirt hidden">
   <div class="hdr mct">Controls</div>
   <div class="body"><div class="ctrls mct">
-    <div><kbd>W</kbd><kbd>↑</kbd> Throttle &nbsp; <kbd>S</kbd><kbd>↓</kbd> Brake (hold at a stop to reverse)</div>
-    <div><kbd>A</kbd><kbd>D</kbd> Steer &nbsp; <kbd>C</kbd> Change camera &nbsp; <kbd>R</kbd> Reset onto the path</div>
-    <div>Hold <kbd>Right mouse</kbd> and move the mouse to look around (chase cameras)</div>
-    <div><kbd>E</kbd> DRS (2021 cars, on straights) &nbsp; <kbd>M</kbd> Mute &nbsp; <kbd>Esc</kbd> Pause</div>
-    <div>Gamepad: RT throttle · LT brake · left stick steer · Y camera</div>
-    <div>Touch: hold and slide on the left half to steer · GAS and BRAKE pedals on the right · buttons on top for pause, camera and reset</div>
-    <div style="color:#a0a0a0;margin-top:8px">Gears and clutch are automatic. Traction control, ABS and steering assist can be changed in Options. 2026 cars switch to low-drag X-mode on their own on straights.</div>
-    <div style="color:#a0a0a0;margin-top:12px;font-size:15px">Credits: block textures from Luanti / Minetest Game and the Nether mod (CC BY-SA 3.0 / 4.0). Circuit outlines from bacinger/f1-circuits (MIT). Car models supplied by the player. Liveries are colour-only, with no sponsor marks.</div>
+    <div><kbd>W</kbd><kbd>↑</kbd> Throttle &nbsp; <kbd>S</kbd><kbd>↓</kbd> Brake / Reverse</div>
+    <div><kbd>A</kbd><kbd>D</kbd> Steer &nbsp; <kbd>C</kbd> Camera &nbsp; <kbd>R</kbd> Reset</div>
+    <div><kbd>Right-drag</kbd> Look around (chase) &nbsp; <kbd>E</kbd> DRS &nbsp; <kbd>M</kbd> Mute &nbsp; <kbd>Esc</kbd> Pause</div>
+    <div>Gamepad: RT throttle · LT brake · Left stick steer · Y camera</div>
+    <div>Touch: Slide left to steer · GAS / BRAKE on right</div>
+    <div style="color:#a0a0a0;margin-top:12px;font-size:15px">Credits: block textures from Luanti / Minetest Game &amp; Nether mod (CC BY-SA). Circuits from bacinger/f1-circuits (MIT).</div>
   </div></div>
   <div class="ftr"><button class="mcb" id="cDone" style="width:200px">Done</button></div>
 </div>
@@ -390,14 +398,17 @@ html:not(.racing) #fpsBox{top:12px}
 <!-- HUD -->
 <div id="hud" class="hidden">
   <div id="tower">
-    <div class="sbT">Lap <b id="lapN">–</b> <span id="trkName"></span></div>
-    <div class="sbB">
-      <div class="row"><b id="cur">0:00.000</b></div>
-      <div class="row"><span>Delta</span><b id="delta">&nbsp;</b></div>
-      <div class="sep"></div>
-      <div class="row"><span>Last</span><b id="last">–:––.–––</b></div>
-      <div class="row"><span>Best</span><b id="best">–:––.–––</b></div>
-      <div class="row"><span>Top speed</span><b id="vmax" style="color:#55ffff">0</b></div>
+    <div id="towerAccent"></div>
+    <div id="towerInner">
+      <div class="sbT"><span id="posBadge">P1</span><span class="lapTag">LAP <b id="lapN">–</b></span><span id="trkName"></span></div>
+      <div class="sbB">
+        <div class="row"><b id="cur">0:00.000</b><b id="delta">&nbsp;</b></div>
+        <div class="sep"></div>
+        <div class="row"><span>LAST</span><b id="last">–:––.–––</b></div>
+        <div class="row"><span>BEST</span><b id="best">–:––.–––</b></div>
+        <div class="row"><span>VMAX</span><b id="vmax">0</b></div>
+      </div>
+      <div id="teamRow"><i id="teamSw"></i><span id="teamLbl"></span></div>
     </div>
     <div id="teamRow"><i id="teamSw"></i><span id="teamLbl"></span></div>
   </div>
