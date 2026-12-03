@@ -57,6 +57,8 @@ const settings = {
   dist: clamp(store.get('dist', QUALITY[savedQ].dist), 0, 3),
   resScale: clamp(store.get('resScale', QUALITY[savedQ].resScale), 0, 3),
   fps: store.get('fps', false),
+  ghost: store.get('ghost', true),
+  adaptiveFps: store.get('adaptiveFps', true),
 };
 function applyPreset(idx) {
   const q = clamp(idx, 0, QUALITY.length - 1);
