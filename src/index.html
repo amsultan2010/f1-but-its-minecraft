@@ -294,23 +294,23 @@ img,canvas.px{image-rendering:pixelated}
 .scActions{display:flex;gap:8px}
 .scActions .mcb{flex:1}
 
-/* ---------- Classic Minecraft Inventory Garage (#c6c6c6 GUI + #100010 Purple Tooltip) ---------- */
+/* ---------- Classic Minecraft Inventory Paddock Garage (#c6c6c6 GUI + #100010 Purple Tooltip) ---------- */
 #garage{
-  justify-content:flex-end;align-items:center;padding:12px 16px 18px;pointer-events:none;
+  justify-content:flex-end;align-items:center;padding:10px 14px 14px;pointer-events:none;
 }
 #garageDock{
   pointer-events:auto;position:relative;
-  width:min(760px,calc(var(--aw,100vw) - 24px));
+  width:min(860px,calc(var(--aw,100vw) - 24px));
   background:var(--panel);border:3px solid #000;color:#2e2e2e;
-  box-shadow:inset 3px 3px 0 #fff,inset -3px -3px 0 #555;
-  padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px;
+  box-shadow:inset 3px 3px 0 #fff,inset -3px -3px 0 #555,0 6px 0 rgba(0,0,0,.45);
+  padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;
 }
-.garageHdr{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.garageTop{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:2px solid #8b8b8b;padding-bottom:6px}
 .tabs{
   position:absolute;left:-3px;top:-34px;display:flex;gap:3px;
 }
 .tab{
-  height:34px;padding:0 14px;cursor:pointer;font-size:17px;color:#404040;
+  height:34px;padding:0 14px;cursor:pointer;font-size:17px;color:#3d3d3d;
   background:#8b8b8b;border:3px solid #000;border-bottom:0;
   box-shadow:inset 2px 2px 0 #b8b8b8,inset -2px 0 0 #555;
 }
@@ -319,7 +319,11 @@ img,canvas.px{image-rendering:pixelated}
   background:var(--panel);color:#111;height:37px;margin-top:-3px;
   box-shadow:inset 3px 3px 0 #fff,inset -2px 0 0 #555;
 }
-#chassisName{font-size:18px;font-weight:400;color:#3a3a3a}
+#chassisName{font-size:17px;font-weight:400;color:#2b2b2b}
+.garageKerb{
+  width:72px;height:6px;flex:none;border:1px solid #000;
+  background:repeating-linear-gradient(90deg,var(--f1-red) 0 10px,#f4f4f4 10px 20px);
+}
 
 .garageBody{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;align-items:stretch}
 .slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:4px;align-content:start}
