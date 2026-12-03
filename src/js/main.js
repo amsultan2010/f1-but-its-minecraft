@@ -375,31 +375,96 @@ function applyBiomeLook(B) {
 }
 function applyFogDensity() {
   if (!curBiome) return;
-  const distScale = 480 / getRenderRange();
-  const pbrMul = QUALITY[settings.q].pbr ? 0.62 : 0.92;
-  scene.fog.density = curBiome.fogDensity * pbrMul * clamp(distScale, 0.72, 1.35);
+  // Smooth aerial-perspective fog scaled cleanly to the huge 420m..1100m render distance
+  const range = getRenderRange();
+  const distScale = clamp(480 / range, 0.36, 1.05);
+  const pbrMul = QUALITY[settings.q].pbr ? 0.50 : 0.78;
+  const baseDens = curBiome.underwater ? curBiome.fogDensity * 0.85 : curBiome.fogDensity;
+  scene.fog.density = baseDens * pbrMul * distScale;
 }
 
-// Biome-matched car lighting & PMREM reflections so the F1 car sits naturally in world light, shadows, and caves
-let carShadeMul = 1.0;
-function carBaseEnvIntensity(B) {
-  if (!B) return 0.58;
-  if (isDeepDark(B)) return 0.22;
-  if (B.night || B.style === 'nether') return 0.34;
-  if (B.underwater || B.style === 'ocean') return 0.46;
-  const st = B.style || B.key;
-  if (st === 'darkforest' || st === 'taiga' || st === 'jungle') return 0.54;
-  if (st === 'shore' || st === 'arctic' || st === 'peaks') return 0.68;
-  return 0.62;
+// Grounded per-frame world lighting for the F1 car (zero perpetual studio glow!)
+let carOccSmooth = 0;
+let carEnvCur = 0.36;
+const carOccSample = {};
+function sampleCarSunOcclusion(px, py, pz, inTunnel, deepDark) {
+  if (inTunnel) return 1.0;
+  if (deepDark) {
+    const o = world?.sunOcclusion?.(px, py, pz, sunDir);
+    return typeof o === 'number' ? clamp(Math.max(o, 0.82), 0, 1) : 0.92;
+  }
+  if (curBiome?.night) return 0.85;
+  if (typeof world?.sunOcclusion === 'function') {
+    const o = world.sunOcclusion(px, py, pz, sunDir);
+    if (typeof o === 'number' && !Number.isNaN(o)) return clamp(o, 0, 1);
+  }
+  if (!world) return 0;
+  if (typeof world.ceiling === 'function' && world.ceiling(px, pz) != null) return 0.96;
+  // Fast 3-step terrain height raymarch along sunDir fallback for hill/cliff shadows
+  const stepD = [14, 34, 68];
+  for (let i = 0; i < 3; i++) {
+    const d = stepD[i];
+    const h = world.surface(px + sunDir.x * d, pz + sunDir.z * d, carOccSample).y;
+    if (h > py + sunDir.y * d + 0.6) return 0.84;
+  }
+  return 0;
 }
-function carStudio(shadeMul = carShadeMul) {
+
+function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
   const B = curBiome; if (!B) return;
   const deepDark = isDeepDark(B);
-  const sunScale = (deepDark ? 0.55 : (B.night ? 0.65 : 1.0)) * shadeMul;
+  const night = !!B.night && !deepDark;
+  const under = !!B.underwater;
+  const st = B.style || B.key;
+
+  let envMul, shadowFactor, ambientTint = null;
+  if (deepDark) {
+    // Deep Dark / Cave: genuinely dark & moody with crisp cyan sculk rim reflections (0.08..0.14)
+    envMul = lerp(0.14, 0.085, clamp(occ, 0, 1));
+    shadowFactor = 0.14;
+    ambientTint = 0x165a68;
+  } else if (inTunnel) {
+    envMul = 0.10;
+    shadowFactor = 0.08;
+    ambientTint = 0x222c3a;
+  } else if (night) {
+    envMul = 0.15;
+    shadowFactor = 0.24;
+    ambientTint = 0x582214;
+  } else if (under) {
+    envMul = 0.22;
+    shadowFactor = 0.52;
+    ambientTint = 0x18667e;
+  } else {
+    // Open sunlit track: 0.34..0.42 | Terrain/hill/tree shadow: 0.16..0.22
+    const brightDay = st === 'shore' || st === 'arctic' || st === 'peaks' || st === 'desert';
+    const sunEnv = brightDay ? 0.41 : 0.36;
+    const shdEnv = brightDay ? 0.21 : 0.17;
+    envMul = lerp(sunEnv, shdEnv, clamp(occ, 0, 1));
+    shadowFactor = lerp(1.0, 0.24, clamp(occ, 0, 1));
+    ambientTint = occ > 0.35 ? B.hemi[0] : null;
+  }
+
+  carEnvCur = envMul;
+  const sunScale = (deepDark ? 0.22 : (night ? 0.35 : 0.88)) * shadowFactor;
   carLightU.uCarSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunScale);
-  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.45 + 0.55 * shadeMul));
-  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.75);
-  car?.setEnvIntensity?.(carBaseEnvIntensity(B) * shadeMul);
+  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.28 + 0.42 * shadowFactor));
+  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.55);
+  car?.setEnvIntensity?.(envMul);
+  car?.setWorldLighting?.({ envMul, shadowFactor, ambientTint });
+}
+
+function updateGroundedCarLighting(dt, inTunnel = false) {
+  if (!car || !curBiome) return;
+  const p = car.root.position;
+  const deepDark = isDeepDark(curBiome);
+  const tgtOcc = sampleCarSunOcclusion(p.x, p.y + 1.0, p.z, inTunnel, deepDark);
+  carOccSmooth = dt > 0 ? lerp(carOccSmooth, tgtOcc, Math.min(1, dt * 7.5)) : tgtOcc;
+  applyGroundedCarLighting(carOccSmooth, inTunnel);
+}
+
+function carStudio() {
+  applyGroundedCarLighting(carOccSmooth, false);
 }
 function getBiomeEnv() {
   if (!skyEnv) buildSkyEnv();
@@ -410,15 +475,18 @@ function applyLightLevels() {
   const pbr = QUALITY[settings.q].pbr;
   const st = B.style || B.key;
   const deepDark = isDeepDark(B);
-  // Lift daytime hemisphere shadow fill so shadowed F1 asphalt keeps visible grain & white lines
-  const shadowBoost = !B.night && !deepDark && (st === 'cherry' || st === 'darkforest' || st === 'taiga' || st === 'jungle') ? 1.24 : 1.08;
+  // Luminous BSL/Complementary sky-fill balance so shadowed hills/cliffs stay lush, blue-tinted & dimensional
+  const lushDay = !B.night && !deepDark && !B.underwater;
+  const shadowBoost = lushDay
+    ? ((st === 'cherry' || st === 'darkforest' || st === 'taiga' || st === 'jungle') ? 1.42 : 1.28)
+    : 1.0;
   hemi.intensity = deepDark
-    ? (B.hemi?.[2] ?? 0.95) * (pbr ? 1.05 : 1.2)
-    : B.hemi[2] * (B.night ? (pbr ? 0.65 : 0.88) : (pbr ? 0.96 : 1.08) * shadowBoost);
-  sun.intensity = deepDark ? (B.sun ?? 1.65) * (pbr ? 1.1 : 1.0) : B.sun * (pbr ? 1.15 : 1.08);
-  renderer.toneMappingExposure = (B.exposure || 1.0) * (deepDark ? 1.12 : (pbr ? 1.02 : 0.97));
+    ? (B.hemi?.[2] ?? 0.92) * (pbr ? 0.92 : 1.08)
+    : B.hemi[2] * (B.night ? (pbr ? 0.65 : 0.86) : (pbr ? 1.04 : 1.14) * shadowBoost);
+  sun.intensity = deepDark ? (B.sun ?? 1.55) * (pbr ? 1.05 : 0.98) : B.sun * (pbr ? 1.18 : 1.10);
+  renderer.toneMappingExposure = (B.exposure || 1.0) * (deepDark ? 1.08 : (pbr ? 1.03 : 0.98));
   if (matsP) {
-    const envBase = QUALITY[settings.q].fx?.env ?? 0.58;
+    const envBase = QUALITY[settings.q].fx?.env ?? 0.54;
     for (const k of ['solid', 'plant', 'lava']) {
       matsP[k].envMapIntensity = (deepDark ? 1.15 : (B.night ? 0.82 : 1.06)) * envBase;
     }
