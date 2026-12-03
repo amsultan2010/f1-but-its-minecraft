@@ -545,20 +545,24 @@ export function buildStructure(world, st) {
       break;
     }
     case 'amethyst_geode': {
-      // Cracked basalt/obsidian geode revealing glowing purple/cyan crystal cluster
-      const R = 5;
+      // Authentic 3-layer Minecraft amethyst geode: basalt shell -> white calcite ring -> glowing purple/cyan crystal core
+      const R = 6;
       for (let y = -1; y <= R * 2 - 1; y++) {
         const cy = y - R + 1;
         for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
           const d = Math.hypot(x, cy, z);
-          if (d > R + 0.4 || d < R - 1.6) continue;
+          if (d > R + 0.45 || d < R - 2.2) continue;
           const [rx, rz] = rot(x, z);
           if (rx > 1 && cy > -2) continue; // cracked open front face
-          if (d > R - 0.7) put(rx, y, rz, h(x, y, z) < 0.5 ? A.basalt : A.obsidian);
-          else put(rx, y, rz, h(x, y, z) < 0.25 ? A.blue_ice : A.coral_purple);
+          if (d > R - 0.75) put(rx, y, rz, h(x, y, z) < 0.5 ? A.basalt : A.obsidian);
+          else if (d > R - 1.45) put(rx, y, rz, A.tc_white); // crisp white calcite shell
+          else put(rx, y, rz, h(x, y, z) < 0.28 ? A.blue_ice : A.coral_purple);
         }
       }
-      put(0, 2, 0, A.coral_purple); put(0, 3, 0, A.blue_ice); put(-1, 2, 1, A.coral_purple);
+      // Glowing crystal spikes erupting inside
+      put(0, 2, 0, A.coral_purple); put(0, 3, 0, A.coral_purple); put(0, 4, 0, A.blue_ice);
+      put(-1, 2, 1, A.coral_purple); put(-1, 3, 1, A.blue_ice);
+      put(1, 2, -1, A.coral_purple); put(-2, 4, 0, A.coral_purple);
       break;
     }
     // ---- 110% BIOME LANDMARKS (ZERO GRANDSTANDS/PIT BUILDINGS) ----
@@ -788,6 +792,116 @@ export function buildStructure(world, st) {
         for (let y = 1; y <= ph; y++) put(px, y, pz, h(px, y, pz) < 0.4 ? A.mossycobble : A.stone_brick);
       }
       for (let a = -R; a <= R; a++) { const [rx, rz] = rot(a, -R); put(rx, 5, rz, A.stone_brick); if (h(a, 5, 9) < 0.4) put(rx, 4, rz, A.vine); }
+      break;
+    }
+    case 'waterfall_cliff': {
+      // Dramatic Minecraft rocky cliff face with cascading waterfall pouring into a frothy mossy basin
+      const H = 14 + Math.floor(st.r * 9), W = 5;
+      const isPeaks = world.st === 'peaks', isCherry = world.st === 'cherry', isJungle = world.st === 'jungle';
+      for (let y = -3; y <= H; y++) {
+        const depth = Math.max(2, Math.round(5 - (y / (H + 2)) * 2.5));
+        for (let a = -W; a <= W; a++) {
+          const edge = Math.abs(a) === W && y > H * 0.65;
+          if (edge) continue;
+          for (let b = -depth; b <= 0; b++) {
+            const [px, pz] = rot(a, b);
+            const v = h(a, y, b);
+            const t = y === H ? (isPeaks ? A.snow : isCherry ? A.moss : A.grass)
+              : (isPeaks && y > H - 3) ? A.snow
+              : v < 0.25 ? A.mossycobble : v < 0.45 ? A.cobble : A.stone;
+            put(px, y, pz, t);
+          }
+        }
+      }
+      // Cascading water curtain down the front face + froth splash pool
+      for (let y = 0; y <= H; y++) {
+        for (let a = -1; a <= 1; a++) {
+          if (Math.abs(a) === 1 && y > H - 2) continue;
+          const [wx, wz] = rot(a, 1);
+          put(wx, y, wz, A.water);
+        }
+      }
+      for (let a = -4; a <= 4; a++) for (let b = 1; b <= 5; b++) {
+        const d2 = a * a + (b - 2.5) * (b - 2.5);
+        if (d2 > 13) continue;
+        const [px, pz] = rot(a, b);
+        put(px, -1, pz, A.clay);
+        put(px, 0, pz, d2 <= 6 ? A.water : (h(a, b, 4) < 0.32 ? A.snow : A.mossycobble));
+      }
+      // Framing foliage on crest
+      if (isCherry || isJungle) {
+        for (const a of [-W + 1, W - 1]) {
+          const [fx, fz] = rot(a, 0);
+          for (let k = 1; k <= 4; k++) put(fx, H - k, fz, isCherry ? A.cherry_leaves : A.vine);
+        }
+      }
+      break;
+    }
+    case 'nether_fortress_arch': {
+      // Monumental Nether Brick Fortress archway with battlements, blazing braziers & lava curtain
+      const span = 7, H = 15;
+      for (const s of [-span, span]) {
+        for (let y = -5; y <= H + 2; y++) {
+          for (let dx = -1; dx <= 1; dx++) for (let dz = -2; dz <= 2; dz++) {
+            const [px, pz] = rot(s + dx, dz);
+            const trim = y === H + 2 && (Math.abs(dx) === 1 || Math.abs(dz) === 2);
+            put(px, y, pz, trim ? A.basalt_top : (h(s + dx, y, dz) < 0.14 ? A.obsidian : A.nether_brick));
+          }
+        }
+        // Blazing glowstone/shroomlight brazier atop each tower
+        const [bx, bz] = rot(s, 0);
+        put(bx, H + 3, bz, A.shroomlight); put(bx, H + 4, bz, A.glowstone);
+      }
+      // Overhead fortress bridge span + battlements
+      for (let a = -span; a <= span; a++) {
+        for (let b = -2; b <= 2; b++) {
+          const [px, pz] = rot(a, b);
+          put(px, H - 2, pz, A.nether_brick);
+          put(px, H - 1, pz, A.nether_brick);
+          if (Math.abs(b) === 2 && ((a & 1) === 0)) put(px, H, pz, A.nether_brick);
+        }
+      }
+      // Twin lava spouts falling inside the flanking buttresses
+      for (const s of [-span + 2, span - 2]) {
+        const [lx, lz] = rot(s, 0);
+        for (let y = -2; y <= H - 3; y++) put(lx, y, lz, A.lava);
+      }
+      break;
+    }
+    case 'coral_arch': {
+      // Towering colorful subsea coral reef arch with glowing sea lanterns
+      const span = 7 + Math.floor(st.r * 3), H = 10 + Math.floor(st.r * 4);
+      const cs = [A.coral_pink, A.coral_yellow, A.coral_blue, A.coral_purple];
+      for (let a = -span; a <= span; a++) {
+        const archY = Math.round(H * Math.cos((a / (span + 1)) * (Math.PI * 0.5)));
+        const pillar = Math.abs(a) >= span - 1;
+        const yMin = pillar ? -3 : Math.max(archY - 2, 3);
+        for (let y = yMin; y <= archY + 1; y++) {
+          for (let b = -1; b <= 1; b++) {
+            const [px, pz] = rot(a, b);
+            const lantern = b === 0 && y === archY && (Math.abs(a) % 3 === 0);
+            const ct = cs[((Math.floor((a + y + 20) / 2)) & 3)];
+            put(px, y, pz, lantern ? A.glowstone : ct);
+          }
+        }
+      }
+      break;
+    }
+    case 'ice_spire_cluster': {
+      // Towering translucent blue-ice & packed-ice glacial spires with frosted lantern core
+      for (let k = 0; k < 6; k++) {
+        const sx = Math.round((h(k, 1, 27) - 0.5) * 11), sz = Math.round((h(k, 2, 27) - 0.5) * 11);
+        const sh = 10 + Math.floor(h(k, 3, 27) * 16);
+        for (let y = -2; y <= sh; y++) {
+          const rad = y < sh * 0.3 ? 2 : y < sh * 0.68 ? 1 : 0;
+          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+            if (Math.abs(dx) + Math.abs(dz) > rad) continue;
+            const tile = y >= sh - 1 ? A.snow : (dx === 0 && dz === 0 && y < sh - 2) ? A.blue_ice : A.packed_ice;
+            put(sx + dx, y, sz + dz, tile);
+          }
+        }
+      }
+      put(0, 1, 0, A.packed_ice); put(0, 2, 0, A.glowstone); put(0, 3, 0, A.blue_ice);
       break;
     }
   }
