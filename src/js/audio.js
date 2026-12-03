@@ -291,6 +291,17 @@ export class Audio {
     if (!this.ready) { this.pendingEra = d; return; }
     this.post(d);
   }
+  setCavern(amount = 0) {
+    this._cavernBase = Math.max(0, Math.min(0.45, amount));
+    if (this.ready && this.cavernWet) {
+      this.cavernWet.gain.setTargetAtTime(this._cavernBase, this.ctx.currentTime, 0.12);
+    }
+  }
+  setBiome(biome) {
+    const k = typeof biome === 'string' ? biome.toLowerCase() : ((biome?.style || biome?.key || '').toLowerCase());
+    const isCave = k === 'deepdark' || k === 'jeddah' || k === 'cave' || !!biome?.cave;
+    this.setCavern(isCave ? 0.30 : (k === 'nether' || k === 'vegas' ? 0.12 : 0));
+  }
   // Optional direct kerb rumble setter (also supported via st.kerb / st.onKerb in update)
   setKerb(intensity = 0, speed = 0) {
     if (!this.ready) return;
@@ -361,6 +372,11 @@ export class Audio {
     } else {
       this.kerb.g.gain.setTargetAtTime(0, t, 0.03);
       this.kerbNoise.g.gain.setTargetAtTime(0, t, 0.03);
+    }
+    // Cavern / tunnel echo modulation
+    if (this.cavernWet) {
+      const cav = st.cavern !== undefined ? st.cavern : (st.inTunnel ? Math.max(this._cavernBase, 0.28) : this._cavernBase);
+      this.cavernWet.gain.setTargetAtTime(Math.max(0, Math.min(0.45, cav)), t, 0.12);
     }
   }
   thump(strength) {
