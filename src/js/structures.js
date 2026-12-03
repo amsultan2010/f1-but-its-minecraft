@@ -477,23 +477,24 @@ export function buildStructure(world, st) {
       break;
     }
     case 'sculk_shrine': {
-      // Glowing cyan sculk catalyst, shriekers & soul-fire braziers on a deepslate dais
+      // Authentic Deep Dark sculk catalyst, shriekers & soul-lantern pillars on a deepslate brick dais
+      const sculkT = A.sculk ?? A.dark_prismarine, catT = A.sculk_catalyst ?? A.prismarine;
+      const deepT = A.deepslate ?? A.basalt, brickT = A.deepslate_bricks ?? A.stone_brick;
+      const soulT = A.soul_lantern ?? A.blue_ice;
       const R = 6;
       for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
         const d2 = x * x + z * z;
         if (d2 > R * R) continue;
         const v = h(x, z, 2);
-        put(x, 0, z, v < 0.40 ? A.warped_nylium : v < 0.72 ? A.dark_prismarine : A.basalt);
-        if (d2 <= 12) put(x, 1, z, v < 0.45 ? A.dark_prismarine : A.obsidian);
+        put(x, 0, z, v < 0.45 ? sculkT : v < 0.65 ? catT : brickT);
+        if (d2 <= 12) put(x, 1, z, v < 0.40 ? sculkT : deepT);
       }
-      // Central glowing sculk catalyst + soul beacon spire
-      put(0, 2, 0, A.dark_prismarine); put(0, 3, 0, A.prismarine); put(0, 4, 0, A.warped_wart); put(0, 5, 0, A.blue_ice); put(0, 6, 0, A.blue_ice);
-      // 4 surrounding sculk shriekers & soul lanterns
+      put(0, 2, 0, brickT); put(0, 3, 0, sculkT); put(0, 4, 0, catT); put(0, 5, 0, soulT); put(0, 6, 0, brickT);
       for (const [ox, oz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) {
-        put(ox, 1, oz, A.obsidian);
-        put(ox, 2, oz, A.dark_prismarine);
-        put(ox, 3, oz, A.prismarine);
-        put(ox, 4, oz, A.blue_ice);
+        put(ox, 1, oz, brickT);
+        put(ox, 2, oz, sculkT);
+        put(ox, 3, oz, catT);
+        put(ox, 4, oz, soulT);
       }
       break;
     }
