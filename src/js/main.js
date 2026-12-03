@@ -1135,9 +1135,14 @@ function renderOptions() {
         settings.resScale = (settings.resScale + 1) % RES_SCALES.length;
         store.set('resScale', settings.resScale); resize();
       }),
-      optBtn('FPS Counter', () => (settings.fps ? 'On' : 'Off'), () => {
+      optBtn('FPS / RTX HUD', () => (settings.fps ? 'On' : 'Off'), () => {
         settings.fps = !settings.fps;
         store.set('fps', settings.fps); applyQuality();
+      }),
+      optBtn('Adaptive 60 FPS', () => (settings.adaptiveFps ? 'On' : 'Off'), () => {
+        settings.adaptiveFps = !settings.adaptiveFps;
+        store.set('adaptiveFps', settings.adaptiveFps);
+        if (!settings.adaptiveFps) resize();
       }),
     );
   }
