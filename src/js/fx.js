@@ -328,6 +328,9 @@ export class Post {
     }
     this.composer.render();
   }
+  dispose() {
+    this._disposeComposer();
+  }
 }
 
 // ---------------------------------------------------------------- lightweight volumetric sun shafts / godray glow
@@ -347,6 +350,7 @@ export class SunShafts {
       depthTest: true,
       fog: false,
       blending: THREE.AdditiveBlending,
+      side: THREE.FrontSide,
       toneMapped: false,
       vertexShader: `
         varying vec2 vUv;
@@ -362,7 +366,10 @@ export class SunShafts {
         void main() {
           vec2 p = vUv * 2.0 - 1.0;
           float r = length(p);
-          if (r > 1.0) discard;
+          if (r >= 0.94) discard;
+          // Smooth radial envelope guaranteed to reach exact 0.0 well before quad edges
+          float edgeFade = smoothstep(0.92, 0.16, r);
+          float edgePow = edgeFade * edgeFade;
           float a = atan(p.y, p.x);
           // Soft multi-frequency volumetric sun rays slowly breathing
           float ray1 = 0.5 + 0.5 * sin(a * 7.0 + uTime * 0.14);
