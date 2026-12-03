@@ -606,14 +606,39 @@ export class World {
     this.want = null;
     this.pool = null;
     this._uploadQueue = [];
-    this.uploadBudgetMs = 2.0;
-    this.maxUploadsPerFrame = 6;
+    this.uploadBudgetMs = 1.4;
+    this.maxUploadsPerFrame = 3;
     this._preloadCb = null;
     this._prevCx = null;
     this._prevCz = null;
     this._fwdX = t.TX[0];
     this._fwdZ = t.TZ[0];
     this._lookPath = [];
+    this._want = new Map();
+    this._todo = [];
+    this._lastUpdateX = 1e9;
+    this._lastUpdateZ = 1e9;
+    this._lastUpdateRange = -1;
+    this._lastUpdateDetail = -1;
+    this._lastPending = 1;
+    this._backdropX = 1e9;
+    this._backdropZ = 1e9;
+    // Exact sun direction matching main.js & rtx.js for baked directional face & horizon hill-shadow shading
+    const sunEl = ((biome.sunElev ?? (this.isCave ? 50 : 34)) * Math.PI) / 180;
+    const sunAz = ((biome.sunAz ?? 200) * Math.PI) / 180;
+    this._sunX = Math.cos(sunEl) * Math.sin(sunAz);
+    this._sunY = Math.sin(sunEl);
+    this._sunZ = Math.cos(sunEl) * Math.cos(sunAz);
+    const sunH = Math.hypot(this._sunX, this._sunZ) || 1;
+    this._sunStepX = this._sunX / sunH;
+    this._sunStepZ = this._sunZ / sunH;
+    this._sunTan = this._sunY / Math.max(0.14, sunH);
+    if (this.isCave) {
+      this._faceShade = [0.88, 0.84, 0.93, 0.89, 1.0, 0.74];
+    } else {
+      const fDot = (nx, nz) => clamp(0.855 + 0.135 * (nx * this._sunX + nz * this._sunZ), 0.71, 0.99);
+      this._faceShade = [fDot(1, 0), fDot(-1, 0), fDot(0, 1), fDot(0, -1), 1.0, 0.72];
+    }
     if (mats && mats.solid) sharedUniforms.uDeepDark.value = this.st === 'deepdark' ? 1 : 0;
     // preallocated scratch buffers reused across buildTileData calls (zero per-tile GC)
     const W = TILE_N + 2, CW = TILE_N + 1;
@@ -622,11 +647,12 @@ export class World {
       sub: new Uint8Array(W * W), deep: new Uint8Array(W * W), fl: new Uint8Array(W * W),
       sm: new Uint8Array(W * W), band: new Uint8Array(W * W), dd: new Float32Array(W * W),
       ch: new Float32Array(CW * CW), fmask: new Uint8Array(TILE_N * TILE_N),
-      tmask: new Uint8Array(TILE_N * TILE_N),
+      tmask: new Uint8Array(TILE_N * TILE_N), hillSh: new Uint8Array(TILE_N * TILE_N),
     };
     this._voxMap = new Map();
     const cool = this.st !== 'nether';
     this._geoSolid = new GeoBuilder(8192, cool);
+    this._geoCeil = new GeoBuilder(2048, cool);
     this._geoPlant = new GeoBuilder(512, cool);
     this._geoWater = new GeoBuilder(256, false);
     this._geoLava = new GeoBuilder(256, false);
@@ -834,7 +860,7 @@ export class World {
       kGeo.computeBoundingSphere();
       const kMat = fogPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02 }));
       const kMesh = new THREE.Mesh(kGeo, kMat);
-      kMesh.receiveShadow = true; kMesh.castShadow = true;
+      kMesh.receiveShadow = true; kMesh.castShadow = false;
       kMesh.matrixAutoUpdate = false; kMesh.updateMatrix();
       this.group.add(kMesh);
       this._roadMeshes.push(kMesh);
@@ -885,7 +911,7 @@ export class World {
         vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       }));
       const gMesh = new THREE.Mesh(gGeo, gMat);
-      gMesh.receiveShadow = true;
+      gMesh.receiveShadow = true; gMesh.castShadow = false;
       gMesh.matrixAutoUpdate = false; gMesh.updateMatrix();
       this.group.add(gMesh);
       this._roadMeshes.push(gMesh);
@@ -1048,6 +1074,8 @@ export class World {
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(this.start.x, 0, this.start.z);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
@@ -2561,7 +2589,8 @@ export class World {
   // ahead: points along the track the car is about to drive ([[x,z], ...]); land near them gets
   // full detail early, so blocks and trees are built before the car gets there
   update(cx, cz, budgetMs, range, detail = 1, ahead = null) {
-    if (this.backdropMesh) {
+    if (this.backdropMesh && Math.hypot(cx - this._backdropX, cz - this._backdropZ) > 4.0) {
+      this._backdropX = cx; this._backdropZ = cz;
       this.backdropMesh.position.x = cx;
       this.backdropMesh.position.z = cz;
       this.backdropMesh.updateMatrix();
@@ -2582,6 +2611,27 @@ export class World {
     }
     this._prevCx = cx; this._prevCz = cz;
     const fx = this._fwdX, fz = this._fwdZ;
+
+    // Fast-path early exit when displacement < 2m & range/detail unchanged:
+    // drains any queued worker uploads without rebuilding the entire quadtree every frame!
+    const disp = Math.hypot(cx - this._lastUpdateX, cz - this._lastUpdateZ);
+    const sameCfg = this.want && range === this._lastUpdateRange && detail === this._lastUpdateDetail;
+    if (budgetMs < 20 && sameCfg && disp < 2.0) {
+      if (this._uploadQueue.length > 0) {
+        this._drainUploads(this.uploadBudgetMs, this.maxUploadsPerFrame);
+        this._updateShadowCasters(cx, cz);
+      }
+      if (this._uploadQueue.length === 0 && this.inflight.size === 0 && this._lastPending === 0) {
+        return 0;
+      }
+      if (this.pool && this.pool.ok) {
+        const rem = this._uploadQueue.length + this.inflight.size;
+        this._lastPending = rem;
+        return rem;
+      }
+    }
+    this._lastUpdateX = cx; this._lastUpdateZ = cz;
+    this._lastUpdateRange = range; this._lastUpdateDetail = detail;
 
     // Build reusable forward lookahead polyline: caller points + upcoming track spline arc (+40..+380m) + velocity ray
     const path = this._lookPath;
@@ -2606,7 +2656,8 @@ export class World {
       path.push([cx + fx * 340, cz + fz * 340]);
     }
 
-    const want = new Map();
+    const want = this._want;
+    want.clear();
     this.want = want;
     const ROOT = 512;
     const r0x = Math.floor((cx - range) / ROOT), r1x = Math.floor((cx + range) / ROOT);
@@ -2650,7 +2701,8 @@ export class World {
     const upBudget = budgetMs >= 20 ? budgetMs * 0.65 : this.uploadBudgetMs;
     const upMax = budgetMs >= 20 ? 28 : this.maxUploadsPerFrame;
     this._drainUploads(upBudget, upMax);
-    const todo = [];
+    const todo = this._todo;
+    todo.length = 0;
     for (const [k, w] of want) if (!this.tiles.has(k)) todo.push([k, w]);
     todo.sort((a, b) => a[1].dist - b[1].dist);
     let pending;
@@ -2687,7 +2739,29 @@ export class World {
       }
       if (covered) { this.disposeTile(tile); this.tiles.delete(k); }
     }
+    this._updateShadowCasters(cx, cz);
+    this._lastPending = pending;
     return pending;
+  }
+  // Dynamically cull shadow-casting tiles to the active directional shadow frustum (slashes shadow-pass GPU vertex cost!)
+  _updateShadowCasters(cx, cz) {
+    const shC = fogU.uShadowCenter && fogU.uShadowCenter.value;
+    const shR = (fogU.uShadowRadius && fogU.uShadowRadius.value > 20) ? fogU.uShadowRadius.value : 185;
+    const scx = shC ? shC.x : (cx + this._fwdX * 65);
+    const scz = shC ? shC.z : (cz + this._fwdZ * 65);
+    for (const tile of this.tiles.values()) {
+      const half = tile.S * TILE_N * 0.5;
+      const mx = tile.ox + half, mz = tile.oz + half;
+      const pad = half * 1.45 + 14;
+      const maxD = shR + pad;
+      const ddx = mx - scx, ddz = mz - scz;
+      const inShadow = tile.S <= 2 && (ddx * ddx + ddz * ddz) <= maxD * maxD;
+      const ms = tile.meshes;
+      for (let i = 0; i < ms.length; i++) {
+        const m = ms[i];
+        if (m.userData && m.userData.canCast) m.castShadow = inShadow;
+      }
+    }
   }
   getStats() {
     const lods = { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 };
@@ -2818,7 +2892,9 @@ export class World {
     for (const p of parts) {
       const m = new THREE.Mesh(GeoBuilder.toGeometry(p.a), this.mats[p.kind]);
       m.position.set(ox, 0, oz);
-      m.castShadow = p.cast; m.receiveShadow = true;
+      m.userData.canCast = !!p.cast;
+      m.castShadow = !!p.cast;
+      m.receiveShadow = p.kind !== 'lava';
       m.matrixAutoUpdate = false; m.updateMatrix();
       this.group.add(m); meshes.push(m);
     }
@@ -2828,7 +2904,7 @@ export class World {
   buildTileData(ox, oz, S) {
     const A = this.A, n = TILE_N, W = n + 2, CW = n + 1;
     const bufs = this._tileBufs;
-    const { hg, top, sideTop, sub, deep, fl, sm, band, dd, ch, fmask, tmask } = bufs;
+    const { hg, top, sideTop, sub, deep, fl, sm, band, dd, ch, fmask, tmask, hillSh } = bufs;
     let anySmooth = false;
     const halfS = S > 1 ? (S >> 1) : 0;
     const qS = S >= 4 ? (S >> 2) : 0;
@@ -2878,19 +2954,48 @@ export class World {
     }
     const cool = this.st !== 'nether';
     const geo = this._geoSolid; geo.reset(cool);
+    const ceilGeo = this._geoCeil; ceilGeo.reset(cool);
     const plants = this._geoPlant; plants.reset(cool);
     const water = this._geoWater; water.reset(false);
     const lava = this._geoLava; lava.reset(false);
     const aoStr = this.aoStrength;
-    // Raised baked voxel AO floor (>=0.54) & lifted directional face shading for luminous BSL/Complementary readability
+    // Raised baked voxel AO floor (>=0.54) & sun-aligned directional face shading for luminous BSL/Complementary readability
     const AO = [1, 1 - 0.16 * aoStr, 1 - 0.30 * aoStr, Math.max(0.54, 1 - 0.44 * aoStr)];
     const AO_LEAF = [1, 1 - 0.10 * aoStr, 1 - 0.20 * aoStr, Math.max(0.66, 1 - 0.30 * aoStr)];
-    const FACE_SHADE = [0.88, 0.86, 0.93, 0.91, 1.0, 0.72];
+    const FACE_SHADE = this._faceShade;
     const TC_BANDS = [A.tc_orange, A.tc_white, A.tc_red, A.tc_yellow, A.tc_orange, A.tc_brown, A.tc_lgray, A.tc_red];
     const skirtDepth = S >= 8 ? Math.max(6, S * 0.75) : 4;
     let hasWater = false, hasLava = false, hasGreedyTop = false;
     fmask.fill(0);
     tmask.fill(0);
+    // Analytical horizon hill-shadow baked on far LODs (S >= 4) so distant mountains & valleys stay dimensional with zero shadow pop-in!
+    const HILL_LUT = [1.0, 0.90, 0.80, 0.71];
+    if (S >= 4 && !this.isCave) {
+      const sx1 = Math.round(this._sunStepX), sz1 = Math.round(this._sunStepZ);
+      const sx2 = Math.round(this._sunStepX * 2.5), sz2 = Math.round(this._sunStepZ * 2.5);
+      const sx4 = Math.round(this._sunStepX * 5.0), sz4 = Math.round(this._sunStepZ * 5.0);
+      const rise1 = S * this._sunTan * 0.95;
+      const rise2 = S * 2.5 * this._sunTan * 0.95;
+      const rise4 = S * 5.0 * this._sunTan * 0.95;
+      for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
+        const k = j * W + i, h0 = hg[k];
+        if (sm[k] || fl[k]) { hillSh[(j - 1) * n + (i - 1)] = 0; continue; }
+        let occ = 0;
+        const i1 = clamp(i + sx1, 0, W - 1), j1 = clamp(j + sz1, 0, W - 1);
+        const d1 = hg[j1 * W + i1] - (h0 + rise1);
+        if (d1 > 0) occ += d1 / (S * 0.75 + 2.5);
+        const i2 = clamp(i + sx2, 0, W - 1), j2 = clamp(j + sz2, 0, W - 1);
+        const d2 = hg[j2 * W + i2] - (h0 + rise2);
+        if (d2 > 0) occ += (d2 / (S * 1.4 + 4.0)) * 0.85;
+        const i4 = clamp(i + sx4, 0, W - 1), j4 = clamp(j + sz4, 0, W - 1);
+        const d4 = hg[j4 * W + i4] - (h0 + rise4);
+        if (d4 > 0) occ += (d4 / (S * 2.4 + 6.0)) * 0.70;
+        const bkt = occ > 1.35 ? 3 : occ > 0.65 ? 2 : occ > 0.20 ? 1 : 0;
+        hillSh[(j - 1) * n + (i - 1)] = bkt;
+      }
+    } else {
+      hillSh.fill(0);
+    }
 
     const maxCornerDelta = Math.max(0.55, 0.55 * S);
     for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
@@ -2965,10 +3070,10 @@ export class World {
           continue;
         }
         if (S >= 8) {
-          // Far-LOD cliffs with crisp top-rim cap & terracotta strata so distant mountains/mesas never flatten into single-color blobs
+          // Far-LOD cliffs with crisp top-rim cap, baked hill-shadow & terracotta strata so distant mountains/mesas never flatten
           const dh = hh - hn;
-          const micro = 0.96 + 0.07 * hash2(wx, wz, 53);
-          const fLow = fsh * 0.84 * micro, fHi = Math.min(1.0, fsh * 1.01 * micro);
+          const micro = (0.96 + 0.06 * hash2(wx, wz, 53)) * HILL_LUT[hillSh[(j - 1) * n + (i - 1)]];
+          const fLow = fsh * 0.82 * micro, fHi = Math.min(1.0, fsh * 1.01 * micro);
           if (band[k] && dh >= 6) {
             const yMid = Math.floor((hn + hh) * 0.5);
             const tTop = TC_BANDS[((Math.floor(hh / 3) % 8) + 8) % 8];
@@ -2988,15 +3093,16 @@ export class World {
         const ti = dIdx < 2 ? 0 : (dIdx === 2 ? -1 : 1), tj = dIdx < 2 ? (dIdx === 0 ? 1 : -1) : 0;
         const hStart = hg[(j + dj - tj) * W + i + di - ti];
         const hEnd = hg[(j + dj + tj) * W + i + di + ti];
+        const fshWall = S >= 4 ? fsh * HILL_LUT[hillSh[(j - 1) * n + (i - 1)]] : fsh;
         const sTop0 = hStart > hh - 0.5 ? 1 : 0, sTop1 = hEnd > hh - 0.5 ? 1 : 0;
-        const aTop0 = fsh * (sTop0 ? AO[1] : 1), aTop1 = fsh * (sTop1 ? AO[1] : 1);
+        const aTop0 = fshWall * (sTop0 ? AO[1] : 1), aTop1 = fshWall * (sTop1 ? AO[1] : 1);
         const emitWall = (y0, y1, tile) => {
           if (y1 - y0 <= 0.001) return;
           const atFloor = y0 <= hn + 0.01;
-          const b0 = atFloor ? fsh * AO[hStart > y0 + 0.4 ? 2 : 1] : fsh * (hStart > y0 + 0.4 ? AO[1] : 1);
-          const b1 = atFloor ? fsh * AO[hEnd > y0 + 0.4 ? 2 : 1] : fsh * (hEnd > y0 + 0.4 ? AO[1] : 1);
-          const t0 = y1 >= hh - 0.01 ? aTop0 : fsh * (hStart > y1 - 0.4 ? AO[1] : 1);
-          const t1 = y1 >= hh - 0.01 ? aTop1 : fsh * (hEnd > y1 - 0.4 ? AO[1] : 1);
+          const b0 = atFloor ? fshWall * AO[hStart > y0 + 0.4 ? 2 : 1] : fshWall * (hStart > y0 + 0.4 ? AO[1] : 1);
+          const b1 = atFloor ? fshWall * AO[hEnd > y0 + 0.4 ? 2 : 1] : fshWall * (hEnd > y0 + 0.4 ? AO[1] : 1);
+          const t0 = y1 >= hh - 0.01 ? aTop0 : fshWall * (hStart > y1 - 0.4 ? AO[1] : 1);
+          const t1 = y1 >= hh - 0.01 ? aTop1 : fshWall * (hEnd > y1 - 0.4 ? AO[1] : 1);
           geo.side(dIdx, x0, z0, x1, z1, y0, y1, tile, b0, wx, wz, b0, t0, t1, b1);
         };
         if (S >= 4) {
@@ -3045,11 +3151,11 @@ export class World {
         for (let i = 0; i < n; i++) {
           if (!tmask[j * n + i]) continue;
           const k0 = (j + 1) * W + (i + 1);
-          const h0 = hg[k0], t0 = top[k0];
+          const h0 = hg[k0], t0 = top[k0], hs0 = hillSh[j * n + i];
           let w = 1;
           while (i + w < n && tmask[j * n + i + w]) {
             const kk = (j + 1) * W + (i + w + 1);
-            if (hg[kk] !== h0 || top[kk] !== t0) break;
+            if (hg[kk] !== h0 || top[kk] !== t0 || hillSh[j * n + i + w] !== hs0) break;
             w++;
           }
           let hRun = 1;
@@ -3057,7 +3163,7 @@ export class World {
             const mRow = (j + hRun) * n + i;
             const gRow = (j + hRun + 1) * W + (i + 1);
             for (let dx = 0; dx < w; dx++) {
-              if (!tmask[mRow + dx] || hg[gRow + dx] !== h0 || top[gRow + dx] !== t0) break outerTop;
+              if (!tmask[mRow + dx] || hg[gRow + dx] !== h0 || top[gRow + dx] !== t0 || hillSh[mRow + dx] !== hs0) break outerTop;
             }
             hRun++;
           }
@@ -3066,8 +3172,8 @@ export class World {
             for (let dx = 0; dx < w; dx++) tmask[mRow + dx] = 0;
           }
           const x0 = i * S, z0 = j * S, x1 = (i + w) * S, z1 = (j + hRun) * S;
-          // Subtle tonal micro-variation on far greedy quads prevents large distant plateaus from looking like flat single-color slabs
-          const tone = S >= 4 ? (0.955 + 0.065 * hash2(ox + x0, oz + z0, 51)) : 1;
+          // Baked sun hill-shadow + subtle tonal micro-variation on far greedy quads prevents flat slabs & eliminates shadow pop-in
+          const tone = S >= 4 ? (HILL_LUT[hs0] * (0.96 + 0.055 * hash2(ox + x0, oz + z0, 51))) : 1;
           geo.top(x0, z0, x1, z1, h0, t0, tone, tone, tone, tone, ox + x0, oz + z0);
         }
       }
@@ -3129,7 +3235,10 @@ export class World {
       for (let cz = Math.floor((oz - 4) / DECOR_G); cz <= Math.floor((oz + size + 4) / DECOR_G); cz++)
         for (let cx = Math.floor((ox - 4) / DECOR_G); cx <= Math.floor((ox + size + 4) / DECOR_G); cx++) {
           const t = this.decorAtCell(cx, cz);
-          if (t) this.buildDecor(t, putFoliage);
+          if (!t) continue;
+          // On S=2 (64m tiles), skip tiny ground decor (shrubs/berries/bones/drifts/hay) to cut vertex & shadow cost
+          if (S >= 2 && (t.type === 'shrub' || t.type === 'berry' || t.type === 'bones' || t.type === 'drift' || t.type === 'hay')) continue;
+          this.buildDecor(t, putFoliage);
         }
       const hAt = (lx, lz) => {
         const i = clamp(Math.floor(lx / S) + 1, 0, W - 1), j = clamp(Math.floor(lz / S) + 1, 0, W - 1);
@@ -3243,7 +3352,7 @@ export class World {
           const rt = zone === 'deepdark' ? (rr < 0.25 ? sculkT : deepT)
             : zone === 'dripstone' ? (rr < 0.58 ? dripT : deepT)
             : (rr < 0.14 ? gbT : rr < 0.65 ? A.moss : deepT);
-          geo.bottom(x0, z0, x1, z1, cy, rt, 0.76, wx, wz);
+          ceilGeo.bottom(x0, z0, x1, z1, cy, rt, 0.76, wx, wz);
         }
       }
       const tKeep = S >= 16 ? 0.075 : S >= 8 ? 0.22 : 1.0;
@@ -3284,9 +3393,10 @@ export class World {
     }
     const maxStructProxyS = Math.max(this.structMaxS, 16);
     if (S <= maxStructProxyS) {
-      const useProxy = S >= 8;
+      // Switch to ultra-lean structure silhouettes at S>=4 (128m+): slashes worker meshing & triangle count 5-10x
+      const useProxy = S >= 4;
       const ao4s = (s1, s2, c) => AO[s1 && s2 ? 3 : s1 + s2 + c];
-      const fastStructAO = S >= 4;
+      const fastStructAO = S >= 2;
       for (const st of this.structsNear(ox, oz, ox + size, oz + size, !useProxy)) {
         if (st.x < ox || st.x >= ox + size || st.z < oz || st.z >= oz + size) continue;
         if (useProxy) {
@@ -3355,6 +3465,7 @@ export class World {
     const parts = [];
     const mk = (b, kind, cast) => { if (b.count) parts.push({ kind, cast, a: b.arrays() }); };
     mk(geo, 'solid', S <= 2);
+    mk(ceilGeo, 'solid', false);
     mk(plants, 'plant', false);
     mk(water, 'water', false);
     mk(lava, 'lava', false);
@@ -3458,6 +3569,9 @@ export class World {
     this.tiles.clear();
     this.inflight.clear();
     this._uploadQueue.length = 0;
+    this._lastUpdateX = 1e9;
+    this._lastUpdateZ = 1e9;
+    this._lastPending = 1;
   }
 
   dispose() {
