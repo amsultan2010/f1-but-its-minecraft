@@ -78,6 +78,9 @@ export function computeRacingLine(track, halfW, margin = 1.35) {
   for (let i = 0; i < N; i++) {
     const im = i > 0 ? i - 1 : N - 1, i1 = i + 1 < N ? i + 1 : 0;
     ds[i] = Math.max(0.2, Math.hypot(X[i1] - X[i], Z[i1] - Z[i]));
+    let tx = X[i1] - X[im], tz = Z[i1] - Z[im];
+    const tl = Math.hypot(tx, tz) || 1;
+    TX[i] = tx / tl; TZ[i] = tz / tl;
     const a = (i - 6 + N) % N, b = (i + 6) % N;
     const ax = X[a] - X[i], az = Z[a] - Z[i], bx = X[b] - X[i], bz = Z[b] - Z[i];
     const cr = ax * bz - az * bx, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz), lc = Math.hypot(X[b] - X[a], Z[b] - Z[a]);
@@ -86,7 +89,7 @@ export function computeRacingLine(track, halfW, margin = 1.35) {
   // light smoothing of curvature (removes grid noise)
   const K2 = new Float32Array(N);
   for (let i = 0; i < N; i++) { let s = 0; for (let k = -4; k <= 4; k++) s += K[(i + k + N) % N]; K2[i] = s / 9; }
-  return { X, Z, Y, K: K2, ds, N, OFF };
+  return { X, Z, Y, K: K2, ds, N, OFF, TX, TZ };
 }
 
 // ---------------------------------------------------------------- what the car can do
@@ -152,6 +155,13 @@ export function racingPhases(rl, P, geo, k = 0.96) {
     const i1 = (i + 1) % N;
     v[i] = Math.min(v[i], Math.sqrt(v[i1] * v[i1] + 2 * cal.brk(v[i1]) * 0.9 * ell(v[i1], K[i1]) * ds[i]));
   }
+  // grip-safe 1-pass smoothing of target speed to prevent rapid phase jitter through chicanes
+  const vSmooth = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const im = i > 0 ? i - 1 : N - 1, ip = i + 1 < N ? i + 1 : 0;
+    vSmooth[i] = Math.min(v[i], 0.25 * v[im] + 0.5 * v[i] + 0.25 * v[ip]);
+  }
+  v.set(vSmooth);
   const ph = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
     const dv = v[(i + 1) % N] - v[i];
@@ -166,6 +176,39 @@ export function racingPhases(rl, P, geo, k = 0.96) {
     if (ph2[i] !== p0) { let run = 0; while (run < 5 && ph2[(i + run) % N] === ph2[i]) run++; if (run < 5) for (let q = 0; q < run; q++) ph2[(i + q) % N] = p0; }
   }
   return { ph: ph2, v, vmax };
+}
+
+// Zero-GC racing-line sampler for smooth AI steering, overtaking offsets, or lookahead queries.
+export function sampleRacingLine(rl, prof, s, lateralOffset = 0, out = {}) {
+  const N = rl.N;
+  let sf = s % N;
+  if (sf < 0) sf += N;
+  const i0 = Math.floor(sf);
+  const i1 = i0 + 1 < N ? i0 + 1 : 0;
+  const t = sf - i0;
+  const mt = 1 - t;
+
+  let tx, tz;
+  if (rl.TX && rl.TZ) {
+    tx = rl.TX[i0] * mt + rl.TX[i1] * t;
+    tz = rl.TZ[i0] * mt + rl.TZ[i1] * t;
+  } else {
+    const im = i0 > 0 ? i0 - 1 : N - 1;
+    tx = rl.X[i1] - rl.X[im];
+    tz = rl.Z[i1] - rl.Z[im];
+  }
+  const tl = Math.hypot(tx, tz) || 1;
+  tx /= tl; tz /= tl;
+
+  out.x = rl.X[i0] * mt + rl.X[i1] * t - tz * lateralOffset;
+  out.z = rl.Z[i0] * mt + rl.Z[i1] * t + tx * lateralOffset;
+  out.y = rl.Y[i0] * mt + rl.Y[i1] * t;
+  out.tx = tx;
+  out.tz = tz;
+  out.k = rl.K[i0] * mt + rl.K[i1] * t;
+  out.v = prof ? prof.v[i0] * mt + prof.v[i1] * t : 0;
+  out.ph = prof ? prof.ph[i0] : 0;
+  return out;
 }
 
 export function racingLineMesh(rl, ph, fogPatch) {
