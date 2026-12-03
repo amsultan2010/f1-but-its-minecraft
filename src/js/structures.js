@@ -25,9 +25,57 @@ const SPAWN_CHANCE = {
 const MAJOR_STRUCTS = new Set([
   'pyramid', 'temple', 'monument', 'lighthouse', 'windmill', 'lavaspire',
   'obsidian_spire', 'nether_fortress_arch', 'ancient_portal', 'glacial_ridge',
-  'iceberg',
+  'iceberg', 'hoodoo', 'mesa_arch', 'torii_shrine', 'waterfall_cliff',
+  'lush_waterfall', 'dripstone_cluster', 'amethyst_geode', 'shroom_grove',
+  'coral_arch', 'prismarine_arch', 'sandstone_arch', 'ice_arch', 'ice_spire_cluster',
+  'rock_spire', 'sea_stack', 'sailboat', 'bridge',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
+
+// Ultra-lean 2..5 box architectural proxy for far LOD tiles (S=8, S=16):
+// keeps iconic landmarks crisp & recognizable at 300-1000m range at ~1/80th the triangle cost of full voxels!
+export function emitStructureProxy(world, st, geo, ox, oz) {
+  const A = world.A;
+  const lx = st.x - ox, lz = st.z - oz, y = st.y;
+  const box = (x0, y0, z0, x1, y1, z1, tile, sh = 0.94) => {
+    const a0 = st.dir ? z0 : x0, a1 = st.dir ? z1 : x1;
+    const b0 = st.dir ? x0 : z0, b1 = st.dir ? x1 : z1;
+    geo.boxNoBottom(lx + Math.min(a0, a1), y + y0, lz + Math.min(b0, b1), lx + Math.max(a0, a1), y + y1, lz + Math.max(b0, b1), tile, sh, ox, oz);
+  };
+  switch (st.type) {
+    case 'pyramid':
+      box(-15, -2, -15, 15, 5, 15, A.sandstone_block);
+      box(-10, 5, -10, 10, 10, 10, A.desert_stone_brick);
+      box(-5, 10, -5, 5, 15, 5, A.sandstone_block);
+      box(-2, 15, -2, 2, 17, 2, A.tc_orange);
+      return true;
+    case 'temple':
+      box(-9, -2, -9, 9, 5, 9, A.mossycobble);
+      box(-6, 5, -6, 6, 9, 6, A.cobble);
+      box(-4, 9, -4, 4, 13, 4, A.mossycobble);
+      box(-1, 13, -1, 1, 16, 1, A.shroomlight);
+      return true;
+    case 'monument':
+      box(-14, -1, -14, 14, 5, 14, A.prismarine);
+      box(-9, 5, -9, 9, 10, 9, A.dark_prismarine);
+      box(-3, 10, -3, 3, 14, 3, A.glowstone);
+      return true;
+    case 'lighthouse':
+      box(-4, -3, -4, 4, 3, 4, A.stone_brick);
+      box(-3, 3, -3, 3, 11, 3, A.wool_red);
+      box(-2.5, 11, -2.5, 2.5, 20, 2.5, A.wool_white);
+      box(-2.5, 20, -2.5, 2.5, 25, 2.5, A.glowstone);
+      box(-2, 25, -2, 2, 27, 2, A.wool_red);
+      return true;
+    case 'windmill':
+      box(-3.5, -2, -3.5, 3.5, 4, 3.5, A.stone_brick);
+      box(-2.2, 4, -2.2, 2.2, 15, 2.2, A.planks);
+      box(-6.5, 10.5, -3.5, 6.5, 13, -2.2, A.wool_white);
+      box(-1.2, 6, -3.5, 1.2, 18, -2.2, A.wool_white);
+      return true;
+  }
+  return false;
+}
 
 export function pickStructure(world, gx, gz) {
   const B = world.B, A = world.A, G = world.structGrid, seed = B.seed + 77;
