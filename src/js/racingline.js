@@ -202,7 +202,13 @@ export function calibrate(P, geo) {
   const surf = { grip: 1, drag: 0, path: true }, dt = 0.004, VS = [];
   for (let v = 10; v <= 105; v += 5) VS.push(v);
   const mk = () => { const c = new Vehicle(P, geo); c.assist = { tc: 1, abs: true, steer: true }; return c; };
-  const setSpeed = (c, v) => { c.u = v; for (const w of c.W) w.w = v / w.R; const gi = P.gearsKmh.findIndex((g) => g / 3.6 > v * 1.04); c.gear = gi < 0 ? P.gearsKmh.length : gi + 1; c.rpm = P.rpmMax * 0.8; };
+  const setSpeed = (c, v) => {
+    c.u = v;
+    for (const w of c.W) w.w = v / w.R;
+    const gi = P.gearsKmh.findIndex((g) => g / 3.6 > v * 1.04);
+    c.gear = gi < 0 ? P.gearsKmh.length : gi + 1;
+    c.rpm = P.rpmMax * 0.8;
+  };
   const lat = VS.map((v) => {
     const c = mk(); setSpeed(c, v); let best = 0;
     for (let k = 0; k < 400; k++) {
@@ -214,35 +220,75 @@ export function calibrate(P, geo) {
   });
   const brk = new Float32Array(VS.length), acc = new Float32Array(VS.length);
   {
-    const c = mk(); setSpeed(c, 100); const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
-    for (let k = 0; k < 4000 && c.u > 12; k++) { c.step(dt, { thr: 0, brk: 1, steer: 0 }, surf, surf, 0); if (k > 40) { const b = Math.round((c.u - 15) / 5); if (b >= 0 && b < VS.length) { sum[b] += -c.ax; n[b]++; } } }
+    const c = mk(); setSpeed(c, 105); const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
+    for (let k = 0; k < 4500 && c.u > 8; k++) {
+      c.step(dt, { thr: 0, brk: 1, steer: 0, pad: false }, surf, surf, 0);
+      if (k > 35) {
+        const b = Math.round((c.u - 10) / 5);
+        if (b >= 0 && b < VS.length) { sum[b] += -c.ax; n[b]++; }
+      }
+    }
     for (let b = 0; b < VS.length; b++) brk[b] = n[b] ? sum[b] / n[b] : 0;
     for (let b = 1; b < VS.length; b++) if (!brk[b]) brk[b] = brk[b - 1];
     for (let b = VS.length - 2; b >= 0; b--) if (!brk[b]) brk[b] = brk[b + 1];
   }
+  let vTop = 85;
   {
-    const c = mk(); setSpeed(c, 12); c.gear = 1; const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
-    for (let k = 0; k < 6000; k++) { c.step(dt, { thr: 1, brk: 0, steer: 0 }, surf, surf, 0); const b = Math.round((c.u - 15) / 5); if (b >= 0 && b < VS.length) { sum[b] += c.ax; n[b]++; } }
-    for (let b = 0; b < VS.length; b++) acc[b] = n[b] ? Math.max(0.2, sum[b] / n[b]) : 0.2;
+    const c = mk(); setSpeed(c, 8); c.gear = 1; const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
+    for (let k = 0; k < 6500; k++) {
+      c.step(dt, { thr: 1, brk: 0, steer: 0, pad: false }, surf, surf, 0);
+      if (c.u > vTop) vTop = c.u;
+      const b = Math.round((c.u - 10) / 5);
+      if (b >= 0 && b < VS.length) { sum[b] += c.ax; n[b]++; }
+    }
+    for (let b = 0; b < VS.length; b++) acc[b] = n[b] ? Math.max(0.15, sum[b] / n[b]) : 0.15;
   }
-  const look = (arr, v) => { const f = Math.max(0, Math.min(VS.length - 1.001, (v - 15) / 5)), i = Math.floor(f), t = f - i; return arr[i] * (1 - t) + arr[i + 1] * t; };
-  const cal = { lat: (v) => look(lat, v), brk: (v) => look(brk, v), acc: (v) => look(acc, v), table: { VS, lat, brk: Array.from(brk), acc: Array.from(acc) } };
+  const look = (arr, v) => {
+    const f = Math.max(0, Math.min(VS.length - 1.001, (v - 10) / 5));
+    const i = Math.floor(f), t = f - i;
+    return arr[i] * (1 - t) + arr[i + 1] * t;
+  };
+  const cal = {
+    lat: (v) => look(lat, v),
+    brk: (v) => look(brk, v),
+    acc: (v) => look(acc, v),
+    vTop: Math.min(vTop + 1.5, P.gearsKmh[P.gearsKmh.length - 1] / 3.6),
+    table: { VS, lat, brk: Array.from(brk), acc: Array.from(acc) },
+  };
   calCache.set(key, cal);
   return cal;
 }
 
 // ---------------------------------------------------------------- speed profile + colours
-// Forward/backward passes with a friction ellipse (no full braking while cornering hard).
-// Colours: red = brake, yellow = coast/hold through the apex, green = throttle.
+// Forward/backward passes with friction ellipse, elevation grade, and midpoint integration.
+// Produces both discrete ph (0=green, 1=yellow, 2=red) for backwards compatibility and
+// continuous heat (0..1: green -> yellow lift/coast -> orange trail-brake -> red heavy brake).
 export function racingPhases(rl, P, geo, k = 0.96) {
-  const { K, ds, N } = rl, cal = calibrate(P, geo), VTOP = 95;
+  const { K, ds, Y, N } = rl;
+  const cal = calibrate(P, geo);
+  const VTOP = cal.vTop || 95;
+  const G = 9.81;
+
+  // Longitudinal grade along the racing line (+ uphill, - downhill)
+  const grade = new Float32Array(N);
+  if (Y) {
+    for (let i = 0; i < N; i++) {
+      const i1 = i + 1 < N ? i + 1 : 0;
+      const g = (Y[i1] - Y[i]) / Math.max(0.2, ds[i]);
+      grade[i] = g > 0.22 ? 0.22 : g < -0.22 ? -0.22 : g;
+    }
+  }
+
   const vmax = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const kap = K[i];
     if (kap < 1e-4) { vmax[i] = VTOP; continue; }
-    // largest v with v^2 * kappa <= lateral grip at v
     let lo = 5, hi = VTOP;
-    for (let it = 0; it < 30; it++) { const m = (lo + hi) / 2; if (m * m * kap <= cal.lat(m) * k) lo = m; else hi = m; }
+    for (let it = 0; it < 28; it++) {
+      const m = (lo + hi) * 0.5;
+      if (m * m * kap <= cal.lat(m) * k) lo = m;
+      else hi = m;
+    }
     vmax[i] = lo;
   }
   const ell = (v, kap) => { const r = (v * v * kap) / Math.max(1, cal.lat(v) * k); return Math.sqrt(Math.max(0.05, 1 - r * r)); };
