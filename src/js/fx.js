@@ -693,8 +693,12 @@ export class SunShafts {
     this.uniforms.uTime.value = time;
     // Stronger warm shafts when looking toward the sun, gentler at periphery
     const vis = THREE.MathUtils.smoothstep(dot, -0.1, 0.55);
-    const elevBoost = 1.0 + (1.0 - THREE.MathUtils.clamp(sunDir.y, 0.0, 1.0)) * 0.42;
-    this.uniforms.uIntensity.value = 0.54 * vis * elevBoost;
+    const elevBoost = 1.0 + (1.0 - THREE.MathUtils.clamp(sunDir.y, 0.0, 1.0)) * 0.48;
+    this.uniforms.uIntensity.value = 0.62 * vis * elevBoost;
+  }
+  dispose() {
+    this.mesh.geometry?.dispose?.();
+    this.mesh.material?.dispose?.();
   }
 }
 export function createSunShafts() { return new SunShafts(); }
