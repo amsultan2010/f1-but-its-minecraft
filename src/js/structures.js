@@ -601,50 +601,121 @@ export function buildStructure(world, st) {
       for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) put(px + x, -1, pz + z, A.lava);
       break;
     }
-    // ---- JEDDAH 3-BIOME CAVE LANDMARKS (DEEP DARK + DRIPSTONE + LUSH + AMETHYST) ----
+    // ---- JEDDAH 7-ZONE CAVE LANDMARKS ----
     case 'ancient_portal': {
-      // Colossal Minecraft Ancient City Warden-frame portal arch with deepslate bricks, sculk & wrought-iron soul lanterns
+      // Colossal Minecraft Ancient City Warden-frame portal ruin with grand approach staircase, watchtowers & soul lanterns
       const sculkT = A.sculk ?? A.dark_prismarine, catT = A.sculk_catalyst ?? A.prismarine;
       const deepT = A.deepslate ?? A.basalt, brickT = A.deepslate_bricks ?? A.stone_brick;
-      const soulT = A.soul_lantern ?? A.blue_ice;
-      const span = 10, H = 18;
-      box(-span - 3, -5, -4, span + 3, 0, 4, (x, y, z) => {
+      const soulT = A.soul_lantern ?? A.blue_ice, calT = A.calcite ?? A.tc_white;
+      const span = 10, H = 20;
+      // Stepped grand Ancient City dais & approach stairs
+      box(-span - 4, -5, -5, span + 4, 0, 5, (x, y, z) => {
         const v = h(x, z, y);
-        return v < 0.32 ? sculkT : v < 0.44 ? catT : v < 0.74 ? brickT : deepT;
+        return v < 0.34 ? sculkT : v < 0.44 ? catT : v < 0.76 ? brickT : deepT;
       });
-      box(-span, 1, -3, span, 1, 3, (x, y, z) => (Math.abs(z) === 3 ? sculkT : h(x, z, 2) < 0.25 ? catT : brickT));
+      box(-span - 2, 1, -4, span + 2, 1, 4, (x, y, z) => (Math.abs(z) === 4 ? sculkT : h(x, z, 2) < 0.22 ? catT : brickT));
+      for (let stp = 0; stp < 3; stp++) {
+        for (let a = -5; a <= 5; a++) {
+          const [px, pz] = rot(a, 5 + stp);
+          const [px2, pz2] = rot(a, -5 - stp);
+          put(px, 1 - stp, pz, brickT);
+          put(px2, 1 - stp, pz2, brickT);
+        }
+      }
+      // Twin massive reinforced deepslate-brick portal pylons with soul-lantern niches
       for (let y = 2; y <= H; y++) {
         for (const s of [-span, span]) {
-          for (let dx = -1; dx <= 1; dx++) for (let dz = -2; dz <= 2; dz++) {
+          for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+            if (Math.abs(dx) === 2 && Math.abs(dz) === 2 && y > 6) continue;
             const [px, pz] = rot(s + dx, dz);
             const isTrim = Math.abs(dz) === 2 && (y % 4 === 0);
-            const isSoulSlot = dx === 0 && dz === 0 && (y === 6 || y === 12);
+            const isSoulSlot = dx === 0 && dz === 0 && (y === 6 || y === 12 || y === 17);
             put(px, y, pz, isSoulSlot ? soulT : isTrim ? sculkT : (y % 3 === 0 ? brickT : deepT));
           }
         }
       }
-      for (let a = -span - 3; a <= span + 3; a++) {
-        const crown = H + (Math.abs(a) > span - 2 ? 4 : Math.abs(a) < 3 ? 3 : 1);
-        for (let y = H - 1; y <= crown; y++) {
+      // Iconic Warden-head horned crown lintel with glowing cyan eyes & calcite teeth
+      for (let a = -span - 4; a <= span + 4; a++) {
+        const crown = H + (Math.abs(a) > span - 2 ? 5 : Math.abs(a) < 3 ? 3 : 1);
+        for (let y = H - 2; y <= crown; y++) {
           for (let b = -2; b <= 2; b++) {
             if (Math.abs(b) === 2 && y === crown) continue;
             const [px, pz] = rot(a, b);
-            const soulEye = Math.abs(a) === 2 && y === H + 1 && Math.abs(b) === 2;
-            put(px, y, pz, soulEye ? soulT : y === crown ? brickT : (h(a, y, b) < 0.28 ? sculkT : deepT));
+            const soulEye = Math.abs(a) === 3 && y === H + 1 && Math.abs(b) === 2;
+            const tooth = y === H - 2 && Math.abs(a) < span - 2 && ((a & 1) === 0) && Math.abs(b) <= 1;
+            put(px, y, pz, soulEye ? soulT : tooth ? calT : y === crown ? brickT : (h(a, y, b) < 0.28 ? sculkT : deepT));
           }
         }
       }
+      // Flanking cyan soul-lantern braziers lining the ceremonial walkway
       for (const s of [-span + 2, -4, 4, span - 2]) {
-        for (const zSide of [-3, 3]) {
+        for (const zSide of [-4, 4]) {
           const [lx, lz] = rot(s, zSide);
-          put(lx, 2, lz, brickT); put(lx, 3, lz, deepT); put(lx, 4, lz, soulT); put(lx, 5, lz, brickT);
+          put(lx, 2, lz, brickT); put(lx, 3, lz, sculkT); put(lx, 4, lz, soulT); put(lx, 5, lz, brickT);
         }
       }
-      for (let i = 0; i < 40; i++) {
-        const sx = Math.round((h(i, 1, 5) - 0.5) * (span * 2 + 6));
-        const sz = Math.round((h(i, 2, 5) - 0.5) * 10);
+      for (let i = 0; i < 48; i++) {
+        const sx = Math.round((h(i, 1, 5) - 0.5) * (span * 2 + 8));
+        const sz = Math.round((h(i, 2, 5) - 0.5) * 12);
         const [px, pz] = rot(sx, sz);
-        put(px, 2, pz, h(i, 3, 5) < 0.25 ? catT : sculkT);
+        put(px, 2, pz, h(i, 3, 5) < 0.24 ? catT : sculkT);
+      }
+      break;
+    }
+    case 'ancient_viaduct': {
+      // Monumental Ancient City ruined multi-arch viaduct & broken watchtower with staircases & soul-lantern beacons!
+      const sculkT = A.sculk ?? A.dark_prismarine, catT = A.sculk_catalyst ?? A.prismarine;
+      const deepT = A.deepslate ?? A.basalt, brickT = A.deepslate_bricks ?? A.stone_brick;
+      const soulT = A.soul_lantern ?? A.blue_ice;
+      const deckY = 12, L = 14;
+      // 3 towering stone viaduct piers anchored deep into the cavern floor/chasm
+      for (const px0 of [-10, 0, 10]) {
+        for (let y = -8; y <= deckY; y++) {
+          const flare = y < 1 || y >= deckY - 2;
+          for (let dx = -1; dx <= 1; dx++) for (let dz = -2; dz <= 2; dz++) {
+            if (!flare && Math.abs(dz) === 2 && Math.abs(dx) === 1) continue;
+            const [rx, rz] = rot(px0 + dx, dz);
+            const alcove = dx === 0 && Math.abs(dz) === 2 && (y === 4 || y === 9);
+            const tile = alcove ? soulT : (y <= 0 && h(px0 + dx, y, dz) < 0.42) ? (h(px0, dz, 3) < 0.2 ? catT : sculkT) : (y % 3 === 0 ? brickT : deepT);
+            put(rx, y, rz, tile);
+          }
+        }
+      }
+      // Vaulted arches connecting the piers & ruined parapet deck
+      for (let a = -L; a <= L; a++) {
+        const dPier = Math.min(Math.abs(a + 10), Math.abs(a), Math.abs(a - 10));
+        const archBot = deckY - Math.max(1, Math.round(4 - dPier * 0.65));
+        // Ruined collapsed break near one end for dramatic ancient silhouette
+        if (a > 6 && a < 9 && h(a, 1, 7) < 0.75) continue;
+        for (let y = archBot; y <= deckY + 2; y++) {
+          for (let b = -2; b <= 2; b++) {
+            if (y > deckY && Math.abs(b) < 2) continue; // open walkway between parapets
+            if (y === deckY + 2 && ((a & 1) === 1 || h(a, b, 9) < 0.35)) continue; // crumbled crenellations
+            const [rx, rz] = rot(a, b);
+            put(rx, y, rz, y === deckY ? brickT : h(a, y, b) < 0.22 ? sculkT : deepT);
+          }
+        }
+      }
+      // Ruined watchtower rising at the -10 pier with glowing soul-lantern beacon
+      for (let y = deckY + 1; y <= deckY + 9; y++) {
+        for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+          const edge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
+          if (!edge) continue;
+          if (y > deckY + 6 && h(dx, y, dz) < 0.42) continue; // weathered broken tower crown
+          const [rx, rz] = rot(-10 + dx, dz);
+          put(rx, y, rz, y % 2 === 0 ? brickT : deepT);
+        }
+      }
+      const [bx, bz] = rot(-10, 0);
+      put(bx, deckY + 1, bz, sculkT); put(bx, deckY + 2, bz, brickT); put(bx, deckY + 3, bz, soulT);
+      // Broken stone staircase descending from the central pier
+      for (let s = 1; s <= 10; s++) {
+        for (let w = -1; w <= 1; w++) {
+          const [sx, sz] = rot(w, 2 + s);
+          const sy = deckY - s;
+          put(sx, sy, sz, brickT);
+          if (sy > -2) put(sx, sy - 1, sz, deepT);
+        }
       }
       break;
     }
