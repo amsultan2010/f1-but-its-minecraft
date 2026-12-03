@@ -90,14 +90,15 @@ export function pickStructure(world, gx, gz) {
         : (r < 0.34 ? 'ice_spire_cluster' : r < 0.58 ? 'ice_arch' : r < 0.80 ? 'igloo' : 'iceberg');
       break;
     case 'deepdark': {
-      const ancient = typeof world.isAncientSector === 'function' ? world.isAncientSector(c.s) : (r < 0.5);
-      if (ancient) type = r < 0.44 ? 'ancient_portal' : r < 0.80 ? 'sculk_shrine' : 'amethyst_geode';
-      else type = r < 0.42 ? 'dripstone_cluster' : r < 0.72 ? 'magma_fissure' : r < 0.92 ? 'amethyst_geode' : 'sculk_shrine';
+      const zone = typeof world.caveZone === 'function' ? world.caveZone(c.s) : (r < 0.34 ? 'deepdark' : r < 0.67 ? 'dripstone' : 'lush');
+      if (zone === 'deepdark') type = r < 0.48 ? 'ancient_portal' : r < 0.84 ? 'sculk_shrine' : 'amethyst_geode';
+      else if (zone === 'dripstone') type = r < 0.62 ? 'dripstone_cluster' : r < 0.86 ? 'magma_fissure' : 'amethyst_geode';
+      else type = r < 0.44 ? 'lush_waterfall' : r < 0.80 ? 'amethyst_geode' : 'dripstone_cluster';
       break;
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff') && c.d < 36) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall') && c.d < 36) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
