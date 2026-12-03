@@ -961,11 +961,11 @@ export class World {
     const pal = PAL[st] || PAL.plains;
     const cLow = new THREE.Color(pal.low), cMid = new THREE.Color(pal.mid), cTop = new THREE.Color(pal.top);
     const pos = [], col = [], idx = [];
-    // 3 concentric horizon rings (all safely inside camera.far=2200) for deep aerial perspective
+    // 3 concentric horizon rings with higher angular detail (180..240 segs) & crisp voxel-stepped mountain silhouettes
     const rings = [
-      { R: 1280, segs: 112, hScale: 0.54, fogMix: 0.34, seedOff: 1.3 },
-      { R: 1620, segs: 128, hScale: 0.84, fogMix: 0.54, seedOff: 5.7 },
-      { R: 1960, segs: 144, hScale: 1.12, fogMix: 0.74, seedOff: 11.4 },
+      { R: 1260, segs: 180, hScale: 0.56, fogMix: 0.30, seedOff: 1.3 },
+      { R: 1600, segs: 210, hScale: 0.86, fogMix: 0.50, seedOff: 5.7 },
+      { R: 1950, segs: 240, hScale: 1.14, fogMix: 0.72, seedOff: 11.4 },
     ];
     const tmp = new THREE.Color();
     for (const rg of rings) {
@@ -974,28 +974,30 @@ export class World {
       const hs = new Float32Array(segs);
       for (let i = 0; i < segs; i++) {
         const a = (i / segs) * Math.PI * 2;
-        const nx = Math.cos(a) * 2.5 + seedOff, nz = Math.sin(a) * 2.5 - seedOff;
-        const v = 0.5 + 0.5 * this.noise.fbm(nx, nz, 3);
-        const r2 = this.noise2.ridge(nx * 2.0, nz * 2.0, 3);
+        const nx = Math.cos(a) * 2.9 + seedOff, nz = Math.sin(a) * 2.9 - seedOff;
+        const v = 0.5 + 0.5 * this.noise.fbm(nx, nz, 4);
+        const r2 = this.noise2.ridge(nx * 2.2, nz * 2.2, 4);
+        const crag = 0.5 + 0.5 * this.noise3.n2(nx * 5.2, nz * 5.2);
         let h;
         if (pal.mode === 'mesa') {
-          h = v > 0.56 ? 0.92 : v > 0.42 ? 0.58 : v > 0.28 ? 0.34 : 0.14;
+          h = v > 0.54 ? 0.94 : v > 0.40 ? 0.60 : v > 0.27 ? 0.36 : 0.14;
         } else if (pal.mode === 'fortress' || pal.mode === 'cavern') {
-          h = 0.46 + 0.54 * Math.pow(r2, 1.25) + (i % 7 === 0 ? 0.26 : 0);
+          h = 0.44 + 0.46 * Math.pow(r2, 1.2) + 0.16 * crag + (i % 9 === 0 ? 0.24 : 0);
         } else if (pal.mode === 'fuji') {
           const fuji = Math.exp(-Math.pow(((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI, 2) * 5.2);
-          h = 0.22 + 0.40 * v + 0.76 * fuji;
+          h = 0.20 + 0.36 * v + 0.12 * crag + 0.78 * fuji;
         } else if (pal.mode === 'karst') {
-          h = 0.20 + 0.80 * Math.pow(r2, 2.0);
+          h = 0.18 + 0.72 * Math.pow(r2, 1.85) + 0.14 * crag;
         } else if (pal.mode === 'reef') {
-          h = 0.18 + 0.44 * v + 0.52 * Math.pow(r2, 1.5);
+          h = 0.18 + 0.40 * v + 0.48 * Math.pow(r2, 1.45) + 0.10 * crag;
         } else if (pal.mode === 'dune') {
-          h = 0.16 + 0.48 * v + (i % 17 === 0 ? 0.42 : 0);
+          h = 0.16 + 0.44 * v + 0.08 * crag + (i % 23 === 0 ? 0.44 : 0);
         } else {
-          h = 0.20 + 0.44 * v + 0.58 * Math.pow(r2, 1.7);
+          h = 0.18 + 0.40 * v + 0.56 * Math.pow(r2, 1.65) + 0.12 * crag;
         }
         const rawH = h * pal.amp * hScale;
-        hs[i] = Math.max(26, Math.round(rawH / pal.step) * pal.step);
+        const stepSz = Math.max(8, pal.step * 0.65);
+        hs[i] = Math.max(26, Math.round(rawH / stepSz) * stepSz);
       }
       // 4 vertical bands per segment (skirt -> base -> upper ridge -> sky-feathered peak)
       for (let i = 0; i <= segs; i++) {
