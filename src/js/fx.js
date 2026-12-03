@@ -213,15 +213,26 @@ const GradeShader = {
         float halo = smoothstep(0.03, 0.0, abs(length((vUv - sunPos) * vec2(aspect, 1.0)) - 0.32)) * 0.05;
         col += sunCol * (fl + halo) * vis * sunVis * flare;
       }
-      // split toning: cool shadows, warm highlights, then saturation
+      // split toning: cool shadows, warm highlights, then saturation & subtle filmic contrast
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col *= mix(shadowTint, hiTint, smoothstep(0.05, 0.9, l));
       l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = max(mix(vec3(l), col, sat), 0.0);
       vec2 v = (vUv - 0.5) * vec2(aspect * 0.75, 1.0);
-      col *= mix(0.7, 1.0, smoothstep(0.95, 0.25, length(v)));
+      col *= mix(0.72, 1.0, smoothstep(0.96, 0.28, length(v)));
       gl_FragColor = vec4(col, 1.0);
     }`,
+};
+
+const BIOME_GRADE_MOODS = {
+  default:    { sh: [0.92, 0.96, 1.07], hi: [1.07, 1.01, 0.92], sat: 1.13, bloom: 1.0 },
+  cherry:     { sh: [0.95, 0.94, 1.06], hi: [1.08, 0.99, 0.98], sat: 1.15, bloom: 1.08 },
+  desert:     { sh: [0.94, 0.95, 1.04], hi: [1.10, 1.02, 0.88], sat: 1.14, bloom: 1.05 },
+  badlands:   { sh: [0.95, 0.93, 1.03], hi: [1.11, 1.00, 0.88], sat: 1.16, bloom: 1.05 },
+  arctic:     { sh: [0.88, 0.95, 1.10], hi: [1.04, 1.02, 1.00], sat: 1.08, bloom: 0.95 },
+  ocean:      { sh: [0.84, 0.98, 1.08], hi: [0.96, 1.05, 1.06], sat: 1.14, bloom: 1.15 },
+  nether:     { sh: [1.06, 0.88, 0.86], hi: [1.14, 0.96, 0.84], sat: 1.18, bloom: 1.25 },
+  deepdark:   { sh: [0.78, 0.96, 1.08], hi: [0.92, 1.08, 1.12], sat: 1.18, bloom: 1.45 },
 };
 
 export class Post {
