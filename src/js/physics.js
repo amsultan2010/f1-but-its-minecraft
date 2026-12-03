@@ -4,10 +4,22 @@
 import { clamp, lerp } from './noise.js';
 
 const G = 9.81, RHO = 1.2;
+const RPM_TO_RAD = 2 * Math.PI / 60;
+const RAD_TO_RPM = 60 / (2 * Math.PI);
 
 // Pacejka-style normalised curve: peak 1.0 at s = 1, falls to ~0.8 when sliding.
 const C_SH = 1.38, B_SH = Math.tan(Math.PI / (2 * C_SH));
 const mf = (s) => Math.sin(C_SH * Math.atan(B_SH * s));
+
+function tyreFx(kap, kappaPk, sy, D) {
+  const sx = kap / kappaPk;
+  const sn = Math.hypot(sx, sy) || 1e-6;
+  return D * mf(sn) * (sx / sn) * (sx < 0 ? 1.15 : 1);
+}
+
+function isAirSurf(s) { return s.grip <= 0.05 && s.path === undefined; }
+function isKerbSurf(s) { return Boolean(s.kerb) || (s.path === false && s.smooth === true); }
+function isOffTrackSurf(s, kerb, air) { return !air && !kerb && s.path === false; }
 
 export class Vehicle {
   constructor(P, geo) {
@@ -30,6 +42,10 @@ export class Vehicle {
     ];
     this.assist = { tc: 1, abs: true, steer: true };
     this.tune = { rollF: 0.5, rearMu: P.rearMu || 1.12, lockK: 0.88, lockA: 0.55 };
+    // preallocated scratch buffers for zero-GC step()
+    this._bWheel = new Float64Array(4);
+    this._Tin = new Float64Array(4);
+    this._Iw = new Float64Array(4);
     this.reset(0, 0, 0, 0);
   }
   reset(x, y, z, yaw) {
