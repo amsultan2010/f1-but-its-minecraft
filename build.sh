@@ -17,6 +17,8 @@ cp src/atlas.png src/thumbs.png src/favicon.svg src/favicon.png src/apple-touch-
 WORKER_HASH=$(node -e "const c=require('crypto'),f=require('fs');console.log(c.createHash('sha256').update(f.readFileSync('docs/tileworker.js')).digest('hex').slice(0,8))")
 node -e "const f=require('fs');let s=f.readFileSync('docs/main.js','utf8');s=s.replace(/(['\"])tileworker\.js\1/g,'\$1tileworker.js?v=${WORKER_HASH}\$1');f.writeFileSync('docs/main.js',s);"
 MAIN_HASH=$(node -e "const c=require('crypto'),f=require('fs');console.log(c.createHash('sha256').update(f.readFileSync('docs/main.js')).digest('hex').slice(0,8))")
+ICON_HASH=$(node -e "const c=require('crypto'),f=require('fs'),h=c.createHash('sha256');for(const p of ['docs/favicon.svg','docs/favicon.png','docs/apple-touch-icon.png'])h.update(f.readFileSync(p));console.log(h.digest('hex').slice(0,8))")
+OG_HASH=$(node -e "const c=require('crypto'),f=require('fs');console.log(c.createHash('sha256').update(f.readFileSync('docs/og-image.png')).digest('hex').slice(0,8))")
 
 sed \
   -e 's#__THREE__#https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js#' \
