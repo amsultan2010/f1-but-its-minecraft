@@ -239,9 +239,23 @@ export class Post {
   constructor(renderer, scene, camera) {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
     this.enabled = true; this.composer = null; this.q = -1;
+    this._mood = BIOME_GRADE_MOODS.default;
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this._sz = new THREE.Vector2();
+  }
+  setBiomeMood(style) {
+    const k = typeof style === 'string' ? style.toLowerCase() : 'default';
+    this._mood = BIOME_GRADE_MOODS[k] || (k === 'jeddah' || k === 'cave' ? BIOME_GRADE_MOODS.deepdark : BIOME_GRADE_MOODS.default);
+    this._applyMood();
+  }
+  setQuality(_q) { /* kept for compatibility with main.js */ }
+  _applyMood() {
+    if (!this.grade) return;
+    const g = this.grade.uniforms, m = this._mood;
+    g.shadowTint.value.setRGB(m.sh[0], m.sh[1], m.sh[2]);
+    g.hiTint.value.setRGB(m.hi[0], m.hi[1], m.hi[2]);
+    g.sat.value = m.sat;
   }
   setup(q) {
     if (this.composer && q === this.q) return;
@@ -258,7 +272,7 @@ export class Post {
     // share one depth texture between both ping-pong targets so the grade pass can always read it
     c.renderTarget2.depthTexture = rt.depthTexture;
     c.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.2, 0.5, 0.95);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.52, 0.92);
     c.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
     c.addPass(this.grade);
