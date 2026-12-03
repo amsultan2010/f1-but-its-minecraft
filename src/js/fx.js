@@ -376,18 +376,19 @@ export class SunShafts {
           float ray2 = 0.5 + 0.5 * sin(a * 13.0 - uTime * 0.09 + 1.3);
           float ray3 = 0.5 + 0.5 * cos(a * 21.0 + uTime * 0.05);
           float shafts = pow(ray1 * 0.52 + ray2 * 0.34 + ray3 * 0.14, 2.2);
-          float core = exp(-r * 6.8) * 1.15;
-          float corona = exp(-r * 2.6) * 0.42;
-          float radial = pow(1.0 - r, 2.15) * (0.28 + 0.72 * shafts);
-          float glow = (core + corona + radial * 0.62) * uIntensity;
-          vec3 col = mix(uCol, vec3(1.0, 0.97, 0.90), clamp(core * 0.7, 0.0, 1.0));
-          gl_FragColor = vec4(col * glow, clamp(glow, 0.0, 1.0));
+          float core = exp(-r * 7.2) * 1.05;
+          float corona = exp(-r * 3.1) * 0.36;
+          float radial = pow(clamp(1.0 - r / 0.92, 0.0, 1.0), 2.3) * (0.26 + 0.74 * shafts);
+          float glow = (core + corona + radial * 0.58) * edgePow * uIntensity;
+          if (glow <= 0.0005) discard;
+          vec3 col = mix(uCol, vec3(1.0, 0.97, 0.90), clamp(core * 0.65, 0.0, 1.0));
+          gl_FragColor = vec4(col * glow, 1.0);
         }`,
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -8;
-    this.mesh.scale.set(520, 520, 1);
+    this.mesh.scale.set(500, 500, 1);
     this._fwd = new THREE.Vector3();
   }
   update(camera, sunDir, sunCol, time, enabled = true) {
@@ -396,14 +397,18 @@ export class SunShafts {
     const dot = this._fwd.dot(sunDir);
     if (dot < -0.15) { this.mesh.visible = false; return; }
     this.mesh.visible = true;
-    this.mesh.position.copy(camera.position).addScaledVector(sunDir, 1280);
+    // Stay strictly inside camera.far * 0.72 and sky sphere so the billboard can never clip
+    const dist = Math.max(120, Math.min((camera.far || 2000) * 0.72, 1320));
+    const sc = dist * 0.39;
+    this.mesh.scale.set(sc, sc, 1);
+    this.mesh.position.copy(camera.position).addScaledVector(sunDir, dist);
     this.mesh.quaternion.copy(camera.quaternion);
     this.uniforms.uCol.value.copy(sunCol);
     this.uniforms.uTime.value = time;
     // Stronger warm shafts when looking toward the sun, gentler at periphery
     const vis = THREE.MathUtils.smoothstep(dot, -0.1, 0.55);
-    const elevBoost = 1.0 + (1.0 - THREE.MathUtils.clamp(sunDir.y, 0.0, 1.0)) * 0.45;
-    this.uniforms.uIntensity.value = 0.58 * vis * elevBoost;
+    const elevBoost = 1.0 + (1.0 - THREE.MathUtils.clamp(sunDir.y, 0.0, 1.0)) * 0.42;
+    this.uniforms.uIntensity.value = 0.54 * vis * elevBoost;
   }
 }
 export function createSunShafts() { return new SunShafts(); }
