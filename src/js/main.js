@@ -58,6 +58,20 @@ const settings = {
   resScale: clamp(store.get('resScale', QUALITY[savedQ].resScale), 0, 3),
   fps: store.get('fps', false),
 };
+function applyPreset(idx) {
+  const q = clamp(idx, 0, QUALITY.length - 1);
+  const Q = QUALITY[q];
+  settings.q = q; settings.shadows = Q.shadow; settings.clouds = Q.clouds;
+  settings.particles = Q.particles; settings.dist = Q.dist; settings.resScale = Q.resScale;
+  store.set('q4', q); store.set('shadows', settings.shadows); store.set('clouds', settings.clouds);
+  store.set('particles', settings.particles); store.set('dist', settings.dist); store.set('resScale', settings.resScale);
+}
+function getEffectiveDPR() {
+  const Q = QUALITY[settings.q];
+  if (settings.resScale === 3) return Math.min(DPR, isTouch ? 2 : 2);
+  return Math.max(0.5, Math.min(Q.pr, 2) * RES_SCALES[settings.resScale]);
+}
+function getRenderRange() { return DIST_RANGES[settings.dist] || QUALITY[settings.q].range; }
 
 // ---------------------------------------------------------------- renderer
 const canvas = $('gl');
@@ -89,11 +103,11 @@ const appX = (e) => (view.rot ? e.clientY : e.clientX);
 function resize() {
   layout();
   const Q = QUALITY[settings.q];
-  renderer.setPixelRatio(Q.pr);
+  renderer.setPixelRatio(getEffectiveDPR());
   renderer.setSize(view.w, view.h, false);
   camera.aspect = view.w / view.h;
   camera.updateProjectionMatrix();
-  post.msaa = QUALITY[settings.q].msaa; post.setup(settings.q);
+  post.msaa = Q.msaa; post.setup(Q.postQ);
   post.resize(view.w, view.h);
 }
 window.addEventListener('resize', resize);
@@ -103,10 +117,10 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 3);
 sun.castShadow = true;
-const SCAM = sun.shadow.camera; SCAM.left = -70; SCAM.right = 70; SCAM.top = 70; SCAM.bottom = -70; SCAM.near = 1; SCAM.far = 900;
-sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.05;
+const SCAM = sun.shadow.camera; SCAM.left = -52; SCAM.right = 52; SCAM.top = 52; SCAM.bottom = -52; SCAM.near = 25; SCAM.far = 480;
+sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
-const sky = makeSky();
+const sky = makeShaderSky();
 scene.add(sky);
 // the underside of the sea surface (only on the sea-floor track): rippling light, brightest overhead
 const seaTop = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 1, 1), new THREE.ShaderMaterial({
