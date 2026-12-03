@@ -550,24 +550,25 @@ export function buildStructure(world, st) {
       break;
     }
     case 'amethyst_geode': {
-      // Authentic 3-layer Minecraft amethyst geode: basalt shell -> white calcite ring -> glowing purple/cyan crystal core
-      const R = 6;
+      // Authentic 3-layer Minecraft amethyst geode: deepslate/basalt shell -> crisp white calcite -> sparkling purple amethyst core
+      const ameT = A.amethyst ?? A.coral_purple, calT = A.calcite ?? A.tc_white, deepT = A.deepslate ?? A.basalt;
+      const R = 7;
       for (let y = -1; y <= R * 2 - 1; y++) {
         const cy = y - R + 1;
         for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
           const d = Math.hypot(x, cy, z);
-          if (d > R + 0.45 || d < R - 2.2) continue;
+          if (d > R + 0.45 || d < R - 2.4) continue;
           const [rx, rz] = rot(x, z);
-          if (rx > 1 && cy > -2) continue; // cracked open front face
-          if (d > R - 0.75) put(rx, y, rz, h(x, y, z) < 0.5 ? A.basalt : A.obsidian);
-          else if (d > R - 1.45) put(rx, y, rz, A.tc_white); // crisp white calcite shell
-          else put(rx, y, rz, h(x, y, z) < 0.28 ? A.blue_ice : A.coral_purple);
+          if (rx > 1 && cy > -2) continue; // dramatic cracked-open face showing crystal cavern inside
+          if (d > R - 0.85) put(rx, y, rz, h(x, y, z) < 0.6 ? deepT : A.obsidian);
+          else if (d > R - 1.65) put(rx, y, rz, calT); // white calcite ring
+          else put(rx, y, rz, ameT); // sparkling faceted purple amethyst
         }
       }
-      // Glowing crystal spikes erupting inside
-      put(0, 2, 0, A.coral_purple); put(0, 3, 0, A.coral_purple); put(0, 4, 0, A.blue_ice);
-      put(-1, 2, 1, A.coral_purple); put(-1, 3, 1, A.blue_ice);
-      put(1, 2, -1, A.coral_purple); put(-2, 4, 0, A.coral_purple);
+      put(0, 2, 0, ameT); put(0, 3, 0, ameT); put(0, 4, 0, ameT);
+      put(-1, 2, 1, ameT); put(-1, 3, 1, ameT);
+      put(1, 2, -1, ameT); put(-2, 4, 0, ameT);
+      put(0, 1, 2, A.shroomlight); // warm accent lantern at geode mouth
       break;
     }
     // ---- 110% BIOME LANDMARKS (ZERO GRANDSTANDS/PIT BUILDINGS) ----
