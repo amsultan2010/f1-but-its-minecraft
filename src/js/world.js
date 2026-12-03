@@ -2675,13 +2675,14 @@ export class World {
       }
       pending = todo.length - built;
     }
+    // Fast stale-tile disposal: only check against missing `todo` rects (tiny array vs full `want` map!)
+    const nMiss = todo.length;
     for (const [k, tile] of this.tiles) {
       if (want.has(k)) continue;
-      // drop stale tiles once their replacements exist
       const ox = tile.ox, oz = tile.oz, size = tile.S * TILE_N;
       let covered = true;
-      for (const [k2, w] of want) {
-        if (this.tiles.has(k2)) continue;
+      for (let m = 0; m < nMiss; m++) {
+        const w = todo[m][1];
         if (w.ox < ox + size && w.ox + w.S * TILE_N > ox && w.oz < oz + size && w.oz + w.S * TILE_N > oz) { covered = false; break; }
       }
       if (covered) { this.disposeTile(tile); this.tiles.delete(k); }
