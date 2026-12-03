@@ -671,7 +671,7 @@ export class World {
     const rUv = new Float32Array(rings * C * 2);
     const rCol = new Float32Array(rings * C * 3);
     const rIdx = new Uint32Array(N * (C - 1) * 6);
-    const roadY = 0.022;
+    const roadY = 0.048;
     for (let ring = 0; ring < rings; ring++) {
       const i = ring % N;
       const im = (i - 1 + N) % N, ip = (i + 1) % N;
@@ -745,7 +745,7 @@ export class World {
     const pushKerbSide = (mask, sign) => {
       // Cross-section from inner edge -> raised crest -> outer edge -> embedded skirt
       const offs = [hw - 0.14, hw + 0.32, hw + 1.18, hw + 1.24];
-      const ys = [0.022, 0.145, 0.055, -0.18];
+      const ys = [0.048, 0.165, 0.075, -0.22];
       const aos = [0.76, 1.0, 0.92, 0.58];
       for (let i = 0; i < N; i++) {
         if (!mask[i]) continue;
@@ -800,7 +800,7 @@ export class World {
 
     // 4. Clean F1 Starting Grid Boxes & Timing Line behind s = 0
     const gp = [], gn = [], gc = [], gi = [];
-    const addQuadOnTrack = (s0, s1, lat0, lat1, r, gr, b, yOff = 0.032) => {
+    const addQuadOnTrack = (s0, s1, lat0, lat1, r, gr, b, yOff = 0.058) => {
       const i0 = ((Math.round(s0) % N) + N) % N, i1 = ((Math.round(s1) % N) + N) % N;
       const x0 = t.X[i0], z0 = t.Z[i0], y0 = t.H[i0] + yOff, rx0 = RX[i0], rz0 = RZ[i0];
       const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1] + yOff, rx1 = RX[i1], rz1 = RZ[i1];
@@ -816,7 +816,7 @@ export class World {
       gi.push(base, base + 1, base + 2, base, base + 2, base + 3);
     };
     // Crisp white timing stripe right before chequered line
-    addQuadOnTrack(-1.4, -0.8, -(hw - 0.55), hw - 0.55, 0.94, 0.94, 0.94, 0.03);
+    addQuadOnTrack(-1.4, -0.8, -(hw - 0.55), hw - 0.55, 0.94, 0.94, 0.94, 0.056);
     // 10 staggered F1 starting grid boxes behind the start line
     const slotW = Math.min(2.6, hw * 0.34), lineW = 0.22;
     for (let slot = 0; slot < 10; slot++) {
@@ -825,11 +825,11 @@ export class World {
       const cLat = side * Math.min(hw * 0.42, 3.6);
       const l0 = cLat - slotW * 0.5, l1 = cLat + slotW * 0.5;
       // Front white bar + short side brackets (authentic F1 grid box)
-      addQuadOnTrack(sFront - 0.35, sFront, l0, l1, 0.93, 0.93, 0.94, 0.031);
-      addQuadOnTrack(sFront - 3.2, sFront, l0, l0 + lineW, 0.93, 0.93, 0.94, 0.031);
-      addQuadOnTrack(sFront - 3.2, sFront, l1 - lineW, l1, 0.93, 0.93, 0.94, 0.031);
+      addQuadOnTrack(sFront - 0.35, sFront, l0, l1, 0.93, 0.93, 0.94, 0.057);
+      addQuadOnTrack(sFront - 3.2, sFront, l0, l0 + lineW, 0.93, 0.93, 0.94, 0.057);
+      addQuadOnTrack(sFront - 3.2, sFront, l1 - lineW, l1, 0.93, 0.93, 0.94, 0.057);
       // Yellow front-tyre target line
-      addQuadOnTrack(sFront - 1.15, sFront - 0.92, l0 + 0.35, l1 - 0.35, 0.96, 0.80, 0.12, 0.031);
+      addQuadOnTrack(sFront - 1.15, sFront - 0.92, l0 + 0.35, l1 - 0.35, 0.96, 0.80, 0.12, 0.057);
     }
     if (gp.length) {
       const gGeo = new THREE.BufferGeometry();
