@@ -3010,9 +3010,10 @@ export class World {
         if (st.x < ox || st.x >= ox + size || st.z < oz || st.z >= oz + size) continue;
         if (S >= 8 && !isMajorStructure(st.type)) continue;
         const svox = st.vox;
+        const gbT = A.glow_berries ?? -1;
         const socc = (qx, qy, qz) => {
           const nt = svox.get(vkey(qx, qy, qz));
-          return (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== A.water) ? 1 : 0;
+          return (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== gbT && nt !== A.water) ? 1 : 0;
         };
         for (const [key, tile] of svox) {
           const dx = (key & 255) - 128, dy = (key >> 16) - 64, dz = ((key >> 8) & 255) - 128;
@@ -3022,11 +3023,12 @@ export class World {
           if (gh === undefined) { gh = this.column(wx, wz).h; st.ground.set(gk, gh); }
           if (y < gh - 1.01) continue;
           const lx = wx - ox, lz = wz - oz;
+          const isVine = tile === A.vine || tile === gbT;
           for (let f = 0; f < 6; f++) {
             const nx = dx + (f === 0 ? 1 : f === 1 ? -1 : 0), ny = dy + (f === 4 ? 1 : f === 5 ? -1 : 0), nz = dz + (f === 2 ? 1 : f === 3 ? -1 : 0);
             const nt = svox.get(vkey(nx, ny, nz));
-            if (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== A.water && tile !== A.vine) continue;
-            if (nt !== undefined && tile === A.vine && nt === A.vine) continue;
+            if (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== gbT && nt !== A.water && !isVine) continue;
+            if (nt !== undefined && isVine && (nt === A.vine || nt === gbT)) continue;
             const fsh = FACE_SHADE[f];
             if (fastStructAO) {
               geo.cubeAO(f, lx, y, lz, tile, fsh, fsh, fsh, fsh, ox, oz);
