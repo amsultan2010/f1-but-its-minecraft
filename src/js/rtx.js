@@ -535,10 +535,12 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     post.setBiomeMood(p.mood);
     post.resize(viewW, viewH);
 
-    // Wide crisp directional shadow radius (much wider than old 52m so cliffs/mountains/trees/bridges cast shadows)
+    // Wide forward-biased directional shadow radius (244-267m forward reach -> zero shadow pop-in!)
     const shTier = qualityCfg && typeof qualityCfg.shadow === 'number' ? qualityCfg.shadow : tier;
-    baseShadowRadius = shTier >= 3 ? (tier >= 3 ? 104 : 90) : shTier === 2 ? 72 : 52;
+    baseShadowRadius = shTier >= 3 ? (tier >= 3 ? 184 : 168) : shTier === 2 ? 144 : 112;
     shadowRadiusCur = baseShadowRadius;
+    fogU.uShadowRadius.value = shadowRadiusCur;
+    shadowForceFrames = Math.max(shadowForceFrames, 4);
 
     // Activate RTX shader lighting patch on Medium/High/Ultra (kept super lean on Low)
     fogU.uRtxActive.value = tier >= 1 ? 1.0 : 0.0;
@@ -636,6 +638,8 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
 
     configurePostForQuality(curQualityCfg);
     applyEffectiveResolution();
+    shadowForceFrames = 4;
+    smoothFwdInit = false;
 
     waterScanPending = true;
     waterScanTicks = 0;
@@ -643,33 +647,14 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     findAndUpgradeWater(extraMats?.water || curQualityCfg?.waterMat);
   }
 
-  function updateShadowFrustum(carPos, carVel) {
-    if (!sun || !sun.castShadow || !sun.shadow || (renderer.shadowMap && !renderer.shadowMap.enabled)) return;
+  function updateShadowFrustum(carPos, carVel, cdt = 0.016) {
+    if (!sun || !sun.castShadow || !sun.shadow || (renderer.shadowMap && !renderer.shadowMap.enabled)) {
+      fogU.uShadowRadius.value = 0;
+      return;
+    }
 
-    // Adaptive shadow cadence: keep native autoUpdate at full rate, throttle only when GPU-bound
     shadowFrameCounter++;
-    const shouldRenderShadow = shadowEvery <= 1 || (shadowFrameCounter % shadowEvery) === 0;
-    if (renderer.shadowMap) {
-      if (shadowEvery <= 1) {
-        renderer.shadowMap.autoUpdate = true;
-      } else {
-        renderer.shadowMap.autoUpdate = false;
-        if (shouldRenderShadow) renderer.shadowMap.needsUpdate = true;
-      }
-    }
-    if (!shouldRenderShadow) return;
-
-    const SCAM = sun.shadow.camera;
-    const R = shadowRadiusCur;
-    if (SCAM.right !== R || SCAM.far < 560) {
-      SCAM.left = -R;
-      SCAM.right = R;
-      SCAM.top = R;
-      SCAM.bottom = -R;
-      SCAM.near = 18;
-      SCAM.far = 620;
-      SCAM.updateProjectionMatrix();
-    }
+    framesSinceShadow++;
 
     if (carPos) {
       shC.set(carPos.x ?? 0, carPos.y ?? 0, carPos.z ?? 0);
@@ -677,13 +662,14 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       shC.copy(camera.position);
     }
 
-    // Bias shadow frustum forward along car velocity (or camera look) so upcoming terrain & trees cast crisp shadows
+    // Smooth forward bias direction so launching or turning never snaps the shadow frustum
+    let spdSq = 0;
     let hasBias = false;
     if (carVel) {
       const vx = carVel.x ?? 0;
       const vz = carVel.z ?? 0;
-      const spdSq = vx * vx + vz * vz;
-      if (spdSq > 64) {
+      spdSq = vx * vx + vz * vz;
+      if (spdSq > 36) {
         const inv = 1 / Math.sqrt(spdSq);
         shFwd.set(vx * inv, 0, vz * inv);
         hasBias = true;
@@ -698,11 +684,70 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       }
     }
     if (hasBias) {
-      shC.addScaledVector(shFwd, R * 0.42);
+      if (!smoothFwdInit) {
+        smoothFwd.copy(shFwd);
+        smoothFwdInit = true;
+      } else {
+        smoothFwd.lerp(shFwd, Math.min(1, cdt * 5.0));
+        if (smoothFwd.lengthSq() > 1e-4) smoothFwd.normalize();
+      }
+    }
+
+    const SCAM = sun.shadow.camera;
+    const R = shadowRadiusCur;
+    const mapW = Math.max(1, sun.shadow.mapSize?.x || 1024);
+    const mapChanged = mapW !== lastShadowMapSize;
+    const projChanged = SCAM.right !== R || SCAM.far < Math.max(760, R * 4.4);
+    const sunChanged = curSunDir.dot(lastShadowSun) < 0.9999;
+
+    // Smart dirty-driven shadow refresh throttling:
+    // Re-render ONLY when forced, sun/projection changes, car moves >= shadowMoveThresh (1.2m+),
+    // or on a gentle low-frequency cadence (for newly streamed terrain chunks).
+    const carMovedSq = shC.distanceToSquared(lastShadowCar);
+    const moveThreshSq = shadowMoveThresh * shadowMoveThresh;
+    const isLowSpeed = spdSq < 64;
+    const minCadence = isLowSpeed ? Math.max(2, shadowEvery) : shadowEvery;
+    const idleRefresh = isLowSpeed ? 12 : Math.max(6, shadowEvery * 3);
+
+    const shouldRenderShadow =
+      shadowForceFrames > 0 ||
+      mapChanged ||
+      projChanged ||
+      sunChanged ||
+      (carMovedSq >= moveThreshSq && framesSinceShadow >= minCadence) ||
+      framesSinceShadow >= idleRefresh;
+
+    if (renderer.shadowMap) {
+      renderer.shadowMap.autoUpdate = false;
+      if (shouldRenderShadow) renderer.shadowMap.needsUpdate = true;
+    }
+    if (!shouldRenderShadow) return;
+
+    if (shadowForceFrames > 0) shadowForceFrames--;
+    framesSinceShadow = 0;
+    lastShadowMapSize = mapW;
+    lastShadowCar.copy(shC);
+    lastShadowSun.copy(curSunDir);
+
+    if (projChanged) {
+      SCAM.left = -R;
+      SCAM.right = R;
+      SCAM.top = R;
+      SCAM.bottom = -R;
+      SCAM.near = 10;
+      SCAM.far = Math.max(780, R * 4.6);
+      SCAM.updateProjectionMatrix();
+    }
+    // Scale normalBias cleanly with frustum width to keep zero shadow acne & zero peter-panning
+    sun.shadow.bias = -0.00032;
+    sun.shadow.normalBias = +(0.056 * (R / 155)).toFixed(4);
+
+    // 45% forward bias along smooth look/velocity vector -> 244-267m crisp real shadows ahead!
+    if (smoothFwdInit) {
+      shC.addScaledVector(smoothFwd, R * 0.45);
     }
 
     // Texel-snap shadow frustum center in light space -> zero shadow shimmer on voxel blocks!
-    const mapW = Math.max(1, sun.shadow.mapSize?.x || 1024);
     const texel = (2 * R) / mapW;
     shR.crossVectors(curSunDir, UP);
     if (shR.lengthSq() < 0.01) shR.set(1, 0, 0);
@@ -714,9 +759,15 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     const c = shC.dot(curSunDir);
     shC.copy(shR).multiplyScalar(a).addScaledVector(shU, b).addScaledVector(curSunDir, c);
 
-    sun.position.copy(shC).addScaledVector(curSunDir, 280);
+    const sunDist = Math.max(330, R * 1.95);
+    sun.position.copy(shC).addScaledVector(curSunDir, sunDist);
     sun.target.position.copy(shC);
     sun.target.updateMatrixWorld();
+
+    // Sync frustum bounds to shader uniforms & world culling contract on the exact rendered frame
+    snappedShadowCenter.copy(shC);
+    fogU.uShadowCenter.value.copy(shC);
+    fogU.uShadowRadius.value = R;
   }
 
   function update(dt = 0.016, state = {}) {
@@ -767,8 +818,8 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       }
     }
 
-    // Wide texel-snapped directional shadow frustum
-    updateShadowFrustum(state.carPos, state.carVel);
+    // Wide texel-snapped directional shadow frustum with smart refresh throttling
+    updateShadowFrustum(state.carPos, state.carVel, cdt);
 
     // Keep sky camera uniform synced for volumetric horizon accuracy
     skyU.camPos.value.copy(camera.position);
@@ -890,6 +941,14 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     curQualityCfg = null;
   }
 
+  function getShadowBounds() {
+    return {
+      center: snappedShadowCenter,
+      radius: shadowRadiusCur,
+      active: !!(sun && sun.castShadow && renderer.shadowMap && renderer.shadowMap.enabled),
+    };
+  }
+
   return {
     applyBiome,
     update,
@@ -897,6 +956,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     stepAdaptiveFPS,
     resize,
     getStats,
+    getShadowBounds,
     dispose,
     // Convenience handle for callers that want direct access to internal post/water upgrade
     post,
