@@ -424,13 +424,13 @@ export function racingPhases(rl, P, geo, k = 0.94) {
     rawHeat[i] = h;
   }
 
-  // Subtle ~0.14 s visual lead-in ramp before each braking zone so the driver sees
-  // green -> yellow -> orange -> red right at the true braking point.
+  // Crisp ~0.16 s visual lead-in ramp right before each braking point so green -> yellow -> orange -> RED
+  // lands cleanly on the true F1 braking marker without warning too early or too late.
   const heat = Float32Array.from(rawHeat);
   for (let i = 0; i < N; i++) {
     const im = i > 0 ? i - 1 : N - 1;
-    if (rawHeat[i] >= 0.62 && rawHeat[im] < 0.62) {
-      const lead = Math.max(3, Math.min(16, Math.round(v[i] * 0.14)));
+    if (rawHeat[i] >= 0.66 && rawHeat[im] < 0.66) {
+      const lead = Math.max(4, Math.min(16, Math.round(v[i] * 0.16)));
       const peak = rawHeat[i];
       for (let q = 1; q <= lead; q++) {
         const idx = (i - q + N) % N;
@@ -441,12 +441,12 @@ export function racingPhases(rl, P, geo, k = 0.94) {
     }
   }
 
-  // Smooth heat with a 7-tap Gaussian kernel so color transitions are silky and flicker-free
+  // Crisp 5-tap Gaussian kernel: silky color gradients with razor-sharp braking onset & apex-exit green
   const heatS = new Float32Array(N);
-  const hw = [0.06, 0.12, 0.20, 0.24, 0.20, 0.12, 0.06];
+  const hw = [0.10, 0.20, 0.40, 0.20, 0.10];
   for (let i = 0; i < N; i++) {
     let s = 0;
-    for (let d = -3; d <= 3; d++) s += heat[(i + d + N) % N] * hw[d + 3];
+    for (let d = -2; d <= 2; d++) s += heat[(i + d + N) % N] * hw[d + 2];
     heatS[i] = s > 1 ? 1 : s < 0 ? 0 : s;
   }
 
