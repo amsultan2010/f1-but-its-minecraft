@@ -168,14 +168,16 @@ export class Vehicle {
     const axleR = m * G * this.a / L + down * (1 - P.aeroFront) + dLong;
     const rollF = this.tune.rollF; // front share of lateral load transfer
     const dLatF = m * this.ay * h * rollF / this.tF, dLatR = m * this.ay * h * (1 - rollF) / this.tR;
-    W[0].Fz = axleF / 2 + dLatF; W[1].Fz = axleF / 2 - dLatF;
-    W[2].Fz = axleR / 2 + dLatR; W[3].Fz = axleR / 2 - dLatR;
-    for (const w of W) w.Fz = Math.max(60, w.Fz);
+    const kRippleF = kerbF ? 1 + 0.045 * kerbScale * kerbWave : 1;
+    const kRippleR = kerbR ? 1 - 0.045 * kerbScale * kerbWave : 1;
+    W[0].Fz = (axleF * 0.5 + dLatF) * kRippleF; W[1].Fz = (axleF * 0.5 - dLatF) * kRippleF;
+    W[2].Fz = (axleR * 0.5 + dLatR) * kRippleR; W[3].Fz = (axleR * 0.5 - dLatR) * kRippleR;
+    for (let i = 0; i < 4; i++) W[i].Fz = Math.max(60, W[i].Fz);
 
     // ---- drivetrain
     const gearR = this.gear === -1 ? -this.ratios[0] * 0.9 : this.ratios[this.gear - 1];
-    const wRear = (W[2].w + W[3].w) / 2;
-    const wheelRpm = Math.abs(wRear * gearR * 60 / (2 * Math.PI));
+    const wRear = (W[2].w + W[3].w) * 0.5;
+    const wheelRpm = Math.abs(wRear * gearR * RAD_TO_RPM);
     const bt = thr > this.boost ? P.turboLag : 0.12;
     this.boost += (thr - this.boost) * Math.min(1, dt / Math.max(0.01, bt));
     let thrEff = thr * (P.mode === 'turbo' ? 0.3 + 0.7 * this.boost : 0.9 + 0.1 * this.boost);
@@ -183,7 +185,7 @@ export class Vehicle {
       const kLim = this.assist.tc === 2 ? 0.06 : 0.085;
       const kap = Math.max(W[2].kappa, W[3].kappa);
       const over = Math.max(kap - kLim, (this.slipR - (this.assist.tc === 2 ? 1.0 : 1.2)) * 0.1);
-      this.tcCut = clamp(this.tcCut + (over > 0 ? over * 400 : -4) * dt, 0, 0.9);
+      this.tcCut = clamp(this.tcCut + (over > 0 ? over * 360 : -5.5) * dt, 0, 0.9);
       thrEff *= 1 - this.tcCut;
     } else this.tcCut = 0;
     this.sinceShift += dt;
