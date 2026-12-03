@@ -1644,9 +1644,10 @@ export class World {
     else if (k === 'badlands') type = c.top === A.grass || c.top === A.dry_dirt ? (rr < 0.72 ? 'oak' : 'deadbush') : c.band ? null : rr < 0.68 ? 'cactus' : 'deadbush';
     else if (k === 'meadow') type = c.top !== A.grass ? null : rr < 0.30 ? 'oak' : rr < 0.60 ? 'bigoak' : rr < 0.84 ? 'birch' : 'bush';
     else if (k === 'deepdark') {
-      const ancient = this.isAncientSector(c.s);
-      type = ancient ? (rr < 0.58 ? 'sculk_pillar' : rr < 0.85 ? 'glow_cluster' : 'stalagmite')
-        : (rr < 0.68 ? 'stalagmite' : rr < 0.90 ? 'glow_cluster' : 'sculk_pillar');
+      const zone = this.caveZone(c.s);
+      if (zone === 'deepdark') type = rr < 0.56 ? 'sculk_pillar' : rr < 0.84 ? 'glow_cluster' : 'stalagmite';
+      else if (zone === 'dripstone') type = rr < 0.34 ? 'dripstone_col' : rr < 0.86 ? 'stalagmite' : 'glow_cluster';
+      else type = rr < 0.42 ? 'azalea' : rr < 0.74 ? 'amethyst_spire' : rr < 0.90 ? 'stalagmite' : 'glow_cluster';
     }
     if (!type) return null;
     return { type, x, z, y: c.h, r: hash2(cx, cz, seed + 4), h2: hash2(cx, cz, seed + 5) };
@@ -2012,7 +2013,12 @@ export class World {
     else if (k === 'badlands') type = rr < 0.8 ? 'rock' : 'bones';
     else if (k === 'meadow') type = rr < 0.45 ? 'rock' : rr < 0.6 ? 'log' : 'shrub';
     else if (k === 'plains') type = rr < 0.3 ? 'rock' : rr < 0.8 ? 'shrub' : 'log';
-    else if (k === 'deepdark') type = this.isAncientSector(q.s) ? (rr < 0.62 ? 'sculk_sensor' : 'rock') : (rr < 0.48 ? 'rock' : 'lava_seep');
+    else if (k === 'deepdark') {
+      const z = this.caveZone(q.s);
+      type = z === 'deepdark' ? (rr < 0.65 ? 'sculk_sensor' : 'rock')
+        : z === 'dripstone' ? (rr < 0.68 ? 'rock' : 'lava_seep')
+        : (rr < 0.50 ? 'shrub' : rr < 0.80 ? 'rock' : 'lava_seep');
+    }
     else type = rr < 0.52 ? 'rock' : 'magma';
     const len = 4 + Math.floor(r * 4), dir = hash2(cx, cz, seed + 5) < 0.5 ? 0 : 1, h0 = c.h;
     if (type === 'log') {
