@@ -530,11 +530,17 @@ img,canvas.px{image-rendering:pixelated}
 }
 
 /* ---------- Loading (Classic Minecraft Dirt Loading) ---------- */
-#loading{justify-content:center;gap:12px}
-#loading .lt{font-size:26px}
-#loading .bar{width:min(360px,calc(var(--aw,100vw) * 0.8));height:10px;border:2px solid #000;background:#1a2216}
-#loading .fill{height:100%;width:0;background:var(--mc-green);transition:width .12s linear}
-#loading .ls{font-size:18px;color:var(--mc-gray)}
+#loading{justify-content:center;gap:14px}
+#loading .lt{font-size:32px;color:var(--mc-yellow)}
+#loading .bar{
+  width:min(440px,calc(var(--aw,100vw) * 0.84));height:16px;border:3px solid #000;background:#161e14;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.75),0 4px 0 rgba(0,0,0,.45);
+}
+#loading .fill{
+  height:100%;width:0;transition:width .12s linear;
+  background:repeating-linear-gradient(90deg,#80ff20 0 14px,#4cb814 14px 17px,#161e14 17px 18px);
+}
+#loading .ls{font-size:20px;color:#d6d6d6;text-shadow:2px 2px 0 #000}
 
 /* ---------- Minecraft Volume Slider & FPS Badge ---------- */
 #vol{position:fixed;right:12px;top:12px;z-index:30;display:flex;align-items:center;gap:4px;pointer-events:auto;touch-action:none}
