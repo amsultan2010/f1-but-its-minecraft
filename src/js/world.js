@@ -615,6 +615,7 @@ export class World {
     this.decorCache = new Map();
     this.structGrid = { desert: 125, jungle: 120, taiga: 130, nether: 112, arctic: 118, shore: 74, plains: 140, darkforest: 120, cherry: 112, peaks: 125, ocean: 84, badlands: 118, meadow: 135, deepdark: 108 }[this.st] ?? 130;
     this.structCache = new Map();
+    this._structVoxKeys = [];
     this.inflight = new Set();
     this.voxTreeMaxS = 2;   // real voxel trees out to the 64 m tiles, so trees never visibly swap
     this.floraDensity = 1.0;
@@ -1188,6 +1189,15 @@ export class World {
     if (st && needVox && !st.vox) {
       st.vox = buildStructure(this, st);
       st.ground = new Map();
+      this._structVoxKeys.push(k);
+      // Bound retained structure voxel maps (FIFO eviction) so multi-lap sessions stay lean in RAM
+      if (this._structVoxKeys.length > 96) {
+        const oldK = this._structVoxKeys.shift();
+        if (oldK !== k) {
+          const oldSt = this.structCache.get(oldK);
+          if (oldSt) { oldSt.vox = null; oldSt.ground = null; }
+        }
+      }
     }
     return st;
   }
@@ -1807,7 +1817,7 @@ export class World {
     const cached = this.treeCache.get(key);
     if (cached !== undefined) return cached;
     const t = this._treeAtCell(cx, cz);
-    if (this.treeCache.size > 60000) this.treeCache.clear();
+    if (this.treeCache.size > 32000) this.treeCache.clear();
     this.treeCache.set(key, t);
     return t;
   }
@@ -2329,7 +2339,7 @@ export class World {
     const cached = this.decorCache.get(key);
     if (cached !== undefined) return cached;
     const t = this._decorAtCell(cx, cz);
-    if (this.decorCache.size > 60000) this.decorCache.clear();
+    if (this.decorCache.size > 32000) this.decorCache.clear();
     this.decorCache.set(key, t);
     return t;
   }
@@ -4081,10 +4091,10 @@ export class World {
   // Optional quality/detail hook for graphics-hud ('low' | 'medium' | 'high' | 'ultra' or custom options)
   setQuality(level, rebuild = false) {
     const presets = {
-      low: { voxTreeMaxS: 1, floraDensity: 0.45, aoStrength: 0.85, structMaxS: 4 },
-      medium: { voxTreeMaxS: 2, floraDensity: 0.75, aoStrength: 1.0, structMaxS: 8 },
-      high: { voxTreeMaxS: 2, floraDensity: 1.0, aoStrength: 1.0, structMaxS: 8 },
-      ultra: { voxTreeMaxS: 2, floraDensity: 1.2, aoStrength: 1.08, structMaxS: 8 },
+      low: { voxTreeMaxS: 1, floraDensity: 0.45, aoStrength: 0.85, structMaxS: 4, uploadBudgetMs: 1.0, maxUploadsPerFrame: 2 },
+      medium: { voxTreeMaxS: 2, floraDensity: 0.75, aoStrength: 1.0, structMaxS: 8, uploadBudgetMs: 1.2, maxUploadsPerFrame: 3 },
+      high: { voxTreeMaxS: 2, floraDensity: 1.0, aoStrength: 1.0, structMaxS: 8, uploadBudgetMs: 1.4, maxUploadsPerFrame: 3 },
+      ultra: { voxTreeMaxS: 2, floraDensity: 1.2, aoStrength: 1.08, structMaxS: 8, uploadBudgetMs: 1.8, maxUploadsPerFrame: 4 },
     };
     const cfg = typeof level === 'string' ? (presets[level] || presets.high) : (level || {});
     if (cfg.quality && presets[cfg.quality]) Object.assign(cfg, presets[cfg.quality]);
@@ -4092,6 +4102,8 @@ export class World {
     if (cfg.floraDensity != null) this.floraDensity = cfg.floraDensity;
     if (cfg.aoStrength != null) this.aoStrength = cfg.aoStrength;
     if (cfg.structMaxS != null) this.structMaxS = cfg.structMaxS;
+    if (cfg.uploadBudgetMs != null) this.uploadBudgetMs = cfg.uploadBudgetMs;
+    if (cfg.maxUploadsPerFrame != null) this.maxUploadsPerFrame = cfg.maxUploadsPerFrame;
     if (this.pool && this.pool.ok) {
       this.pool.setOptions({
         voxTreeMaxS: this.voxTreeMaxS,
