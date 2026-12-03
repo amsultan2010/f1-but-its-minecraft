@@ -854,9 +854,9 @@ export function buildCar(gltf) {
       : (night ? 0.48 : 0.0);
 
     if (rainPower > 0.02) {
-      // Crisp HDR ruby peak triggers selective RTX bloom cleanly when flashing
-      rainMat.color.setRGB(0.32 + rainPower * 1.65, rainPower * 0.06, rainPower * 0.04);
-      rainGlowMat.opacity = rainPower * (night ? 0.68 : 0.52);
+      // Crisp HDR ruby peak triggers selective 1/4-res RTX bloom cleanly when flashing
+      rainMat.color.setRGB(0.36 + rainPower * 1.95, rainPower * 0.08, rainPower * 0.05);
+      rainGlowMat.opacity = rainPower * (night ? 0.74 : 0.56);
       rainGlow.visible = true;
     } else {
       rainMat.color.setRGB(0.20, 0.02, 0.02);
@@ -865,15 +865,15 @@ export function buildCar(gltf) {
     }
 
     // Compact exhaust heat glow scales with throttle + subtle combustion flicker
-    const exLevel = Math.max(0, (thr - 0.38) / 0.62) + (ersOn ? 0.22 : 0);
+    const exLevel = Math.max(0, (thr - 0.38) / 0.62) + (ersOn ? 0.24 : 0);
     const exClamped = Math.min(1, exLevel);
     if (exClamped > 0.03) {
       const flicker = 0.88 + 0.12 * Math.sin(t * 73.0);
-      const intensity = exClamped * flicker * (night ? 1.0 : 0.78);
-      exhaustCoreMat.opacity = Math.min(0.64, intensity * 0.62);
-      exhaustGlowMat.opacity = Math.min(0.38, intensity * 0.36);
+      const intensity = exClamped * flicker * (night ? 1.05 : 0.82);
+      exhaustCoreMat.opacity = Math.min(0.68, intensity * 0.64);
+      exhaustGlowMat.opacity = Math.min(0.42, intensity * 0.38);
       // Shift from warm amber to hotter orange-blue core at full throttle / ERS
-      exhaustCoreMat.color.setRGB(1.0, 0.48 + exClamped * 0.36, ersOn ? 0.60 : exClamped * 0.22);
+      exhaustCoreMat.color.setRGB(1.25, 0.54 + exClamped * 0.42, ersOn ? 0.72 : exClamped * 0.26);
       const sc = 0.85 + exClamped * 0.38;
       exhaustCore.scale.set(0.085 * sc, 0.085 * sc, 1);
       exhaustGlow.scale.set(0.17 * sc, 0.17 * sc, 1);
