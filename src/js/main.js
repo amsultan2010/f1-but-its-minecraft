@@ -2027,36 +2027,73 @@ function menuCamera(dt) {
   const p = car.root.position;
   const fx = Math.sin(veh.yaw), fz = Math.cos(veh.yaw);
   if (screen === 'garage') {
-    const fx = Math.sin(veh.yaw), fz = Math.cos(veh.yaw);
     const base = Math.atan2(sunDir.x * 0.8 + fx, sunDir.z * 0.8 + fz);
-    const a = base + Math.sin(menuT * 0.18) * 0.7, r = 6.4;
-    camera.position.set(p.x + Math.sin(a) * r, p.y + 1.6, p.z + Math.cos(a) * r);
-    camera.lookAt(p.x, p.y + 0.45, p.z);
-    camera.translateX(view.w > 760 ? -1.6 : 0);
+    const a = base + Math.sin(menuT * 0.22) * 0.72, r = 6.1;
+    camera.position.set(p.x + Math.sin(a) * r, p.y + 1.48, p.z + Math.cos(a) * r);
+    camera.lookAt(p.x, p.y + 0.48, p.z);
+    camera.translateX(view.w > 760 ? -1.55 : 0);
     camera.fov = 38;
   } else {
-    const fx = Math.sin(veh.yaw), fz = Math.cos(veh.yaw);
-    const a = Math.atan2(sunDir.x * 0.6 + fx, sunDir.z * 0.6 + fz) + Math.sin(menuT * 0.05) * 0.9, r = 9.5, h = 1.9 + Math.sin(menuT * 0.15) * 0.3;
-    const gy = world.surface(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, sW).y;
-    camera.position.set(p.x + Math.sin(a) * r, Math.max(p.y + h, gy + 1.2), p.z + Math.cos(a) * r);
-    camera.lookAt(p.x, p.y + 3.4, p.z);
-    camera.fov = 58;
+    // Cinematic slow-orbiting low-angle car showcase inside the live biome
+    const startAngle = Math.atan2(fx, fz) + 0.58;
+    const a = startAngle + menuT * 0.16;
+    const r = 5.75 + Math.sin(menuT * 0.22) * 0.45;
+    const h = 1.18 + Math.sin(menuT * 0.31) * 0.28;
+    const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
+    const gy = world.surface(cx, cz, sW).y;
+    camera.position.set(cx, Math.max(p.y + h, gy + 0.85), cz);
+    camera.lookAt(p.x, p.y + 0.52, p.z);
+    // Offset car cleanly into the open right 70% showcase area away from the left command panel
+    camera.translateX(view.w > 760 ? -1.18 : (view.w > 520 ? -0.65 : 0));
+    camera.fov = 44;
   }
   camera.updateProjectionMatrix();
+  // Keep showcase car lights & dynamic cavern glow alive on the menu
+  const deepDark = isDeepDark(curBiome);
+  const darkScene = deepDark || !!curBiome?.night;
+  const pulse = 0.5 + 0.5 * Math.sin(menuT * 2.4);
+  car.setCarLights?.({ braking: false, ers: true, throttle: 0.08, night: darkScene, time: menuT });
+  car.setBrakeGlow?.(0);
+  updateDynamicCarLights(darkScene, deepDark, 0, pulse > 0.55);
 }
 
-// ---------------------------------------------------------------- main loop
+// ---------------------------------------------------------------- main loop & smart 60+ FPS budgeter
 let last = performance.now();
-const perf = { acc: 0, n: 0, lowered: 0 };
-function watchPerf(dt) {
-  if (window.__noPerf || screen !== 'race' || paused) { perf.acc = 0; perf.n = 0; return; }
-  perf.acc += dt; perf.n++;
-  if (perf.acc < 5) return;
+const perf = { emaMs: 16.6, acc: 0, n: 0, goodAcc: 0, lowered: 0, tileBudget: 4 };
+function watchPerf(rawDt) {
+  const ms = Math.min(rawDt * 1000, 120);
+  perf.emaMs += (ms - perf.emaMs) * 0.08;
+  // Adaptive per-frame tile upload budget: throttle uploads smoothly when frame time rises
+  const Q = QUALITY[settings.q];
+  if (perf.emaMs > 22) perf.tileBudget = 1;
+  else if (perf.emaMs > 17.5) perf.tileBudget = Math.max(1, Math.min(2, Q.budget));
+  else perf.tileBudget = Q.budget;
+
+  if (window.__noPerf || screen === 'loading' || paused) { perf.acc = 0; perf.n = 0; perf.goodAcc = 0; return; }
+  perf.acc += rawDt; perf.n++;
+  if (perf.acc < 2.5) return;
   const fps = perf.n / perf.acc;
   perf.acc = 0; perf.n = 0;
-  if (fps < 33 && settings.q > 0 && perf.lowered < 2) {
-    applyPreset(settings.q - 1); perf.lowered++; resize(); applyQuality();
-    toast('Graphics adjusted', 'Now on ' + QUALITY[settings.q].name + ' for smoother FPS', A.stone);
+
+  if (fps < 44) {
+    perf.goodAcc = 0;
+    if (adaptiveDpr > 0.72) {
+      adaptiveDpr = Math.max(0.68, +(adaptiveDpr - 0.14).toFixed(2));
+      resize();
+    } else if (fps < 34 && settings.q > 0 && perf.lowered < 2) {
+      adaptiveDpr = 1.0;
+      applyPreset(settings.q - 1); perf.lowered++; resize(); applyQuality();
+      if (screen === 'race') toast('Graphics adjusted', 'Now on ' + QUALITY[settings.q].name + ' for smoother FPS', A.stone);
+    }
+  } else if (fps > 58 && adaptiveDpr < 1.0) {
+    perf.goodAcc += 2.5;
+    if (perf.goodAcc >= 5.0) {
+      perf.goodAcc = 0;
+      adaptiveDpr = Math.min(1.0, +(adaptiveDpr + 0.1).toFixed(2));
+      resize();
+    }
+  } else {
+    perf.goodAcc = 0;
   }
 }
 const UP = new THREE.Vector3(0, 1, 0);
@@ -2113,11 +2150,11 @@ function frame(now) {
     if (!paused) simulate(dt);
     raceCamera(dt);
     if (!paused) updateHud(dt);
-    world.update(camera.position.x, camera.position.z, Q.budget, range, Q.detail, aheadPts(Math.abs(veh.u)));
+    world.update(camera.position.x, camera.position.z, perf.tileBudget, range, Q.detail, aheadPts(Math.abs(veh.u)));
     if (settings.particles) { debris.update(paused ? 0 : dt); if (!vfx) smoke.update(paused ? 0 : dt); }
   } else if (screen !== 'loading') {
     menuCamera(dt);
-    world.update(car.root.position.x, car.root.position.z, Q.budget + 2, Math.min(range, 700), Q.detail);
+    world.update(car.root.position.x, car.root.position.z, Math.min(perf.tileBudget + 1, Q.budget + 2), Math.min(range, 700), Q.detail);
   }
   if (vfx) vfx.update(paused ? 0 : dt, camera.position.x, camera.position.y, camera.position.z);
   else if (settings.particles) weather.update(dt, camera.position.x, camera.position.y, camera.position.z);
@@ -2125,6 +2162,8 @@ function frame(now) {
   const focus = car.root.position;
   fitShadow(focus);
   sky.position.copy(camera.position);
+  const deepDark = isDeepDark(curBiome);
+  if (sunShafts) sunShafts.update(camera, sunDir, sunCol, t, !curBiome?.night && !curBiome?.underwater && !deepDark);
   cloudLayer.update(t, camera.position.x, camera.position.z);
   if (seaTop.visible) { seaTop.position.x = camera.position.x; seaTop.position.z = camera.position.z; seaTop.material.uniforms.t.value = t; fogU.uCausT.value = t; }
   // the reflection probe renders one cube face every third frame (it re-draws the world)
@@ -2132,7 +2171,7 @@ function frame(now) {
   if (window.__camHook) window.__camHook(camera, car);
   // the loading screen covers the view: skip drawing so all the time goes into building terrain
   if (screen === 'loading') return;
-  post.render(sunDir, sunCol, curBiome?.night);
+  post.render(sunDir, sunCol, curBiome?.night || deepDark);
 }
 
 // ---------------------------------------------------------------- boot
