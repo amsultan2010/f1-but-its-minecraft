@@ -1189,13 +1189,13 @@ function applyQuality() {
   if (Q.probe && !probe) { probe = new EnvProbe(renderer, psz); probe.size = psz; }
   if (!Q.probe && probe) { probe.rt.dispose(); probe = null; }
   car?.setEnv?.(getBiomeEnv()); carStudio();
-  post.ao = Q.ao; post.fx = Q.fx;
   if (Q.fx) sharedUniforms.uBump.value = Q.fx.bump;
   swapBlockMats();
   if (curBiome) {
     applyFogDensity();
     applyLightLevels();
     cloudLayer.configure(curBiome, settings.clouds);
+    rtx.applyBiome(curBiome, getQualityCfg(), mats);
   }
   debris.mesh.visible = settings.particles;
   if (vfx) {
@@ -1209,7 +1209,6 @@ function applyQuality() {
     weather.p.visible = settings.particles && weather.active();
   }
   world?.setQuality?.(Q.key, false);
-  post.setQuality?.(Q.key);
   const fpsEl = $('fpsBox');
   if (fpsEl) fpsEl.classList.toggle('hidden', !settings.fps);
 }
