@@ -18,14 +18,21 @@ self.onmessage = (e) => {
     if (m.type === 'init') {
       gen = m.gen;
       world = new World(m.biome, m.track, m.A, {});
-      if (m.opts && m.opts.voxTreeMaxS) world.voxTreeMaxS = m.opts.voxTreeMaxS;
+      applyOpts(world, m.opts);
+      return;
+    }
+    if (m.type === 'opts') {
+      if (m.gen === gen && world) applyOpts(world, m.opts);
       return;
     }
     if (m.type === 'job') {
       if (m.gen !== gen || !world) { self.postMessage({ type: 'tile', gen: m.gen, key: m.key, parts: [] }); return; }
       const parts = world.buildTileData(m.ox, m.oz, m.S);
       const tr = [];
-      for (const p of parts) for (const k of ['p', 'nm', 'uv', 'tl', 'c', 'ix']) tr.push(p.a[k].buffer);
+      for (let i = 0; i < parts.length; i++) {
+        const a = parts[i].a;
+        tr.push(a.p.buffer, a.nm.buffer, a.uv.buffer, a.tl.buffer, a.c.buffer, a.ix.buffer);
+      }
       self.postMessage({ type: 'tile', gen, key: m.key, ox: m.ox, oz: m.oz, S: m.S, parts }, tr);
     }
   } catch (err) {
