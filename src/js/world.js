@@ -409,6 +409,10 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
           totalEmissiveRadiance += texel.rgb * flame * vec3(0.35, 1.65, 1.95);
         }` : ''}
+        ${A.amethyst != null ? `if (abs(L - ${A.amethyst}.0) < 0.5) {
+          float glint = smoothstep(0.58, 0.88, max(texel.r, texel.b));
+          totalEmissiveRadiance += texel.rgb * (0.42 + glint * 1.15) * vec3(0.95, 0.42, 1.35);
+        }` : ''}
         if (uDeepDark > 0.5) {
           float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
           vec3 tx = diffuseColor.rgb;
@@ -490,6 +494,10 @@ export function makeBlockMaterial(tex, A, opts = {}) {
         ${A.soul_lantern != null ? `if (abs(L - ${A.soul_lantern}.0) < 0.5) {
           float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
           totalEmissiveRadiance += texel.rgb * flame * vec3(0.32, 1.50, 1.80);
+        }` : ''}
+        ${A.amethyst != null ? `if (abs(L - ${A.amethyst}.0) < 0.5) {
+          float glint = smoothstep(0.58, 0.88, max(texel.r, texel.b));
+          totalEmissiveRadiance += texel.rgb * (0.38 + glint * 1.0) * vec3(0.92, 0.40, 1.30);
         }` : ''}
         if (uDeepDark > 0.5) {
           float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
