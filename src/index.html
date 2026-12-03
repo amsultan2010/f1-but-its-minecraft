@@ -480,46 +480,47 @@ img,canvas.px{image-rendering:pixelated}
 .ingame.mcScreen{background:rgba(0,0,0,.68)!important}
 
 .ctrlsGrid{
-  width:100%;max-width:1560px;display:grid;grid-template-columns:1.18fr 0.82fr;gap:16px;align-items:stretch;
+  width:100%;max-width:1560px;display:grid;grid-template-columns:1.18fr 0.82fr;gap:14px;align-items:stretch;
 }
-.ctrlCol{display:flex;flex-direction:column;gap:14px;min-width:0}
-.ctrlPanel{flex:1}
+.ctrlCol{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ctrlPanel{flex:1;padding:15px 14px 12px;gap:9px}
 .keyDeck{
-  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-around;gap:16px;
-  padding:14px 12px;background:rgba(10,12,18,.84);border:2px solid #000;
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-around;gap:14px;
+  padding:11px 10px;background:rgba(10,12,18,.84);border:2px solid #000;
   box-shadow:inset 2px 2px 0 rgba(0,0,0,.78);
 }
-.keyCluster{display:flex;flex-direction:column;align-items:center;gap:6px}
-.keyClusterRow{display:flex;gap:6px;justify-content:center}
-.keyClusterLbl{font-size:13px;color:var(--mc-gray);margin-top:2px;letter-spacing:.03em}
+.keyCluster{display:flex;flex-direction:column;align-items:center;gap:5px}
+.keyClusterRow{display:flex;gap:5px;justify-content:center}
+.keyClusterLbl{font-size:12px;color:var(--mc-gray);margin-top:2px;letter-spacing:.03em}
 .keyCap{
-  display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:44px;padding:0 11px;
-  font-size:19px;color:#fff;text-shadow:2px 2px 0 #1f1f1f;
+  display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px;padding:0 10px;
+  font-size:18px;color:#fff;text-shadow:2px 2px 0 #1f1f1f;
   background:var(--btn-bg) center/48px repeat, #6b6b72;border:2px solid #000;
   box-shadow:inset 2px 2px 0 rgba(255,255,255,.44),inset -2px -4px 0 rgba(0,0,0,.58),0 3px 0 #000;
 }
-.keyCap.sm{min-width:34px;height:34px;padding:0 9px;font-size:16px}
-.keyCap.wide{min-width:136px;font-size:17px}
+.keyCap.sm{min-width:30px;height:30px;padding:0 8px;font-size:15px}
+.keyCap.wide{min-width:128px;font-size:16px}
 .keyCap.red{background-color:#9e2a25;background-blend-mode:multiply;color:#fff}
 .keyCap.gold{color:var(--mc-yellow);border-color:var(--mc-yellow)}
-.ctrlsList{display:flex;flex-direction:column;gap:7px}
+.ctrlsList{display:flex;flex-direction:column;gap:6px}
+.ctrlsList.twoCol{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .ctrlsRow{
-  display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;
-  background:rgba(12,14,20,.78);border:2px solid #000;font-size:18px;color:#ececec;text-shadow:2px 2px 0 #000;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;
+  background:rgba(12,14,20,.78);border:2px solid #000;font-size:16px;color:#ececec;text-shadow:2px 2px 0 #000;
   box-shadow:inset 1px 1px 0 rgba(255,255,255,.08),inset -1px -1px 0 rgba(0,0,0,.55);
 }
-.ctrlsKeys{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ctrlsKeys{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end}
 .padGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .padTile{
-  display:flex;align-items:center;gap:10px;padding:10px;
+  display:flex;align-items:center;gap:10px;padding:9px 10px;
   background:rgba(12,14,20,.82);border:2px solid #000;
   box-shadow:inset 2px 2px 0 rgba(0,0,0,.65);
 }
 .padTile b{display:block;font-size:17px;font-weight:400;color:#fff}
 .padTile span{display:block;font-size:13px;color:var(--mc-gray)}
 .ctrlCredits{
-  margin-top:auto;padding:10px 12px;background:rgba(10,12,16,.76);border:2px solid #000;
-  font-size:14px;line-height:1.4;color:#a8a8b2;
+  margin-top:auto;padding:8px 10px;background:rgba(10,12,16,.76);border:2px solid #000;
+  font-size:13px;line-height:1.35;color:#a8a8b2;
 }
 
 /* ---------- Loading (Classic Minecraft Dirt Loading) ---------- */
@@ -981,11 +982,11 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
             <span class="keyClusterLbl">HARD BRAKE</span>
           </div>
         </div>
-        <div class="ctrlsList">
+        <div class="ctrlsList twoCol">
           <div class="ctrlsRow"><span>Throttle</span><span class="ctrlsKeys"><span class="keyCap sm gold">W</span><span class="keyCap sm gold">&uarr;</span></span></div>
-          <div class="ctrlsRow"><span>Brake / Reverse</span><span class="ctrlsKeys"><span class="keyCap sm red">S</span><span class="keyCap sm red">&darr;</span><span class="keyCap sm red">Space</span></span></div>
-          <div class="ctrlsRow"><span>Steer Left / Right</span><span class="ctrlsKeys"><span class="keyCap sm">A</span><span class="keyCap sm">D</span><span class="keyCap sm">&larr;</span><span class="keyCap sm">&rarr;</span></span></div>
-          <div class="ctrlsRow"><span>DRS / Active Aero</span><span class="ctrlsKeys"><span class="keyCap sm gold">E</span></span></div>
+          <div class="ctrlsRow"><span>Brake / Rev</span><span class="ctrlsKeys"><span class="keyCap sm red">S</span><span class="keyCap sm red">&darr;</span><span class="keyCap sm red">Space</span></span></div>
+          <div class="ctrlsRow"><span>Steer</span><span class="ctrlsKeys"><span class="keyCap sm">A</span><span class="keyCap sm">D</span><span class="keyCap sm">&larr;</span><span class="keyCap sm">&rarr;</span></span></div>
+          <div class="ctrlsRow"><span>DRS / Aero</span><span class="ctrlsKeys"><span class="keyCap sm gold">E</span></span></div>
         </div>
       </div>
       <div class="ctrlPanel">
@@ -993,11 +994,11 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
           <h4>Camera &amp; Race</h4>
           <span class="optPillTag">SHORTCUTS</span>
         </div>
-        <div class="ctrlsList">
-          <div class="ctrlsRow"><span>Cycle Camera (5 Views)</span><span class="ctrlsKeys"><span class="keyCap sm">C</span></span></div>
-          <div class="ctrlsRow"><span>Orbit Chase Camera</span><span class="ctrlsKeys"><span class="keyCap sm">Right-Drag</span></span></div>
-          <div class="ctrlsRow"><span>Reset Car to Track</span><span class="ctrlsKeys"><span class="keyCap sm">R</span></span></div>
-          <div class="ctrlsRow"><span>Mute Audio / Pause Menu</span><span class="ctrlsKeys"><span class="keyCap sm">M</span><span class="keyCap sm">Esc</span><span class="keyCap sm">P</span></span></div>
+        <div class="ctrlsList twoCol">
+          <div class="ctrlsRow"><span>Cycle Camera</span><span class="ctrlsKeys"><span class="keyCap sm">C</span></span></div>
+          <div class="ctrlsRow"><span>Orbit Chase</span><span class="ctrlsKeys"><span class="keyCap sm">Right-Drag</span></span></div>
+          <div class="ctrlsRow"><span>Reset Track</span><span class="ctrlsKeys"><span class="keyCap sm">R</span></span></div>
+          <div class="ctrlsRow"><span>Mute / Pause</span><span class="ctrlsKeys"><span class="keyCap sm">M</span><span class="keyCap sm">Esc</span><span class="keyCap sm">P</span></span></div>
         </div>
       </div>
     </div>
