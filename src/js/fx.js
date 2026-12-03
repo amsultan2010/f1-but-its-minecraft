@@ -471,9 +471,13 @@ const BIOME_GRADE_MOODS = {
   peaks:      { sh: [0.87, 0.95, 1.11], hi: [1.05, 1.02, 0.97], sat: 1.12, bloom: 0.94, thresh: 1.18, contrast: 1.18 },
   mexico:     { sh: [0.87, 0.95, 1.11], hi: [1.05, 1.02, 0.97], sat: 1.12, bloom: 0.94, thresh: 1.18, contrast: 1.18 },
   arctic:     { sh: [0.87, 0.95, 1.12], hi: [1.07, 1.01, 0.96], sat: 1.11, bloom: 0.92, thresh: 1.18, contrast: 1.17 },
-  ocean:      { sh: [0.85, 0.98, 1.08], hi: [0.97, 1.04, 1.05], sat: 1.13, bloom: 1.08, thresh: 1.10, contrast: 1.16 },
-  nether:     { sh: [1.05, 0.89, 0.87], hi: [1.12, 0.96, 0.86], sat: 1.16, bloom: 1.18, thresh: 1.02, contrast: 1.20 },
-  deepdark:   { sh: [0.82, 0.96, 1.07], hi: [0.94, 1.07, 1.11], sat: 1.15, bloom: 1.30, thresh: 1.00, contrast: 1.14 },
+  ocean:      { sh: [0.84, 0.99, 1.10], hi: [0.98, 1.05, 1.06], sat: 1.16, bloom: 1.14, thresh: 1.04, contrast: 1.18 },
+  miami:      { sh: [0.84, 0.99, 1.10], hi: [0.98, 1.05, 1.06], sat: 1.16, bloom: 1.14, thresh: 1.04, contrast: 1.18 },
+  nether:     { sh: [1.06, 0.88, 0.86], hi: [1.14, 0.96, 0.84], sat: 1.18, bloom: 1.24, thresh: 0.96, contrast: 1.22 },
+  vegas:      { sh: [1.06, 0.88, 0.86], hi: [1.14, 0.96, 0.84], sat: 1.18, bloom: 1.24, thresh: 0.96, contrast: 1.22 },
+  // Jeddah Dripstone + Deep Dark + Lush Caves + Amethyst Geode (inspired by warm amber/violet/emerald cave contrast)
+  deepdark:   { sh: [0.84, 0.94, 1.08], hi: [1.06, 1.02, 1.04], sat: 1.18, bloom: 1.34, thresh: 0.94, contrast: 1.18 },
+  jeddah:     { sh: [0.84, 0.94, 1.08], hi: [1.06, 1.02, 1.04], sat: 1.18, bloom: 1.34, thresh: 0.94, contrast: 1.18 },
 };
 
 export class Post {
