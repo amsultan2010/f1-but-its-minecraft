@@ -1742,7 +1742,14 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys.add(e.code); if (e.key) keys.add('K:' + e.key.toLowerCase());
   audio.resume();
-  if (screen !== 'race') { if (e.code === 'Escape' && screen !== 'title' && screen !== 'loading') showScreen('title'); return; }
+  if (screen !== 'race') {
+    if (e.code === 'Escape' && screen !== 'title' && screen !== 'loading') { showScreen('title'); return; }
+    if (screen === 'title' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+      stepBiome(e.code === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    return;
+  }
   // in race: Esc opens the menu; inside the menu it steps back (options -> menu -> race)
   if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); if (overlay === 'options') closeOptions(); else togglePause(); return; }
   if (paused) return;
