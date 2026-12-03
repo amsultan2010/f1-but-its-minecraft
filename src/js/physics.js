@@ -375,15 +375,16 @@ export class Vehicle {
     // ---- auto gearbox (crisp F1 7/8-speed close-ratio upshifts & rapid braking downshifts)
     if (this.gear > 0 && this.shiftT <= 0) {
       const rpmNow = Math.abs(this.wr * this.ratios[this.gear - 1] * RAD_TO_RPM);
-      if (this.gear < this.nG && rpmNow > P.rpmMax * 0.985 && thr > 0.2 && locked) this.shift(1);
-      else if (this.gear > 1) {
+      if (this.sinceShift > 0.11 && this.gear < this.nG && rpmNow > P.rpmMax * 0.985 && thr > 0.2 && locked) {
+        this.shift(1);
+      } else if (this.gear > 1 && this.sinceShift > (brk > 0.15 ? 0.085 : 0.12)) {
         const rpmLow = Math.abs(this.u / this.Rr * this.ratios[this.gear - 2] * RAD_TO_RPM);
-        const wantRpm = brk > 0.1 ? P.rpmMax * 0.9 : P.rpmMax * 0.72;
-        if (rpmLow < wantRpm && rpmNow < P.rpmMax * 0.8) this.shift(-1);
+        const wantRpm = brk > 0.12 ? P.rpmMax * 0.91 : P.rpmMax * 0.74;
+        if (rpmLow < wantRpm && rpmNow < P.rpmMax * 0.82) this.shift(-1);
       }
     }
 
-    // ---- read-only telemetry (wheels, brakes, chassis pitch/roll, HUD/VFX/audio)
+    // ---- read-only telemetry (wheels, brakes, chassis pitch/roll, slipAngle, yawRate, HUD/VFX/audio)
     const wO = this.wheelOmega, wA = this.wheelAngle;
     wO.fl = W[0].w; wO.fr = W[1].w; wO.rl = W[2].w; wO.rr = W[3].w;
     wO.front = this.wf; wO.rear = this.wr;
@@ -395,12 +396,12 @@ export class Vehicle {
     }
 
     // Carbon-ceramic brake disc thermal model (0..1): rapid heat soak under heavy braking, airflow + radiative cooling
-    const pScale = 1 / Math.max(1, P.brakeTq * 115);
+    const pScale = 1 / Math.max(1, P.brakeTq * 110);
     const pwrF = (bWheel[0] * Math.abs(W[0].w) + bWheel[1] * Math.abs(W[1].w)) * pScale;
     const pwrR = (bWheel[2] * Math.abs(W[2].w) + bWheel[3] * Math.abs(W[3].w)) * pScale;
     const coolK = 0.14 + 0.0082 * uAbs;
-    this.brakeTempF = clamp(this.brakeTempF + (pwrF * 1.45 - this.brakeTempF * (coolK + 0.24 * this.brakeTempF)) * dt, 0, 1);
-    this.brakeTempR = clamp(this.brakeTempR + (pwrR * 1.35 - this.brakeTempR * (coolK + 0.24 * this.brakeTempR)) * dt, 0, 1);
+    this.brakeTempF = clamp(this.brakeTempF + (pwrF * 1.48 - this.brakeTempF * (coolK + 0.24 * this.brakeTempF)) * dt, 0, 1);
+    this.brakeTempR = clamp(this.brakeTempR + (pwrR * 1.38 - this.brakeTempR * (coolK + 0.24 * this.brakeTempR)) * dt, 0, 1);
     this.brakeTemp = Math.max(this.brakeTempF, this.brakeTempR * 0.92);
 
     // Suspension chassis dynamics: damped spring for pitch (squat > 0, brake dive < 0) and roll (lateral lean)
