@@ -397,6 +397,12 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
   let viewH = Math.max(1, (window.innerHeight || 720) | 0);
   let basePr = Math.min(window.devicePixelRatio || 1, 2);
 
+  // Discovered water material (auto-upgraded to shimmering RTX water, throttled scan for zero overhead)
+  let waterMat = null;
+  let waterScanPending = true;
+  let waterScanTicks = 0;
+  let waterScanAttempts = 0;
+
   // Shadow cadence state
   let shadowFrameCounter = 0;
   let shadowEvery = 1;
@@ -414,6 +420,43 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
   let adaptLevel = 0;
   let appliedPr = -1;
 
+  function findAndUpgradeWater(explicitWater) {
+    if (explicitWater && explicitWater.isShaderMaterial) {
+      waterMat = upgradeWaterMaterial(explicitWater);
+      waterScanPending = false;
+      syncWaterBiome();
+      return;
+    }
+    if (waterMat && waterMat.userData?._rtxWater) return;
+    scene.traverse((obj) => {
+      if (waterMat || !obj.isMesh || !obj.material) return;
+      const m = obj.material;
+      if (m.isShaderMaterial && m.uniforms && m.uniforms.zen && m.uniforms.deep && m.uniforms.uTime) {
+        waterMat = upgradeWaterMaterial(m);
+      }
+    });
+    if (waterMat) {
+      waterScanPending = false;
+      syncWaterBiome();
+    }
+  }
+
+  function syncWaterBiome() {
+    if (!waterMat || !waterMat.uniforms || !curBiome) return;
+    const u = waterMat.uniforms;
+    const p = curProfile;
+    if (u.zen) u.zen.value.setHex(isDeepDark ? 0x050e16 : (curBiome.zenith ?? 0x246ad6));
+    if (u.hor) u.hor.value.setHex(isDeepDark ? 0x0b222c : (curBiome.horizon ?? 0xd0e4f6));
+    if (u.sunDir) u.sunDir.value.copy(curSunDir);
+    if (u.sunCol) u.sunCol.value.copy(curSunCol);
+    if (u.deep) u.deep.value.setHex(p.waterDeep);
+    if (u.uWaterShallow) u.uWaterShallow.value.setHex(p.waterShallow);
+    if (u.uWaterClarity) u.uWaterClarity.value = p.waterClarity;
+    if (u.uWaterCave) u.uWaterCave.value = p.waterCave;
+    if (u.uWaterGlow) u.uWaterGlow.value = p.waterGlow;
+    if (u.cover) u.cover.value = isDeepDark ? 0 : (curBiome.clouds ?? 0.35);
+  }
+
   function render(sceneArg, cameraArg) {
     renderer.render(sceneArg || scene, cameraArg || camera);
   }
@@ -426,5 +469,6 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     render,
     dispose,
     post,
+    upgradeWater: (m) => findAndUpgradeWater(m),
   };
 }
