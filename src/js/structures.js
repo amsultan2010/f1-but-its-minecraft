@@ -24,9 +24,9 @@ const SPAWN_CHANCE = {
 
 const MAJOR_STRUCTS = new Set([
   'pyramid', 'temple', 'monument', 'lighthouse', 'windmill', 'lavaspire',
-  'obsidian_spire', 'nether_fortress_arch', 'ancient_portal', 'glacial_ridge',
+  'obsidian_spire', 'nether_fortress_arch', 'ancient_portal', 'ancient_viaduct', 'glacial_ridge',
   'iceberg', 'hoodoo', 'mesa_arch', 'torii_shrine', 'waterfall_cliff',
-  'lush_waterfall', 'dripstone_cluster', 'amethyst_geode', 'shroom_grove',
+  'lush_waterfall', 'dripstone_cluster', 'magma_fissure', 'amethyst_geode', 'shroom_grove',
   'coral_arch', 'prismarine_arch', 'sandstone_arch', 'ice_arch', 'ice_spire_cluster',
   'rock_spire', 'sea_stack', 'sailboat', 'bridge',
   'plains_cottage', 'woodland_tower', 'taiga_cabin', 'cherry_pagoda',
@@ -99,10 +99,19 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     case 'ancient_portal': {
       const brickT = A.deepslate_bricks ?? A.obsidian, soulT = A.soul_lantern ?? A.blue_ice;
-      box(-11.5, -2, -2.5, -8.5, 19, 2.5, brickT);
-      box(8.5, -2, -2.5, 11.5, 19, 2.5, brickT);
-      box(-12, 17, -2.5, 12, 22, 2.5, brickT);
-      box(-3, 18, -2.8, 3, 20, 2.8, soulT);
+      box(-12, -2, -2.5, -8.5, 21, 2.5, brickT);
+      box(8.5, -2, -2.5, 12, 21, 2.5, brickT);
+      box(-13, 18, -2.5, 13, 24, 2.5, brickT);
+      box(-3.5, 20, -2.8, 3.5, 22, 2.8, soulT);
+      return true;
+    }
+    case 'ancient_viaduct': {
+      const brickT = A.deepslate_bricks ?? A.obsidian, soulT = A.soul_lantern ?? A.blue_ice;
+      box(-11.5, -4, -2, -8.5, 21, 2, brickT);
+      box(-1.5, -4, -2, 1.5, 13, 2, brickT);
+      box(8.5, -4, -2, 11.5, 13, 2, brickT);
+      box(-13, 11, -2.2, 13, 14, 2.2, brickT);
+      box(-11, 14, -1, -9, 16, 1, soulT);
       return true;
     }
     case 'torii_shrine':
@@ -149,13 +158,23 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     }
     case 'dripstone_cluster': {
       const dripT = A.dripstone ?? A.tc_brown;
-      box(-5, -2, -5, 5, 6, 5, dripT);
-      box(-2.5, 6, -2.5, 2.5, 16, 2.5, dripT);
+      box(-6, -2, -6, 6, 7, 6, dripT);
+      box(-3, 7, -3, 3, 20, 3, dripT);
+      box(-1.5, 20, -1.5, 1.5, 30, 1.5, dripT);
+      return true;
+    }
+    case 'magma_fissure': {
+      const dripT = A.dripstone ?? A.tc_brown, deepT = A.deepslate ?? A.basalt;
+      box(-8, -1, -3, 8, 2, 3, deepT);
+      box(-2, 0, -4, 2, 19, -2.5, A.lava);
+      box(-5, 0, -4, -3, 14, -2, dripT);
+      box(3, 0, -4, 5, 14, -2, dripT);
       return true;
     }
     case 'amethyst_geode':
-      box(-6, -1, -6, 6, 11, 6, A.deepslate ?? A.basalt);
-      box(-4, 1, -4, 4, 9, 4, A.amethyst ?? A.coral_purple);
+      box(-7.5, -1, -7.5, 7.5, 13, 7.5, A.basalt);
+      box(-5.5, 1, -5.5, 5.5, 11, 5.5, A.calcite ?? A.tc_white);
+      box(-4, 2, -4, 4, 10, 4, A.amethyst ?? A.coral_purple);
       return true;
     case 'shroom_grove':
       box(-1, 0, -1, 1, 7, 1, A.mush_stem);
@@ -259,15 +278,18 @@ export function pickStructure(world, gx, gz) {
         : (r < 0.34 ? 'ice_spire_cluster' : r < 0.58 ? 'ice_arch' : r < 0.80 ? 'igloo' : 'iceberg');
       break;
     case 'deepdark': {
-      const zone = typeof world.caveZone === 'function' ? world.caveZone(c.s) : (r < 0.34 ? 'deepdark' : r < 0.67 ? 'dripstone' : 'lush');
-      if (zone === 'deepdark') type = r < 0.48 ? 'ancient_portal' : r < 0.84 ? 'sculk_shrine' : 'amethyst_geode';
-      else if (zone === 'dripstone') type = r < 0.62 ? 'dripstone_cluster' : r < 0.86 ? 'magma_fissure' : 'amethyst_geode';
-      else type = r < 0.44 ? 'lush_waterfall' : r < 0.80 ? 'amethyst_geode' : 'dripstone_cluster';
+      const sub = typeof world.caveSubZone === 'function' ? world.caveSubZone(c.s) : (typeof world.caveZone === 'function' ? world.caveZone(c.s) : 'ancient_city');
+      if (sub === 'ancient_city') type = r < 0.44 ? 'ancient_portal' : r < 0.78 ? 'ancient_viaduct' : 'sculk_shrine';
+      else if (sub === 'ancient_viaducts') type = r < 0.56 ? 'ancient_viaduct' : r < 0.84 ? 'ancient_portal' : 'sculk_shrine';
+      else if (sub === 'dripstone_cathedral') type = r < 0.78 ? 'dripstone_cluster' : 'magma_fissure';
+      else if (sub === 'lava_dripstone') type = r < 0.54 ? 'magma_fissure' : 'dripstone_cluster';
+      else if (sub === 'amethyst_geode') type = r < 0.78 ? 'amethyst_geode' : 'dripstone_cluster';
+      else type = r < 0.72 ? 'lush_waterfall' : 'dripstone_cluster';
       break;
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower' || type === 'cherry_pagoda' || type === 'mineshaft_portal' || type === 'ruined_portal') && c.d < 36) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'ancient_viaduct' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower' || type === 'cherry_pagoda' || type === 'mineshaft_portal' || type === 'ruined_portal') && c.d < 36) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
