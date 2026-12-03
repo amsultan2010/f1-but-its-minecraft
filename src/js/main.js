@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { fogU, fogPatch, skyU, makeSky, Post, EnvProbe } from './fx.js';
+import * as fx from './fx.js';
+const { fogU, fogPatch, skyU, Post, EnvProbe } = fx;
 import { ERAS, ERA_ORDER, PHYS, BIOMES, BIOME_ORDER, TRACK_WIDTH, SPLASHES } from './data.js';
 import { World, makeBlockTexture, makeBlockMaterial, makePbrTexture, makePbrBlockMaterial, makeWaterMaterial, sharedUniforms } from './world.js';
-import { buildCar, carLightU } from './car2.js';
+import * as car2 from './car2.js';
+const { buildCar, carLightU } = car2;
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Vehicle } from './physics.js';
 import { Audio } from './audio.js';
@@ -27,14 +29,34 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 const isPhone = isTouch && Math.min(window.screen.width, window.screen.height) < 820;
 const DPR = window.devicePixelRatio || 1;
 const QUALITY = [
-  // tuned for frame rate: no supersampling on desktop screens, sharp but not oversized on phones
-  { name: 'Fast', pr: isTouch ? Math.min(DPR, 1.5) : 1, range: isPhone ? 340 : 440, detail: 0.75, shadow: 1024, budget: 4, probe: false, pbr: false, ao: false, vox: 1, msaa: 0, fx: null },
-  { name: 'Fancy', pr: isTouch ? Math.min(DPR, 1.75) : DPR >= 1.75 ? 1.5 : 1, range: 480, detail: 0.9, shadow: 2048, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: 2, fx: { bloom: 0.2, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.7, env: 0.5 } },
-  { name: 'RTX', pr: isTouch ? Math.min(DPR, 2) : DPR >= 1.75 ? 1.75 : 1.2, range: 540, detail: 1.0, shadow: 2048, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: 4, fx: { bloom: 0.25, rays: 0.42, sharp: 0.35, aoAmt: 0.85, bump: 0.85, env: 0.6 } },
+  // Low: ultra-fast direct render, no post-processing, lightweight shadows
+  { key: 'low', name: 'Low', pr: isTouch ? Math.min(DPR, 1.1) : 1, range: isPhone ? 260 : 300, detail: 0.7, shadow: 1, clouds: false, particles: false, dist: 0, resScale: 1, budget: 3, probe: false, pbr: false, ao: false, vox: 1, msaa: 0, postQ: 0, fx: null },
+  // Medium: Vibrant Minecraft Shaders direct render (60-120fps on laptops/integrated GPUs)
+  { key: 'medium', name: 'Medium', pr: isTouch ? Math.min(DPR, 1.5) : Math.min(DPR, 1.25), range: 420, detail: 0.85, shadow: 2, clouds: true, particles: true, dist: 1, resScale: 2, budget: 4, probe: false, pbr: true, ao: false, vox: 1, msaa: 0, postQ: 0, fx: { bloom: 0, rays: 0, sharp: 0, aoAmt: 0, bump: 0.65, env: 0.52 } },
+  // High: full Vibrant Shaders + bloom + sun god rays + crisp 2048 shadows
+  { key: 'high', name: 'High', pr: isTouch ? Math.min(DPR, 1.75) : DPR >= 1.75 ? 1.5 : 1, range: 520, detail: 0.92, shadow: 3, clouds: true, particles: true, dist: 2, resScale: 2, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: 2, postQ: 1, fx: { bloom: 0.22, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.75, env: 0.56 } },
+  // Ultra: max draw distance, SSAO + bloom + god rays + high-detail voxel trees
+  { key: 'ultra', name: 'Ultra', pr: isTouch ? Math.min(DPR, 2) : DPR >= 1.75 ? 1.75 : 1.25, range: 640, detail: 1.0, shadow: 3, clouds: true, particles: true, dist: 3, resScale: 3, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: 4, postQ: 2, fx: { bloom: 0.26, rays: 0.42, sharp: 0.34, aoAmt: 0.85, bump: 0.85, env: 0.62 } },
 ];
+const SHADOW_SIZES = [0, 512, 1024, 2048];
+const SHADOW_LABELS = ['Off', 'Low', 'Medium', 'High'];
+const DIST_RANGES = [280, 420, 520, 640];
+const DIST_LABELS = ['Near', 'Normal', 'Far', 'Ultra'];
+const RES_SCALES = [0.5, 0.75, 1.0, Math.min(DPR, 2)];
+const RES_LABELS = ['50%', '75%', '100%', 'Native'];
+
+const defaultQ = isTouch ? 0 : 2;
+const savedQ = clamp(store.get('q4', defaultQ), 0, QUALITY.length - 1);
 const settings = {
   tc: store.get('tc', 1), abs: store.get('abs', true), steer: store.get('steer', true),
-  cam: Math.min(store.get('cam', 0), 5), walls: store.get('walls', true), vol: store.get('vol', 0.8), line: store.get('line', true), q: store.get('q3', isTouch ? 0 : 1), sound: store.get('sound', true), units: store.get('units', 'kmh'),
+  cam: Math.min(store.get('cam', 0), 5), walls: store.get('walls', true), vol: store.get('vol', 0.8),
+  line: store.get('line', true), q: savedQ, sound: store.get('sound', true), units: store.get('units', 'kmh'),
+  shadows: clamp(store.get('shadows', QUALITY[savedQ].shadow), 0, 3),
+  clouds: store.get('clouds', QUALITY[savedQ].clouds),
+  particles: store.get('particles', QUALITY[savedQ].particles),
+  dist: clamp(store.get('dist', QUALITY[savedQ].dist), 0, 3),
+  resScale: clamp(store.get('resScale', QUALITY[savedQ].resScale), 0, 3),
+  fps: store.get('fps', false),
 };
 
 // ---------------------------------------------------------------- renderer
