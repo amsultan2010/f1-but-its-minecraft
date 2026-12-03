@@ -1149,15 +1149,22 @@ export class World {
     if (s2 < -0.5) return 'basalt';
     return 'rack';
   }
-  // Jeddah Deep Dark: seamlessly alternate ~320 m sectors between Deep Dark Ancient City & Lush/Dripstone Caves
-  isAncientSector(s) {
-    if (this.st !== 'deepdark') return false;
+  // Jeddah 3-biome mega-cavern: seamless cycling through 'deepdark' (Ancient City + sculk),
+  // 'dripstone' (pointed stalactites, towering stalagmites & full columns), and 'lush'
+  // (moss terraces, hanging amber glow-berries, turquoise waterfalls & purple amethyst geodes).
+  // Opening straight frames the grid in Deep Dark and immediately opens into Dripstone + Lush ahead!
+  caveZone(s) {
+    if (this.st !== 'deepdark') return 'deepdark';
     const N = this.track ? this.track.N : 6000;
     const ss = ((s % N) + N) % N;
-    // Start/finish straight (0..380 & N-260..N) and alternating ~320m bands are Ancient City
-    if (ss < 360 || ss > N - 260) return true;
-    const wave = Math.sin((ss / 310) * Math.PI);
-    return wave >= 0;
+    if (ss >= N - 220 || ss < 48) return 'deepdark';
+    if (ss < 170) return 'dripstone';
+    if (ss < 340) return 'lush';
+    const idx = Math.floor(((ss - 340) / 380)) % 3;
+    return idx === 0 ? 'deepdark' : idx === 1 ? 'dripstone' : 'lush';
+  }
+  isAncientSector(s) {
+    return this.st === 'deepdark' && this.caveZone(s) === 'deepdark';
   }
 
   // ---- raw terrain (absolute block height). d = distance to track centreline
