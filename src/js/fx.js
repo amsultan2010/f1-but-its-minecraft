@@ -999,6 +999,7 @@ const WEATHER_PRESETS = {
   fireflies: { colA: [0.86, 1.0,  0.38], colB: [0.52, 0.92, 0.30], size: 9,  fall: -0.15,windX: 0.35,windZ: 0.25, sway: 1.4,  opacity: 0.85, shape: 0, glow: 1.0 },
   leaves:    { colA: [0.46, 0.74, 0.28], colB: [0.76, 0.68, 0.24], size: 11, fall: 0.95, windX: 1.0, windZ: 0.5,  sway: 1.5,  opacity: 0.85, shape: 1, glow: 0.0 },
   mist:      { colA: [0.84, 0.91, 0.96], colB: [0.72, 0.82, 0.90], size: 9,  fall: 4.2,  windX: 1.5, windZ: 0.4,  sway: 0.3,  opacity: 0.42, shape: 3, glow: 0.0 },
+  sculk:     { colA: [0.06, 0.96, 0.92], colB: [0.16, 0.62, 1.0],  size: 11, fall: -0.36,windX: 0.25,windZ: 0.18, sway: 1.25, opacity: 0.94, shape: 0, glow: 1.2 },
 };
 
 const BIOME_TO_WEATHER = {
@@ -1010,6 +1011,7 @@ const BIOME_TO_WEATHER = {
   monza: 'fireflies', darkforest: 'fireflies', jungle: 'fireflies',
   forest: 'leaves', meadow: 'leaves',
   spa: 'mist', taiga: 'mist', plains: 'mist', coast: 'mist', shore: 'mist',
+  jeddah: 'sculk', deepdark: 'sculk', cave: 'sculk',
 };
 
 export class BiomeWeather {
@@ -1097,11 +1099,19 @@ export class BiomeWeather {
             // Drifting cherry petal / forest leaf pixel diamond
             if (abs(p.x) + abs(p.y) * 1.25 > 0.48) discard;
           } else {
-            // Crisp Minecraft square particle
-            if (max(abs(p.x), abs(p.y)) > 0.44) discard;
+            // Crisp Minecraft square particle (+ soft emissive halo when glowing)
+            float sq = max(abs(p.x), abs(p.y));
+            if (uGlow > 0.5) {
+              float core = 1.0 - smoothstep(0.18, 0.28, sq);
+              float halo = exp(-length(p) * 5.2) * 0.72;
+              a = clamp(core + halo, 0.0, 1.0);
+              if (a < 0.03) discard;
+            } else if (sq > 0.44) {
+              discard;
+            }
           }
           vec3 col = mix(uColA, uColB, vSeed);
-          col *= (1.0 + uGlow * 0.75);
+          col *= (1.0 + uGlow * 0.95);
           gl_FragColor = vec4(col, a * uOpacity * vFade);
         }`,
     });
