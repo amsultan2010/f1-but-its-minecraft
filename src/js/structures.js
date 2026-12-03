@@ -69,21 +69,21 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.36 ? 'torii_shrine' : r < 0.64 ? 'cherry_pond' : r < 0.84 ? 'waterfall_cliff' : 'mossy_arch';
       break;
     case 'meadow':
-      type = c.fluid ? null : r < 0.32 ? 'windmill' : r < 0.60 ? 'stone_ruin' : r < 0.82 ? 'mossy_arch' : 'boulder';
+      type = c.fluid ? null : r < 0.34 ? 'windmill' : r < 0.58 ? 'waterfall_cliff' : r < 0.80 ? 'stone_ruin' : 'mossy_arch';
       break;
     case 'plains':
-      type = c.fluid ? null : r < 0.38 ? 'windmill' : r < 0.66 ? 'stone_ruin' : r < 0.86 ? 'fallen_giant' : 'boulder';
+      type = c.fluid ? null : r < 0.40 ? 'windmill' : r < 0.68 ? 'stone_ruin' : r < 0.88 ? 'fallen_giant' : 'boulder';
       break;
     case 'peaks':
-      type = c.fluid ? null : r < 0.42 ? 'glacial_ridge' : r < 0.72 ? 'rock_spire' : r < 0.92 ? 'ice_arch' : 'boulder';
+      type = c.fluid ? null : r < 0.32 ? 'glacial_ridge' : r < 0.58 ? 'ice_spire_cluster' : r < 0.78 ? 'waterfall_cliff' : r < 0.92 ? 'ice_arch' : 'rock_spire';
       break;
     case 'badlands':
-      type = c.fluid ? null : r < 0.42 ? 'hoodoo' : r < 0.72 ? 'mesa_arch' : r < 0.88 ? 'fossil' : 'boulder';
+      type = c.fluid ? null : r < 0.44 ? 'hoodoo' : r < 0.76 ? 'mesa_arch' : r < 0.90 ? 'fossil' : 'boulder';
       break;
     case 'arctic':
       type = c.top === A.ice
-        ? (r < 0.52 ? 'iceberg' : r < 0.88 ? 'ice_arch' : null)
-        : (r < 0.34 ? 'ice_arch' : r < 0.58 ? 'iceberg' : r < 0.84 ? 'igloo' : 'boulder');
+        ? (r < 0.42 ? 'ice_spire_cluster' : r < 0.72 ? 'iceberg' : 'ice_arch')
+        : (r < 0.34 ? 'ice_spire_cluster' : r < 0.58 ? 'ice_arch' : r < 0.80 ? 'igloo' : 'iceberg');
       break;
     case 'deepdark': {
       const ancient = typeof world.isAncientSector === 'function' ? world.isAncientSector(c.s) : (r < 0.5);
