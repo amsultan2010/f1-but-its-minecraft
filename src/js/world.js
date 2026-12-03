@@ -2758,7 +2758,9 @@ export class World {
     const { hg, top, sideTop, sub, deep, fl, sm, band, dd, ch, fmask, tmask } = bufs;
     let anySmooth = false;
     const halfS = S > 1 ? (S >> 1) : 0;
+    const qS = S >= 4 ? (S >> 2) : 0;
     const roadClearR = this.hw + S * 0.85 + 1.4;
+    const peakThresh = this.B.base + 12;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
       const sx = ox + (i - 1) * S + halfS, sz = oz + (j - 1) * S + halfS;
       const c = this.column(sx, sz);
@@ -2769,6 +2771,18 @@ export class World {
       if (S >= 2 && !c.smooth && c.d < roadClearR) {
         const q = this.track.near(sx + 0.5, sz + 0.5, false);
         if (q.d < roadClearR && chVal > q.h - 0.18) chVal = Math.min(chVal, q.h - 0.18);
+      } else if (S >= 4 && !c.smooth && !c.fluid && c.d > roadClearR + 10 && chVal > peakThresh) {
+        // Peak-preserving mountain ridge sampling: prevents tall cliffs, peaks, mesas & karst spires from shrinking/popping at range!
+        const h1 = this.terrainRaw(sx + qS, sz + qS, c.d);
+        const h2 = this.terrainRaw(sx - qS, sz + qS, c.d);
+        const hMax = h1 > h2 ? (h1 > chVal ? h1 : chVal) : (h2 > chVal ? h2 : chVal);
+        if (hMax > chVal + 1.2) {
+          chVal = Math.round(chVal * 0.35 + hMax * 0.65);
+          // Preserve crisp alpine snowline on raised peaks
+          if ((this.st === 'peaks' && chVal > this.B.base + 55) || (this.st === 'taiga' && chVal > this.B.base + 95) || ((this.st === 'cherry' || this.st === 'meadow') && chVal > this.B.base + 110)) {
+            cTop = A.snow; cSide = A.snow_side;
+          }
+        }
       }
       hg[k] = chVal; top[k] = cTop; sideTop[k] = cSide; sub[k] = cSub; deep[k] = c.deep;
       fl[k] = c.fluid; sm[k] = c.smooth; band[k] = c.band; dd[k] = c.d;
