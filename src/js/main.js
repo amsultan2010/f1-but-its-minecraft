@@ -2288,22 +2288,47 @@ function raceCamera(dt) {
     );
     camera.up.set(Math.sin(camState.rollLag), Math.cos(camState.rollLag), 0);
     camera.lookAt(camState.look);
-    const targetFov = (cm === 0 ? 57 : 55) + Math.min(19, spdNorm * spdNorm * 15 + spdNorm * 5) + fovKick;
-    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.2));
+    // Pro Chase: 60° idle -> 75° at 330 km/h | Far Chase: 56° -> 68°
+    const baseFov = isFar ? 56 : 60;
+    const spdFov = (isFar ? 12 : 15) * Math.pow(clamp(spdNorm, 0, 1), 1.3);
+    const targetFov = baseFov + spdFov + fovKick;
+    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.6));
   } else {
-    // Onboard cameras: T-cam (2), Cockpit (3), Nose (4), Rear wing (5)
-    const p = onboardPos(car)[cm - 2];
-    camera.position.set(p[0], p[1] - camState.dive * 0.025, p[2] + camState.dive * 0.04 - camState.shiftKick * 0.02).applyMatrix4(car.chassis.matrixWorld);
-    const apexLead = (cm === 2 || cm === 3) ? camState.apex * 2.5 : 0;
-    tmpV.set(p[0] - apexLead, p[1] - 0.06 - camState.dive * 0.18, p[2] + 10).applyMatrix4(car.chassis.matrixWorld);
-    camera.up.set(0, 1, 0).applyQuaternion(car.root.quaternion);
+    // Onboard cameras: 1 = TV Pod (T-Cam), 2 = Cockpit / Halo, 3 = Nose
+    const idx = clamp(cm - 1, 0, 2);
+    const p = onboardPos(car)[idx];
+    const isTcam = idx === 0, isCockpit = idx === 1;
+    // Lateral-G head lean into corners + brake dive + upshift jolt
+    const leanX = (isTcam ? 0.55 : isCockpit ? 0.85 : 0.15) * camState.headLean;
+    camera.position.set(
+      p[0] - leanX + shX * (isCockpit ? 0.012 : 0.008),
+      p[1] - camState.dive * (isTcam ? 0.032 : 0.024) + shY * (isCockpit ? 0.014 : 0.009),
+      p[2] + camState.dive * 0.045 - camState.shiftKick * 0.028,
+    ).applyMatrix4(car.chassis.matrixWorld);
+
+    // Look cleanly over front nose & steering front tyres down the apex
+    const apexLead = (isTcam ? 2.4 : isCockpit ? 3.1 : 0.8) * camState.apex;
+    const lookDrop = isTcam ? -0.46 : isCockpit ? -0.14 : -0.12;
+    tmpV.set(
+      p[0] - apexLead,
+      p[1] + lookDrop - camState.dive * 0.24,
+      p[2] + 18,
+    ).applyMatrix4(car.chassis.matrixWorld);
+
+    const leanRoll = (isTcam ? 0.55 : isCockpit ? 0.85 : 0.2) * camState.rollLag;
+    camUpTmp.set(Math.sin(leanRoll), Math.cos(leanRoll), 0).applyQuaternion(car.root.quaternion);
+    camera.up.copy(camUpTmp);
     camera.lookAt(tmpV);
-    const vib = cm === 3 ? 0.009 : 0.0065;
-    camera.rotation.x += shY * vib + camState.shiftKick * 0.007;
+
+    const vib = isCockpit ? 0.010 : isTcam ? 0.007 : 0.006;
+    camera.rotation.x += shY * vib + camState.shiftKick * 0.008;
     camera.rotation.y += shX * vib * 0.72;
-    const baseFov = cm === 3 ? 72 : cm === 5 ? 62 : 65;
-    const targetFov = baseFov + Math.min(13, spdNorm * 11) + fovKick * 0.75;
-    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.2));
+
+    // TV Pod: 66° -> 77° | Cockpit: 68° -> 78° | Nose: 70° -> 80°
+    const baseFov = isTcam ? 66 : isCockpit ? 68 : 70;
+    const spdSpan = isTcam ? 11 : 10;
+    const targetFov = baseFov + spdSpan * Math.pow(clamp(spdNorm, 0, 1), 1.25) + fovKick * 0.65;
+    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.8));
     camState.init = false;
   }
   camera.fov = camState.fov; camera.updateProjectionMatrix();
@@ -2313,13 +2338,18 @@ function menuCamera(dt) {
   menuT += dt;
   const p = car.root.position;
   const fx = Math.sin(veh.yaw), fz = Math.cos(veh.yaw);
+  camera.up.set(0, 1, 0);
   if (screen === 'garage') {
-    const base = Math.atan2(sunDir.x * 0.8 + fx, sunDir.z * 0.8 + fz);
-    const a = base + Math.sin(menuT * 0.22) * 0.72, r = 6.1;
-    camera.position.set(p.x + Math.sin(a) * r, p.y + 1.48, p.z + Math.cos(a) * r);
-    camera.lookAt(p.x, p.y + 0.48, p.z);
-    camera.translateX(view.w > 760 ? -1.55 : 0);
-    camera.fov = 38;
+    const startAngle = Math.atan2(fx, fz) + 0.52;
+    const a = startAngle + menuT * 0.24, r = 5.65;
+    const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
+    const gy = world.surface(cx, cz, sW).y;
+    let cy = Math.max(p.y + 1.42, gy + 0.85);
+    if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
+    camera.position.set(cx, cy, cz);
+    // Aim slightly below car center so the car floats cleanly in the upper 60% above the bottom paddock dock
+    camera.lookAt(p.x, p.y - 0.12, p.z);
+    camera.fov = 40;
   } else {
     // Cinematic slow-orbiting low-angle car showcase inside the live biome
     const startAngle = Math.atan2(fx, fz) + 0.58;
