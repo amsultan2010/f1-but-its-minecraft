@@ -6,29 +6,37 @@ export const vkey = (dx, dy, dz) => ((dy + 64) << 16) | ((dz + 128) << 8) | (dx 
 export const vdec = (k) => [(k & 255) - 128, (k >> 16) - 64, ((k >> 8) & 255) - 128];
 
 const SPAWN_CHANCE = {
-  desert: 0.72,
-  jungle: 0.75,
-  taiga: 0.68,
-  nether: 0.80,
-  arctic: 0.76,
-  shore: 0.78,
-  plains: 0.58,
-  darkforest: 0.68,
-  cherry: 0.72,
-  peaks: 0.72,
-  ocean: 0.82,
-  badlands: 0.72,
-  meadow: 0.62,
-  deepdark: 0.82,
+  desert: 0.86,
+  jungle: 0.88,
+  taiga: 0.82,
+  nether: 0.90,
+  arctic: 0.88,
+  shore: 0.88,
+  plains: 0.78,
+  darkforest: 0.86,
+  cherry: 0.88,
+  peaks: 0.86,
+  ocean: 0.92,
+  badlands: 0.88,
+  meadow: 0.80,
+  deepdark: 0.92,
 };
+
+const MAJOR_STRUCTS = new Set([
+  'pyramid', 'temple', 'monument', 'lighthouse', 'windmill', 'lavaspire',
+  'obsidian_spire', 'nether_fortress_arch', 'ancient_portal', 'glacial_ridge',
+  'iceberg',
+]);
+export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
 
 export function pickStructure(world, gx, gz) {
   const B = world.B, A = world.A, G = world.structGrid, seed = B.seed + 77;
-  if (hash2(gx, gz, seed) > (SPAWN_CHANCE[world.st] ?? 0.55)) return null;
-  const x = Math.floor(gx * G + G * 0.15 + hash2(gx, gz, seed + 1) * G * 0.7);
-  const z = Math.floor(gz * G + G * 0.15 + hash2(gx, gz, seed + 2) * G * 0.7);
+  if (hash2(gx, gz, seed) > (SPAWN_CHANCE[world.st] ?? 0.72)) return null;
+  const x = Math.floor(gx * G + G * 0.14 + hash2(gx, gz, seed + 1) * G * 0.72);
+  const z = Math.floor(gz * G + G * 0.14 + hash2(gx, gz, seed + 2) * G * 0.72);
   const c = world.column(x, z);
-  const minD = world.st === 'deepdark' ? 30 : 36;
+  // Bring landmarks dramatically close to track shoulders while keeping clear track & camera clearance
+  const minD = world.st === 'deepdark' ? 23 : world.st === 'shore' ? 22 : 25;
   if (c.d < minD || c.smooth) return null;
   const r = hash2(gx, gz, seed + 3), dir = hash2(gx, gz, seed + 4) < 0.5 ? 0 : 1;
   let type = null;
