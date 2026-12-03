@@ -1976,35 +1976,38 @@ export class World {
           const maxLen = Math.min(8, Math.max(2, ceilY - (h + 13)));
           const len = 2 + Math.floor(hash2(x, z, 84) * maxLen);
           for (let k = 1; k <= len; k++) {
-            put(x, ceilY - k, z, k === len ? A.desert_stone : A.tc_brown);
+            put(x, ceilY - k, z, k === len ? A.desert_stone : k === 1 ? A.stone : A.tc_brown);
           }
-        } else if (sculkRoof > 0.36 && rr > 0.88 && q.d > hw - 1) {
-          const vlen = 2 + Math.floor(hash2(x, z, 85) * 4);
-          for (let k = 1; k <= vlen; k++) put(x, ceilY - k, z, k === vlen ? A.shroomlight : A.vine, true);
+        } else if (patch > 0.22 && rr > 0.83 && q.d > hw - 2) {
+          // Lush cave glow-berry vines glowing warmly along the cavern rim
+          const vlen = 2 + Math.floor(hash2(x, z, 85) * 5);
+          const safeLen = Math.min(vlen, Math.max(1, ceilY - (h + 13)));
+          for (let k = 1; k <= safeLen; k++) put(x, ceilY - k, z, k === safeLen ? A.shroomlight : A.vine, true);
         }
       } else {
-        // Ancient City: towering overhead deepslate arches every ~56 m
-        const sMod = ((q.s % 56) + 56) % 56;
-        if (sMod < 2.2) {
-          const archBottom = h + Math.max(16, Math.round(21 - 5.5 * u * u));
+        // Ancient City: colossal reinforced-deepslate overhead arches every ~44 m with hanging soul-fire chandeliers
+        const sMod = ((q.s % 44) + 44) % 44;
+        if (sMod < 2.6) {
+          const archBottom = h + Math.max(15, Math.round(21 - 6.0 * u * u));
           for (let y = archBottom; y < ceilY; y++) {
-            put(x, y, z, y === archBottom ? A.dark_prismarine : ((x + y + z) & 1) ? A.obsidian : A.stone_brick);
+            const trim = y === archBottom || y === archBottom + 1;
+            put(x, y, z, trim ? A.dark_prismarine : ((x + y + z) & 1) ? A.stone_brick : A.obsidian);
           }
-          // Glowing blue soul lantern hanging at arch shoulders
-          if (Math.abs(q.d - (hw + 2.5)) < 0.7 && sMod < 1.1) {
+          // Glowing cyan soul-fire lanterns suspended from the arch crown & shoulders
+          if ((Math.abs(q.d - (hw + 2.2)) < 0.8 || q.d < 1.0) && sMod < 1.2) {
             put(x, archBottom - 1, z, A.basalt);
             put(x, archBottom - 2, z, A.blue_ice);
           }
         }
       }
 
-      // 3. Track-side glowing blue soul-fire lanterns (Ancient City) & cave torches (Dripstone)
-      if (q.d >= hw + 2.8 && q.d <= hw + 4.1) {
-        const sLantern = ((q.s % 26) + 26) % 26;
-        if (sLantern < 1.05) {
+      // 3. Track-side glowing soul-fire braziers (Ancient City) & warm cave lanterns (Cave) for razor-sharp corner sightlines
+      if (q.d >= hw + 2.4 && q.d <= hw + 3.8) {
+        const sLantern = ((q.s % 22) + 22) % 22;
+        if (sLantern < 1.1) {
           if (ancient) {
             put(x, h, z, A.obsidian);
-            put(x, h + 1, z, A.basalt);
+            put(x, h + 1, z, A.dark_prismarine);
             put(x, h + 2, z, A.basalt);
             put(x, h + 3, z, A.blue_ice); // glowing soul-fire lantern!
             put(x, h + 4, z, A.dark_prismarine);
