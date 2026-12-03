@@ -426,6 +426,8 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
 
   // Shadow cadence & smart dirty-driven refresh state
   let shadowFrameCounter = 0;
+  let shadowUpdates = 0;
+  let shadowSkips = 0;
   let framesSinceShadow = 999;
   let shadowEvery = 1;
   let shadowMoveThresh = 1.2;
@@ -727,8 +729,12 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       renderer.shadowMap.autoUpdate = false;
       if (shouldRenderShadow) renderer.shadowMap.needsUpdate = true;
     }
-    if (!shouldRenderShadow) return;
+    if (!shouldRenderShadow) {
+      shadowSkips++;
+      return;
+    }
 
+    shadowUpdates++;
     if (shadowForceFrames > 0) shadowForceFrames--;
     framesSinceShadow = 0;
     lastShadowMapSize = mapW;
@@ -930,10 +936,14 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     return {
       fps: measuredFps,
       resScale: lvl.resScale,
+      dpr: appliedPr > 0 ? appliedPr : renderer.getPixelRatio(),
       rtxTier: TIER_NAMES[effTier],
       frameMs: +emaMs.toFixed(1),
       shadowRadius: shadowRadiusCur,
       shadowEvery,
+      shadowUpdates,
+      shadowSkips,
+      bloomRes: post._bw && post._bh ? `${post._bw}x${post._bh}` : 'off',
     };
   }
 
