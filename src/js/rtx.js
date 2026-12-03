@@ -319,6 +319,15 @@ const BIOME_RTX = {
   },
 };
 
+// Adaptive 60 FPS rungs: smooth hysteresis steps from full crispness -> lightweight scale -> shadow cadence
+const ADAPTIVE_LEVELS = [
+  { resScale: 1.00, bloomRes: 1.00, bloomMul: 1.00, raysMul: 1.00, shadowEvery: 1, tierOffset: 0 },
+  { resScale: 0.90, bloomRes: 0.80, bloomMul: 0.95, raysMul: 0.90, shadowEvery: 1, tierOffset: 0 },
+  { resScale: 0.80, bloomRes: 0.65, bloomMul: 0.82, raysMul: 0.68, shadowEvery: 2, tierOffset: 1 },
+  { resScale: 0.72, bloomRes: 0.50, bloomMul: 0.62, raysMul: 0.35, shadowEvery: 2, tierOffset: 1 },
+  { resScale: 0.64, bloomRes: 0.40, bloomMul: 0.00, raysMul: 0.00, shadowEvery: 3, tierOffset: 2 },
+];
+
 const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
 
 function resolveBiomeKey(B) {
@@ -393,6 +402,17 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
   let shadowEvery = 1;
   let shadowRadiusCur = 88;
   const origShadowAutoUpdate = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
+
+  // Adaptive 60 FPS rolling controller with hysteresis
+  let emaMs = 16.67;
+  let winTime = 0;
+  let winFrames = 0;
+  let measuredFps = 60;
+  let lowFpsHold = 0;
+  let highFpsHold = 0;
+  let cooldown = 0;
+  let adaptLevel = 0;
+  let appliedPr = -1;
 
   function render(sceneArg, cameraArg) {
     renderer.render(sceneArg || scene, cameraArg || camera);
