@@ -854,20 +854,21 @@ export class World {
         } else if (pal.mode === 'fortress' || pal.mode === 'cavern') {
           h = 0.46 + 0.54 * Math.pow(r2, 1.25) + (i % 7 === 0 ? 0.26 : 0);
         } else if (pal.mode === 'fuji') {
-          const fuji = Math.exp(-Math.pow(((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI, 2) * 5.0);
-          h = 0.22 + 0.42 * v + 0.72 * fuji;
+          const fuji = Math.exp(-Math.pow(((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI, 2) * 5.2);
+          h = 0.22 + 0.40 * v + 0.76 * fuji;
         } else if (pal.mode === 'karst') {
-          h = 0.18 + 0.82 * Math.pow(r2, 2.2);
+          h = 0.20 + 0.80 * Math.pow(r2, 2.0);
+        } else if (pal.mode === 'reef') {
+          h = 0.18 + 0.44 * v + 0.52 * Math.pow(r2, 1.5);
         } else if (pal.mode === 'dune') {
-          h = 0.15 + 0.48 * v + (i % 19 === 0 ? 0.38 : 0);
+          h = 0.16 + 0.48 * v + (i % 17 === 0 ? 0.42 : 0);
         } else {
-          h = 0.2 + 0.45 * v + 0.55 * Math.pow(r2, 1.8);
+          h = 0.20 + 0.44 * v + 0.58 * Math.pow(r2, 1.7);
         }
-        // Minecraft-style stepped quantization
         const rawH = h * pal.amp * hScale;
-        hs[i] = Math.max(24, Math.round(rawH / pal.step) * pal.step);
+        hs[i] = Math.max(26, Math.round(rawH / pal.step) * pal.step);
       }
-      // 3 vertical bands per segment (base -> mid -> peak) for clean vertical color gradient
+      // 4 vertical bands per segment (skirt -> base -> upper ridge -> sky-feathered peak)
       for (let i = 0; i <= segs; i++) {
         const ii = i % segs;
         const a = (i / segs) * Math.PI * 2;
