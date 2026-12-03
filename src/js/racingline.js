@@ -291,35 +291,122 @@ export function racingPhases(rl, P, geo, k = 0.96) {
     }
     vmax[i] = lo;
   }
-  const ell = (v, kap) => { const r = (v * v * kap) / Math.max(1, cal.lat(v) * k); return Math.sqrt(Math.max(0.05, 1 - r * r)); };
+
+  const ell = (v, kap) => {
+    const r = (v * v * kap) / Math.max(1, cal.lat(v) * k);
+    return Math.sqrt(Math.max(0.05, 1 - r * r));
+  };
+
   const v = Float32Array.from(vmax);
-  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < N; i++) {
-    const i1 = (i + 1) % N;
-    v[i1] = Math.min(v[i1], Math.sqrt(v[i] * v[i] + 2 * cal.acc(v[i]) * ell(v[i], K[i]) * ds[i]));
+  // Forward (acceleration) pass with midpoint velocity & grade
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < N; i++) {
+      const i1 = i + 1 < N ? i + 1 : 0;
+      const v0 = v[i];
+      const a0 = Math.max(0.1, cal.acc(v0) * ell(v0, K[i]) - G * grade[i]);
+      const vEst = Math.min(vmax[i1], Math.sqrt(v0 * v0 + 2 * a0 * ds[i]));
+      const vMid = 0.5 * (v0 + vEst);
+      const aMid = Math.max(0.1, cal.acc(vMid) * ell(vMid, 0.5 * (K[i] + K[i1])) - G * grade[i]);
+      const vNext = Math.sqrt(v0 * v0 + 2 * aMid * ds[i]);
+      if (vNext < v[i1]) v[i1] = vNext;
+    }
   }
-  for (let pass = 0; pass < 2; pass++) for (let i = N - 1; i >= 0; i--) {
-    const i1 = (i + 1) % N;
-    v[i] = Math.min(v[i], Math.sqrt(v[i1] * v[i1] + 2 * cal.brk(v[i1]) * 0.9 * ell(v[i1], K[i1]) * ds[i]));
+  // Backward (braking) pass with midpoint velocity & grade (uphill stops shorter, downhill earlier)
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = N - 1; i >= 0; i--) {
+      const i1 = i + 1 < N ? i + 1 : 0;
+      const v1 = v[i1];
+      const b0 = Math.max(1.5, cal.brk(v1) * 0.92 * ell(v1, K[i1]) + G * grade[i]);
+      const vEst = Math.min(v[i], Math.sqrt(v1 * v1 + 2 * b0 * ds[i]));
+      const vMid = 0.5 * (v1 + vEst);
+      const bMid = Math.max(1.5, cal.brk(vMid) * 0.92 * ell(vMid, 0.5 * (K[i] + K[i1])) + G * grade[i]);
+      const vPrev = Math.sqrt(v1 * v1 + 2 * bMid * ds[i]);
+      if (vPrev < v[i]) v[i] = vPrev;
+    }
   }
-  // grip-safe 1-pass smoothing of target speed to prevent rapid phase jitter through chicanes
+
+  // Grip-safe 1-pass smoothing of target speed to prevent rapid phase jitter through chicanes
   const vSmooth = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const im = i > 0 ? i - 1 : N - 1, ip = i + 1 < N ? i + 1 : 0;
     vSmooth[i] = Math.min(v[i], 0.25 * v[im] + 0.5 * v[i] + 0.25 * v[ip]);
   }
   v.set(vSmooth);
+
+  // Continuous physics-grounded heat in [0..1]:
+  //   0.00 = full green throttle
+  //   0.34 = yellow lift / coast / mid-corner apex balance
+  //   0.66 = orange trail-braking
+  //   1.00 = red heavy threshold braking
+  const rawHeat = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const i1 = i + 1 < N ? i + 1 : 0;
+    const vi = v[i], v1 = v[i1];
+    const aLong = (v1 * v1 - vi * vi) / (2 * Math.max(0.2, ds[i]));
+    const latCap = Math.max(1, cal.lat(vi) * k);
+    const latUtil = Math.min(1, (vi * vi * K[i]) / latCap);
+    const brkCap = Math.max(4, cal.brk(vi) * 0.86);
+
+    let h = 0;
+    if (aLong < -0.45) {
+      // Braking zone: smoothly grades from yellow-orange light trail-brake to full red threshold braking
+      const brkFrac = Math.min(1, (-aLong) / brkCap);
+      if (brkFrac >= 0.42) {
+        h = 0.68 + 0.32 * Math.min(1, (brkFrac - 0.42) / 0.40);
+      } else {
+        // Trail-braking into apex (yellow -> orange)
+        h = 0.36 + 0.32 * (brkFrac / 0.42);
+      }
+    } else if ((vi >= vmax[i] - 0.45 && vmax[i] < VTOP - 2.0) || (latUtil > 0.78 && aLong < 1.2)) {
+      // Grip-limited apex / lift-and-coast zone (yellow)
+      const apexLoad = Math.min(1, Math.max(0, (latUtil - 0.65) / 0.35));
+      h = 0.26 + 0.16 * apexLoad;
+    } else if (aLong < 0.35 && vi < VTOP - 2.5 && latUtil > 0.55) {
+      // Light lift transitioning into or out of a fast sweeper
+      h = 0.18 + 0.16 * Math.min(1, (latUtil - 0.55) / 0.35);
+    }
+    rawHeat[i] = h;
+  }
+
+  // Subtle ~0.14 s visual lead-in ramp before each braking zone so the driver sees
+  // green -> yellow -> orange -> red right at the true braking point.
+  const heat = Float32Array.from(rawHeat);
+  for (let i = 0; i < N; i++) {
+    const im = i > 0 ? i - 1 : N - 1;
+    if (rawHeat[i] >= 0.62 && rawHeat[im] < 0.62) {
+      const lead = Math.max(3, Math.min(16, Math.round(v[i] * 0.14)));
+      const peak = rawHeat[i];
+      for (let q = 1; q <= lead; q++) {
+        const idx = (i - q + N) % N;
+        const frac = 1 - q / (lead + 1);
+        const ramp = peak * frac * frac;
+        if (ramp > heat[idx]) heat[idx] = ramp;
+      }
+    }
+  }
+
+  // Smooth heat with a 7-tap Gaussian kernel so color transitions are silky and flicker-free
+  const heatS = new Float32Array(N);
+  const hw = [0.06, 0.12, 0.20, 0.24, 0.20, 0.12, 0.06];
+  for (let i = 0; i < N; i++) {
+    let s = 0;
+    for (let d = -3; d <= 3; d++) s += heat[(i + d + N) % N] * hw[d + 3];
+    heatS[i] = s > 1 ? 1 : s < 0 ? 0 : s;
+  }
+
+  // Backwards-compatible discrete phase array (0=green, 1=yellow/coast, 2=brake)
   const ph = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
-    const dv = v[(i + 1) % N] - v[i];
-    // braking where the profile slows the car hard; holding where it is grip-limited mid-corner
-    ph[i] = dv < -0.03 ? 2 : (v[i] >= vmax[i] - 0.4 && vmax[i] < VTOP - 2) || (dv < 0.01 && v[i] < VTOP - 2) ? 1 : 0;
+    ph[i] = heatS[i] >= 0.56 ? 2 : heatS[i] >= 0.22 ? 1 : 0;
   }
-  // brake markers start ~0.2 s early (reaction), then drop flickers shorter than 5 m
-  const ph2 = Uint8Array.from(ph);
-  for (let i = 0; i < N; i++) if (ph[i] === 2 && ph[(i - 1 + N) % N] !== 2) { const lead = Math.round(v[i] * 0.2); for (let q = 1; q <= lead; q++) ph2[(i - q + N) % N] = 2; }
+  // Drop discrete flickers shorter than 4 m
   for (let i = 0; i < N; i++) {
-    const p0 = ph2[(i - 1 + N) % N];
-    if (ph2[i] !== p0) { let run = 0; while (run < 5 && ph2[(i + run) % N] === ph2[i]) run++; if (run < 5) for (let q = 0; q < run; q++) ph2[(i + q) % N] = p0; }
+    const p0 = ph[(i - 1 + N) % N];
+    if (ph[i] !== p0) {
+      let run = 0;
+      while (run < 4 && ph[(i + run) % N] === ph[i]) run++;
+      if (run < 4) for (let q = 0; q < run; q++) ph[(i + q) % N] = p0;
+    }
   }
   return { ph: ph2, v, vmax };
 }
