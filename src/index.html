@@ -853,12 +853,17 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
       <div class="sbT"><span id="posBadge">P1</span><span class="lapTag">LAP <b id="lapN">–</b></span><span id="trkName"></span></div>
       <div class="sbB">
         <div class="row"><b id="cur">0:00.000</b><b id="delta">&nbsp;</b></div>
+        <div id="sectors">
+          <div class="secBox" id="sec0"><span>S1</span><b>–.––</b></div>
+          <div class="secBox" id="sec1"><span>S2</span><b>–.––</b></div>
+          <div class="secBox" id="sec2"><span>S3</span><b>–.––</b></div>
+        </div>
         <div class="sep"></div>
         <div class="row"><span>LAST</span><b id="last">–:––.–––</b></div>
         <div class="row"><span>BEST</span><b id="best">–:––.–––</b></div>
         <div class="row"><span>VMAX</span><b id="vmax">0</b></div>
       </div>
-      <div id="teamRow"><i id="teamSw"></i><span id="teamLbl"></span></div>
+      <div id="teamRow"><i id="teamSw"></i><span id="teamLbl"></span><span id="ghostHudTag" class="hidden">GHOST</span></div>
     </div>
   </div>
   <div id="mapItem"><canvas id="map" width="256" height="256"></canvas></div>
