@@ -89,9 +89,15 @@ export function buildStructure(world, st) {
   const A = world.A, vox = new Map();
   const put = (dx, dy, dz, t) => { if (dx < -127 || dx > 127 || dz < -127 || dz > 127 || dy < -63 || dy > 190) return; vox.set(vkey(dx, dy, dz), t); };
   const del = (dx, dy, dz) => vox.delete(vkey(dx, dy, dz));
-  const box = (x0, y0, z0, x1, y1, z1, t) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) put(x, y, z, typeof t === 'function' ? t(x, y, z) : t); };
+  const box = (x0, y0, z0, x1, y1, z1, t) => {
+    const fn = typeof t === 'function';
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++)
+        for (let z = z0; z <= z1; z++) put(x, y, z, fn ? t(x, y, z) : t);
+  };
   const h = (a, b, c) => hash2(st.x + a * 7 + c * 3, st.z + b * 13 + c * 5, 31);
   const rot = (x, z) => (st.dir ? [z, x] : [x, z]);
+
   switch (st.type) {
     case 'pyramid': {
       const H = 12;
@@ -102,7 +108,7 @@ export function buildStructure(world, st) {
         box(-s, l, -s, s, l, s, t);
       }
       for (let y = 0; y < 4; y++) for (let k = -1; k <= 1; k++) for (let d = 0; d < 4; d++) { const [a, b] = rot(k, -H + d); del(a, y, b); }
-      for (const [a, b] of [[-H, -H], [H, -H], [-H, H], [H, H]]) box(a - 1, 0, b - 1, a + 1, 5, b + 1, (x, y) => (y === 5 ? A.tc_orange : A.desert_sandstone));
+      for (const [a, b] of [[-H, -H], [H, -H], [-H, H], [H, H]]) box(a - 1, 0, b - 1, a + 1, 6, b + 1, (x, y) => (y === 6 ? A.tc_orange : y === 4 ? A.desert_stone_brick : A.desert_sandstone));
       break;
     }
     case 'well':
