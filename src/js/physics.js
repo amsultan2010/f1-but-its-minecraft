@@ -257,10 +257,10 @@ export class Vehicle {
     bWheel[2] = bTot * (1 - P.brakeFront) * 0.5;
     bWheel[3] = bWheel[2];
     this.absOn = false;
-    // Progressive ABS: holds each tyre right at peak braking slip without harsh pulsing or lockup snaps
+    // ABS: hold each tyre right at peak braking slip (smooth modulation, zero lockup snaps)
     if (this.assist.abs && brkEff > 0.01) for (let i = 0; i < 4; i++) {
-      const over = (-W[i].kappa - this.kappaPk * 0.96) / (this.kappaPk * 0.38);
-      if (over > 0) { bWheel[i] *= clamp(1 - over * 0.92, 0.14, 1); this.absOn = true; }
+      const over = (-W[i].kappa - this.kappaPk * 1.0) / (this.kappaPk * 0.38);
+      if (over > 0) { bWheel[i] *= clamp(1 - over, 0.12, 1); this.absOn = true; }
     }
     // Dynamic brake migration: keeps trail-braking rotation crisp on turn-in while protecting the rear at heavy threshold braking
     if (brkEff > 0.01) {
