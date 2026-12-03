@@ -208,10 +208,10 @@ export class Track {
   _near(x, z, useHint = false) {
     const q = this.q;
     const cx = Math.floor((x - this.gx0) / this.G), cz = Math.floor((z - this.gz0) / this.G);
-    if (cx < 0 || cz < 0 || cx >= this.gw || cz >= this.gh) { q.d = 1e9; return q; }
+    if (cx < 0 || cz < 0 || cx >= this.gw || cz >= this.gh) { q.d = 1e9; q.s = 0; q.i = 0; q.lat = 0; return q; }
     const k0 = cz * this.gw + cx;
     const i0 = this.gIdx[k0];
-    if (i0 < 0) { q.d = 1e9; return q; }
+    if (i0 < 0) { q.d = 1e9; q.s = 0; q.i = 0; q.lat = 0; return q; }
     const N = this.N, X = this.X, Z = this.Z;
     if (this.gDist[k0] > 60 * 60) { // far: coarse answer is enough
       q.d = Math.hypot(x - X[i0], z - Z[i0]); q.s = i0; q.i = i0; q.h = this.H[i0]; q.lat = 0;
@@ -1209,22 +1209,139 @@ export class World {
     if (s2 < -0.5) return 'basalt';
     return 'rack';
   }
-  // Jeddah 3-biome mega-cavern: seamless cycling through 'deepdark' (Ancient City + sculk),
-  // 'dripstone' (pointed stalactites, towering stalagmites & full columns), and 'lush'
-  // (moss terraces, hanging amber glow-berries, turquoise waterfalls & purple amethyst geodes).
-  // Opening straight frames the grid in Deep Dark and immediately opens into Dripstone + Lush ahead!
+  // Jeddah 7-Zone Grand Subterranean Circuit (~6.07 km lap):
+  //   1. ancient_city        (18%: u >= 0.90 || u < 0.08) — Warden Portal Arch + Ancient City Ruins + Sculk
+  //   2. dripstone_cathedral (20%: 0.08..0.28) — 48m Grand Dripstone Cathedral, Stalactites, Columns & Mineral Pools
+  //   3. lush_river          (14%: 0.28..0.42) — Moss Terraces, Turquoise Underground River, Delicate Glow-Berries & Azaleas
+  //   4. amethyst_geode      (14%: 0.42..0.56) — Dark Basalt & White Calcite Cavern with Cracked Amethyst Geodes
+  //   5. lava_dripstone      (16%: 0.56..0.72) — Volcanic Dripstone Lava Gorge (Total Dripstone = 36% of lap!)
+  //   6. lush_waterfall      ( 9%: 0.72..0.81) — Glow-Berry Waterfall Grotto (Total Lush = 23% of lap!)
+  //   7. ancient_viaducts    ( 9%: 0.81..0.90) — Deep Dark Ruined Viaducts & Chasms (Total Deep Dark = 27% of lap!)
+  caveSubZone(s) {
+    if (this.st !== 'deepdark') return 'ancient_city';
+    const N = this.track ? this.track.N : 6069;
+    const u = (((s % N) + N) % N) / N;
+    if (u >= 0.90 || u < 0.08) return 'ancient_city';
+    if (u < 0.28) return 'dripstone_cathedral';
+    if (u < 0.42) return 'lush_river';
+    if (u < 0.56) return 'amethyst_geode';
+    if (u < 0.72) return 'lava_dripstone';
+    if (u < 0.81) return 'lush_waterfall';
+    return 'ancient_viaducts';
+  }
   caveZone(s) {
     if (this.st !== 'deepdark') return 'deepdark';
-    const N = this.track ? this.track.N : 6000;
+    const sub = this.caveSubZone(s);
+    if (sub === 'dripstone_cathedral' || sub === 'lava_dripstone') return 'dripstone';
+    if (sub === 'lush_river' || sub === 'lush_waterfall') return 'lush';
+    if (sub === 'amethyst_geode') return 'amethyst';
+    return 'deepdark';
+  }
+  // Organic varying cavern half-width (25..48m => 50..96m width) & soaring vaulted ceiling height (32..48m)
+  caveProfile(s) {
+    const N = this.track ? this.track.N : 6069;
     const ss = ((s % N) + N) % N;
-    if (ss >= N - 220 || ss < 48) return 'deepdark';
-    if (ss < 170) return 'dripstone';
-    if (ss < 340) return 'lush';
-    const idx = Math.floor(((ss - 340) / 380)) % 3;
-    return idx === 0 ? 'deepdark' : idx === 1 ? 'dripstone' : 'lush';
+    const sub = this.caveSubZone(ss);
+    const wave = Math.sin(ss * 0.017) * 5.0 + Math.cos(ss * 0.0073 + 1.2) * 4.0;
+    let halfW, ceilH;
+    switch (sub) {
+      case 'dripstone_cathedral': halfW = 43 + wave * 0.9; ceilH = 44 + wave * 0.55; break;
+      case 'lava_dripstone':      halfW = 41 + wave * 0.9; ceilH = 42 + wave * 0.55; break;
+      case 'ancient_city':        halfW = 40 + wave * 0.7; ceilH = 38 + wave * 0.45; break;
+      case 'ancient_viaducts':    halfW = 42 + wave * 0.8; ceilH = 40 + wave * 0.45; break;
+      case 'lush_river':          halfW = 38 + wave * 0.8; ceilH = 36 + wave * 0.45; break;
+      case 'lush_waterfall':      halfW = 33 + wave * 0.7; ceilH = 37 + wave * 0.45; break;
+      case 'amethyst_geode':      halfW = 34 + wave * 0.7; ceilH = 36 + wave * 0.45; break;
+      default:                    halfW = 38 + wave * 0.7; ceilH = 38 + wave * 0.45;
+    }
+    return { sub, halfW: clamp(halfW, 25, 48), ceilH: clamp(ceilH, 32, 48) };
   }
   isAncientSector(s) {
     return this.st === 'deepdark' && this.caveZone(s) === 'deepdark';
+  }
+  // Fast coarse track proximity for out-of-grid minimap sampling (runs only when painting minimap canvas)
+  _nearestTrackCoarse(x, z) {
+    const t = this.track, N = t.N, X = t.X, Z = t.Z;
+    let bestD2 = 1e18, bestI = 0;
+    for (let i = 0; i < N; i += 24) {
+      const dx = x - X[i], dz = z - Z[i], d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) { bestD2 = d2; bestI = i; }
+    }
+    return { d: Math.sqrt(bestD2), s: bestI };
+  }
+  // Clean underground floor-biome minimap sampler for Jeddah/cave worlds (returns null for surface worlds).
+  // Samples smooth cavern floor biome palette & gentle terraced elevation contours — NEVER noisy ceiling static!
+  minimapSample(x, z) {
+    if (!this.isCave) return null;
+    const q = this.track.near(x + 0.5, z + 0.5, false);
+    let d = q.d, s = q.s;
+    if (d > 1e8) {
+      const co = this._nearestTrackCoarse(x, z);
+      d = co.d; s = co.s;
+    }
+    const sub = this.caveSubZone(s);
+    const n1 = this.noise.fbm(x / 160, z / 160, 2);
+    const n2 = this.noise2.fbm(x / 64 + 7.3, z / 64 - 4.1, 2);
+    const n3 = this.noise3.n2(x / 28, z / 28);
+    const corridor = 1 - smoothstep(20, 120, d);
+    const outerFade = smoothstep(75, 420, d);
+    // Smooth terraced cavern contour elevation (no spiky pixel static!)
+    const wall = smoothstep(22, 95, d) * (24 + 10 * n1);
+    const h = this.B.base + 3.5 * n1 + Math.floor(wall / 6) * 6;
+    let r, g, b, fluid = 0;
+    const kind = d < this.hw ? 1 : d < this.hw + 3.5 ? 2 : 0;
+    if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
+      // Deep Dark Ancient City: dark indigo-slate with glowing cyan-teal sculk veins
+      const sculk = smoothstep(0.08, 0.36, n2 + corridor * 0.14);
+      r = lerp(30, 14, sculk); g = lerp(38, 122, sculk); b = lerp(52, 138, sculk);
+      if (n3 > 0.58 && sculk > 0.45) { r = 42; g = 188; b = 196; }
+    } else if (sub === 'dripstone_cathedral') {
+      // Grand Dripstone Cathedral: warm terracotta-ochre shelves, tuff stone & shallow turquoise pools
+      if (d > this.hw + 8 && d < 88 && n2 < -0.26) {
+        r = 26; g = 138; b = 158; fluid = 1;
+      } else {
+        const ochre = smoothstep(-0.22, 0.25, n2);
+        r = lerp(76, 156, ochre); g = lerp(74, 114, ochre); b = lerp(72, 82, ochre);
+      }
+    } else if (sub === 'lava_dripstone') {
+      // Volcanic Dripstone Lava Gorge: dark volcanic basalt/ochre slashed by glowing amber-orange lava rivers
+      if (d > this.hw + 9 && d < 105 && n2 < -0.18) {
+        r = 236; g = 104; b = 22; fluid = 2;
+      } else {
+        const ochre = smoothstep(-0.18, 0.32, n2);
+        r = lerp(52, 134, ochre); g = lerp(46, 86, ochre); b = lerp(48, 66, ochre);
+      }
+    } else if (sub === 'lush_river' || sub === 'lush_waterfall') {
+      // Lush Caves: rich emerald moss ledges & shimmering turquoise underground rivers
+      if (d > this.hw + 7 && d < 96 && n2 < -0.14) {
+        r = 24; g = 166; b = 176; fluid = 1;
+      } else {
+        const moss = smoothstep(-0.30, 0.22, n2 + corridor * 0.18);
+        r = lerp(62, 76, moss); g = lerp(68, 142, moss); b = lerp(66, 52, moss);
+        if (n3 > 0.56 && moss > 0.4) { r = 172; g = 168; b = 68; } // warm glow-berry pockets
+      }
+    } else {
+      // Calcite & Amethyst Geode Sanctuary: dark slate ringed with crisp calcite & glowing violet crystal clusters
+      if (d > this.hw + 9 && d < 84 && n2 < -0.34) {
+        r = 32; g = 132; b = 154; fluid = 1;
+      } else if (n2 > 0.24) {
+        r = 156; g = 74; b = 222;
+      } else if (n2 > 0.10) {
+        r = 188; g = 192; b = 200;
+      } else {
+        r = 46; g = 46; b = 62;
+      }
+    }
+    // Gently illuminate the underground cavern corridor around the circuit while fading deep bedrock cleanly
+    const lit = lerp(1.08, 0.46, outerFade) * (0.94 + 0.08 * n1);
+    if (fluid === 0) { r *= lit; g *= lit; b *= lit; }
+    else { r *= lerp(1.0, 0.65, outerFade); g *= lerp(1.0, 0.65, outerFade); b *= lerp(1.0, 0.65, outerFade); }
+    return {
+      r: clamp(Math.round(r), 8, 255),
+      g: clamp(Math.round(g), 8, 255),
+      b: clamp(Math.round(b), 8, 255),
+      h, fluid, kind, zone: sub,
+    };
   }
 
   // ---- raw terrain (absolute block height). d = distance to track centreline
@@ -1351,16 +1468,38 @@ export class World {
         break;
       }
       case 'deepdark': {
-        // Grand subterranean mega-cavern: track flows smoothly through a wide carved gorge flanked by
-        // terraced deepslate/dripstone/moss shelves (rising 28-52m high), turquoise underground pools & lava chasms
-        const floorUndul = 6 * n.fbm(wx / 380, wz / 380, 3) + 2.5 * n.fbm(wx / 110, wz / 110, 2);
-        const wallMask = smoothstep(26, 70, d);
-        const rawWall = (30 + 24 * n.ridge(wx / 145, wz / 145, 4)) * wallMask;
-        // Terraced cave ledges every 3m so cavern walls read like authentic Minecraft caves
+        // Grand 7-zone subterranean mega-cavern: track flows smoothly through organically varying caverns
+        // (50-96m wide) with zone-specific rivers, lava gorges, mineral pools, and stepped stone/moss/dripstone cliffs!
+        const floorUndul = 5.5 * n.fbm(wx / 380, wz / 380, 3) + 2.2 * n.fbm(wx / 110, wz / 110, 2);
+        const q = this.track.near(x + 0.5, z + 0.5, false);
+        const prof = this.caveProfile(q.s);
+        const sub = prof.sub;
+        const wallStart = Math.max(22, prof.halfW - 14);
+        const wallMask = smoothstep(wallStart, prof.halfW + 18, d);
+        const rawWall = (32 + 24 * n.ridge(wx / 145, wz / 145, 4)) * wallMask;
+        // Stepped Minecraft cavern terraces every 3m
         const cavernWall = Math.floor(rawWall / 3) * 3 + (rawWall % 3) * 0.35;
-        const grotto = smoothstep(0.16, 0.46, n2.fbm(x / 170, z / 170, 3)) * smoothstep(26, 54, d);
-        const chasm = grotto * 28;
-        h = b + floorUndul + cavernWall - chasm;
+        // Zone-tailored flanking basins (strictly outside hw + 7 so road & kerbs stay 100% dry!)
+        const basinNoise = n2.fbm(x / 115, z / 115, 3);
+        const sideBand = smoothstep(this.hw + 7, this.hw + 16, d) * (1 - smoothstep(prof.halfW - 4, prof.halfW + 10, d));
+        let basinDrop = 0;
+        if (sub === 'lush_river' || sub === 'lush_waterfall') {
+          // Shimmering turquoise underground river & shallow clay-rimmed pools beside the road
+          basinDrop = smoothstep(-0.08, 0.24, basinNoise) * sideBand * 14;
+        } else if (sub === 'lava_dripstone') {
+          // Deep volcanic lava rivers & magma chasms below the track shoulders
+          basinDrop = smoothstep(-0.06, 0.26, basinNoise) * sideBand * 25;
+        } else if (sub === 'dripstone_cathedral') {
+          // Shallow turquoise dripstone reflection pools tucked between stalagmite terraces
+          basinDrop = smoothstep(0.06, 0.34, basinNoise) * sideBand * 13;
+        } else if (sub === 'ancient_viaducts' || sub === 'ancient_city') {
+          // Deep cavernous Ancient City side chasms flanked by ruined viaduct piers
+          basinDrop = smoothstep(0.04, 0.36, basinNoise) * sideBand * 20;
+        } else {
+          // Amethyst Sanctuary shallow mineral basins
+          basinDrop = smoothstep(0.14, 0.42, basinNoise) * sideBand * 12;
+        }
+        h = b + floorUndul + cavernWall - basinDrop;
         break;
       }
     }
@@ -1584,50 +1723,77 @@ export class World {
         c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.permafrost; c.deep = A.stone;
         break;
       case 'deepdark': {
-        const zone = this.caveZone(c.s);
-        const sculkN = this.noise2.fbm(x / 18, z / 18, 2);
-        const patch2 = this.noise3.n2(x / 9 + 7, z / 9 - 5);
+        const sub = this.caveSubZone(c.s);
+        const macroN = this.noise2.fbm(x / 22, z / 22, 2);
+        const patch2 = this.noise3.n2(x / 10 + 7, z / 10 - 5);
         const r = hash2(x, z, 69);
         const sculkT = A.sculk ?? A.dark_prismarine;
         const catT = A.sculk_catalyst ?? A.prismarine;
         const deepT = A.deepslate ?? A.basalt;
         const brickT = A.deepslate_bricks ?? A.stone_brick;
+        const tuffT = A.tuff ?? A.stone;
         const dripT = A.dripstone ?? A.tc_brown;
         const ameT = A.amethyst ?? A.coral_purple;
         const calT = A.calcite ?? A.tc_white;
-        if (zone === 'deepdark') {
-          // Deep Dark Ancient City: pitch-navy sculk with cyan specks, bone-rimmed sculk catalysts, deepslate bricks
-          const shoulderSculk = c.d < this.hw + 8 && sculkN > 0.08;
-          if (shoulderSculk || sculkN > 0.14) {
-            c.top = (patch2 > 0.46 || (r < 0.12 && sculkN > 0.28)) ? catT : sculkT;
+        if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
+          // Deep Dark Ancient City: organic creeping sculk pools with pale bone-top catalysts & ruined deepslate brick plazas
+          const sculkEdge = c.d < this.hw + 7 && macroN > 0.04;
+          if (sculkEdge || macroN > 0.10) {
+            c.top = (patch2 > 0.56 || (r < 0.09 && macroN > 0.28)) ? catT : sculkT;
             c.sideTop = sculkT; c.sub = deepT; c.deep = A.obsidian;
           } else {
-            c.top = r < 0.42 ? brickT : r < 0.78 ? deepT : A.obsidian;
+            c.top = r < 0.48 ? brickT : r < 0.80 ? deepT : tuffT;
             c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
           }
-        } else if (zone === 'dripstone') {
-          // Dripstone Caves: warm terracotta-tan dripstone shelves, deepslate & stone terraces, occasional ore glints
-          if (sculkN > -0.05) {
-            c.top = r < 0.74 ? dripT : r < 0.90 ? A.tc_brown : A.stone;
-            c.sideTop = dripT; c.sub = deepT; c.deep = deepT;
+        } else if (sub === 'dripstone_cathedral') {
+          // Grand Dripstone Cathedral: warm ochre dripstone shelves, tuff & wet deepslate pool ledges
+          if (H <= this.water + 1) {
+            c.top = r < 0.55 ? dripT : tuffT;
+            c.sideTop = deepT; c.sub = deepT; c.deep = deepT;
+          } else if (macroN > -0.14) {
+            c.top = r < 0.78 ? dripT : r < 0.92 ? A.tc_brown : tuffT;
+            c.sideTop = dripT; c.sub = tuffT; c.deep = deepT;
           } else {
-            c.top = r < 0.03 ? A.coral_yellow : r < 0.055 ? A.coral_blue : r < 0.45 ? deepT : r < 0.75 ? A.stone : A.cobble;
+            c.top = r < 0.52 ? tuffT : r < 0.84 ? deepT : A.stone;
+            c.sideTop = tuffT; c.sub = deepT; c.deep = A.obsidian;
+          }
+        } else if (sub === 'lava_dripstone') {
+          // Volcanic Dripstone Lava Gorge: basalt, obsidian & warm dripstone ledges above glowing lava rivers
+          if (H <= this.lava + 2) {
+            c.top = r < 0.55 ? A.basalt_top : A.obsidian;
+            c.sideTop = A.basalt; c.sub = A.obsidian; c.deep = A.obsidian;
+          } else if (macroN > -0.08) {
+            c.top = r < 0.74 ? dripT : r < 0.90 ? A.tc_brown : A.basalt_top;
+            c.sideTop = dripT; c.sub = deepT; c.deep = A.basalt;
+          } else {
+            c.top = r < 0.45 ? A.basalt_top : r < 0.80 ? deepT : tuffT;
+            c.sideTop = A.basalt; c.sub = deepT; c.deep = A.obsidian;
+          }
+        } else if (sub === 'amethyst_geode') {
+          // Calcite & Amethyst Geode Sanctuary: crisp dark basalt/tuff with clean white calcite rings & amethyst veins (NO flat purple plaster!)
+          if (H <= this.water + 1) {
+            c.top = r < 0.55 ? tuffT : deepT;
+            c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
+          } else if (macroN > 0.34 && patch2 > 0.18) {
+            c.top = patch2 > 0.44 ? ameT : calT;
+            c.sideTop = calT; c.sub = deepT; c.deep = A.obsidian;
+          } else if (macroN > 0.20) {
+            c.top = calT; c.sideTop = tuffT; c.sub = deepT; c.deep = A.obsidian;
+          } else {
+            c.top = r < 0.48 ? deepT : r < 0.82 ? tuffT : A.basalt_top;
             c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
           }
         } else {
-          // Lush Caves + Amethyst Geode floor: vibrant emerald moss terraces, clay pool rims, sparkling amethyst outcrops
+          // Lush Moss River & Glow-Berry Waterfall Grotto: clay-rimmed turquoise pools, natural moss terraces & warm stone ledges!
           if (H <= this.water + 1) {
-            c.top = r < 0.55 ? A.clay : A.moss;
-            c.sideTop = A.clay; c.sub = A.stone; c.deep = deepT;
-          } else if (patch2 > 0.62 && sculkN < -0.08) {
-            c.top = patch2 > 0.74 ? ameT : calT;
-            c.sideTop = calT; c.sub = deepT; c.deep = deepT;
-          } else if (sculkN > -0.22) {
-            c.top = r < 0.76 ? A.moss : A.mossycobble;
-            c.sideTop = A.moss; c.sub = A.dirt; c.deep = deepT;
+            c.top = r < 0.62 ? A.clay : A.moss;
+            c.sideTop = A.clay; c.sub = A.clay; c.deep = tuffT;
+          } else if (macroN > -0.18) {
+            c.top = r < 0.78 ? A.moss : r < 0.92 ? A.mossycobble : A.clay;
+            c.sideTop = A.moss; c.sub = A.dirt; c.deep = tuffT;
           } else {
-            c.top = r < 0.45 ? dripT : r < 0.75 ? A.mossycobble : deepT;
-            c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
+            c.top = r < 0.45 ? tuffT : r < 0.78 ? A.stone : A.mossycobble;
+            c.sideTop = tuffT; c.sub = deepT; c.deep = deepT;
           }
         }
         break;
