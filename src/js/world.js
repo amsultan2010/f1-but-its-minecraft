@@ -3368,9 +3368,10 @@ export class World {
     if (fd < 1 && hash2(x, z, 37) > fd) return -1;
     const A = this.A, k = this.st;
     const patch = this.noise3.n2(x / 18, z / 18);
-    if (k === 'taiga' && top === A.grass) {
-      if (r < 0.2 + 0.15 * patch) return r < 0.12 ? A.p_grass : A.p_grass2;
-      if (patch > 0.3 && r < 0.45) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
+    if (k === 'taiga' && (top === A.grass || top === A.coniferous_litter)) {
+      if (top === A.coniferous_litter && r < 0.24) return r < 0.18 ? A.p_fern : A.p_mushroom;
+      if (r < 0.24 + 0.16 * patch) return r < 0.10 ? A.p_fern : r < 0.18 ? A.p_grass : A.p_grass2;
+      if (patch > 0.28 && r < 0.44) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'jungle' && (top === A.litter || top === A.grass)) {
       if (patch > 0.35 && r < 0.12) return -2;
       if (r < 0.3) return r < 0.16 ? A.p_junglegrass : A.p_fern;
