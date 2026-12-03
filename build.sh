@@ -1,6 +1,6 @@
-#!/bin/bash
-# Builds the playable game into docs/ (served as-is, e.g. by GitHub Pages).
-set -e
+#!/usr/bin/env bash
+# Builds the playable game into docs/ (served statically on Vercel or GitHub Pages).
+set -euo pipefail
 cd "$(dirname "$0")"
 npx esbuild src/js/main.js --bundle --format=esm --external:three --external:'three/addons/*' --loader:.json=json --outfile=docs/main.js --log-level=warning
 npx esbuild src/js/tileworker.js --bundle --format=iife --minify --loader:.json=json --outfile=docs/tileworker.js --log-level=warning
