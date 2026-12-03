@@ -172,50 +172,68 @@ html:not(.racing) #fpsBox{top:12px}
 #tower .row{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;line-height:1.25;font-variant-numeric:tabular-nums}
 #tower .row span{color:var(--mc-gray)}
 #tower .row b{font-weight:400}
-#cur{font-size:30px;line-height:1.1;color:#fff}
-#delta{min-height:20px}
-#last{color:#ffffff}
-#best{color:#ff55ff;text-shadow:2px 2px 0 #3f153f}
-#teamRow{display:flex;align-items:center;gap:8px;margin-top:3px;background:rgba(0,0,0,.36);padding:3px 8px;font-size:17px}
-#teamRow i{width:12px;height:12px;border:2px solid #000;display:block}
-#tower .sep{height:2px;background:rgba(255,255,255,.12);margin:3px 0}
-#mapItem{position:absolute;right:14px;top:14px;width:172px;height:172px;padding:7px;background:#c9b48a;border:2px solid #000;
-  box-shadow:inset 3px 3px 0 #e6d6b0,inset -3px -3px 0 #8a7650}
-#map{width:100%;height:100%;image-rendering:pixelated}
-#hotbar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
-#gearLvl{font-size:48px;line-height:1;color:#80ff20;text-shadow:3px 0 0 #000,-3px 0 0 #000,0 3px 0 #000,0 -3px 0 #000;margin-bottom:2px}
-#xp{width:min(470px,calc(var(--aw,100vw) * 0.86));height:14px;background:#000;border:2px solid #000;position:relative;display:flex;gap:2px;padding:1px}
-#xp i{flex:1;background:#2c3a16}
-#xp i.on{background:linear-gradient(#b6ff6a,#5dc21e)}
-#xp i.on.r{background:linear-gradient(#ff8080,#e01010)}
-#xp i.on.b{background:linear-gradient(#9cc4ff,#2a62ff)}
+#cur{font-size:32px;line-height:1.05;color:#fff;letter-spacing:.02em}
+#delta{min-height:20px;font-size:19px}
+#last{color:#e8e8e8}
+#best{color:var(--f1-purple)}
+#vmax{color:var(--f1-cyan)}
+#tower .sep{height:2px;background:#000;border-bottom:1px solid rgba(255,255,255,.12);margin:3px 0}
+#teamRow{display:flex;align-items:center;gap:7px;background:var(--obsidian-2);border-top:2px solid #000;padding:4px 8px;font-size:15px;color:#e4e4ec}
+#teamRow i{width:12px;height:12px;border:2px solid #000;display:block;flex:none}
+
+/* Top-right Minecraft Map Frame */
+#mapItem{position:absolute;right:14px;top:14px;width:170px;height:170px;padding:7px;background:#c9b48a;border:2px solid #000;
+  box-shadow:inset 3px 3px 0 #e6d6b0,inset -3px -3px 0 #7a6642,4px 4px 0 rgba(0,0,0,.4)}
+#map{width:100%;height:100%;image-rendering:pixelated;border:1px solid #5a4a2c}
+
+/* Bottom F1 Telemetry x Minecraft Hotbar */
+#hotbar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px}
+#xp{width:min(490px,calc(var(--aw,100vw) * 0.88));height:16px;background:#0b0b0e;border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.85),inset -2px -2px 0 rgba(255,255,255,.12),3px 3px 0 rgba(0,0,0,.45);
+  display:flex;gap:2px;padding:2px}
+#xp i{flex:1;background:#1f241c;border:1px solid #000}
+#xp i.on{background:linear-gradient(#a8ff4e,#49b814);box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+#xp i.on.r{background:linear-gradient(#ff6a6a,#df1010);box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+#xp i.on.b{background:linear-gradient(#8ec2ff,#2258ff);box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
 #xp.flash i{background:linear-gradient(#9cc4ff,#2a62ff)!important}
-#bar{display:flex;gap:6px;margin-top:6px;align-items:stretch}
-.hslot{min-width:76px;height:60px;background:rgba(20,20,20,.72);border:2px solid #000;box-shadow:inset 2px 2px 0 rgba(255,255,255,.2),inset -2px -2px 0 rgba(0,0,0,.5);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 8px}
-.hslot.wide{min-width:118px}
-.hslot .v{font-size:36px;line-height:1}
-.hslot .u{font-size:13px;color:#bbb;letter-spacing:.12em}
-.ped{width:16px;padding:3px;justify-content:flex-end;min-width:0}
-.ped i{width:100%;display:block}
-#thr i{background:#4cff4c}#brk i{background:#ff4040}
-#modes{display:flex;flex-direction:column;gap:3px}
-.chip{font-size:14px;padding:1px 6px;background:#222;border:2px solid #000;color:#888}
-.chip.on{background:#2a62ff;color:#fff}
-.chip.warn{background:#ffb400;color:#111}
-#lights{position:absolute;left:50%;top:12%;transform:translateX(-50%);display:flex;gap:10px;padding:10px 14px;background:#111;border:3px solid #000;box-shadow:0 6px 0 rgba(0,0,0,.4)}
+
+#bar{display:flex;gap:4px;align-items:stretch;background:var(--obsidian);border:2px solid #000;padding:4px;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),inset -2px -2px 0 rgba(0,0,0,.7),4px 4px 0 rgba(0,0,0,.45)}
+.hslot{min-width:74px;height:62px;background:#111116;border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.7),inset -2px -2px 0 rgba(255,255,255,.12);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 8px;font-variant-numeric:tabular-nums}
+.hslot.gearSlot{min-width:68px;background:#191920}
+#gearLvl{font-size:46px;line-height:.95;color:var(--mc-green);text-shadow:2px 2px 0 #000}
+.hslot.wide{min-width:112px}
+.hslot .v{font-size:36px;line-height:1;text-shadow:2px 2px 0 #000}
+.hslot.rpmSlot .v{font-size:27px;color:#e0e0e8}
+.hslot .u{font-size:12px;color:var(--mc-gray);letter-spacing:.12em;margin-top:2px}
+.ped{width:18px;padding:3px;justify-content:flex-end;min-width:0}
+.ped i{width:100%;display:block;height:0}
+#thr i{background:linear-gradient(#80ff20,#38a800)}
+#brk i{background:linear-gradient(#ff5050,#d61212)}
+#modes{display:flex;flex-direction:column;gap:4px;align-items:stretch;width:100%}
+.chip{font-size:13px;padding:2px 6px;background:#1e1e26;border:2px solid #000;color:#888;text-align:center;letter-spacing:.04em}
+.chip.on{background:#2258ff;color:#fff;text-shadow:1px 1px 0 #000}
+.chip.warn{background:#ffb400;color:#111;text-shadow:none}
+
+/* Start lights & messages */
+#lights{position:absolute;left:50%;top:12%;transform:translateX(-50%);display:flex;gap:10px;padding:10px 14px;background:#111;border:3px solid #000;box-shadow:4px 4px 0 rgba(0,0,0,.5)}
 #lights .col{display:flex;flex-direction:column;gap:6px}
 #lights .lamp{width:38px;height:38px;background:#3a1b14;border:3px solid #000;box-shadow:inset 3px 3px 0 rgba(255,255,255,.08)}
 #lights .lamp.on{background:#ff2a1a;box-shadow:0 0 18px #ff2a1a,inset 4px 4px 0 #ff9a8a}
-#msg{position:absolute;left:50%;top:30%;transform:translateX(-50%);font-size:clamp(20px,calc(var(--aw,100vw) * 0.034),34px);text-shadow:3px 3px 0 #000;opacity:0;transition:opacity .25s;text-align:center;white-space:nowrap}
+#msg{position:absolute;left:50%;top:28%;transform:translateX(-50%);font-size:clamp(20px,calc(var(--aw,100vw) * 0.034),34px);text-shadow:3px 3px 0 #000;opacity:0;transition:opacity .22s;text-align:center;white-space:nowrap}
 #msg.show{opacity:1}
-#toast{position:absolute;right:14px;top:200px;width:290px;display:flex;gap:10px;align-items:center;padding:8px 10px;background:#212121;border:2px solid #000;
-  box-shadow:inset 2px 2px 0 #555,inset -2px -2px 0 #000;transform:translateX(340px);transition:transform .35s}
+#toast{position:absolute;right:14px;top:230px;width:290px;display:flex;gap:10px;align-items:center;padding:8px 10px;background:var(--obsidian);border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.18),inset -2px -2px 0 #000,4px 4px 0 rgba(0,0,0,.45);transform:translateX(340px);transition:transform .32s}
 #toast.show{transform:none}
 #toast canvas{width:36px;height:36px;flex:none}
-#toast .a{color:var(--mc-yellow);font-size:18px}
-#toast .b{color:#fff;font-size:18px}
-#camName{position:absolute;left:14px;bottom:48px;font-size:17px;background:rgba(0,0,0,.5);padding:3px 8px;border:2px solid #000}
+#toast .a{color:var(--mc-yellow);font-size:17px}
+#toast .b{color:#fff;font-size:17px}
+#camName{position:absolute;left:14px;bottom:48px;font-size:16px;background:var(--obsidian);padding:4px 9px;border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.14),inset -2px -2px 0 rgba(0,0,0,.6)}
+
+/* ---------- Touch controls ---------- */
 #touch{position:fixed;inset:0;pointer-events:none;touch-action:none}
 #steerZone{position:absolute;left:0;top:18%;bottom:0;width:46%;pointer-events:auto;touch-action:none}
 #steerTrack{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));width:min(230px,calc(var(--aw,100vw) * 0.3));height:58px;
