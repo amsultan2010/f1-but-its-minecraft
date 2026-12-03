@@ -78,12 +78,24 @@ export const PHYS = {
 };
 
 // Look & world parameters per biome.
+// thumbIdx maps each biome to its original 0..12 slot in thumbs.png (-1 for jeddah).
 export const BIOMES = {
+  jeddah: {
+    name: 'Cave + Deep Dark', track: 'Jeddah-shaped', circuit: 'Jeddah', seed: 211, icon: 'dark_prismarine', style: 'deepdark', cave: true, night: true,
+    turns: 27, badge: 'NEW · CAVE + DEEP DARK', accent: '#22e5f5', thumbIdx: -1,
+    sunElev: 52, sunAz: 165, sunColor: 0x6ce4f4, sun: 2.5,
+    zenith: 0x040b16, horizon: 0x0d2434, fogDensity: 0.00145, fogColor: 0x091a26, clouds: 0, exposure: 1.42,
+    hemi: [0x3ea8be, 0x223244, 1.75],
+    base: 64, water: -999, lava: 48, grass: 'dark_prismarine', width: 20,
+    path: ['basalt_top', 'stone_brick', 'obsidian', 'stone_block'],
+    offGrip: 0.68, offDrag: 0.42, particle: [0.08, 0.86, 0.94],
+  },
   coast: {
     name: 'Shore', track: 'Monaco-shaped', circuit: 'Monaco', seed: 89, icon: 'stone', style: 'shore',
-    sunElev: 34, sunAz: 200, sunColor: 0xfff0d8, sun: 4.6,
-    zenith: 0x2a6fd6, horizon: 0xcfe2f4, fogDensity: 0.0009, clouds: 0.25, exposure: 1.0,
-    hemi: [0xa8ccf4, 0x8a8478, 0.8],
+    turns: 19, badge: 'COASTAL · SEA CAVE', accent: '#38bdf8', thumbIdx: 0,
+    sunElev: 36, sunAz: 200, sunColor: 0xfff2dc, sun: 4.5,
+    zenith: 0x246ad6, horizon: 0xd0e4f6, fogDensity: 0.00062, clouds: 0.25, exposure: 1.02,
+    hemi: [0xb4d6fa, 0x989284, 0.96],
     base: 62, water: 60, grass: 'grass', width: 13,
     path: ['stone', 'gravel', 'stone', 'cobble'],
     offGrip: 0.7, offDrag: 0.3, particle: [0.6, 0.6, 0.62],
