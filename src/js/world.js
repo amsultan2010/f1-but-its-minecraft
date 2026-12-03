@@ -2363,10 +2363,18 @@ export class World {
     else if (k === 'meadow') type = rr < 0.35 ? 'rock' : rr < 0.55 ? 'hay' : rr < 0.72 ? 'log' : 'shrub';
     else if (k === 'plains') type = rr < 0.25 ? 'rock' : rr < 0.55 ? 'hay' : rr < 0.85 ? 'shrub' : 'log';
     else if (k === 'deepdark') {
-      const z = this.caveZone(q.s);
-      type = z === 'deepdark' ? (rr < 0.65 ? 'sculk_sensor' : 'rock')
-        : z === 'dripstone' ? (rr < 0.68 ? 'rock' : 'lava_seep')
-        : (rr < 0.50 ? 'shrub' : rr < 0.80 ? 'rock' : 'lava_seep');
+      const sub = this.caveSubZone(q.s);
+      if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
+        type = rr < 0.42 ? 'sculk_sensor' : rr < 0.78 ? 'soul_brazier' : 'rock';
+      } else if (sub === 'dripstone_cathedral') {
+        type = rr < 0.78 ? 'rock' : 'lava_seep';
+      } else if (sub === 'lava_dripstone') {
+        type = rr < 0.46 ? 'lava_seep' : 'rock';
+      } else if (sub === 'amethyst_geode') {
+        type = rr < 0.65 ? 'rock' : 'sculk_sensor';
+      } else {
+        type = rr < 0.52 ? 'shrub' : 'rock';
+      }
     }
     else type = rr < 0.52 ? 'rock' : 'magma';
     const len = 4 + Math.floor(r * 4), dir = hash2(cx, cz, seed + 5) < 0.5 ? 0 : 1, h0 = c.h;
@@ -2395,10 +2403,10 @@ export class World {
     }
     return null;
   }
-  buildDecor(t, put) {
+  buildDecor(t, put, putCross = null) {
     const A = this.A, { x, y, z, r } = t, k = this.st;
     const rockTiles = k === 'desert' ? [A.desert_stone, A.desert_stone, A.desert_sandstone] : k === 'nether' ? [A.netherrack, A.basalt, A.netherrack]
-      : k === 'deepdark' ? [A.basalt, A.obsidian, A.dark_prismarine]
+      : k === 'deepdark' ? [A.tuff ?? A.stone, A.deepslate ?? A.basalt, A.dripstone ?? A.tc_brown]
       : k === 'ocean' ? [A.stone, A.gravel, A.mossycobble] : k === 'badlands' ? [A.tc_orange, A.tc_red, A.tc_yellow] : k === 'shore' || k === 'peaks' ? [A.stone, A.cobble, A.gravel]
       : k === 'arctic' ? [A.stone, A.cobble, A.stone] : k === 'jungle' ? [A.mossycobble, A.mossycobble, A.stone] : [A.stone, A.mossycobble, A.cobble];
     switch (t.type) {
@@ -2421,7 +2429,7 @@ export class World {
         break;
       }
       case 'shrub': case 'berry': {
-        const tile = k === 'jungle' ? A.jungleleaves : k === 'cherry' ? A.cherry_leaves : k === 'darkforest' ? A.darkoak_leaves : r < 0.5 ? A.leaves : A.aspen_leaves;
+        const tile = k === 'deepdark' ? (A.azalea_leaves ?? A.moss) : k === 'jungle' ? A.jungleleaves : k === 'cherry' ? A.cherry_leaves : k === 'darkforest' ? A.darkoak_leaves : r < 0.5 ? A.leaves : A.aspen_leaves;
         for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (let dy = 0; dy <= 1; dy++) {
           if (dy === 1 && (dx || dz) && hash2(x + dx, z + dz, 24) < 0.6) continue;
           if (dy === 0 && dx && dz && hash2(x + dx, z + dz, 25) < 0.5) continue;
@@ -2450,6 +2458,18 @@ export class World {
         put(x, y, z, sculkT); put(x, y + 1, z, r < 0.45 ? catT : sculkT);
         if (r < 0.45) put(x, y + 2, z, soulT);
         put(x + 1, y, z, sculkT); put(x, y, z + 1, catT);
+        break;
+      }
+      case 'soul_brazier': {
+        // Ancient City flickering cyan soul-fire brazier on a sculpted deepslate brick plinth
+        const brickT = A.deepslate_bricks ?? A.stone_brick;
+        const deepT = A.deepslate ?? A.basalt;
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const fireT = A.soul_fire;
+        put(x, y, z, brickT); put(x, y + 1, z, A.soul_soil ?? deepT);
+        put(x + 1, y, z, deepT); put(x - 1, y, z, deepT); put(x, y, z + 1, sculkT); put(x, y, z - 1, deepT);
+        if (putCross && fireT != null) putCross(x, y + 2, z, fireT, r, 0.52, 1.45);
+        else put(x, y + 2, z, A.soul_lantern ?? A.blue_ice);
         break;
       }
       case 'lava_seep':
@@ -3381,7 +3401,17 @@ export class World {
       else if (fl[k] === 2 && this.lava > h) { fmask[(j - 1) * n + (i - 1)] = 2; hasLava = true; }
       if (S === 1 && (!fl[k] || (fl[k] === 1 && this.st === 'shore')) && !sm[k]) {
         const p = this.plantFor(wx, wz, top[k], h);
-        if (p >= 0) plants.cross(x0 + 0.5, h, z0 + 0.5, p, hash2(wx, wz, 77));
+        if (p >= 0) {
+          if (p === A.pointed_dripstone_up) {
+            const ph = 1.2 + hash2(wx, wz, 79) * 1.9;
+            plants.crossScaled(x0 + 0.5, h, z0 + 0.5, p, hash2(wx, wz, 77), 0.48, ph, 0.84, 1.0);
+          } else if (p === A.amethyst_cluster) {
+            const ph = 0.95 + hash2(wx, wz, 79) * 0.85;
+            plants.crossScaled(x0 + 0.5, h, z0 + 0.5, p, hash2(wx, wz, 77), 0.46, ph, 0.90, 1.0);
+          } else {
+            plants.cross(x0 + 0.5, h, z0 + 0.5, p, hash2(wx, wz, 77));
+          }
+        }
         else if (p === -2) { const bh = 3 + Math.floor(hash2(wx, wz, 78) * 5); for (let ii = 0; ii < bh; ii++) plants.cross(x0 + 0.5, h + ii, z0 + 0.5, A.p_papyrus, hash2(wx, wz, 77)); }
         else if (p === -3) { const bh = 6 + Math.floor(hash2(wx, wz, 78) * 14); for (let ii = 0; ii < bh; ii++) plants.cross(x0 + 0.5, h + ii, z0 + 0.5, A.p_kelp, hash2(wx, wz, 77)); }
       }
@@ -3486,7 +3516,7 @@ export class World {
           if (!t) continue;
           // On S=2 (64m tiles), skip tiny ground decor (shrubs/berries/bones/drifts/hay) to cut vertex & shadow cost
           if (S >= 2 && (t.type === 'shrub' || t.type === 'berry' || t.type === 'bones' || t.type === 'drift' || t.type === 'hay')) continue;
-          this.buildDecor(t, putFoliage);
+          this.buildDecor(t, putFoliage, putCross);
         }
       const hAt = (lx, lz) => {
         const i = clamp(Math.floor(lx / S) + 1, 0, W - 1), j = clamp(Math.floor(lz / S) + 1, 0, W - 1);
@@ -3782,8 +3812,11 @@ export class World {
     } else if (k === 'arctic' && top === A.snow) {
       if (r < 0.008) return A.p_dry_shrub;
     } else if (k === 'deepdark') {
-      if (top === A.moss && r < 0.34) return r < 0.16 ? A.p_fern : r < 0.28 ? A.p_grass : A.p_petals;
-      if ((top === A.sculk || top === A.dark_prismarine || top === A.warped_nylium) && r < 0.06) return A.p_mushroom;
+      if (top === A.dripstone && A.pointed_dripstone_up != null && r < 0.24) return A.pointed_dripstone_up;
+      if (top === A.tuff && A.pointed_dripstone_up != null && patch > 0.05 && r < 0.14) return A.pointed_dripstone_up;
+      if ((top === A.amethyst || top === A.calcite) && A.amethyst_cluster != null && r < 0.28) return A.amethyst_cluster;
+      if (top === A.moss && r < 0.30) return r < 0.14 ? A.p_fern : r < 0.25 ? A.p_grass : A.p_petals;
+      if ((top === A.sculk || top === A.dark_prismarine) && r < 0.04) return A.p_mushroom;
     }
     return -1;
   }
