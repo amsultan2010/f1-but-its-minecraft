@@ -83,19 +83,29 @@ class Eng {
     const p=this.p, s=this.s, e=this.e, sr=this.sr;
     s.rpm += (p.rpm - s.rpm) * 0.004; s.load += (p.load - s.load) * 0.004; s.boost += (p.boost - s.boost) * 0.0025;
     s.gwF += (p.gwF - s.gwF) * 0.01; s.gwA += (p.gwA - s.gwA) * 0.003; s.vol += (p.vol - s.vol) * 0.003; s.lp += (p.lp - s.lp) * 0.002;
-    const load=s.load, nC=p.cyl, rn=s.rpm/p.rmax;
-    // ---- combustion pulses (fractional timing, so the pitch is clean even at 1,300 Hz)
+    const load=s.load, nC=e.cylOverride || p.cyl, rn=s.rpm/Math.max(1000, p.rmax);
+    // ---- upshift ignition cut envelope
+    let cutMul = 1;
+    if (this.shiftCut > 0) {
+      this.shiftCut--;
+      cutMul = 0.14;
+      if (this.shiftCut === 0 && this.shiftBark > 0) {
+        this.pop = Math.max(this.pop, this.shiftBark);
+        this.shiftBark = 0;
+      }
+    }
+    // ---- combustion pulses (fractional timing, so the pitch is clean even at 1,600 Hz)
     const fireHz = s.rpm/60*nC/2;
     const inc = fireHz/sr;
     let x = this.carry; this.carry = 0;
     this.fph += inc;
     if (this.fph >= 1) {
       this.fph -= 1;
-      const frac = this.fph/inc;               // how far past the firing point this sample is
+      const frac = this.fph/inc;
       this.k = (this.k+1) % nC; this.cnt++;
-      const cut = p.lim && (this.cnt % 3) !== 0;
-      const strength = cut ? 0.06 : (0.22 + 0.78*load);
-      let a = e.cylVar[this.k % e.cylVar.length] * strength * (1 + e.jitter*(this.rnd()*2-1));
+      const cut = (p.lim && (this.cnt % 3) !== 0) || cutMul < 0.5;
+      const strength = cut ? 0.07 : (0.22 + 0.78*load);
+      const a = e.cylVar[this.k % e.cylVar.length] * strength * (1 + e.jitter*(this.rnd()*2-1));
       this.lastAmp = a;
       x += a*(1-frac); this.carry = a*frac;
       // overrun: unburnt fuel popping in the exhaust after lifting at high rpm
