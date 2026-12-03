@@ -1061,24 +1061,75 @@ function sampleBiomeMapRGB(k, B, wx, wz, dTrack, frac, ct) {
       col = blendRgb(rgbOf('grass', [98, 154, 62]), rgbOf('leaves', [64, 118, 42]), n2 > 0.56 ? 0.65 : 0.15);
     }
   } else if (st === 'ocean') {
-    isFluid = true;
-    const sand = rgbOf('sand', [208, 198, 148]);
-    col = blendRgb([16, 86, 114], [32, 136, 156], n1);
-    if (n2 > 0.52) col = blendRgb(col, [sand[0] * 0.45 + 18, sand[1] * 0.55 + 56, sand[2] * 0.55 + 78], 0.55);
-    if (n2 > 0.64 && n3 > 0.52) {
-      const reefs = [rgbOf('coral_pink', [224, 108, 158]), rgbOf('coral_yellow', [228, 202, 74]), rgbOf('coral_blue', [64, 144, 232]), rgbOf('coral_purple', [176, 88, 212])];
-      col = blendRgb(col, reefs[Math.floor(n3 * 16) % 4], 0.62);
+    // Miami multi-biome ocean: Warm Ocean coral reefs, Underwater Ruins, Kelp Forest, Deep Ocean Monument
+    const f = (frac + (n1 - 0.5) * 0.05 + 1) % 1;
+    const sand = rgbOf('sand', [214, 202, 152]);
+    if (f < 0.30 || f > 0.88) {
+      // Warm Ocean bright turquoise shallows + vivid branching coral reefs
+      isFluid = true;
+      col = blendRgb([22, 134, 168], [48, 186, 204], n1);
+      if (n2 > 0.44) col = blendRgb(col, [sand[0] * 0.48 + 26, sand[1] * 0.56 + 66, sand[2] * 0.54 + 84], 0.58);
+      if (n2 > 0.54 && n3 > 0.44) {
+        const reefs = [
+          rgbOf('coral_pink', [236, 102, 162]),
+          rgbOf('coral_yellow', [244, 208, 68]),
+          rgbOf('coral_blue', [58, 138, 242]),
+          rgbOf('coral_purple', [182, 82, 224]),
+          rgbOf('coral_red', [226, 72, 72]),
+        ];
+        col = blendRgb(col, reefs[Math.floor(n3 * 25) % reefs.length], 0.72);
+      }
+    } else if (f < 0.52) {
+      // Sunlit Underwater Ruins: sandstone & stone-brick ruins + warm coral pockets
+      isFluid = true;
+      col = blendRgb([18, 118, 156], [36, 164, 188], n1);
+      if (n2 > 0.52) col = blendRgb(col, [186, 174, 136], 0.62);
+      if (n3 > 0.68) col = blendRgb(col, [94, 212, 198], 0.55);
+    } else if (f < 0.72) {
+      // Kelp Forest & Shipwreck: rich emerald-teal kelp beds over sandy seabed
+      isFluid = true;
+      col = blendRgb([14, 96, 128], [26, 138, 150], n1);
+      if (n2 > 0.45) col = blendRgb(col, [32, 146, 106], clamp((n2 - 0.45) * 2.2, 0.25, 0.85));
+      if (n3 > 0.78 && n2 > 0.55) col = blendRgb(col, [148, 104, 62], 0.65);
+    } else {
+      // Deep Ocean & Prismarine Monument trench
+      isFluid = true;
+      col = blendRgb([10, 56, 114], [18, 94, 154], n1);
+      if (n2 > 0.58) col = blendRgb(col, [62, 168, 154], 0.65);
+      if (n3 > 0.76 && n2 > 0.52) col = blendRgb(col, [168, 246, 236], 0.75);
     }
   } else if (st === 'nether') {
-    const nr = rgbOf('netherrack', [118, 42, 38]);
-    const cr = rgbOf('crimson_nylium', [146, 36, 46]);
-    const wp = rgbOf('warped_nylium', [34, 124, 116]);
-    const bs = rgbOf('basalt', [72, 72, 82]);
-    if (n1 < 0.34 && dTrack > 28) { isFluid = true; col = blendRgb([224, 84, 18], [252, 158, 42], n2); }
-    else if (n2 > 0.66) col = wp;
-    else if (n1 > 0.64) col = cr;
-    else if (n2 < 0.38) col = bs;
-    else col = nr;
+    // Las Vegas real Minecraft Nether: Crimson Forest, Fortress/Bastion over Lava Sea, Warped Forest, Basalt/Soul Valley
+    const f = (frac + (n1 - 0.5) * 0.05 + 1) % 1;
+    const nr = rgbOf('netherrack', [112, 38, 36]);
+    const cr = rgbOf('crimson_nylium', [168, 34, 46]);
+    const wp = rgbOf('warped_nylium', [28, 148, 138]);
+    const bs = rgbOf('basalt', [64, 64, 76]);
+    const blk = rgbOf('blackstone', [44, 40, 48]);
+    const lavaC = blendRgb([232, 82, 14], [255, 168, 36], n2);
+    if (n1 < 0.34 && dTrack > 22) {
+      isFluid = true;
+      col = lavaC;
+    } else if (f < 0.28 || f > 0.88) {
+      // Crimson Forest: scarlet nylium + crimson wart + shroomlight flecks
+      col = blendRgb(nr, cr, clamp(n1 * 1.25, 0.25, 0.95));
+      if (n2 > 0.62) col = blendRgb(col, [196, 36, 52], 0.68);
+      if (n3 > 0.78 && n2 > 0.5) col = blendRgb(col, [252, 198, 84], 0.78);
+    } else if (f < 0.52) {
+      // Nether Fortress & Bastion Bridge spanning molten lava sea
+      if (n1 < 0.46 && dTrack > 18) { isFluid = true; col = lavaC; }
+      else col = blendRgb(blk, [96, 38, 42], n2 > 0.5 ? 0.68 : 0.25);
+      if (!isFluid && n3 > 0.78) col = blendRgb(col, [242, 178, 52], 0.58);
+    } else if (f < 0.74) {
+      // Warped Forest: vivid cyan-teal nylium & fungi contrasting against lava lakes
+      col = blendRgb(nr, wp, clamp(0.45 + n1 * 0.85, 0.35, 0.96));
+      if (n2 > 0.58) col = blendRgb(col, [34, 192, 176], 0.72);
+      if (n3 > 0.80) col = blendRgb(col, [250, 196, 86], 0.65);
+    } else {
+      // Basalt Deltas & Soul Sand Valley
+      col = blendRgb(bs, [74, 56, 46], n2 > 0.54 ? 0.62 : 0.2);
+      if (n3 > 0.78) col = blendRgb(col, [72, 214, 242], 0.72); // soul-fire braziers
+    }
   } else if (st === 'badlands') {
     const band = Math.floor((n1 * 10 + n2 * 2) % 5);
     const pal = [rgbOf('red_sand', [194, 104, 52]), rgbOf('tc_orange', [168, 92, 50]), rgbOf('tc_red', [144, 62, 46]), rgbOf('tc_yellow', [192, 142, 64]), rgbOf('tc_brown', [112, 68, 48])];
@@ -1127,7 +1178,7 @@ function paintBiomeTerrainBg(g, W, H, k, B, pts, cx, cz, sc, ox, oy, cellPx) {
   const cols = Math.ceil(W / cellPx), rows = Math.ceil(H / cellPx);
   const ct = makeCoarseTrack(pts);
   const prevH = new Float32Array(cols);
-  const useWorldSample = !!(world && worldKey === k && typeof world.minimapSample === 'function' && (B.style === 'deepdark' || k === 'jeddah'));
+  const useWorldSample = !!(world && worldKey === k && typeof world.minimapSample === 'function' && (B.style === 'deepdark' || k === 'jeddah' || B.style === 'nether' || k === 'vegas' || B.style === 'ocean' || k === 'miami'));
 
   for (let ry = -1; ry < rows; ry++) {
     const py = ry * cellPx;
@@ -1476,6 +1527,12 @@ function renderTracks() {
 }
 async function switchWorld() {
   await ensureWorld();
+  if (typeof world?.minimapSample === 'function') {
+    showcaseMapCache.delete(sel.biome);
+    for (const key of trackThumbCache.keys()) {
+      if (key.startsWith(sel.biome + '|')) trackThumbCache.delete(key);
+    }
+  }
   placeCarAt(world.track.N - 30);
   updateTitleSel();
 }
@@ -2478,10 +2535,13 @@ function paintMap(world, W, full) {
   const img = g.createImageData(W, W), D = img.data;
   const prev = new Float32Array(W);
   const isCave = world.st === 'deepdark' || !!world.isCave;
+  const isNether = world.st === 'nether';
+  const isOcean = world.st === 'ocean' || !!world.under;
   const hasMinimapSample = typeof world.minimapSample === 'function';
+  const useSampleMap = isCave || (hasMinimapSample && (isNether || isOcean || world.minimapSample(Math.floor(cx), Math.floor(cz)) != null));
 
-  if (isCave) {
-    // Jeddah underground cave-biome floor map: sample at 2x2 Minecraft map cells for crisp topography & zero TV static
+  if (useSampleMap) {
+    // Clean floor-biome minimap for Jeddah caverns, Las Vegas Nether (zero roof static!), & Miami Ocean reefs
     const step = W >= 200 ? 2 : 1;
     const cols = Math.ceil(W / step);
     const prevC = new Float32Array(cols);
@@ -2489,7 +2549,7 @@ function paintMap(world, W, full) {
     const tStep = Math.max(1, Math.floor(t.N / 96));
     for (let i = 0; i < t.N; i += tStep) trackPts.push([t.X[i], t.Z[i]]);
     const ct = makeCoarseTrack(trackPts);
-    const seed = world.B?.seed || 211;
+    const biomeKey = world.B?.key || world.st;
 
     for (let ry = -1; ry * step < W; ry++) {
       const py0 = ry * step;
@@ -2500,7 +2560,7 @@ function paintMap(world, W, full) {
         let ms = hasMinimapSample ? world.minimapSample(Math.floor(wx), Math.floor(wz)) : null;
         if (!ms) {
           const near = nearestCoarse(ct, wx, wz);
-          ms = sampleJeddahCaveRGB(wx, wz, near.d, near.frac, seed);
+          ms = sampleBiomeMapRGB(biomeKey, world.B || { style: world.st }, wx, wz, near.d, near.frac, ct);
         }
         const h = ms.h ?? 64;
         if (ry < 0) { prevC[rx] = h; continue; }
@@ -2555,7 +2615,7 @@ function paintMap(world, W, full) {
   for (let i = 0; i < t.N; i += stride) mapped.push(mapXf(t.X[i], t.Z[i]));
   const M = mapped.length;
   const s1Idx = Math.floor(M / 3), s2Idx = Math.floor((2 * M) / 3);
-  const darkMap = isCave || world.st === 'nether' || !!world.under;
+  const darkMap = isCave || isNether || isOcean;
 
   g.lineJoin = 'round'; g.lineCap = 'round';
   const traceAll = () => {
@@ -2616,6 +2676,7 @@ function paintMap(world, W, full) {
   const landmarkColors = {
     pyramid: '#e0b060', well: '#e0d0a0', temple: '#5a8a3a', boulder: '#999',
     cabin: '#a0703a', igloo: '#e8f4ff', iceberg: '#9cc8ff', bridge: '#8a2222', lavaspire: '#ff7020',
+    fortress: '#a83428', bastion: '#d4a030', monument: '#48e0d0', shipwreck: '#b07e4a', ruins: '#cfc29a',
   };
   if (!isCave) {
     const st = world.structsNear(b.minX - 200, b.minZ - 200, b.maxX + 200, b.maxZ + 200);
