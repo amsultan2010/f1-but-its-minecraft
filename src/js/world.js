@@ -405,6 +405,10 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           float berry = smoothstep(0.18, 0.50, texel.r - texel.b * 0.8) * smoothstep(0.42, 0.82, texel.r);
           totalEmissiveRadiance += texel.rgb * berry * vec3(2.35, 1.72, 0.45) + texel.rgb * (1.0 - berry) * 0.14;
         }` : ''}
+        ${A.soul_lantern != null ? `if (abs(L - ${A.soul_lantern}.0) < 0.5) {
+          float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
+          totalEmissiveRadiance += texel.rgb * flame * vec3(0.35, 1.65, 1.95);
+        }` : ''}
         if (uDeepDark > 0.5) {
           float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
           vec3 tx = diffuseColor.rgb;
@@ -482,6 +486,10 @@ export function makeBlockMaterial(tex, A, opts = {}) {
         ${A.glow_berries != null ? `if (abs(L - ${A.glow_berries}.0) < 0.5) {
           float berry = smoothstep(0.18, 0.50, texel.r - texel.b * 0.8) * smoothstep(0.42, 0.82, texel.r);
           totalEmissiveRadiance += texel.rgb * berry * vec3(2.15, 1.60, 0.42) + texel.rgb * (1.0 - berry) * 0.12;
+        }` : ''}
+        ${A.soul_lantern != null ? `if (abs(L - ${A.soul_lantern}.0) < 0.5) {
+          float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
+          totalEmissiveRadiance += texel.rgb * flame * vec3(0.32, 1.50, 1.80);
         }` : ''}
         if (uDeepDark > 0.5) {
           float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
