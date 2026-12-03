@@ -604,6 +604,69 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     findAndUpgradeWater(extraMats?.water || curQualityCfg?.waterMat);
   }
 
+  function updateShadowFrustum(carPos, carVel) {
+    if (!sun || !sun.castShadow || !sun.shadow || (renderer.shadowMap && !renderer.shadowMap.enabled)) return;
+
+    // Adaptive shadow cadence: keep native autoUpdate at full rate, throttle only when GPU-bound
+    shadowFrameCounter++;
+    const shouldRenderShadow = shadowEvery <= 1 || (shadowFrameCounter % shadowEvery) === 0;
+    if (renderer.shadowMap) {
+      if (shadowEvery <= 1) {
+        renderer.shadowMap.autoUpdate = true;
+      } else {
+        renderer.shadowMap.autoUpdate = false;
+        if (shouldRenderShadow) renderer.shadowMap.needsUpdate = true;
+      }
+    }
+    if (!shouldRenderShadow) return;
+
+    const SCAM = sun.shadow.camera;
+    const R = shadowRadiusCur;
+    if (SCAM.right !== R || SCAM.far < 560) {
+      SCAM.left = -R;
+      SCAM.right = R;
+      SCAM.top = R;
+      SCAM.bottom = -R;
+      SCAM.near = 18;
+      SCAM.far = 620;
+      SCAM.updateProjectionMatrix();
+    }
+
+    if (carPos) {
+      shC.set(carPos.x ?? 0, carPos.y ?? 0, carPos.z ?? 0);
+    } else {
+      shC.copy(camera.position);
+    }
+
+    // Bias shadow frustum forward along car velocity (or camera look) so upcoming terrain & trees cast crisp shadows
+    let hasBias = false;
+    if (carVel) {
+      const vx = carVel.x ?? 0;
+      const vz = carVel.z ?? 0;
+      const spdSq = vx * vx + vz * vz;
+      if (spdSq > 64) {
+        const inv = 1 / Math.sqrt(spdSq);
+        shFwd.set(vx * inv, 0, vz * inv);
+        hasBias = true;
+      }
+    }
+    if (!hasBias) {
+      camera.getWorldDirection(shFwd);
+      shFwd.y = 0;
+      if (shFwd.lengthSq() > 1e-4) {
+        shFwd.normalize();
+        hasBias = true;
+      }
+    }
+    if (hasBias) {
+      shC.addScaledVector(shFwd, R * 0.42);
+    }
+
+    sun.position.copy(shC).addScaledVector(curSunDir, 280);
+    sun.target.position.copy(shC);
+    sun.target.updateMatrixWorld();
+  }
+
   function render(sceneArg, cameraArg) {
     renderer.render(sceneArg || scene, cameraArg || camera);
   }
