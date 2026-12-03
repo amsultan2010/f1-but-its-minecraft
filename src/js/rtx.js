@@ -52,6 +52,29 @@ const BIOME_RTX = {
     flare: 0.0,
     bloomMul: 1.24,
   },
+  ocean: {
+    mood: 'ocean',
+    sunWarm: [0.96, 1.08, 1.12],
+    skyBounce: [0.70, 1.04, 1.18],
+    groundBounce: [0.04, 0.11, 0.12],
+    hazeCol: 0x1482a2,
+    hazeAmt: 0.44,
+    emissive: 1.40,
+    specBoost: 0.92,
+    sunMul: 1.16,
+    hemiMul: 1.04,
+    exposureMul: 1.05,
+    waterDeep: 0x064c6c,
+    waterShallow: 0x1ec8d4,
+    waterClarity: 0.90,
+    waterCave: 0,
+    waterGlow: 0.2,
+    caveCaus: 0.0,
+    oceanCaus: 0.58,
+    rays: 0.18,
+    flare: 0.0,
+    bloomMul: 1.12,
+  },
 };
 
 const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
@@ -62,6 +85,7 @@ function resolveBiomeKey(B) {
   const k = String(B.style || B.key || '').toLowerCase();
   if (BIOME_RTX[k]) return k;
   if (k === 'vegas') return 'nether';
+  if (k === 'miami') return 'ocean';
   return 'meadow';
 }
 
