@@ -200,10 +200,10 @@ function getShadowTexture() {
   g.save();
   g.translate(64, 128);
   g.scale(0.45, 0.90);
-  const outer = g.createRadialGradient(0, 0, 16, 0, 0, 122);
-  outer.addColorStop(0.0, 'rgba(0,0,0,0.68)');
-  outer.addColorStop(0.46, 'rgba(0,0,0,0.42)');
-  outer.addColorStop(0.76, 'rgba(0,0,0,0.12)');
+  const outer = g.createRadialGradient(0, 0, 14, 0, 0, 122);
+  outer.addColorStop(0.0, 'rgba(0,0,0,0.74)');
+  outer.addColorStop(0.46, 'rgba(0,0,0,0.46)');
+  outer.addColorStop(0.76, 'rgba(0,0,0,0.14)');
   outer.addColorStop(1.0, 'rgba(0,0,0,0)');
   g.fillStyle = outer;
   g.beginPath();
@@ -211,9 +211,9 @@ function getShadowTexture() {
   g.fill();
   // Tighter dark under-floor contact occlusion core
   g.scale(0.68, 0.84);
-  const core = g.createRadialGradient(0, 2, 8, 0, 2, 108);
-  core.addColorStop(0.0, 'rgba(0,0,0,0.72)');
-  core.addColorStop(0.55, 'rgba(0,0,0,0.40)');
+  const core = g.createRadialGradient(0, 2, 6, 0, 2, 108);
+  core.addColorStop(0.0, 'rgba(0,0,0,0.78)');
+  core.addColorStop(0.55, 'rgba(0,0,0,0.44)');
   core.addColorStop(1.0, 'rgba(0,0,0,0)');
   g.fillStyle = core;
   g.beginPath();
