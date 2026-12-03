@@ -2562,10 +2562,20 @@ export class World {
     const bufs = this._tileBufs;
     const { hg, top, sideTop, sub, deep, fl, sm, band, dd, ch, fmask, tmask } = bufs;
     let anySmooth = false;
+    const halfS = S > 1 ? (S >> 1) : 0;
+    const roadClearR = this.hw + S * 0.85 + 1.4;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-      const c = this.column(ox + (i - 1) * S, oz + (j - 1) * S);
+      const sx = ox + (i - 1) * S + halfS, sz = oz + (j - 1) * S + halfS;
+      const c = this.column(sx, sz);
       const k = j * W + i;
-      hg[k] = c.h; top[k] = c.top; sideTop[k] = c.sideTop; sub[k] = c.sub; deep[k] = c.deep;
+      let chVal = c.h;
+      let cTop = c.top, cSide = c.sideTop, cSub = c.sub;
+      // On coarse LODs (S >= 2), prevent non-smooth terrain blocks overlapping the road/kerb corridor from poking above the asphalt ribbon
+      if (S >= 2 && !c.smooth && c.d < roadClearR) {
+        const q = this.track.near(sx + 0.5, sz + 0.5, false);
+        if (q.d < roadClearR && chVal > q.h - 0.18) chVal = Math.min(chVal, q.h - 0.18);
+      }
+      hg[k] = chVal; top[k] = cTop; sideTop[k] = cSide; sub[k] = cSub; deep[k] = c.deep;
       fl[k] = c.fluid; sm[k] = c.smooth; band[k] = c.band; dd[k] = c.d;
       if (c.smooth) anySmooth = true;
     }
