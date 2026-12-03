@@ -2206,46 +2206,51 @@ function raceCamera(dt) {
   // Tactile kerb rib rumble, off-track chatter, floor bottoming & high-speed aero buffeting
   const kerbAmt = veh.kerbIntensity != null ? veh.kerbIntensity : ((sC.kerb || sF.kerb || (sC.path && sC.d != null && sC.d > world.hw - 1.4 && sC.d < world.hw + 1.4)) ? clamp(spd / 26, 0, 1) : 0);
   const offTrack = veh.offTrack != null ? veh.offTrack : (sC.path === false);
-  const targetShake = kerbAmt * 0.72
-    + (offTrack ? 0.92 : 0) * clamp(spd / 22, 0, 1)
-    + (veh.bottoming || 0) * 0.45
-    + spdNorm * spdNorm * 0.16;
-  camState.shake = lerp(camState.shake, targetShake, Math.min(1, cdt * 15));
-  camState.shakeT += cdt * (28 + spd * 0.62);
+  const targetShake = kerbAmt * 0.78
+    + (offTrack ? 0.96 : 0) * clamp(spd / 20, 0, 1)
+    + (veh.bottoming || 0) * 0.52
+    + spdNorm * spdNorm * 0.19;
+  camState.shake = lerp(camState.shake, targetShake, Math.min(1, cdt * 16));
+  camState.shakeT += cdt * (30 + spd * 0.68);
   const shX = Math.sin(camState.shakeT * 1.73) * Math.cos(camState.shakeT * 0.67) * camState.shake;
   const shY = (Math.sin(camState.shakeT * 2.35 + 1.1) * 0.7 + Math.sin(camState.shakeT * 4.9) * 0.3) * camState.shake;
 
-  // Longitudinal acceleration, braking dive, lateral roll lag & crisp upshift kick
-  const longAcc = veh.longG != null ? clamp(veh.longG * 9.81, -58, 34) : clamp(veh.ax, -58, 34);
-  camState.acc = lerp(camState.acc, longAcc, Math.min(1, cdt * 5.2));
-  const brakeDiveTgt = clamp(-camState.acc / 40, -0.35, 1.0);
-  camState.dive = lerp(camState.dive, brakeDiveTgt, Math.min(1, cdt * 6.5));
-  camState.shiftKick *= Math.exp(-cdt * 11.5);
-  camState.rollLag = lerp(camState.rollLag, clamp(latG * 0.011, -0.045, 0.045), Math.min(1, cdt * 6));
-  const fovKick = clamp(camState.acc * 0.068, -2.8, 3.6) + camState.shiftKick * 1.85;
+  // Longitudinal acceleration, crisp brake dive, lateral roll/head lean & upshift kick
+  const longAcc = clamp(longG * 9.81, -62, 38);
+  camState.acc = lerp(camState.acc, longAcc, Math.min(1, cdt * 6.0));
+  const brakeDiveTgt = clamp(-camState.acc / 38, -0.38, 1.0);
+  camState.dive = lerp(camState.dive, brakeDiveTgt, Math.min(1, cdt * 7.5));
+  camState.shiftKick *= Math.exp(-cdt * 12.0);
+  camState.rollLag = lerp(camState.rollLag, clamp(latG * 0.012, -0.052, 0.052), Math.min(1, cdt * 6.5));
+  camState.headLean = lerp(camState.headLean, clamp(latG * 0.022, -0.09, 0.09), Math.min(1, cdt * 7.2));
+  const fovKick = clamp(camState.acc * 0.065, -2.6, 3.2) + camState.shiftKick * 1.7;
 
-  if (cm <= 1) {
+  if (isChaseCam(cm)) {
+    const isFar = cm === 4;
     if (!camState.init) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
       camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
     }
-    // Spring-damper yaw follow (silky smooth oversteer/apex tracking)
-    const velYaw = spd > 5 ? Math.atan2(veh.vx, veh.vz) : yaw;
-    const tgtYaw = yaw + angDiff(yaw, velYaw) * 0.18;
+    // Expressive spring-damper yaw follow: lets you clearly SEE rear slip angle & drift catches
+    const velYaw = spd > 4.5 ? Math.atan2(veh.vx, veh.vz) : yaw;
+    const slipOffset = veh.slipAngle != null
+      ? clamp(-veh.slipAngle * 0.46, -0.34, 0.34)
+      : clamp(angDiff(yaw, velYaw) * 0.42, -0.34, 0.34);
+    const tgtYaw = yaw + slipOffset;
     const yawErr = angDiff(camState.yaw, tgtYaw);
-    const yStiff = cm === 0 ? 115 : 85, yDamp = cm === 0 ? 19.5 : 16.5;
+    const yStiff = isFar ? 72 : 96, yDamp = isFar ? 15.2 : 17.5;
     camState.yawVel += (yawErr * yStiff - camState.yawVel * yDamp) * cdt;
     camState.yaw += camState.yawVel * cdt;
 
-    // Dynamic distance, high-speed height tuck, braking dive & upshift kick
-    const d0 = (cm === 0 ? 4.85 : 8.1)
-      + spd * (cm === 0 ? 0.0082 : 0.011)
-      + camState.acc * 0.012
-      - camState.dive * (cm === 0 ? 0.34 : 0.48)
-      + camState.shiftKick * 0.24;
-    const hTuck = spdNorm * spdNorm * (cm === 0 ? 0.22 : 0.34);
-    const hgt = (cm === 0 ? 1.46 : 2.58) - hTuck - camState.dive * 0.12;
-    const cyaw = camState.yaw + look.yaw - camState.apex * 0.18;
+    // Pro Chase (6.5m dist, 2.45m height, looking 16m ahead) / Far Broadcast Chase (9.0m, 3.35m, 18.5m)
+    const d0 = (isFar ? 9.0 : 6.5)
+      + spd * (isFar ? 0.011 : 0.009)
+      + camState.acc * 0.014
+      - camState.dive * (isFar ? 0.55 : 0.44)
+      + camState.shiftKick * 0.28;
+    const hTuck = spdNorm * spdNorm * (isFar ? 0.32 : 0.22);
+    const hgt = (isFar ? 3.35 : 2.45) - hTuck - camState.dive * 0.14;
+    const cyaw = camState.yaw + look.yaw - camState.apex * 0.22;
     const d = d0 * Math.cos(look.pitch);
     const tx = root.position.x - Math.sin(cyaw) * d;
     const tz = root.position.z - Math.cos(cyaw) * d;
