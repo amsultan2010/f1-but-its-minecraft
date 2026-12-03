@@ -1802,27 +1802,31 @@ function frame(now) {
   const rawDt = (now - last) / 1000;
   const dt = Math.min(0.05, rawDt); last = now;
   watchPerf(Math.min(rawDt, 0.25));
+  tickFps(Math.min(rawDt, 0.25));
   const t = now / 1000;
   sharedUniforms.uTime.value = t; skyU.time.value = t;
   if (mats) mats.water.uniforms.uTime.value = t;
   const Q = QUALITY[settings.q];
   if (!world || !car) { renderer.render(scene, camera); return; }
   if (rLine) rLine.visible = settings.line && screen === 'race';
+  const range = getRenderRange();
   if (screen === 'race') {
     if (!paused) simulate(dt);
     raceCamera(dt);
     if (!paused) updateHud(dt);
-    world.update(camera.position.x, camera.position.z, Q.budget, Q.range, Q.detail, aheadPts(Math.abs(veh.u)));
-    debris.update(paused ? 0 : dt); smoke.update(paused ? 0 : dt);
+    world.update(camera.position.x, camera.position.z, Q.budget, range, Q.detail, aheadPts(Math.abs(veh.u)));
+    if (settings.particles) { debris.update(paused ? 0 : dt); if (!vfx) smoke.update(paused ? 0 : dt); }
   } else if (screen !== 'loading') {
     menuCamera(dt);
-    world.update(car.root.position.x, car.root.position.z, Q.budget + 2, Math.min(Q.range, 700), Q.detail);
+    world.update(car.root.position.x, car.root.position.z, Q.budget + 2, Math.min(range, 700), Q.detail);
   }
-  weather.update(dt, camera.position.x, camera.position.y, camera.position.z);
+  if (vfx) vfx.update(paused ? 0 : dt, camera.position.x, camera.position.y, camera.position.z);
+  else if (settings.particles) weather.update(dt, camera.position.x, camera.position.y, camera.position.z);
   skyU.camPos.value.copy(camera.position);
   const focus = car.root.position;
   fitShadow(focus);
   sky.position.copy(camera.position);
+  cloudLayer.update(t, camera.position.x, camera.position.z);
   if (seaTop.visible) { seaTop.position.x = camera.position.x; seaTop.position.z = camera.position.z; seaTop.material.uniforms.t.value = t; fogU.uCausT.value = t; }
   // the reflection probe renders one cube face every third frame (it re-draws the world)
   if (probe && screen !== 'loading' && (++probeTick % 3) === 0) { tmpV.copy(focus); tmpV.y += 0.8; probe.update(renderer, scene, tmpV, hideForProbe); }
