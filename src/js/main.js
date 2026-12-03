@@ -1046,6 +1046,28 @@ function buildShowcaseMap(k) {
   return { base, pts: mapped };
 }
 
+function tickTrackShowcase(dt) {
+  if (screen !== 'tracks') return;
+  const cv = $('trackMapCv');
+  if (!cv || !showcaseAnim.base || !showcaseAnim.pts || showcaseAnim.pts.length < 4) return;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.drawImage(showcaseAnim.base, 0, 0);
+  showcaseAnim.phase = (showcaseAnim.phase + dt * 0.14) % 1;
+  const pts = showcaseAnim.pts, M = pts.length;
+  const f = showcaseAnim.phase * M;
+  const i0 = Math.floor(f) % M, i1 = (i0 + 1) % M, t = f - Math.floor(f);
+  const x = pts[i0][0] + (pts[i1][0] - pts[i0][0]) * t;
+  const y = pts[i0][1] + (pts[i1][1] - pts[i0][1]) * t;
+  const secIdx = showcaseAnim.phase < 1 / 3 ? 0 : showcaseAnim.phase < 2 / 3 ? 1 : 2;
+  g.fillStyle = '#000';
+  g.fillRect(Math.round(x) - 5, Math.round(y) - 5, 10, 10);
+  g.fillStyle = SECTOR_COLS[secIdx];
+  g.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 8);
+  g.fillStyle = '#fff';
+  g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
+}
+
 function drawCircuitOutline(k, accent, isFeatured) {
   const pts = TRACKS[k];
   const W = isFeatured ? 520 : 280, H = isFeatured ? 184 : 156;
@@ -2594,6 +2616,7 @@ function frame(now) {
     if (settings.particles) { debris.update(paused ? 0 : dt); if (!vfx) smoke.update(paused ? 0 : dt); }
   } else if (screen !== 'loading') {
     menuCamera(dt);
+    if (screen === 'tracks') tickTrackShowcase(dt);
     world.update(car.root.position.x, car.root.position.z, Math.min(perf.tileBudget + 1, Q.budget + 2), Math.min(range, 920), Q.detail);
   }
   if (vfx) vfx.update(paused ? 0 : dt, camera.position.x, camera.position.y, camera.position.z);
