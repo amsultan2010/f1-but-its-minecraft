@@ -381,8 +381,8 @@ function polishMaterial(mat, isWheel) {
   }
 
   mat.userData._baseEnv = baseEnv;
-  mat.envMapIntensity = baseEnv;
-  studioLit(mat);
+  mat.envMapIntensity = baseEnv * 0.65;
+  mat.needsUpdate = true;
 }
 
 export function buildCar(gltf) {
@@ -391,6 +391,8 @@ export function buildCar(gltf) {
   const chassis = new THREE.Group(); root.add(chassis);
   const body = new THREE.Group(); chassis.add(body);
   const mats = new Set();
+  const ownedDisposables = [];
+  const fxMeshes = new Set();
 
   const prep = (o, isWheel) => {
     o.traverse((m) => {
@@ -406,23 +408,132 @@ export function buildCar(gltf) {
     });
   };
 
+  // Shared per-car FX materials (updated without allocations in hot render loop)
+  const rimBlurMat = new THREE.MeshBasicMaterial({
+    map: getRimBlurTexture(),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    color: new THREE.Color(0xd8e4f5),
+    toneMapped: false,
+  });
+  const brakeDiscMat = new THREE.MeshBasicMaterial({
+    map: getBrakeGlowTexture(),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    color: new THREE.Color(0xff4400),
+    toneMapped: false,
+  });
+  const brakeHaloMat = new THREE.MeshBasicMaterial({
+    map: getSoftGlowTexture(),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    color: new THREE.Color(0xff5500),
+    toneMapped: false,
+  });
+  ownedDisposables.push(rimBlurMat, brakeDiscMat, brakeHaloMat);
+
+  if (!sharedGlowPlaneGeo) sharedGlowPlaneGeo = new THREE.PlaneGeometry(1, 1);
+  if (!sharedRainLightGeo) sharedRainLightGeo = new THREE.BoxGeometry(0.055, 0.115, 0.026);
+
   // Clone node hierarchy so cached gltf.scene stays immutable and reusable across switches/AI
   const scene = gltf.scene.clone(true);
   scene.updateMatrixWorld(true);
   const wheels = [];
+  const wheelByTag = {};
   const box = new THREE.Box3();
+  const wBox = new THREE.Box3();
+  const wCenter = new THREE.Vector3();
+  const wSize = new THREE.Vector3();
+
   for (const n of [...scene.children]) {
     if (/^wheel_/.test(n.name)) {
       const tag = n.name.slice(6); // FL FR RL RR
-      // wheel geometry is in car space; pivot it about its axle centre (node extras)
-      const ax = n.userData?.axle ? new THREE.Vector3().fromArray(n.userData.axle) : n.position.clone();
-      const steer = new THREE.Group(); steer.position.copy(ax);
-      const spin = new THREE.Group(); steer.add(spin);
-      // keep the node's own transform (mesh quantization); offset it so the axle is the pivot
-      const off = new THREE.Group(); off.position.copy(ax).negate(); off.add(n); spin.add(off);
-      chassis.add(steer); prep(n, true);
-      const r = n.userData?.radius || 0.33;
-      wheels.push({ steer, spin, front: tag[0] === 'F', side: tag[1] === 'L' ? -1 : 1, r, base: steer.position.clone() });
+      const side = tag[1] === 'L' ? -1 : 1;
+      const isFront = tag[0] === 'F';
+
+      // Compute exact wheel bounding-box center in car local space to eliminate any radial spin wobble
+      n.updateMatrixWorld(true);
+      wBox.setFromObject(n);
+      const validBox = !wBox.isEmpty();
+      if (validBox) {
+        wBox.getCenter(wCenter);
+        wBox.getSize(wSize);
+      } else {
+        wCenter.copy(n.userData?.axle ? new THREE.Vector3().fromArray(n.userData.axle) : n.position);
+        wSize.set(0.34, 0.66, 0.66);
+      }
+
+      // Use exact bbox Y/Z for zero radial wobble; keep tyre-center X (from axle extra if present)
+      // so inner brake hubs don't shift front steering knuckles inward
+      const axX = n.userData?.axle ? n.userData.axle[0] : wCenter.x;
+      const ax = new THREE.Vector3(axX, wCenter.y, wCenter.z);
+
+      const steer = new THREE.Group();
+      steer.name = `knuckle_${tag}`;
+      steer.position.copy(ax);
+
+      const spin = new THREE.Group();
+      spin.name = `spin_${tag}`;
+      steer.add(spin);
+
+      // Keep the node's own quantized transform; offset so the true radial center is at (0,0,0)
+      const off = new THREE.Group();
+      off.position.copy(ax).negate();
+      off.add(n);
+      spin.add(off);
+
+      const r = validBox ? Math.max(wSize.y, wSize.z) * 0.5 : (n.userData?.radius || 0.33);
+      const width = n.userData?.width || (validBox ? wSize.x : 0.34);
+
+      // High-speed rim motion-blur ring on outer wheel face (attached to steer so it steers with knuckle)
+      const blurRing = new THREE.Mesh(sharedGlowPlaneGeo, rimBlurMat);
+      blurRing.scale.set(r * 1.24, r * 1.24, 1);
+      blurRing.rotation.y = side * (Math.PI / 2);
+      blurRing.position.set(side * (width * 0.43), 0, 0);
+      blurRing.renderOrder = 3;
+      blurRing.visible = false;
+      steer.add(blurRing);
+      fxMeshes.add(blurRing);
+
+      // Glowing carbon-carbon brake disc tucked inside rim (steers with front knuckle)
+      const brakeDisc = new THREE.Mesh(sharedGlowPlaneGeo, brakeDiscMat);
+      brakeDisc.scale.set(r * 1.04, r * 1.04, 1);
+      brakeDisc.rotation.y = side * (Math.PI / 2);
+      brakeDisc.position.set(side * (width * 0.04), 0, 0);
+      brakeDisc.renderOrder = 2;
+      brakeDisc.visible = false;
+      steer.add(brakeDisc);
+      fxMeshes.add(brakeDisc);
+
+      // Subtle fiery bloom halo peeking through the spokes under heavy braking
+      const brakeHalo = new THREE.Mesh(sharedGlowPlaneGeo, brakeHaloMat);
+      brakeHalo.scale.set(r * 1.28, r * 1.28, 1);
+      brakeHalo.rotation.y = side * (Math.PI / 2);
+      brakeHalo.position.set(side * (width * 0.24), 0, 0);
+      brakeHalo.renderOrder = 3;
+      brakeHalo.visible = false;
+      steer.add(brakeHalo);
+      fxMeshes.add(brakeHalo);
+
+      chassis.add(steer);
+      prep(n, true);
+
+      const wheelEntry = {
+        tag, steer, spin, front: isFront, side, r, width,
+        base: steer.position.clone(),
+        blurRing, brakeDisc, brakeHalo,
+      };
+      wheels.push(wheelEntry);
+      wheelByTag[tag] = wheelEntry;
     } else {
       body.add(n); prep(n, false);
       box.expandByObject(n);
