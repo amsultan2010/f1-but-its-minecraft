@@ -85,14 +85,35 @@ SC.fog_fragment = `#ifdef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, clamp(fogF, 0.0, 0.96));
 #endif`;
 
+function bindFogUniforms(sh) {
+  sh.uniforms.uFogSun = fogU.uFogSun;
+  sh.uniforms.uFogSunCol = fogU.uFogSunCol;
+  sh.uniforms.uFogBase = fogU.uFogBase;
+  sh.uniforms.uFogHazeCol = fogU.uFogHazeCol;
+  sh.uniforms.uFogHazeAmt = fogU.uFogHazeAmt;
+  sh.uniforms.uCaus = fogU.uCaus;
+  sh.uniforms.uCausT = fogU.uCausT;
+  sh.uniforms.uCausTop = fogU.uCausTop;
+  sh.uniforms.uCaveCaus = fogU.uCaveCaus;
+  sh.uniforms.uCaveWaterY = fogU.uCaveWaterY;
+  sh.uniforms.uRtxTime = fogU.uRtxTime;
+  sh.uniforms.uRtxActive = fogU.uRtxActive;
+  sh.uniforms.uRtxSunWarm = fogU.uRtxSunWarm;
+  sh.uniforms.uRtxSkyBounce = fogU.uRtxSkyBounce;
+  sh.uniforms.uRtxGroundBounce = fogU.uRtxGroundBounce;
+  sh.uniforms.uRtxEmissive = fogU.uRtxEmissive;
+  sh.uniforms.uRtxSpecBoost = fogU.uRtxSpecBoost;
+}
+
 export function fogPatch(mat, extra) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     if (extra) extra(sh, r);
     else if (prev) prev.call(mat, sh, r);
-    sh.uniforms.uFogSun = fogU.uFogSun; sh.uniforms.uFogSunCol = fogU.uFogSunCol; sh.uniforms.uFogBase = fogU.uFogBase;
-    sh.uniforms.uCaus = fogU.uCaus; sh.uniforms.uCausT = fogU.uCausT; sh.uniforms.uCausTop = fogU.uCausTop;
+    bindFogUniforms(sh);
   };
+  const prevKey = mat.customProgramCacheKey;
+  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '|rtxfog2';
   return mat;
 }
 
