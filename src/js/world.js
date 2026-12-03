@@ -2500,6 +2500,19 @@ export class World {
             geo.box(lx + 0.5 - t.rad, t.y, lz + 0.5 - t.rad, lx + 0.5 + t.rad, t.y + t.rad + 0.6, lz + 0.5 + t.rad, this.st === 'arctic' ? A.snow : this.st === 'desert' ? A.desert_stone : this.st === 'nether' ? A.netherrack : this.st === 'deepdark' ? A.basalt : this.st === 'plains' ? A.dry_grass : this.st === 'badlands' ? A.tc_orange : this.st === 'ocean' ? A.stone : this.st === 'shore' || this.st === 'peaks' ? A.stone : A.mossycobble, 0.85, ox, oz);
           }
       }
+      // Lightweight far-LOD cave roof over the track so long Jeddah straights stay enclosed in the distance
+      if (this.isCave && S <= 8) {
+        const roofSpan = this.hw + 22;
+        for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
+          const k = j * W + i;
+          if (dd[k] > roofSpan) continue;
+          const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
+          const wx = ox + x0, wz = oz + z0;
+          const u = clamp(dd[k] / roofSpan, 0, 1);
+          const cy = hg[k] + 25 - 10 * u * u;
+          geo.bottom(x0, z0, x1, z1, cy, A.obsidian, 0.52, wx, wz);
+        }
+      }
       for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
         const t = this.treeAtCell(cx, cz);
         if (!t) continue;
@@ -2631,11 +2644,11 @@ export class World {
       if (top === A.coniferous_litter && r < 0.06) return A.p_mushroom;
       if (top === A.moss && r < 0.1) return A.p_fern;
     } else if (k === 'cherry' && top === A.grass) {
-      if (r < 0.2 + 0.2 * Math.max(0, patch)) return r < 0.13 ? A.p_petals : A.p_grass;
-      if (patch < -0.4 && r < 0.3) return A.p_grass2;
+      if (r < 0.34 + 0.22 * Math.max(0, patch)) return r < 0.24 ? A.p_petals : A.p_grass;
+      if (patch < -0.35 && r < 0.40) return A.p_grass2;
     } else if (k === 'meadow' && top === A.grass) {
-      if (r < 0.16) return r < 0.1 ? A.p_grass2 : A.p_grass;
-      if (r < 0.16 + 0.2 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
+      if (r < 0.18) return r < 0.11 ? A.p_grass2 : A.p_grass;
+      if (r < 0.22 + 0.28 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'peaks') {
       if (top === A.grass && r < 0.2) return r < 0.03 ? A.p_viola : A.p_grass;
       if (top === A.stone && r < 0.01) return A.p_dry_shrub;
@@ -2644,6 +2657,9 @@ export class World {
       if ((top === A.grass || top === A.dry_dirt) && r < 0.25) return A.p_dry_grass;
     } else if (k === 'arctic' && top === A.snow) {
       if (r < 0.008) return A.p_dry_shrub;
+    } else if (k === 'deepdark') {
+      if (top === A.moss && r < 0.24) return r < 0.14 ? A.p_fern : A.p_grass;
+      if ((top === A.dark_prismarine || top === A.warped_nylium) && r < 0.08) return A.p_mushroom;
     }
     return -1;
   }
@@ -2676,11 +2692,18 @@ export class World {
     for (const t of this.tiles.values()) this.disposeTile(t);
     this.tiles.clear();
     this.inflight.clear();
+    this._uploadQueue.length = 0;
   }
 
   dispose() {
+    this._preloadCb = null;
+    this._uploadQueue.length = 0;
     for (const t of this.tiles.values()) this.disposeTile(t);
     this.tiles.clear();
+    if (this.backdropMesh) {
+      this.group.remove(this.backdropMesh);
+      this.backdropMesh = null;
+    }
     if (this._roadMeshes) {
       for (const m of this._roadMeshes) this.group.remove(m);
       this._roadMeshes.length = 0;
@@ -2702,6 +2725,14 @@ export class GeoBuilder {
     this.tl = new Uint8Array(initVerts);
     this.c = new Uint8Array(initVerts * 3);
     this.ix = new Uint32Array((initVerts >> 2) * 6);
+    this.vCount = 0;
+    this.iCount = 0;
+    this.count = 0;
+    this.mnx = 1e9; this.mny = 1e9; this.mnz = 1e9;
+    this.mxx = -1e9; this.mxy = -1e9; this.mxz = -1e9;
+    this.coolAO = coolAO;
+  }
+  reset(coolAO = this.coolAO) {
     this.vCount = 0;
     this.iCount = 0;
     this.count = 0;
