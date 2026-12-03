@@ -393,16 +393,17 @@ export class Vehicle {
     this.brakeTempR = clamp(this.brakeTempR + (pwrR * 1.35 - this.brakeTempR * (coolK + 0.24 * this.brakeTempR)) * dt, 0, 1);
     this.brakeTemp = Math.max(this.brakeTempF, this.brakeTempR * 0.92);
 
-    // Suspension chassis dynamics: damped spring for pitch (squat > 0, brake dive < 0) and roll (lateral lean)
-    const shiftKick = (this.sinceShift < 0.06 && this._lastShiftDir > 0) ? 0.0035 : 0;
-    const pitchTgt = clamp(this.ax * 0.00058 + shiftKick, -0.032, 0.022);
-    const rollTgt = clamp(-this.ay * 0.00085 + (onKerb ? kerbScale * kerbWave * 0.0035 : 0), -0.038, 0.038);
-    const pAcc = (pitchTgt - this.pitch) * 140 - this._pitchVel * 19;
+    // Suspension chassis dynamics: damped spring for pitch (nose dive > 0 on braking, squat < 0 on accel/upshift)
+    // and roll (negative = lean outward left on right turn), matching Three.js car.chassis.rotation.{x,z}.
+    const shiftKick = (this.sinceShift < 0.055 && this._lastShiftDir > 0) ? 0.0040 : 0;
+    const pitchTgt = clamp(-this.ax * 0.00056 - shiftKick, -0.026, 0.036);
+    const rollTgt = clamp(-this.ay * 0.00075 + (onKerb ? kerbScale * kerbWave * 0.0035 : 0), -0.038, 0.038);
+    const pAcc = (pitchTgt - this.pitch) * 160 - this._pitchVel * 21;
     this._pitchVel += pAcc * dt;
-    this.pitch = clamp(this.pitch + this._pitchVel * dt, -0.04, 0.03);
-    const rAcc = (rollTgt - this.roll) * 155 - this._rollVel * 20;
+    this.pitch = clamp(this.pitch + this._pitchVel * dt, -0.034, 0.042);
+    const rAcc = (rollTgt - this.roll) * 170 - this._rollVel * 22;
     this._rollVel += rAcc * dt;
-    this.roll = clamp(this.roll + this._rollVel * dt, -0.045, 0.045);
+    this.roll = clamp(this.roll + this._rollVel * dt, -0.044, 0.044);
 
     const slopeRate = dt > 0 ? clamp((slope - this._prevSlope) / dt, -5, 5) : 0;
     this._prevSlope = slope;
