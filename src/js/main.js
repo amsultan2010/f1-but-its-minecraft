@@ -3206,7 +3206,7 @@ function menuCamera(dt) {
     if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
     camera.position.set(cx, cy, cz);
     // Aim slightly below car center so the entire F1 car floats cleanly above the bottom paddock dock
-    camera.lookAt(p.x, p.y - 0.34, p.z);
+    camera.lookAt(p.x, p.y - 0.42, p.z);
     camera.fov = 39;
   } else {
     // Classic Minecraft title panorama: car sits cleanly in lower half below logo & stone buttons
