@@ -2097,7 +2097,34 @@ export class World {
             const nt = svox.get(vkey(nx, ny, nz));
             if (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== A.water && tile !== A.vine) continue;
             if (nt !== undefined && tile === A.vine && nt === A.vine) continue;
-            geo.cube(f, wx - ox, y, wz - oz, tile, f === 5 ? 0.7 : 1, ox, oz);
+            const fsh = FACE_SHADE[f];
+            let a0, a1, a2, a3;
+            if (f === 0) {
+              const ym = socc(nx, dy - 1, dz), yp = socc(nx, dy + 1, dz), zm = socc(nx, dy, dz - 1), zp = socc(nx, dy, dz + 1);
+              a0 = fsh * ao4s(ym, zm, socc(nx, dy - 1, dz - 1)); a1 = fsh * ao4s(yp, zm, socc(nx, dy + 1, dz - 1));
+              a2 = fsh * ao4s(yp, zp, socc(nx, dy + 1, dz + 1)); a3 = fsh * ao4s(ym, zp, socc(nx, dy - 1, dz + 1));
+            } else if (f === 1) {
+              const ym = socc(nx, dy - 1, dz), yp = socc(nx, dy + 1, dz), zm = socc(nx, dy, dz - 1), zp = socc(nx, dy, dz + 1);
+              a0 = fsh * ao4s(ym, zp, socc(nx, dy - 1, dz + 1)); a1 = fsh * ao4s(yp, zp, socc(nx, dy + 1, dz + 1));
+              a2 = fsh * ao4s(yp, zm, socc(nx, dy + 1, dz - 1)); a3 = fsh * ao4s(ym, zm, socc(nx, dy - 1, dz - 1));
+            } else if (f === 2) {
+              const xm = socc(dx - 1, dy, nz), xp = socc(dx + 1, dy, nz), ym = socc(dx, dy - 1, nz), yp = socc(dx, dy + 1, nz);
+              a0 = fsh * ao4s(xp, ym, socc(dx + 1, dy - 1, nz)); a1 = fsh * ao4s(xp, yp, socc(dx + 1, dy + 1, nz));
+              a2 = fsh * ao4s(xm, yp, socc(dx - 1, dy + 1, nz)); a3 = fsh * ao4s(xm, ym, socc(dx - 1, dy - 1, nz));
+            } else if (f === 3) {
+              const xm = socc(dx - 1, dy, nz), xp = socc(dx + 1, dy, nz), ym = socc(dx, dy - 1, nz), yp = socc(dx, dy + 1, nz);
+              a0 = fsh * ao4s(xm, ym, socc(dx - 1, dy - 1, nz)); a1 = fsh * ao4s(xm, yp, socc(dx - 1, dy + 1, nz));
+              a2 = fsh * ao4s(xp, yp, socc(dx + 1, dy + 1, nz)); a3 = fsh * ao4s(xp, ym, socc(dx + 1, dy - 1, nz));
+            } else if (f === 4) {
+              const xm = socc(dx - 1, ny, dz), xp = socc(dx + 1, ny, dz), zm = socc(dx, ny, dz - 1), zp = socc(dx, ny, dz + 1);
+              a0 = fsh * ao4s(xm, zm, socc(dx - 1, ny, dz - 1)); a1 = fsh * ao4s(xm, zp, socc(dx - 1, ny, dz + 1));
+              a2 = fsh * ao4s(xp, zp, socc(dx + 1, ny, dz + 1)); a3 = fsh * ao4s(xp, zm, socc(dx + 1, ny, dz - 1));
+            } else {
+              const xm = socc(dx - 1, ny, dz), xp = socc(dx + 1, ny, dz), zm = socc(dx, ny, dz - 1), zp = socc(dx, ny, dz + 1);
+              a0 = fsh * ao4s(xm, zm, socc(dx - 1, ny, dz - 1)); a1 = fsh * ao4s(xp, zm, socc(dx + 1, ny, dz - 1));
+              a2 = fsh * ao4s(xp, zp, socc(dx + 1, ny, dz + 1)); a3 = fsh * ao4s(xm, zp, socc(dx - 1, ny, dz + 1));
+            }
+            geo.cubeAO(f, lx, y, lz, tile, a0, a1, a2, a3, ox, oz);
           }
         }
       }
@@ -2112,7 +2139,11 @@ export class World {
   }
 
   plantFor(x, z, top, h = 0) {
-    const A = this.A, r = hash2(x, z, 31), k = this.st;
+    const fd = this.floraDensity;
+    if (fd <= 0) return -1;
+    const r = hash2(x, z, 31);
+    if (fd < 1 && hash2(x, z, 37) > fd) return -1;
+    const A = this.A, k = this.st;
     const patch = this.noise3.n2(x / 18, z / 18);
     if (k === 'taiga' && top === A.grass) {
       if (r < 0.2 + 0.15 * patch) return r < 0.12 ? A.p_grass : A.p_grass2;
@@ -2171,13 +2202,51 @@ export class World {
     return -1;
   }
 
+  // Optional quality/detail hook for graphics-hud ('low' | 'medium' | 'high' | 'ultra' or custom options)
+  setQuality(level, rebuild = false) {
+    const presets = {
+      low: { voxTreeMaxS: 1, floraDensity: 0.45, aoStrength: 0.85, structMaxS: 4 },
+      medium: { voxTreeMaxS: 2, floraDensity: 0.75, aoStrength: 1.0, structMaxS: 8 },
+      high: { voxTreeMaxS: 2, floraDensity: 1.0, aoStrength: 1.0, structMaxS: 8 },
+      ultra: { voxTreeMaxS: 2, floraDensity: 1.2, aoStrength: 1.08, structMaxS: 8 },
+    };
+    const cfg = typeof level === 'string' ? (presets[level] || presets.high) : (level || {});
+    if (cfg.quality && presets[cfg.quality]) Object.assign(cfg, presets[cfg.quality]);
+    if (cfg.voxTreeMaxS != null) this.voxTreeMaxS = cfg.voxTreeMaxS;
+    if (cfg.floraDensity != null) this.floraDensity = cfg.floraDensity;
+    if (cfg.aoStrength != null) this.aoStrength = cfg.aoStrength;
+    if (cfg.structMaxS != null) this.structMaxS = cfg.structMaxS;
+    if (this.pool && this.pool.ok) {
+      this.pool.setOptions({
+        voxTreeMaxS: this.voxTreeMaxS,
+        floraDensity: this.floraDensity,
+        aoStrength: this.aoStrength,
+        structMaxS: this.structMaxS,
+      });
+    }
+    if (rebuild) this.rebuildTiles();
+  }
+  rebuildTiles() {
+    for (const t of this.tiles.values()) this.disposeTile(t);
+    this.tiles.clear();
+    this.inflight.clear();
+  }
+
   dispose() {
     for (const t of this.tiles.values()) this.disposeTile(t);
     this.tiles.clear();
+    if (this._roadMeshes) {
+      for (const m of this._roadMeshes) this.group.remove(m);
+      this._roadMeshes.length = 0;
+    }
+    if (this._roadDisposables) {
+      for (const d of this._roadDisposables) if (d && typeof d.dispose === 'function') d.dispose();
+      this._roadDisposables.length = 0;
+    }
   }
 }
 
-// ---------------------------------------------------------------- geometry builder
+// ---------------------------------------------------------------- geometry builder (typed-array, zero-GC hot path)
 export class GeoBuilder {
   constructor() { this.p = []; this.nm = []; this.uv = []; this.tl = []; this.c = []; this.ix = []; this.count = 0; }
   _v(x, y, z, nx, ny, nz, u, v, t, a) {
