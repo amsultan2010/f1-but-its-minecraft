@@ -298,17 +298,53 @@ export class Audio {
   update(st) {
     if (!this.ready) return;
     const t = this.ctx.currentTime;
-    this.post({ rpm: st.rpm, load: st.load, boost: st.boost, lim: st.lim ? 1 : 0, gwF: st.gwF, gwA: st.gwA, vol: st.vol, lp: st.lp });
+    const m = this._engMsg;
+    m.rpm = st.rpm; m.load = st.load; m.boost = st.boost; m.lim = st.lim ? 1 : 0;
+    m.gwF = st.gwF; m.gwA = st.gwA; m.vol = st.vol; m.lp = st.lp;
+    this.post(m);
     this.engEQ.gain.setTargetAtTime(st.lp > 0.9 ? 6 : 3, t, 0.2);
-    const sp = st.speed;
-    this.wind.g.gain.setTargetAtTime(Math.min(0.45, sp * sp / 10000) * st.windMul, t, 0.05);
-    this.wind.fl.frequency.setTargetAtTime(300 + sp * 12, t, 0.1);
-    this.road.g.gain.setTargetAtTime(Math.min(0.25, sp / 300) * (st.onPath ? 1 : 0), t, 0.08);
-    const sq = Math.max(0, st.slip - 1.05) * (st.onPath ? 1 : 0.15) * Math.min(1, sp / 6);
-    this.squeal.g.gain.setTargetAtTime(Math.min(0.2, sq * 0.2), t, 0.03);
-    this.squeal2.g.gain.setTargetAtTime(Math.min(0.1, sq * 0.08), t, 0.03);
-    this.squeal.fl.frequency.setTargetAtTime(1000 + Math.min(500, sq * 300), t, 0.05);
+
+    const sp = st.speed || 0;
+    const wm = st.windMul !== undefined ? st.windMul : 1;
+    // Dual-band aerodynamic wind rush (low buffeting + high-speed air hiss)
+    this.wind.g.gain.setTargetAtTime(Math.min(0.42, sp * sp / 10500) * wm, t, 0.05);
+    this.wind.fl.frequency.setTargetAtTime(280 + sp * 10, t, 0.1);
+    const hiSpd = Math.max(0, sp - 24);
+    this.windHi.g.gain.setTargetAtTime(Math.min(0.22, hiSpd * hiSpd / 16000) * wm, t, 0.06);
+    this.windHi.fl.frequency.setTargetAtTime(1250 + sp * 14, t, 0.1);
+
+    // Road surface hum
+    this.road.g.gain.setTargetAtTime(Math.min(0.24, sp / 300) * (st.onPath ? 1 : 0), t, 0.08);
+
+    // Proportional tyre scrub (early slip) + dual-resonance tyre squeal (heavy slip/lockup)
+    const slip = st.slip || 0;
+    const spdGate = Math.min(1, sp / 6);
+    const tarmac = st.onPath ? 1 : 0.15;
+    const sc = Math.max(0, slip - 0.65) * tarmac * spdGate;
+    this.scrub.g.gain.setTargetAtTime(Math.min(0.24, sc * 0.22), t, 0.035);
+    this.scrub.fl.frequency.setTargetAtTime(460 + Math.min(340, sc * 260), t, 0.05);
+    const sq = Math.max(0, slip - 1.0) * tarmac * spdGate;
+    this.squeal.g.gain.setTargetAtTime(Math.min(0.22, sq * 0.2), t, 0.03);
+    this.squeal2.g.gain.setTargetAtTime(Math.min(0.11, sq * 0.085), t, 0.03);
+    this.squeal.fl.frequency.setTargetAtTime(1020 + Math.min(520, sq * 310), t, 0.05);
+    this.squeal2.fl.frequency.setTargetAtTime(1620 + Math.min(480, sq * 260), t, 0.05);
+
+    // Off-track gravel/grass rumble
     this.rumble.g.gain.setTargetAtTime(st.offroad ? Math.min(0.9, sp / 30) : 0, t, 0.05);
+
+    // Kerb rumble thump (supports st.kerb 0..1 or boolean st.onKerb)
+    const kerbAmt = st.kerb !== undefined ? st.kerb : (st.onKerb ? 1 : 0);
+    if (kerbAmt > 0.01) {
+      const k = Math.min(1, kerbAmt) * Math.min(1, sp / 8);
+      const freq = Math.max(14, Math.min(62, sp * 0.95));
+      this.kerb.osc.frequency.setTargetAtTime(freq, t, 0.03);
+      this.kerb.fl.frequency.setTargetAtTime(120 + Math.min(140, sp * 1.8), t, 0.04);
+      this.kerb.g.gain.setTargetAtTime(k * 0.42, t, 0.025);
+      this.kerbNoise.g.gain.setTargetAtTime(k * 0.34, t, 0.025);
+    } else {
+      this.kerb.g.gain.setTargetAtTime(0, t, 0.03);
+      this.kerbNoise.g.gain.setTargetAtTime(0, t, 0.03);
+    }
   }
   thump(strength) {
     if (!this.ready) return;
