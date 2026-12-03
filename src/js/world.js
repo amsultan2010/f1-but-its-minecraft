@@ -1291,13 +1291,15 @@ export class World {
         break;
       }
       case 'deepdark': {
-        // Massive subterranean mega-cavern: track flows smoothly through a carved gorge flanked by
-        // rugged basalt/deepslate cavern walls (rising 24-44m high) and glowing lava chasms
+        // Grand subterranean mega-cavern: track flows smoothly through a wide carved gorge flanked by
+        // terraced deepslate/dripstone/moss shelves (rising 28-52m high), turquoise underground pools & lava chasms
         const floorUndul = 6 * n.fbm(wx / 380, wz / 380, 3) + 2.5 * n.fbm(wx / 110, wz / 110, 2);
-        const wallMask = smoothstep(22, 62, d);
-        const cavernWall = (26 + 22 * n.ridge(wx / 140, wz / 140, 4)) * wallMask;
-        const grotto = smoothstep(0.18, 0.48, n2.fbm(x / 190, z / 190, 3)) * smoothstep(24, 52, d);
-        const chasm = grotto * 38;
+        const wallMask = smoothstep(26, 70, d);
+        const rawWall = (30 + 24 * n.ridge(wx / 145, wz / 145, 4)) * wallMask;
+        // Terraced cave ledges every 3m so cavern walls read like authentic Minecraft caves
+        const cavernWall = Math.floor(rawWall / 3) * 3 + (rawWall % 3) * 0.35;
+        const grotto = smoothstep(0.16, 0.46, n2.fbm(x / 170, z / 170, 3)) * smoothstep(26, 54, d);
+        const chasm = grotto * 28;
         h = b + floorUndul + cavernWall - chasm;
         break;
       }
