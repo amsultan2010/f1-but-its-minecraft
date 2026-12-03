@@ -2324,6 +2324,7 @@ export class GeoBuilder {
     this._q(false);
   }
   topH(x0, z0, x1, z1, y00, y10, y11, y01, t, wx, wz) {
+    if (this.vCount + 4 > this._cap || this.iCount + 6 > this.ix.length) this._grow(this.vCount + 4, this.iCount + 6);
     const du = x1 - x0, dv = z1 - z0;
     const nx = ((y00 + y01) - (y10 + y11)) / (2 * du), nz = ((y00 + y10) - (y01 + y11)) / (2 * dv);
     const l = Math.hypot(nx, 1, nz);
@@ -2335,17 +2336,17 @@ export class GeoBuilder {
     this._q(false);
   }
   // dir: 0 +x, 1 -x, 2 +z, 3 -z
-  side(dir, x0, z0, x1, z1, y0, y1, t, lowAO, wx, wz) {
-    const b = lowAO;
+  side(dir, x0, z0, x1, z1, y0, y1, t, lowAO, wx, wz, a0 = lowAO, a1 = 1, a2 = 1, a3 = lowAO) {
+    if (this.vCount + 4 > this._cap || this.iCount + 6 > this.ix.length) this._grow(this.vCount + 4, this.iCount + 6);
     if (dir === 0) {
-      this._v(x1, y0, z0, 1, 0, 0, wz, y0, t, b); this._v(x1, y1, z0, 1, 0, 0, wz, y1, t, 1);
-      this._v(x1, y1, z1, 1, 0, 0, wz + (z1 - z0), y1, t, 1); this._v(x1, y0, z1, 1, 0, 0, wz + (z1 - z0), y0, t, b);
+      this._v(x1, y0, z0, 1, 0, 0, wz, y0, t, a0); this._v(x1, y1, z0, 1, 0, 0, wz, y1, t, a1);
+      this._v(x1, y1, z1, 1, 0, 0, wz + (z1 - z0), y1, t, a2); this._v(x1, y0, z1, 1, 0, 0, wz + (z1 - z0), y0, t, a3);
     } else if (dir === 1) {
-      this._v(x0, y0, z1, -1, 0, 0, wz + (z1 - z0), y0, t, b); this._v(x0, y1, z1, -1, 0, 0, wz + (z1 - z0), y1, t, 1);
-      this._v(x0, y1, z0, -1, 0, 0, wz, y1, t, 1); this._v(x0, y0, z0, -1, 0, 0, wz, y0, t, b);
+      this._v(x0, y0, z1, -1, 0, 0, wz + (z1 - z0), y0, t, a0); this._v(x0, y1, z1, -1, 0, 0, wz + (z1 - z0), y1, t, a1);
+      this._v(x0, y1, z0, -1, 0, 0, wz, y1, t, a2); this._v(x0, y0, z0, -1, 0, 0, wz, y0, t, a3);
     } else if (dir === 2) {
-      this._v(x1, y0, z1, 0, 0, 1, wx + (x1 - x0), y0, t, b); this._v(x1, y1, z1, 0, 0, 1, wx + (x1 - x0), y1, t, 1);
-      this._v(x0, y1, z1, 0, 0, 1, wx, y1, t, 1); this._v(x0, y0, z1, 0, 0, 1, wx, y0, t, b);
+      this._v(x1, y0, z1, 0, 0, 1, wx + (x1 - x0), y0, t, a0); this._v(x1, y1, z1, 0, 0, 1, wx + (x1 - x0), y1, t, a1);
+      this._v(x0, y1, z1, 0, 0, 1, wx, y1, t, a2); this._v(x0, y0, z1, 0, 0, 1, wx, y0, t, a3);
     } else {
       this._v(x0, y0, z0, 0, 0, -1, wx, y0, t, b); this._v(x0, y1, z0, 0, 0, -1, wx, y1, t, 1);
       this._v(x1, y1, z0, 0, 0, -1, wx + (x1 - x0), y1, t, 1); this._v(x1, y0, z0, 0, 0, -1, wx + (x1 - x0), y0, t, b);
