@@ -188,11 +188,12 @@ export class Vehicle {
     const kerbScale = onKerb ? clamp(uAbs / 45, 0, 1) : 0;
     const kerbWave = onKerb && uAbs > 2 ? Math.sin(this._kerbPhase) : 0;
 
-    // ---- wheel loads
+    // ---- wheel loads (balanced front aero + subtle braking-dive front wing bite)
     const h = P.cgH, L = this.L;
     const dLong = m * this.ax * h / L;
-    const axleF = m * G * this.b / L + down * P.aeroFront - dLong;
-    const axleR = m * G * this.a / L + down * (1 - P.aeroFront) + dLong;
+    const aeroFrontEff = clamp(P.aeroFront + 0.012 * venturiRamp + clamp(-this.ax / 55, 0, 1) * 0.014, 0.40, 0.46);
+    const axleF = m * G * this.b / L + down * aeroFrontEff - dLong;
+    const axleR = m * G * this.a / L + down * (1 - aeroFrontEff) + dLong;
     const rollF = this.tune.rollF; // front share of lateral load transfer
     const dLatF = m * this.ay * h * rollF / this.tF, dLatR = m * this.ay * h * (1 - rollF) / this.tR;
     const kRippleF = kerbF ? 1 + 0.045 * kerbScale * kerbWave : 1;
