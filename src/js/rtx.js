@@ -1,0 +1,856 @@
+// Minecraft RTX Vibrant Shaders + adaptive 60 FPS controller.
+// Self-contained module using standard Three.js 0.169 exports + ./fx.js shader utilities.
+import * as THREE from 'three';
+import { fogU, skyU, Post, upgradeWaterMaterial } from './fx.js';
+
+const UP = new THREE.Vector3(0, 1, 0);
+const COOL_SKY_FILL = new THREE.Color(0x9ecbff);
+
+// Per-biome RTX Vibrant Shaders profiles (BSL / Complementary / Minecraft RTX aesthetic)
+const BIOME_RTX = {
+  deepdark: {
+    mood: 'deepdark',
+    sunWarm: [1.08, 0.99, 0.94],
+    skyBounce: [0.76, 0.96, 1.18],
+    groundBounce: [0.10, 0.065, 0.035], // warm amber dripstone/lava floor bounce vs cool cave slate
+    hazeCol: 0x0b2230,
+    hazeAmt: 0.42,
+    emissive: 1.50,
+    specBoost: 1.05,
+    sunMul: 1.12,
+    hemiMul: 0.96,
+    exposureMul: 1.02,
+    waterDeep: 0x042632,
+    waterShallow: 0x16b09c,
+    waterClarity: 0.82,
+    waterCave: 1,
+    waterGlow: 1.0,
+    caveCaus: 0.85,
+    rays: 0.0,
+    flare: 0.0,
+    bloomMul: 1.32,
+  },
+  nether: {
+    mood: 'nether',
+    sunWarm: [1.22, 0.92, 0.78],
+    skyBounce: [1.14, 0.76, 0.64],
+    groundBounce: [0.20, 0.055, 0.02],
+    hazeCol: 0x7c1f0e,
+    hazeAmt: 0.50,
+    emissive: 1.54,
+    specBoost: 0.82,
+    sunMul: 1.10,
+    hemiMul: 0.82,
+    exposureMul: 1.00,
+    waterDeep: 0x4a1004,
+    waterShallow: 0xa82e08,
+    waterClarity: 0.35,
+    waterCave: 1,
+    waterGlow: 1.2,
+    caveCaus: 0.0,
+    rays: 0.0,
+    flare: 0.0,
+    bloomMul: 1.24,
+  },
+  ocean: {
+    mood: 'ocean',
+    sunWarm: [0.96, 1.08, 1.12],
+    skyBounce: [0.70, 1.04, 1.18],
+    groundBounce: [0.04, 0.11, 0.12],
+    hazeCol: 0x1482a2,
+    hazeAmt: 0.44,
+    emissive: 1.40,
+    specBoost: 0.92,
+    sunMul: 1.16,
+    hemiMul: 1.04,
+    exposureMul: 1.05,
+    waterDeep: 0x064c6c,
+    waterShallow: 0x1ec8d4,
+    waterClarity: 0.90,
+    waterCave: 0,
+    waterGlow: 0.2,
+    caveCaus: 0.0,
+    oceanCaus: 0.58,
+    rays: 0.18,
+    flare: 0.0,
+    bloomMul: 1.12,
+  },
+  shore: {
+    mood: 'shore',
+    sunWarm: [1.14, 1.04, 0.90],
+    skyBounce: [0.74, 0.92, 1.22],
+    groundBounce: [0.08, 0.075, 0.06],
+    hazeCol: 0xcce6ff,
+    hazeAmt: 0.38,
+    emissive: 1.24,
+    specBoost: 0.85,
+    sunMul: 1.22,
+    hemiMul: 1.12,
+    exposureMul: 1.03,
+    waterDeep: 0x065c78,
+    waterShallow: 0x1ec8c4,
+    waterClarity: 0.84,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.42,
+    flare: 0.36,
+    bloomMul: 1.00,
+  },
+  cherry: {
+    mood: 'cherry',
+    sunWarm: [1.14, 1.01, 0.95],
+    skyBounce: [0.80, 0.90, 1.18],
+    groundBounce: [0.10, 0.07, 0.08],
+    hazeCol: 0xf6dfec,
+    hazeAmt: 0.40,
+    emissive: 1.26,
+    specBoost: 0.72,
+    sunMul: 1.20,
+    hemiMul: 1.18,
+    exposureMul: 1.03,
+    waterDeep: 0x1a566a,
+    waterShallow: 0x3ec2be,
+    waterClarity: 0.76,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.46,
+    flare: 0.38,
+    bloomMul: 1.04,
+  },
+  arctic: {
+    mood: 'arctic',
+    sunWarm: [1.16, 1.00, 0.92],
+    skyBounce: [0.68, 0.88, 1.26],
+    groundBounce: [0.08, 0.10, 0.13],
+    hazeCol: 0xe6e0ee,
+    hazeAmt: 0.36,
+    emissive: 1.22,
+    specBoost: 1.15, // crisp specular glints on ice spikes & snow
+    sunMul: 1.18,
+    hemiMul: 1.10,
+    exposureMul: 1.00,
+    waterDeep: 0x0e4668,
+    waterShallow: 0x4ec8e4,
+    waterClarity: 0.72,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.48,
+    flare: 0.34,
+    bloomMul: 0.90,
+  },
+  peaks: {
+    mood: 'peaks',
+    sunWarm: [1.12, 1.04, 0.95],
+    skyBounce: [0.70, 0.90, 1.24],
+    groundBounce: [0.07, 0.08, 0.10],
+    hazeCol: 0xc6def8,
+    hazeAmt: 0.28, // crisp alpine air preserves distant mountain peaks
+    emissive: 1.20,
+    specBoost: 0.98,
+    sunMul: 1.22,
+    hemiMul: 1.10,
+    exposureMul: 1.01,
+    waterDeep: 0x104c6c,
+    waterShallow: 0x30b4c8,
+    waterClarity: 0.80,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.42,
+    flare: 0.36,
+    bloomMul: 0.94,
+  },
+  badlands: {
+    mood: 'badlands',
+    sunWarm: [1.18, 1.03, 0.86],
+    skyBounce: [0.78, 0.90, 1.16],
+    groundBounce: [0.13, 0.065, 0.035],
+    hazeCol: 0xf2d6b4,
+    hazeAmt: 0.36,
+    emissive: 1.24,
+    specBoost: 0.66,
+    sunMul: 1.22,
+    hemiMul: 1.08,
+    exposureMul: 1.02,
+    waterDeep: 0x1e5058,
+    waterShallow: 0x4ca69e,
+    waterClarity: 0.65,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.44,
+    flare: 0.38,
+    bloomMul: 1.00,
+  },
+  desert: {
+    mood: 'desert',
+    sunWarm: [1.18, 1.05, 0.87],
+    skyBounce: [0.76, 0.91, 1.18],
+    groundBounce: [0.12, 0.09, 0.045],
+    hazeCol: 0xecdab8,
+    hazeAmt: 0.36,
+    emissive: 1.24,
+    specBoost: 0.72,
+    sunMul: 1.22,
+    hemiMul: 1.08,
+    exposureMul: 1.02,
+    waterDeep: 0x0a565a,
+    waterShallow: 0x22c4b8,
+    waterClarity: 0.85,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.44,
+    flare: 0.38,
+    bloomMul: 1.00,
+  },
+  taiga: {
+    mood: 'taiga',
+    sunWarm: [1.16, 1.02, 0.88],
+    skyBounce: [0.72, 0.90, 1.22],
+    groundBounce: [0.07, 0.08, 0.05],
+    hazeCol: 0xc2daf4,
+    hazeAmt: 0.38,
+    emissive: 1.26,
+    specBoost: 0.74,
+    sunMul: 1.22,
+    hemiMul: 1.18,
+    exposureMul: 1.03,
+    waterDeep: 0x104458,
+    waterShallow: 0x2c98a4,
+    waterClarity: 0.72,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.50,
+    flare: 0.38,
+    bloomMul: 1.02,
+  },
+  darkforest: {
+    mood: 'darkforest',
+    sunWarm: [1.16, 1.02, 0.88],
+    skyBounce: [0.74, 0.94, 1.18],
+    groundBounce: [0.06, 0.085, 0.045],
+    hazeCol: 0xb6ccb4,
+    hazeAmt: 0.40,
+    emissive: 1.32,
+    specBoost: 0.70,
+    sunMul: 1.20,
+    hemiMul: 1.20,
+    exposureMul: 1.04,
+    waterDeep: 0x14382e,
+    waterShallow: 0x2a8870,
+    waterClarity: 0.65,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.48,
+    flare: 0.36,
+    bloomMul: 1.06,
+  },
+  jungle: {
+    mood: 'jungle',
+    sunWarm: [1.15, 1.04, 0.89],
+    skyBounce: [0.74, 0.96, 1.16],
+    groundBounce: [0.06, 0.095, 0.045],
+    hazeCol: 0xcce4d0,
+    hazeAmt: 0.38,
+    emissive: 1.28,
+    specBoost: 0.78,
+    sunMul: 1.20,
+    hemiMul: 1.18,
+    exposureMul: 1.03,
+    waterDeep: 0x0c3e32,
+    waterShallow: 0x22a68a,
+    waterClarity: 0.76,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.46,
+    flare: 0.36,
+    bloomMul: 1.04,
+  },
+  meadow: {
+    mood: 'meadow',
+    sunWarm: [1.14, 1.04, 0.90],
+    skyBounce: [0.74, 0.92, 1.22],
+    groundBounce: [0.075, 0.09, 0.05],
+    hazeCol: 0xcce2f8,
+    hazeAmt: 0.34,
+    emissive: 1.24,
+    specBoost: 0.74,
+    sunMul: 1.22,
+    hemiMul: 1.14,
+    exposureMul: 1.03,
+    waterDeep: 0x14485c,
+    waterShallow: 0x2eb4b8,
+    waterClarity: 0.78,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.44,
+    flare: 0.36,
+    bloomMul: 1.00,
+  },
+  plains: {
+    mood: 'plains',
+    sunWarm: [1.14, 1.04, 0.90],
+    skyBounce: [0.76, 0.92, 1.20],
+    groundBounce: [0.075, 0.085, 0.05],
+    hazeCol: 0xd4e2f0,
+    hazeAmt: 0.36,
+    emissive: 1.22,
+    specBoost: 0.70,
+    sunMul: 1.20,
+    hemiMul: 1.14,
+    exposureMul: 1.03,
+    waterDeep: 0x1e4848,
+    waterShallow: 0x36a29c,
+    waterClarity: 0.72,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.42,
+    flare: 0.34,
+    bloomMul: 0.98,
+  },
+};
+
+// Adaptive 60 FPS rungs: smooth hysteresis steps from full crispness -> lightweight scale -> shadow cadence
+const ADAPTIVE_LEVELS = [
+  { resScale: 1.00, bloomRes: 1.00, bloomMul: 1.00, raysMul: 1.00, shadowEvery: 1, tierOffset: 0 },
+  { resScale: 0.90, bloomRes: 0.80, bloomMul: 0.95, raysMul: 0.90, shadowEvery: 1, tierOffset: 0 },
+  { resScale: 0.80, bloomRes: 0.65, bloomMul: 0.82, raysMul: 0.68, shadowEvery: 2, tierOffset: 1 },
+  { resScale: 0.72, bloomRes: 0.50, bloomMul: 0.62, raysMul: 0.35, shadowEvery: 2, tierOffset: 1 },
+  { resScale: 0.64, bloomRes: 0.40, bloomMul: 0.00, raysMul: 0.00, shadowEvery: 3, tierOffset: 2 },
+];
+
+const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
+
+function resolveBiomeKey(B) {
+  if (!B) return 'meadow';
+  if (B.cave || B.style === 'deepdark' || B.key === 'jeddah') return 'deepdark';
+  const k = String(B.style || B.key || '').toLowerCase();
+  if (BIOME_RTX[k]) return k;
+  if (k === 'coast') return 'shore';
+  if (k === 'forest') return 'meadow';
+  if (k === 'vegas') return 'nether';
+  if (k === 'miami') return 'ocean';
+  if (k === 'suzuka') return 'cherry';
+  if (k === 'mexico') return 'peaks';
+  if (k === 'monza') return 'darkforest';
+  if (k === 'spa') return 'taiga';
+  return 'meadow';
+}
+
+function resolveQualityTier(qualityCfg) {
+  if (!qualityCfg) return 2; // default high
+  const k = String(qualityCfg.key || qualityCfg.name || '').toLowerCase();
+  if (k === 'ultra') return 3;
+  if (k === 'high') return 2;
+  if (k === 'medium') return 1;
+  if (k === 'low') return 0;
+  if (typeof qualityCfg.postQ === 'number') return qualityCfg.postQ >= 2 ? 3 : qualityCfg.postQ === 1 ? 2 : 0;
+  return 2;
+}
+
+export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
+  if (!renderer || !scene || !camera) {
+    throw new Error('createRTXSystem requires { renderer, scene, camera }');
+  }
+
+  // Ensure crisp filmic tone mapping & soft shadows on renderer
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  if (renderer.shadowMap) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  }
+
+  const post = new Post(renderer, scene, camera);
+
+  // Reusable scratch vectors/colors (strictly zero per-frame allocations)
+  const curSunDir = new THREE.Vector3(0.35, 0.72, 0.60).normalize();
+  const curSunCol = new THREE.Color(0xfff2dc);
+  const baseHemiSky = new THREE.Color(0xb4d6fa);
+  const baseHemiGnd = new THREE.Color(0x708450);
+  const shFwd = new THREE.Vector3();
+  const shC = new THREE.Vector3();
+  const shR = new THREE.Vector3();
+  const shU = new THREE.Vector3();
+  const viewSz = new THREE.Vector2(window.innerWidth || 1280, window.innerHeight || 720);
+
+  let curBiome = null;
+  let curProfile = BIOME_RTX.meadow;
+  let curQualityCfg = null;
+  let baseTierIdx = 2;
+  let isNight = false;
+  let isDeepDark = false;
+  let baseHemiInt = 1.0;
+  let baseShadowRadius = 88;
+  let smoothShadowFactor = 1.0;
+
+  let viewW = Math.max(1, (window.innerWidth || 1280) | 0);
+  let viewH = Math.max(1, (window.innerHeight || 720) | 0);
+  let basePr = Math.min(window.devicePixelRatio || 1, 2);
+
+  // Discovered water material (auto-upgraded to shimmering RTX water, throttled scan for zero overhead)
+  let waterMat = null;
+  let waterScanPending = true;
+  let waterScanTicks = 0;
+  let waterScanAttempts = 0;
+
+  // Shadow cadence state
+  let shadowFrameCounter = 0;
+  let shadowEvery = 1;
+  let shadowRadiusCur = 88;
+  const origShadowAutoUpdate = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
+
+  // Adaptive 60 FPS rolling controller with hysteresis
+  let emaMs = 16.67;
+  let winTime = 0;
+  let winFrames = 0;
+  let measuredFps = 60;
+  let lowFpsHold = 0;
+  let highFpsHold = 0;
+  let cooldown = 0;
+  let adaptLevel = 0;
+  let appliedPr = -1;
+
+  function findAndUpgradeWater(explicitWater) {
+    if (explicitWater && explicitWater.isShaderMaterial) {
+      waterMat = upgradeWaterMaterial(explicitWater);
+      waterScanPending = false;
+      syncWaterBiome();
+      return;
+    }
+    if (waterMat && waterMat.userData?._rtxWater) return;
+    scene.traverse((obj) => {
+      if (waterMat || !obj.isMesh || !obj.material) return;
+      const m = obj.material;
+      if (m.isShaderMaterial && m.uniforms && m.uniforms.zen && m.uniforms.deep && m.uniforms.uTime) {
+        waterMat = upgradeWaterMaterial(m);
+      }
+    });
+    if (waterMat) {
+      waterScanPending = false;
+      syncWaterBiome();
+    }
+  }
+
+  function syncWaterBiome() {
+    if (!waterMat || !waterMat.uniforms || !curBiome) return;
+    const u = waterMat.uniforms;
+    const p = curProfile;
+    if (u.zen) u.zen.value.setHex(isDeepDark ? 0x050e16 : (curBiome.zenith ?? 0x246ad6));
+    if (u.hor) u.hor.value.setHex(isDeepDark ? 0x0b222c : (curBiome.horizon ?? 0xd0e4f6));
+    if (u.sunDir) u.sunDir.value.copy(curSunDir);
+    if (u.sunCol) u.sunCol.value.copy(curSunCol);
+    if (u.deep) u.deep.value.setHex(p.waterDeep);
+    if (u.uWaterShallow) u.uWaterShallow.value.setHex(p.waterShallow);
+    if (u.uWaterClarity) u.uWaterClarity.value = p.waterClarity;
+    if (u.uWaterCave) u.uWaterCave.value = p.waterCave;
+    if (u.uWaterGlow) u.uWaterGlow.value = p.waterGlow;
+    if (u.cover) u.cover.value = isDeepDark ? 0 : (curBiome.clouds ?? 0.35);
+  }
+
+  function applyEffectiveResolution() {
+    const lvl = ADAPTIVE_LEVELS[adaptLevel];
+    const targetPr = Math.max(0.5, Math.min(2.0, +(basePr * lvl.resScale).toFixed(3)));
+    if (Math.abs(targetPr - appliedPr) >= 0.03) {
+      appliedPr = targetPr;
+      renderer.setPixelRatio(targetPr);
+      renderer.setSize(viewW, viewH, false);
+      post.resize(viewW, viewH);
+    }
+    post.setAdaptiveScales({
+      bloomResScale: lvl.bloomRes,
+      bloomStrengthMul: lvl.bloomMul,
+      raysMul: lvl.raysMul,
+    });
+    shadowEvery = lvl.shadowEvery;
+  }
+
+  function configurePostForQuality(qualityCfg) {
+    const tier = resolveQualityTier(qualityCfg);
+    baseTierIdx = tier;
+    const postQ = qualityCfg && typeof qualityCfg.postQ === 'number'
+      ? qualityCfg.postQ
+      : (tier >= 3 ? 2 : tier >= 2 ? 1 : 0);
+    const msaa = qualityCfg && typeof qualityCfg.msaa === 'number'
+      ? qualityCfg.msaa
+      : (tier >= 3 ? 4 : tier >= 2 ? 2 : 0);
+
+    post.msaa = msaa;
+    post.setup(postQ);
+    post.setQuality(tier >= 3 ? 'ultra' : tier >= 2 ? 'high' : tier === 1 ? 'medium' : 'low');
+
+    const p = curProfile;
+    const qFx = qualityCfg?.fx;
+    const baseBloom = qFx?.bloom ?? (tier >= 3 ? 0.28 : tier >= 2 ? 0.23 : 0);
+    const baseRays = qFx?.rays ?? p.rays;
+    const baseSharp = qFx?.sharp ?? (tier >= 3 ? 0.32 : tier >= 2 ? 0.28 : 0);
+    post.fx = {
+      bloom: baseBloom,
+      rays: isNight || isDeepDark ? 0 : Math.max(baseRays, p.rays * (tier >= 2 ? 0.95 : 0)),
+      sharp: baseSharp,
+    };
+    post.noFlare = !!(isNight || isDeepDark || curBiome?.underwater || p.flare <= 0.01);
+    post.setBiomeMood(p.mood);
+    post.resize(viewW, viewH);
+
+    // Wide crisp directional shadow radius (much wider than old 52m so cliffs/mountains/trees/bridges cast shadows)
+    const shTier = qualityCfg && typeof qualityCfg.shadow === 'number' ? qualityCfg.shadow : tier;
+    baseShadowRadius = shTier >= 3 ? (tier >= 3 ? 104 : 90) : shTier === 2 ? 72 : 52;
+    shadowRadiusCur = baseShadowRadius;
+
+    // Activate RTX shader lighting patch on Medium/High/Ultra (kept super lean on Low)
+    fogU.uRtxActive.value = tier >= 1 ? 1.0 : 0.0;
+  }
+
+  function applyBiome(B, qualityCfg, extraMats) {
+    curBiome = B || curBiome || {
+      style: 'meadow',
+      sunElev: 34,
+      sunAz: 215,
+      sunColor: 0xfff2dc,
+      sun: 4.4,
+      zenith: 0x2c6ad2,
+      horizon: 0xcadff5,
+      fogColor: 0xcadff5,
+      fogDensity: 0.00072,
+      clouds: 0.35,
+      exposure: 1.02,
+      hemi: [0xb4d2f6, 0x6e9040, 1.0],
+      base: 64,
+      water: 56,
+    };
+    if (qualityCfg) curQualityCfg = qualityCfg;
+
+    const key = resolveBiomeKey(curBiome);
+    curProfile = BIOME_RTX[key] || BIOME_RTX.meadow;
+    isDeepDark = key === 'deepdark';
+    isNight = !!curBiome.night || isDeepDark;
+
+    // Compute sun direction & color
+    const el = THREE.MathUtils.degToRad(curBiome.sunElev ?? (isDeepDark ? 50 : 34));
+    const az = THREE.MathUtils.degToRad(curBiome.sunAz ?? 200);
+    curSunDir.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
+    curSunCol.setHex(curBiome.sunColor ?? (isDeepDark ? 0x6ce4f4 : 0xfff2dc));
+
+    // Tune directional sun & hemisphere bounce
+    const p = curProfile;
+    baseTierIdx = resolveQualityTier(curQualityCfg);
+    const pbr = curQualityCfg ? (curQualityCfg.pbr !== false) : (baseTierIdx >= 1);
+    if (sun) {
+      sun.color.copy(curSunCol);
+      const rawSun = curBiome.sun ?? (isDeepDark ? 2.4 : 4.2);
+      sun.intensity = rawSun * p.sunMul * (pbr ? 1.0 : 0.94);
+      // Clean wide-frustum shadow bias to eliminate peter-panning & voxel shadow acne
+      sun.shadow.bias = -0.00028;
+      sun.shadow.normalBias = 0.048;
+    }
+    if (hemi) {
+      const hSky = Array.isArray(curBiome.hemi) ? curBiome.hemi[0] : 0xb4d6fa;
+      const hGnd = Array.isArray(curBiome.hemi) ? curBiome.hemi[1] : 0x6e8048;
+      const hInt = Array.isArray(curBiome.hemi) ? curBiome.hemi[2] : 1.0;
+      baseHemiSky.setHex(hSky);
+      baseHemiGnd.setHex(hGnd);
+      if (!isNight && !curBiome.underwater) {
+        // Subtle cool-azure sky fill for crisp BSL/Complementary shadowed contrast
+        baseHemiSky.lerp(COOL_SKY_FILL, 0.20);
+      }
+      hemi.color.copy(baseHemiSky);
+      hemi.groundColor.copy(baseHemiGnd);
+      baseHemiInt = hInt * p.hemiMul * (pbr ? 1.0 : 1.08);
+      hemi.intensity = baseHemiInt;
+    }
+
+    // Filmic exposure tuned per biome
+    renderer.toneMappingExposure = (curBiome.exposure ?? 1.02) * p.exposureMul;
+
+    // Sync shared fogU & RTX voxel shader uniforms
+    fogU.uFogSun.value.copy(curSunDir);
+    fogU.uFogSunCol.value.copy(curSunCol).multiplyScalar(isDeepDark ? 0.36 : (isNight ? 0.14 : 0.78));
+    fogU.uFogBase.value = curBiome.base ?? 64;
+    fogU.uFogHazeCol.value.setHex(p.hazeCol);
+    fogU.uFogHazeAmt.value = p.hazeAmt;
+    fogU.uRtxSunWarm.value.setRGB(p.sunWarm[0], p.sunWarm[1], p.sunWarm[2]);
+    fogU.uRtxSkyBounce.value.setRGB(p.skyBounce[0], p.skyBounce[1], p.skyBounce[2]);
+    fogU.uRtxGroundBounce.value.setRGB(p.groundBounce[0], p.groundBounce[1], p.groundBounce[2]);
+    fogU.uRtxEmissive.value = p.emissive;
+    fogU.uRtxSpecBoost.value = p.specBoost;
+
+    // Caustics: underwater Miami Ocean + localized cave pools in Jeddah Lush Caves (aligns to B.water=56)
+    fogU.uCaus.value = curBiome.underwater ? (p.oceanCaus ?? 0.56) : 0;
+    fogU.uCausTop.value = curBiome.water ?? 72;
+    fogU.uCaveCaus.value = p.caveCaus ?? 0;
+    const hasCaveWater = typeof curBiome.water === 'number' && curBiome.water > -100;
+    fogU.uCaveWaterY.value = hasCaveWater ? curBiome.water : (curBiome.base ?? 64) - 4;
+
+    // Sync skyU cleanly so sky & reflection probes stay cohesive
+    skyU.sunDir.value.copy(curSunDir);
+    skyU.sunCol.value.copy(curSunCol);
+
+    configurePostForQuality(curQualityCfg);
+    applyEffectiveResolution();
+
+    waterScanPending = true;
+    waterScanTicks = 0;
+    waterScanAttempts = 0;
+    findAndUpgradeWater(extraMats?.water || curQualityCfg?.waterMat);
+  }
+
+  function updateShadowFrustum(carPos, carVel) {
+    if (!sun || !sun.castShadow || !sun.shadow || (renderer.shadowMap && !renderer.shadowMap.enabled)) return;
+
+    // Adaptive shadow cadence: keep native autoUpdate at full rate, throttle only when GPU-bound
+    shadowFrameCounter++;
+    const shouldRenderShadow = shadowEvery <= 1 || (shadowFrameCounter % shadowEvery) === 0;
+    if (renderer.shadowMap) {
+      if (shadowEvery <= 1) {
+        renderer.shadowMap.autoUpdate = true;
+      } else {
+        renderer.shadowMap.autoUpdate = false;
+        if (shouldRenderShadow) renderer.shadowMap.needsUpdate = true;
+      }
+    }
+    if (!shouldRenderShadow) return;
+
+    const SCAM = sun.shadow.camera;
+    const R = shadowRadiusCur;
+    if (SCAM.right !== R || SCAM.far < 560) {
+      SCAM.left = -R;
+      SCAM.right = R;
+      SCAM.top = R;
+      SCAM.bottom = -R;
+      SCAM.near = 18;
+      SCAM.far = 620;
+      SCAM.updateProjectionMatrix();
+    }
+
+    if (carPos) {
+      shC.set(carPos.x ?? 0, carPos.y ?? 0, carPos.z ?? 0);
+    } else {
+      shC.copy(camera.position);
+    }
+
+    // Bias shadow frustum forward along car velocity (or camera look) so upcoming terrain & trees cast crisp shadows
+    let hasBias = false;
+    if (carVel) {
+      const vx = carVel.x ?? 0;
+      const vz = carVel.z ?? 0;
+      const spdSq = vx * vx + vz * vz;
+      if (spdSq > 64) {
+        const inv = 1 / Math.sqrt(spdSq);
+        shFwd.set(vx * inv, 0, vz * inv);
+        hasBias = true;
+      }
+    }
+    if (!hasBias) {
+      camera.getWorldDirection(shFwd);
+      shFwd.y = 0;
+      if (shFwd.lengthSq() > 1e-4) {
+        shFwd.normalize();
+        hasBias = true;
+      }
+    }
+    if (hasBias) {
+      shC.addScaledVector(shFwd, R * 0.42);
+    }
+
+    // Texel-snap shadow frustum center in light space -> zero shadow shimmer on voxel blocks!
+    const mapW = Math.max(1, sun.shadow.mapSize?.x || 1024);
+    const texel = (2 * R) / mapW;
+    shR.crossVectors(curSunDir, UP);
+    if (shR.lengthSq() < 0.01) shR.set(1, 0, 0);
+    else shR.normalize();
+    shU.crossVectors(shR, curSunDir).normalize();
+
+    const a = Math.round(shC.dot(shR) / texel) * texel;
+    const b = Math.round(shC.dot(shU) / texel) * texel;
+    const c = shC.dot(curSunDir);
+    shC.copy(shR).multiplyScalar(a).addScaledVector(shU, b).addScaledVector(curSunDir, c);
+
+    sun.position.copy(shC).addScaledVector(curSunDir, 280);
+    sun.target.position.copy(shC);
+    sun.target.updateMatrixWorld();
+  }
+
+  function update(dt = 0.016, state = {}) {
+    const cdt = Math.max(0, Math.min(0.05, Number(dt) || 0.016));
+
+    // Re-apply biome automatically if state.biome switched without explicit applyBiome call
+    if (state.biome && state.biome !== curBiome) {
+      applyBiome(state.biome, state.qualityCfg || curQualityCfg, state.mats);
+    } else if (state.qualityCfg && state.qualityCfg !== curQualityCfg) {
+      curQualityCfg = state.qualityCfg;
+      configurePostForQuality(curQualityCfg);
+      applyEffectiveResolution();
+    }
+
+    if (state.sunDir) {
+      curSunDir.copy(state.sunDir).normalize();
+      fogU.uFogSun.value.copy(curSunDir);
+    }
+
+    // Elapsed time for animated water ripples, underwater/cave caustics, and emissive breathing pulse
+    const t = state.elapsed !== undefined ? Number(state.elapsed) : (fogU.uRtxTime.value + cdt);
+    fogU.uRtxTime.value = t;
+    fogU.uCausT.value = t;
+
+    if (waterScanPending) {
+      if (state.mats?.water) {
+        findAndUpgradeWater(state.mats.water);
+      } else if ((waterScanTicks++ % 45) === 0) {
+        findAndUpgradeWater();
+        if (++waterScanAttempts >= 8) waterScanPending = false;
+      }
+    }
+    if (waterMat && waterMat.uniforms?.uTime) {
+      waterMat.uniforms.uTime.value = t;
+    }
+
+    // Dynamic ambient fill response (e.g. entering Monaco sea cave / deep shadow canopy)
+    if (typeof state.shadowFactor === 'number' && !Number.isNaN(state.shadowFactor)) {
+      const targetSf = THREE.MathUtils.clamp(state.shadowFactor, 0, 1);
+      smoothShadowFactor += (targetSf - smoothShadowFactor) * Math.min(1, cdt * 6.0);
+      if (hemi && !isDeepDark && !isNight) {
+        // Slightly deepen ambient fill in tunnels/deep shade while keeping cool bounce legible
+        hemi.intensity = baseHemiInt * (0.74 + 0.26 * smoothShadowFactor);
+      }
+    }
+
+    // Wide texel-snapped directional shadow frustum
+    updateShadowFrustum(state.carPos, state.carVel);
+
+    // Keep sky camera uniform synced for volumetric horizon accuracy
+    skyU.camPos.value.copy(camera.position);
+  }
+
+  function render(sceneArg, cameraArg) {
+    const s = sceneArg || scene;
+    const c = cameraArg || camera;
+    if (!post.enabled || !post.composer || baseTierIdx === 0) {
+      renderer.render(s, c);
+      return;
+    }
+    post.scene = s;
+    post.camera = c;
+    post.render(curSunDir, curSunCol, isNight || isDeepDark);
+  }
+
+  function stepAdaptiveFPS(dt, qualityCfg) {
+    if (qualityCfg && qualityCfg !== curQualityCfg) {
+      curQualityCfg = qualityCfg;
+      configurePostForQuality(curQualityCfg);
+      applyEffectiveResolution();
+    }
+    const rawDt = Number(dt);
+    if (!Number.isFinite(rawDt) || rawDt <= 0.001 || rawDt > 0.25) return getStats();
+
+    const ms = rawDt * 1000;
+    emaMs += (ms - emaMs) * 0.08;
+    winTime += rawDt;
+    winFrames++;
+
+    if (winTime >= 0.5) {
+      measuredFps = Math.round(winFrames / winTime);
+      winTime = 0;
+      winFrames = 0;
+    }
+
+    if (typeof window !== 'undefined' && window.__noPerf) return getStats();
+
+    if (cooldown > 0) {
+      cooldown -= rawDt;
+      return getStats();
+    }
+
+    // Hysteresis step-down: only engage when frame time stays above 20.5ms (< ~49 FPS) for 1.8s
+    if (emaMs > 20.5) {
+      highFpsHold = 0;
+      lowFpsHold += rawDt;
+      if (lowFpsHold >= 1.8 && adaptLevel < ADAPTIVE_LEVELS.length - 1) {
+        adaptLevel++;
+        lowFpsHold = 0;
+        cooldown = 2.2;
+        applyEffectiveResolution();
+      }
+    } else if (emaMs < 17.2 && adaptLevel > 0) {
+      // Hysteresis step-up: only recover after rock-solid >= 58 FPS for 4.5s (prevents flickering)
+      lowFpsHold = 0;
+      highFpsHold += rawDt;
+      if (highFpsHold >= 4.5) {
+        adaptLevel--;
+        highFpsHold = 0;
+        cooldown = 2.5;
+        applyEffectiveResolution();
+      }
+    } else {
+      lowFpsHold = Math.max(0, lowFpsHold - rawDt * 0.5);
+      highFpsHold = 0;
+    }
+
+    return getStats();
+  }
+
+  function resize(w, h, pr) {
+    if (Number.isFinite(w) && w > 0) viewW = Math.max(1, w | 0);
+    if (Number.isFinite(h) && h > 0) viewH = Math.max(1, h | 0);
+    if (Number.isFinite(pr) && pr > 0) basePr = Math.max(0.5, Math.min(2.0, pr));
+    else {
+      renderer.getDrawingBufferSize(viewSz);
+      if (!pr && typeof window !== 'undefined') basePr = Math.min(window.devicePixelRatio || 1, 2);
+    }
+
+    const lvl = ADAPTIVE_LEVELS[adaptLevel];
+    appliedPr = Math.max(0.5, Math.min(2.0, +(basePr * lvl.resScale).toFixed(3)));
+    renderer.setPixelRatio(appliedPr);
+    renderer.setSize(viewW, viewH, false);
+    if (camera.isPerspectiveCamera && viewH > 0) {
+      camera.aspect = viewW / viewH;
+      camera.updateProjectionMatrix();
+    }
+    post.resize(viewW, viewH);
+  }
+
+  function getStats() {
+    const lvl = ADAPTIVE_LEVELS[adaptLevel];
+    const effTier = Math.max(0, Math.min(3, baseTierIdx - lvl.tierOffset));
+    return {
+      fps: measuredFps,
+      resScale: lvl.resScale,
+      rtxTier: TIER_NAMES[effTier],
+      frameMs: +emaMs.toFixed(1),
+      shadowRadius: shadowRadiusCur,
+      shadowEvery,
+    };
+  }
+
+  function dispose() {
+    post.dispose();
+    if (renderer.shadowMap) {
+      renderer.shadowMap.autoUpdate = origShadowAutoUpdate;
+    }
+    waterMat = null;
+    curBiome = null;
+    curQualityCfg = null;
+  }
+
+  return {
+    applyBiome,
+    update,
+    render,
+    stepAdaptiveFPS,
+    resize,
+    getStats,
+    dispose,
+    // Convenience handle for callers that want direct access to internal post/water upgrade
+    post,
+    upgradeWater: (m) => findAndUpgradeWater(m),
+  };
+}

@@ -7,14 +7,15 @@ const G = 9.81, RHO = 1.2;
 const RPM_TO_RAD = 2 * Math.PI / 60;
 const RAD_TO_RPM = 60 / (2 * Math.PI);
 
-// Pacejka-style normalised curve: peak 1.0 at s = 1, falls to ~0.8 when sliding.
-const C_SH = 1.38, B_SH = Math.tan(Math.PI / (2 * C_SH));
+// Pacejka-style normalised curve: peak 1.0 at s = 1, crisp initial bite and high progressive
+// plateau (~0.88) past peak so tyres stay planted and catchable rather than snapping like soap.
+const C_SH = 1.32, B_SH = Math.tan(Math.PI / (2 * C_SH));
 const mf = (s) => Math.sin(C_SH * Math.atan(B_SH * s));
 
 function tyreFx(kap, kappaPk, sy, D) {
   const sx = kap / kappaPk;
   const sn = Math.hypot(sx, sy) || 1e-6;
-  return D * mf(sn) * (sx / sn) * (sx < 0 ? 1.08 : 1);
+  return D * mf(sn) * (sx / sn) * (sx < 0 ? 1.15 : 1);
 }
 
 function isAirSurf(s) { return s.grip <= 0.05 && s.path === undefined; }
@@ -41,7 +42,7 @@ export class Vehicle {
       { x: -this.b, y: this.tR / 2, front: false, R: this.Rr },
     ];
     this.assist = { tc: 1, abs: true, steer: true };
-    this.tune = { rollF: 0.5, rearMu: P.rearMu || 1.12, lockK: 0.92, lockA: 0.58 };
+    this.tune = { rollF: 0.5, rearMu: P.rearMu || 1.12, lockK: 0.90, lockA: 0.55 };
     // preallocated scratch buffers & telemetry objects for zero-GC step()
     this._bWheel = new Float64Array(4);
     this._Tin = new Float64Array(4);
@@ -74,6 +75,9 @@ export class Vehicle {
     // read-only telemetry for VFX, audio, camera dynamics, wheels/brakes, and HUD
     this.speedKmh = 0;
     this.slipRatio = 0;
+    this.bodySlip = 0;
+    this.slipAngle = 0;
+    this.yawRate = 0;
     this.onKerb = false;
     this.kerbIntensity = 0;
     this.offTrack = false;
@@ -102,8 +106,14 @@ export class Vehicle {
     // Strong mid-range torque fill with crisp top-end pull and soft rev-limit roll-off
     const shape = clamp(0.30 + 0.70 * Math.sin(Math.PI / 2 * Math.min(1, x / 0.92)), 0, 1) * (x > 1.02 ? Math.max(0, 1 - (x - 1.02) * 6) : 1);
     let ers = P.powerERS;
-    if (P.powerERS > 0) ers *= clamp(1 - (Math.abs(this.u) - P.ersFadeFrom) / (P.ersFadeTo - P.ersFadeFrom), 0, 1);
-    return P.powerICE * shape + ers * clamp(x * 1.9, 0, 1);
+    if (P.powerERS > 0) {
+      const uAbs = Math.abs(this.u);
+      // Smooth launch MGU-K ramp eliminates standing-start wheelspin spikes while keeping rocket punch
+      const ersLaunch = clamp(0.55 + 0.45 * (uAbs / 20), 0.55, 1);
+      const ersFade = clamp(1 - (uAbs - P.ersFadeFrom) / (P.ersFadeTo - P.ersFadeFrom), 0, 1);
+      ers *= ersLaunch * ersFade;
+    }
+    return P.powerICE * shape + ers * clamp(x * 1.85, 0, 1);
   }
 
   step(dt, ins, surfF, surfR, slope) {
@@ -123,47 +133,46 @@ export class Vehicle {
       } else { thr = brk * 0.3 * clamp((this.u + 7) / 2.5, 0, 1); brk = 0; }   // gentle reverse, tops out around 25 km/h
     }
 
-    // ---- steering. Full input asks for roughly the lock the tyres can use at this speed
-    // (like the F1 games' steering linearity); without assist you get more lock than grip.
-    const qd = 0.5 * RHO * this.u * this.u * P.claZ;
-    const gripAcc = P.mu * (m * G + qd) / m;
-    const geoLock = this.L * gripAcc / Math.max(this.u * this.u, 1);
-    let want = geoLock * this.tune.lockK + this.alphaPk * (ins.pad ? this.tune.lockA + 0.1 : this.tune.lockA);
-    // Light trail-braking preserves crisp apex turn-in; heavy threshold braking at high speed
-    // gently tapers lock so the nose stays planted without washing out.
-    if (uAbs > 28) want *= 1 - 0.18 * brk * brk * Math.min(1, (uAbs - 28) / 35);
-    let lock = Math.min(P.steerLock, this.assist.steer ? want : want * 1.5);
-    // Subtle speed-sensitive steering curve on digital/stick input: razor-sharp around center
-    // in high-speed sweepers (Suzuka esses, Jeddah) while nimble at full lock in hairpins.
-    const sRaw = ins.steer;
-    const hiSpd = clamp((uAbs - 35) / 45, 0, 1);
-    const sShaped = sRaw * (1 - 0.18 * hiSpd * (1 - Math.abs(sRaw)));
-    let target = sShaped * lock;
-    if (this.assist.steer && uAbs > 8) { // progressive automatic catch of a sliding rear
-      const rearSlide = Math.atan2(this.v - this.b * this.rho, uAbs);
-      const lim = this.alphaPk * (brk > 0.35 ? 0.72 : 1.02);
-      if (Math.abs(rearSlide) > lim) target += clamp(rearSlide - Math.sign(rearSlide) * lim, -0.26, 0.26) * (uAbs > 50 ? 0.85 : 0.62);
-    }
-    const baseRate = ins.pad ? 4.4 : 2.6 + 2.6 / (1 + uAbs / 22);
-    // crisper return-to-center on corner exit without making turn-in twitchy
-    const returning = Math.abs(target) < Math.abs(this.delta) || target * this.delta < 0;
-    const rate = returning ? baseRate * 1.32 : baseRate;
-    this.delta += clamp(target - this.delta, -rate * dt, rate * dt);
-    const d = this.delta;
-
-    // ---- aero
+    // ---- aero & high-speed ground-effect venturi floor downforce
     const q = 0.5 * RHO * this.u * this.u;
     if (P.mode === 'active') {
       const wantX = thr > 0.95 && brk < 0.02 && Math.abs(ins.steer) < 0.12 && uAbs > 42;
       // back to full-downforce mode instantly when braking or turning
-      this.aeroMode += clamp((wantX ? 1 : 0) - this.aeroMode, -dt / (brk > 0.05 || Math.abs(ins.steer) > 0.2 ? 0.04 : 0.15), dt / 0.35);
+      this.aeroMode += clamp((wantX ? 1 : 0) - this.aeroMode, -dt / (brk > 0.05 || Math.abs(ins.steer) > 0.2 ? 0.035 : 0.14), dt / 0.32);
     } else if (P.mode === 'drs') {
       if (brk > 0.05 || thr < 0.5) this.drs = false;
       else if (this.drsReq && uAbs > 25) this.drs = true;
       this.aeroMode += clamp((this.drs ? 1 : 0) - this.aeroMode, -dt / 0.12, dt / 0.25);
     }
-    const cla = lerp(P.claZ, P.claX, this.aeroMode), cda = lerp(P.cdaZ, P.cdaX, this.aeroMode);
+    const venturiRamp = clamp((uAbs - 36) / 46, 0, 1);
+    const claZEff = P.claZ * (1 + 0.07 * venturiRamp);
+    const cla = lerp(claZEff, P.claX * (1 + 0.02 * venturiRamp), this.aeroMode);
+    const cda = lerp(P.cdaZ, P.cdaX, this.aeroMode);
     const down = q * cla, drag = q * cda;
+
+    // ---- steering. Full input asks for roughly the lock the tyres can use at this speed
+    // (like the F1 games' steering linearity); without assist you get more lock than grip.
+    const qd = q * claZEff;
+    const gripAcc = P.mu * (m * G + qd) / m;
+    const geoLock = this.L * gripAcc / Math.max(this.u * this.u, 1);
+    let want = geoLock * this.tune.lockK + this.alphaPk * (ins.pad ? this.tune.lockA + 0.1 : this.tune.lockA);
+    // braking uses up tyre grip: taper excess lock at high speed so full turn-in under braking stays planted
+    if (uAbs > 25) want *= 1 - 0.28 * brk * Math.min(1, (uAbs - 25) / 30);
+    let lock = Math.min(P.steerLock, this.assist.steer ? want : want * 1.45);
+    let target = ins.steer * lock;
+    if (this.assist.steer && uAbs > 8) { // progressive automatic catch of a sliding rear
+      const rearSlide = Math.atan2(this.v - this.b * this.rho, uAbs);
+      const lim = this.alphaPk * (brk > 0.3 ? 0.65 : 0.96);
+      if (Math.abs(rearSlide) > lim) {
+        target += clamp(rearSlide - Math.sign(rearSlide) * lim, -0.28, 0.28) * (uAbs > 48 ? 0.95 : 0.72);
+        target = clamp(target, -P.steerLock, P.steerLock);
+      }
+    }
+    const baseRate = ins.pad ? 5.0 : 3.1 + 2.6 / (1 + uAbs / 24);
+    const returning = Math.abs(target) < Math.abs(this.delta) || target * this.delta < 0;
+    const rate = returning ? baseRate * 1.35 : baseRate;
+    this.delta += clamp(target - this.delta, -rate * dt, rate * dt);
+    const d = this.delta;
 
     // ---- surface classification & smooth grip transition
     const airF = isAirSurf(surfF), airR = isAirSurf(surfR);
@@ -182,11 +191,12 @@ export class Vehicle {
     const kerbScale = onKerb ? clamp(uAbs / 45, 0, 1) : 0;
     const kerbWave = onKerb && uAbs > 2 ? Math.sin(this._kerbPhase) : 0;
 
-    // ---- wheel loads
+    // ---- wheel loads (balanced front aero + subtle braking-dive front wing bite)
     const h = P.cgH, L = this.L;
     const dLong = m * this.ax * h / L;
-    const axleF = m * G * this.b / L + down * P.aeroFront - dLong;
-    const axleR = m * G * this.a / L + down * (1 - P.aeroFront) + dLong;
+    const aeroFrontEff = clamp(P.aeroFront + 0.012 * venturiRamp + clamp(-this.ax / 55, 0, 1) * 0.014, 0.40, 0.46);
+    const axleF = m * G * this.b / L + down * aeroFrontEff - dLong;
+    const axleR = m * G * this.a / L + down * (1 - aeroFrontEff) + dLong;
     const rollF = this.tune.rollF; // front share of lateral load transfer
     const dLatF = m * this.ay * h * rollF / this.tF, dLatR = m * this.ay * h * (1 - rollF) / this.tR;
     const kRippleF = kerbF ? 1 + 0.045 * kerbScale * kerbWave : 1;
@@ -203,14 +213,15 @@ export class Vehicle {
     this.boost += (thr - this.boost) * Math.min(1, dt / Math.max(0.01, bt));
     let thrEff = thr * (P.mode === 'turbo' ? 0.35 + 0.65 * this.boost : 0.92 + 0.08 * this.boost);
     if (this.assist.tc > 0 && this.gear !== -1) {
-      // Progressive anti-bog TC: modulates smoothly around peak rear tyre slip without slamming power off
-      const kLim = this.assist.tc === 2 ? this.kappaPk * 0.72 : this.kappaPk * 0.98;
+      // Crisp anti-bog TC: holds rear tyres right at peak longitudinal traction while allowing
+      // punchy corner exits; only trims for lateral oversteer when the rear genuinely steps out.
+      const kLim = this.assist.tc === 2 ? this.kappaPk * 0.78 : this.kappaPk * 0.96;
       const kap = Math.max(W[2].kappa, W[3].kappa);
-      const latOver = Math.max(0, this.slipR - (this.assist.tc === 2 ? 1.02 : 1.18)) * 0.09;
+      const rearSlideAbs = uAbs > 4 ? Math.abs(Math.atan2(this.v - this.b * this.rho, uAbs)) : 0;
+      const slideLim = this.alphaPk * (this.assist.tc === 2 ? 1.05 : 1.25);
+      const latOver = Math.max(0, rearSlideAbs - slideLim) * 0.45 + Math.max(0, this.slipR - (this.assist.tc === 2 ? 1.15 : 1.38)) * 0.06;
       const over = Math.max(kap - kLim, latOver);
-      const targetCut = over > 0 ? clamp(over * 6.5, 0, 0.84) : 0;
-      const tcRate = targetCut > this.tcCut ? 42 : 15;
-      this.tcCut += (targetCut - this.tcCut) * Math.min(1, dt * tcRate);
+      this.tcCut = clamp(this.tcCut + (over > 0 ? over * 440 : -9.5) * dt, 0, 0.88);
       thrEff *= 1 - this.tcCut;
     } else this.tcCut = 0;
     this.sinceShift += dt;
@@ -238,32 +249,30 @@ export class Vehicle {
       Tdrive = (Te + Teb) * gearR * 0.94;
     }
 
-    // ---- brakes (per wheel), progressive hydraulics, ABS & trail-braking balance
+    // ---- brakes (per wheel), immediate response, smooth ABS & trail-braking balance
     const d0 = this.delta;
-    const brkCurve = brk * (0.62 + 0.38 * brk);
-    const brkRate = brkCurve > this._brkEff ? 28 : 36;
-    this._brkEff += (brkCurve - this._brkEff) * Math.min(1, dt * brkRate);
-    const brkEff = this._brkEff;
-    const bTot = brkEff * P.brakeTq * 1.85;
+    const brkEff = brk;
+    this._brkEff = brkEff;
+    const bTot = brkEff * P.brakeTq * 2.0;
     const bWheel = this._bWheel;
     bWheel[0] = bTot * P.brakeFront * 0.5;
     bWheel[1] = bWheel[0];
     bWheel[2] = bTot * (1 - P.brakeFront) * 0.5;
     bWheel[3] = bWheel[2];
     this.absOn = false;
-    // Progressive ABS: holds each tyre right at peak braking slip without harsh pulsing or lockup snaps
+    // ABS: hold each tyre right at peak braking slip (smooth modulation, zero lockup snaps)
     if (this.assist.abs && brkEff > 0.01) for (let i = 0; i < 4; i++) {
-      const over = (-W[i].kappa - this.kappaPk * 0.96) / (this.kappaPk * 0.38);
-      if (over > 0) { bWheel[i] *= clamp(1 - over * 0.92, 0.14, 1); this.absOn = true; }
+      const over = (-W[i].kappa - this.kappaPk * 1.0) / (this.kappaPk * 0.38);
+      if (over > 0) { bWheel[i] *= clamp(1 - over, 0.12, 1); this.absOn = true; }
     }
-    // Dynamic brake migration: keeps trail-braking rotation crisp on turn-in while protecting the rear at heavy threshold braking
+    // Stability under trail-braking: shift brake bias forward while steering hard so the rear stays planted
     if (brkEff > 0.01) {
-      const sh = Math.min(1, Math.abs(d0) / 0.14) * 0.12 * brkEff;
+      const sh = Math.min(1, Math.abs(d0) / 0.11) * 0.24;
       bWheel[2] *= 1 - sh; bWheel[3] *= 1 - sh;
     }
-    // Rear tyres already working near lateral limit bleed brake pressure along the friction circle
+    // Rear tyres already working hard sideways bleed brake pressure along the friction circle
     if (brkEff > 0.01 && this.assist.abs) for (let i = 2; i < 4; i++) {
-      const k = clamp(1 - ((W[i].sy || 0) - 0.68) * 1.45, 0.28, 1);
+      const k = clamp(1 - ((W[i].sy || 0) - 0.72) * 1.55, 0.25, 1);
       if (k < 1) { bWheel[i] *= k; this.absOn = true; }
     }
 
@@ -288,9 +297,9 @@ export class Vehicle {
       const c = w.front ? Math.cos(dd) : 1, s = w.front ? Math.sin(dd) : 0;
       const vxw = vxb * c + vyb * s, vyw = -vxb * s + vyb * c;
       const ve = Math.max(Math.abs(vxw), 2.0);
-      // slip angle with relaxation length
+      // slip angle with crisp relaxation length
       const aT = Math.atan2(vyw, ve);
-      const relax = Math.min(1, (Math.abs(vxw) + 3) * dt / 0.16);
+      const relax = Math.min(1, (Math.abs(vxw) + 3.5) * dt / 0.12);
       w.alpha += (aT - w.alpha) * relax;
       const effGrip = w.front ? this._gripF : this._gripR;
       const mu = P.mu * clamp(1 - 0.08 * (w.Fz / 3500 - 1), 0.75, 1.1) * effGrip * (w.front ? 1 : this.tune.rearMu);
@@ -310,8 +319,12 @@ export class Vehicle {
       const sx = w.kappa / kappaPk;
       const sn = Math.hypot(sx, sy) || 1e-6;
       const F = D * mf(sn);
-      const fxw = F * (sx / sn) * (sx < 0 ? 1.08 : 1);
-      let fyw = -F * (sy / sn);
+      const fxw = F * (sx / sn) * (sx < 0 ? 1.15 : 1);
+      // Progressive combined-slip lateral retention: keeps realistic friction-circle rotation
+      // without collapsing lateral grip to zero during heavy throttle or braking spikes.
+      const sxLat = Math.min(Math.abs(sx), 1.9) * 0.78;
+      const snLat = Math.hypot(sxLat, sy) || 1e-6;
+      let fyw = -D * mf(snLat) * (sy / snLat);
       if (uAbs < 1.2) fyw = -vyw * m * 0.6;               // low-speed damping
       w.slip = sn; w.sy = Math.abs(sy);
       const fxb = fxw * c - fyw * s, fyb = fxw * s + fyw * c;
@@ -322,6 +335,18 @@ export class Vehicle {
     this.slipF = maxSF; this.slipR = maxSR; this.kappaF = kapF; this.kappaR = kapR;
     this.wf = (W[0].w + W[1].w) / 2; this.wr = (W[2].w + W[3].w) / 2;
 
+    // Speed-scaled aero yaw stability damping: damps only excess yaw overshoot (oversteer / tail wag)
+    // beyond the physically achievable steered arc, never injecting artificial turn-in torque.
+    if (this.u > 8 && !airborne) {
+      const effG = Math.min(this._gripF, this._gripR);
+      const maxYaw = effG * gripAcc / Math.max(this.u, 8);
+      const rhoIdeal = clamp(this.u * Math.tan(d) / this.L, -maxYaw, maxYaw);
+      if (this.rho * rhoIdeal < 0 || Math.abs(this.rho) > Math.abs(rhoIdeal)) {
+        const stabK = P.izz * (1.1 + 1.8 * venturiRamp) * effG;
+        Mz -= (this.rho - rhoIdeal) * stabK;
+      }
+    }
+
     const speedFactor = uAbs < 12 ? 0.35 + 0.25 * (uAbs / 12) : 0.6 + 0.003 * this.u * this.u;
     const offDrag = (surfF.drag + surfR.drag) * 0.5 * m * speedFactor;
     const resist = (drag + 0.011 * m * G + offDrag) * Math.sign(this.u) * Math.min(1, uAbs / 0.5);
@@ -331,8 +356,8 @@ export class Vehicle {
     this.v += (ay - this.u * this.rho) * dt;
     this.rho += Mz / P.izz * dt;
     if (uAbs < 0.5 && thr < 0.05 && Math.abs(Tdrive) < 1) { this.rho *= 0.9; this.v *= 0.9; if (brk > 0.1) this.u *= 0.9; }
-    this.ax += (ax - this.ax) * Math.min(1, dt * 14);
-    this.ay += (ay - this.ay) * Math.min(1, dt * 14);
+    this.ax += (ax - this.ax) * Math.min(1, dt * 22);
+    this.ay += (ay - this.ay) * Math.min(1, dt * 22);
 
     this.yaw -= this.rho * dt;
     const syw = Math.sin(this.yaw), cyw = Math.cos(this.yaw);
@@ -371,16 +396,26 @@ export class Vehicle {
     this.brakeTempR = clamp(this.brakeTempR + (pwrR * 1.35 - this.brakeTempR * (coolK + 0.24 * this.brakeTempR)) * dt, 0, 1);
     this.brakeTemp = Math.max(this.brakeTempF, this.brakeTempR * 0.92);
 
-    // Suspension chassis dynamics: damped spring for pitch (squat > 0, brake dive < 0) and roll (lateral lean)
-    const shiftKick = (this.sinceShift < 0.06 && this._lastShiftDir > 0) ? 0.0035 : 0;
-    const pitchTgt = clamp(this.ax * 0.00058 + shiftKick, -0.032, 0.022);
-    const rollTgt = clamp(-this.ay * 0.00085 + (onKerb ? kerbScale * kerbWave * 0.0035 : 0), -0.038, 0.038);
-    const pAcc = (pitchTgt - this.pitch) * 140 - this._pitchVel * 19;
+    // Suspension chassis dynamics: damped spring for pitch (nose dive > 0 on braking, squat < 0 on accel/upshift)
+    // and roll (negative = lean outward left on right turn), matching Three.js car.chassis.rotation.{x,z}.
+    const shiftKick = (this.sinceShift < 0.055 && this._lastShiftDir > 0) ? 0.0040 : 0;
+    const pitchTgt = clamp(-this.ax * 0.00056 - shiftKick, -0.026, 0.036);
+    const rollTgt = clamp(-this.ay * 0.00075 + (onKerb ? kerbScale * kerbWave * 0.0035 : 0), -0.038, 0.038);
+    const pAcc = (pitchTgt - this.pitch) * 160 - this._pitchVel * 21;
     this._pitchVel += pAcc * dt;
-    this.pitch = clamp(this.pitch + this._pitchVel * dt, -0.04, 0.03);
-    const rAcc = (rollTgt - this.roll) * 155 - this._rollVel * 20;
+    this.pitch = clamp(this.pitch + this._pitchVel * dt, -0.034, 0.042);
+    const rAcc = (rollTgt - this.roll) * 170 - this._rollVel * 22;
     this._rollVel += rAcc * dt;
-    this.roll = clamp(this.roll + this._rollVel * dt, -0.045, 0.045);
+    this.roll = clamp(this.roll + this._rollVel * dt, -0.044, 0.044);
+
+    // Signed body/rear drift slipAngle (rad) & yawRate telemetry
+    const spdFade = clamp((uAbs - 2.5) / 5.5, 0, 1);
+    const bodySlip = Math.atan2(this.v, Math.max(2.0, uAbs)) * spdFade;
+    const rearSlip = Math.atan2(this.v - this.b * this.rho, Math.max(2.0, uAbs)) * spdFade;
+    const rawSlip = clamp(0.55 * bodySlip + 0.45 * rearSlip, -0.85, 0.85);
+    this.bodySlip = bodySlip;
+    this.slipAngle += (rawSlip - this.slipAngle) * Math.min(1, dt * 24);
+    this.yawRate = this.rho;
 
     const slopeRate = dt > 0 ? clamp((slope - this._prevSlope) / dt, -5, 5) : 0;
     this._prevSlope = slope;
