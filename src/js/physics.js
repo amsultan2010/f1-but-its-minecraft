@@ -7,14 +7,15 @@ const G = 9.81, RHO = 1.2;
 const RPM_TO_RAD = 2 * Math.PI / 60;
 const RAD_TO_RPM = 60 / (2 * Math.PI);
 
-// Pacejka-style normalised curve: peak 1.0 at s = 1, falls to ~0.8 when sliding.
-const C_SH = 1.38, B_SH = Math.tan(Math.PI / (2 * C_SH));
+// Pacejka-style normalised curve: peak 1.0 at s = 1, crisp initial bite and high progressive
+// plateau (~0.88) past peak so tyres stay planted and catchable rather than snapping like soap.
+const C_SH = 1.32, B_SH = Math.tan(Math.PI / (2 * C_SH));
 const mf = (s) => Math.sin(C_SH * Math.atan(B_SH * s));
 
 function tyreFx(kap, kappaPk, sy, D) {
   const sx = kap / kappaPk;
   const sn = Math.hypot(sx, sy) || 1e-6;
-  return D * mf(sn) * (sx / sn) * (sx < 0 ? 1.08 : 1);
+  return D * mf(sn) * (sx / sn) * (sx < 0 ? 1.15 : 1);
 }
 
 function isAirSurf(s) { return s.grip <= 0.05 && s.path === undefined; }
@@ -310,7 +311,7 @@ export class Vehicle {
       const sx = w.kappa / kappaPk;
       const sn = Math.hypot(sx, sy) || 1e-6;
       const F = D * mf(sn);
-      const fxw = F * (sx / sn) * (sx < 0 ? 1.08 : 1);
+      const fxw = F * (sx / sn) * (sx < 0 ? 1.15 : 1);
       let fyw = -F * (sy / sn);
       if (uAbs < 1.2) fyw = -vyw * m * 0.6;               // low-speed damping
       w.slip = sn; w.sy = Math.abs(sy);
