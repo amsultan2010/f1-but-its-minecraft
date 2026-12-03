@@ -401,6 +401,10 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           float cyanSpeck = smoothstep(0.16, 0.52, texel.b - texel.r * 0.85);
           totalEmissiveRadiance += texel.rgb * cyanSpeck * vec3(0.28, 1.35, 1.55) * (0.86 + 0.18 * sin(uTime * 2.2));
         }` : ''}
+        ${A.glow_berries != null ? `if (abs(L - ${A.glow_berries}.0) < 0.5) {
+          float berry = smoothstep(0.18, 0.50, texel.r - texel.b * 0.8) * smoothstep(0.42, 0.82, texel.r);
+          totalEmissiveRadiance += texel.rgb * berry * vec3(2.35, 1.72, 0.45) + texel.rgb * (1.0 - berry) * 0.14;
+        }` : ''}
         if (uDeepDark > 0.5) {
           float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
           vec3 tx = diffuseColor.rgb;
@@ -474,6 +478,10 @@ export function makeBlockMaterial(tex, A, opts = {}) {
         ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5 || abs(L - ${A.sculk_catalyst}.0) < 0.5) {
           float cyanSpeck = smoothstep(0.16, 0.52, texel.b - texel.r * 0.85);
           totalEmissiveRadiance += texel.rgb * cyanSpeck * vec3(0.28, 1.25, 1.45) * (0.86 + 0.18 * sin(uTime * 2.2));
+        }` : ''}
+        ${A.glow_berries != null ? `if (abs(L - ${A.glow_berries}.0) < 0.5) {
+          float berry = smoothstep(0.18, 0.50, texel.r - texel.b * 0.8) * smoothstep(0.42, 0.82, texel.r);
+          totalEmissiveRadiance += texel.rgb * berry * vec3(2.15, 1.60, 0.42) + texel.rgb * (1.0 - berry) * 0.12;
         }` : ''}
         if (uDeepDark > 0.5) {
           float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
