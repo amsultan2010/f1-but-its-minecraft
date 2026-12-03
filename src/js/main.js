@@ -1834,6 +1834,39 @@ const ghostSys = (() => {
       root.visible = false;
       pose.active = false;
     },
+    update(lapT, dt, nowSec, playerX, playerZ) {
+      const show = screen === 'race' && settings.ghost && data && data.n >= 2 && lap.n > 0;
+      if (!show) { root.visible = false; pose.active = false; return; }
+      const n = data.n, T = data.t;
+      if (lapT <= T[0]) cursor = 0;
+      else if (lapT >= T[n - 1]) cursor = n - 2;
+      else {
+        if (cursor >= n - 1 || T[cursor] > lapT) cursor = 0;
+        while (cursor < n - 2 && T[cursor + 1] <= lapT) cursor++;
+      }
+      const i0 = cursor, i1 = Math.min(n - 1, i0 + 1);
+      const dtSeg = Math.max(1e-4, T[i1] - T[i0]);
+      const f = clamp((lapT - T[i0]) / dtSeg, 0, 1);
+      const gx = data.x[i0] + (data.x[i1] - data.x[i0]) * f;
+      const gy = data.y[i0] + (data.y[i1] - data.y[i0]) * f;
+      const gz = data.z[i0] + (data.z[i1] - data.z[i0]) * f;
+      const gyaw = data.yaw[i0] + angDiff(data.yaw[i0], data.yaw[i1]) * f;
+      const gpitch = data.pitch[i0] + (data.pitch[i1] - data.pitch[i0]) * f;
+      const groll = data.roll[i0] + (data.roll[i1] - data.roll[i0]) * f;
+
+      root.position.set(gx, gy, gz);
+      root.rotation.set(gpitch, gyaw, groll);
+      const spd = Math.hypot(data.x[i1] - data.x[i0], data.z[i1] - data.z[i0]) / dtSeg;
+      for (const wm of wheels) wm.rotation.x += (spd / 0.34) * dt;
+
+      const dist = Math.hypot(gx - playerX, gz - playerZ);
+      const op = clamp((dist - 1.5) / 3.4, 0.14, 1.0);
+      uniforms.uTime.value = nowSec;
+      uniforms.uOpacity.value = op;
+      edgeMat.opacity = 0.50 * op;
+      root.visible = true;
+      pose.active = true; pose.x = gx; pose.y = gy; pose.z = gz; pose.yaw = gyaw;
+    },
   };
 })();
 
