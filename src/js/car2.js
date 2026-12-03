@@ -427,13 +427,15 @@ function polishMaterial(mat, isWheel) {
     }
     baseEnv = 0.30;
   } else if (isCarbon) {
-    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.66, 0.82);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.06);
+    // Woven satin-matte motorsport carbon floor, diffuser, and wing endplates
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.54, 0.70);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.08);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = 0;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.22, 0.22);
+      mat.clearcoat = 0.06;
+      mat.clearcoatRoughness = 0.42;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.28, 0.28);
     }
-    baseEnv = 0.08;
+    baseEnv = 0.12;
   } else if (isPaint) {
     // Grounded satin motorsport PBR that blends seamlessly with voxel terrain AO & directional shadows
     const explicitPaint = RE_PAINT.test(name);
