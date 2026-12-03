@@ -27,16 +27,164 @@ function studioLit(mat) {
   mat.customProgramCacheKey = () => 'carStudio';
 }
 
-function shadowTexture() {
+// Shared binary GLB loader & cache so switching cars or spawning AI never re-fetches or re-parses
+const gltfLoader = new GLTFLoader();
+gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+let meshoptReady = null;
+const gltfCache = new Map();
+const inflight = new Map();
+const cachedGLTFs = new WeakSet();
+
+function normalizeModelUrl(url) {
+  return url.endsWith('.glb.txt') ? url.slice(0, -4) : url;
+}
+
+export async function loadCarGLTF(url) {
+  const key = normalizeModelUrl(url);
+  if (gltfCache.has(key)) return gltfCache.get(key);
+  if (inflight.has(key)) return inflight.get(key);
+
+  const p = (async () => {
+    if (!meshoptReady) {
+      meshoptReady = Promise.resolve(MeshoptDecoder.ready).catch(() => {});
+    }
+    await meshoptReady;
+    const res = await fetch(key);
+    if (!res.ok) throw new Error(`model ${key} ${res.status}`);
+    const buf = await res.arrayBuffer();
+    const gltf = await new Promise((resolve, reject) => gltfLoader.parse(buf, '', resolve, reject));
+    cachedGLTFs.add(gltf);
+    gltfCache.set(key, gltf);
+    return gltf;
+  })();
+
+  inflight.set(key, p);
+  try {
+    return await p;
+  } finally {
+    inflight.delete(key);
+  }
+}
+
+export async function loadCar(url) {
+  return buildCar(await loadCarGLTF(url));
+}
+
+export function preloadCar(url) {
+  loadCarGLTF(url).catch(() => {});
+}
+
+function disposeSceneResources(root) {
+  const mats = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry?.dispose?.();
+    const list = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of list) if (m) mats.add(m);
+  });
+  for (const m of mats) {
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'clearcoatNormalMap']) {
+      m[k]?.dispose?.();
+    }
+    m.dispose();
+  }
+}
+
+export function clearCarCache(url) {
+  if (url) {
+    const key = normalizeModelUrl(url);
+    const gltf = gltfCache.get(key);
+    if (gltf) {
+      disposeSceneResources(gltf.scene);
+      gltfCache.delete(key);
+    }
+    return;
+  }
+  for (const gltf of gltfCache.values()) disposeSceneResources(gltf.scene);
+  gltfCache.clear();
+}
+
+let sharedShadowTex = null;
+let sharedShadowGeo = null;
+function getShadowTexture() {
+  if (sharedShadowTex) return sharedShadowTex;
   const c = document.createElement('canvas'); c.width = 64; c.height = 128;
   const g = c.getContext('2d');
   const gr = g.createRadialGradient(32, 64, 4, 32, 64, 64);
   gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
-  return new THREE.CanvasTexture(c);
+  sharedShadowTex = new THREE.CanvasTexture(c);
+  return sharedShadowTex;
+}
+
+const RE_TYRE = /tread|sidewall|tyre|tire|rubber/i;
+const RE_METAL = /chrome|metal|rim|hub|disc|brake|alloy|exhaust|susp/i;
+const RE_CARBON = /carbon|carbfbd|floor|diffuser|plank/i;
+const RE_GLASS = /glass|visor|windscreen|mirror/i;
+const RE_PAINT = /paint|body|wing|chassis|livery|nose|sidepod|halo|helmet/i;
+
+function polishMaterial(mat, isWheel) {
+  if (mat.userData._carPrepped) return;
+  mat.userData._carPrepped = true;
+
+  const name = mat.name || '';
+  if (mat.transparent) mat.depthWrite = false;
+  // alpha-tested decal sheets sit on top of the paint: nudge them forward in depth
+  if (mat.alphaTest > 0) {
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = -1;
+    mat.polygonOffsetUnits = -1;
+  }
+  for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'clearcoatNormalMap']) {
+    if (mat[k]) mat[k].anisotropy = 16;
+  }
+
+  let baseEnv = 1.0;
+  const hasRoughMap = !!mat.roughnessMap;
+
+  if (RE_GLASS.test(name) || mat.transparent) {
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(mat.roughness, 0.14);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = Math.max(mat.clearcoat || 0, 0.8);
+      mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.1, 0.08);
+    }
+    baseEnv = 1.35;
+  } else if (RE_TYRE.test(name)) {
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.max(mat.roughness, 0.78);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(mat.metalness, 0.05);
+    if (mat.isMeshPhysicalMaterial) mat.clearcoat = 0;
+    baseEnv = 0.45;
+  } else if (RE_METAL.test(name)) {
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(mat.roughness, 0.34);
+    if (mat.metalness !== undefined) mat.metalness = Math.max(mat.metalness, 0.6);
+    baseEnv = 1.25;
+  } else if (RE_CARBON.test(name)) {
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.42), 0.62);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = Math.max(mat.clearcoat || 0, 0.25);
+      mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.32, 0.3);
+    }
+    baseEnv = 0.85;
+  } else if (!isWheel && (RE_PAINT.test(name) || mat.alphaTest === 0)) {
+    // Crisp glossy F1 livery clearcoat that pops under PMREM shader environment maps
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(mat.roughness, 0.46);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = Math.max(mat.clearcoat || 0, 0.6);
+      mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.16, 0.14);
+    }
+    baseEnv = 1.15;
+  } else if (isWheel) {
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.max(mat.roughness, 0.55);
+    baseEnv = 0.7;
+  }
+
+  mat.userData._baseEnv = baseEnv;
+  mat.envMapIntensity = baseEnv;
+  studioLit(mat);
 }
 
 export function buildCar(gltf) {
+  const isShared = cachedGLTFs.has(gltf);
   const root = new THREE.Group();
   const chassis = new THREE.Group(); root.add(chassis);
   const body = new THREE.Group(); chassis.add(body);
