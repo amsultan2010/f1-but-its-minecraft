@@ -1978,9 +1978,10 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   } else {
     carHeadLight.intensity = 0;
   }
-  const tailBoost = (brakeAmt > 0.12 ? brakeAmt * 2.2 : 0) + (darkScene ? 1.4 : (rainLight ? 0.45 : 0));
+  const tailBoost = (brakeAmt > 0.14 ? brakeAmt * 1.05 : 0) + (darkScene ? 0.55 : (rainLight ? 0.25 : 0));
   if (tailBoost > 0.05) {
-    carTailLight.position.set(p.x - sy * 2.5, p.y + 0.72, p.z - cy * 2.5);
+    const tailDist = Math.abs(car.tail || -2.4) + 0.85;
+    carTailLight.position.set(p.x - sy * tailDist, p.y + 0.52, p.z - cy * tailDist);
     carTailLight.intensity = tailBoost;
   } else {
     carTailLight.intensity = 0;
@@ -2064,9 +2065,7 @@ function syncCarTransform(dt) {
     const darkScene = deepDark || !!curBiome?.night;
     const tun = curBiome?.tunnel;
     const inTunnel = !!(tun && lap.curS >= tun[0] && lap.curS <= tun[1]);
-    const targetShade = inTunnel ? 0.42 : (deepDark ? 0.85 : 1.0);
-    carShadeMul += (targetShade - carShadeMul) * Math.min(1, dt * 6);
-    carStudio(carShadeMul);
+    updateGroundedCarLighting(dt, inTunnel);
     const ersHarvest = (P.mode === 'active' || P.powerERS > 0) && brkAmt > 0.15;
     const rainFlash = ersHarvest && ((performance.now() & 128) === 0);
     car.setBrakeGlow?.(synthBrakeHeat, dt);
@@ -2079,8 +2078,8 @@ function syncCarTransform(dt) {
     });
     updateDynamicCarLights(darkScene, deepDark, brkAmt, rainFlash);
   } else {
-    synthBrakeHeat = 0; shiftFlashT = 0; carShadeMul = 1.0;
-    carStudio(1.0);
+    synthBrakeHeat = 0; shiftFlashT = 0;
+    updateGroundedCarLighting(0, false);
     car.chassis.position.y = 0; car.chassis.rotation.set(0, 0, 0);
     if (typeof car.updateWheels === 'function') {
       car.updateWheels({ wf: 0, wr: 0, steer: 0, speed: 0, dt: 0 });
@@ -2173,13 +2172,13 @@ function collide(ox, oz, sy, cy, rx, rz) {
   }
 }
 
-// ---------------------------------------------------------------- camera (spring-damper Chase/Far/T-Cam/Cockpit)
+// ---------------------------------------------------------------- camera (True F1 Sim: Pro Chase / TV Pod / Cockpit / Nose / Far Chase)
 const camState = {
   init: false, pos: new THREE.Vector3(), posVel: new THREE.Vector3(),
   yaw: 0, yawVel: 0, look: new THREE.Vector3(),
-  fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, shake: 0, shakeT: 0,
+  fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0, shake: 0, shakeT: 0,
 };
-// onboard cameras from the car's own dimensions: T-cam, cockpit, nose, rear wing
+// Onboard mount points relative to car chassis: [TV Pod (T-Cam), Cockpit / Halo, Nose]
 function onboardPos(c) {
   const cz = c.frontAxleZ - (sel.era === '2026' ? 1.48 : 1.32);
   return [[0, c.height - 0.02, cz - 0.16], [0, 0.82, cz + 0.04], [0, 0.78, c.frontAxleZ + 0.12], [0, c.height + 0.12, c.tail + 0.02]];
