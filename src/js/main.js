@@ -417,41 +417,46 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
   const under = !!B.underwater;
   const st = B.style || B.key;
 
-  let envMul, shadowFactor, ambientTint = null;
+  let envMul, shadowFactor, lightScale, ambientTint = null;
   if (deepDark) {
-    // Deep Dark / Cave: genuinely dark & moody with crisp cyan sculk rim reflections (0.08..0.14)
-    envMul = lerp(0.14, 0.085, clamp(occ, 0, 1));
-    shadowFactor = 0.14;
+    // Deep Dark / Cave: dark moody deepslate response with subtle cyan sculk rim (zero glow)
+    envMul = lerp(0.055, 0.03, clamp(occ, 0, 1));
+    shadowFactor = 0.10;
+    lightScale = lerp(0.38, 0.30, clamp(occ, 0, 1));
     ambientTint = 0x165a68;
   } else if (inTunnel) {
-    envMul = 0.10;
-    shadowFactor = 0.08;
+    envMul = 0.035;
+    shadowFactor = 0.06;
+    lightScale = 0.30;
     ambientTint = 0x222c3a;
   } else if (night) {
-    envMul = 0.15;
-    shadowFactor = 0.24;
-    ambientTint = 0x582214;
+    envMul = 0.06;
+    shadowFactor = 0.22;
+    lightScale = 0.44;
+    ambientTint = 0x6a2816;
   } else if (under) {
-    envMul = 0.22;
-    shadowFactor = 0.52;
-    ambientTint = 0x18667e;
+    envMul = 0.09;
+    shadowFactor = 0.45;
+    lightScale = 0.56;
+    ambientTint = 0x1c748c;
   } else {
-    // Open sunlit track: 0.34..0.42 | Terrain/hill/tree shadow: 0.16..0.22
+    // Open sunlit track matches voxel AO exposure (~0.76); shadows darken car cleanly (~0.48)
     const brightDay = st === 'shore' || st === 'arctic' || st === 'peaks' || st === 'desert';
-    const sunEnv = brightDay ? 0.41 : 0.36;
-    const shdEnv = brightDay ? 0.21 : 0.17;
-    envMul = lerp(sunEnv, shdEnv, clamp(occ, 0, 1));
-    shadowFactor = lerp(1.0, 0.24, clamp(occ, 0, 1));
-    ambientTint = occ > 0.35 ? B.hemi[0] : null;
+    const sunEnv = brightDay ? 0.16 : 0.13;
+    const shdEnv = brightDay ? 0.07 : 0.055;
+    const c = clamp(occ, 0, 1);
+    envMul = lerp(sunEnv, shdEnv, c);
+    shadowFactor = lerp(1.0, 0.22, c);
+    lightScale = lerp(brightDay ? 0.78 : 0.74, 0.48, c);
+    ambientTint = c > 0.25 ? B.hemi[0] : B.fog;
   }
 
   carEnvCur = envMul;
-  const sunScale = (deepDark ? 0.22 : (night ? 0.35 : 0.88)) * shadowFactor;
+  const sunScale = (deepDark ? 0.16 : (night ? 0.28 : 0.80)) * shadowFactor;
   carLightU.uCarSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunScale);
-  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.28 + 0.42 * shadowFactor));
-  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.55);
-  car?.setEnvIntensity?.(envMul);
-  car?.setWorldLighting?.({ envMul, shadowFactor, ambientTint });
+  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.24 + 0.36 * shadowFactor));
+  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.48);
+  car?.setWorldLighting?.({ envMul, shadowFactor, ambientTint, lightScale });
 }
 
 function updateGroundedCarLighting(dt, inTunnel = false) {
@@ -910,26 +915,21 @@ function drawCircuitOutline(k, accent, isFeatured) {
     g.closePath();
   };
 
-  g.lineJoin = 'round'; g.lineCap = 'round';
-  // Biome-colored outer glow
-  g.save();
+  g.lineJoin = 'miter'; g.lineCap = 'square';
+  // Crisp Minecraft pixel-style track casing + biome accent border (zero neon blur)
   trace();
-  g.shadowColor = accent; g.shadowBlur = isFeatured ? 18 : 11;
-  g.strokeStyle = accent; g.globalAlpha = isFeatured ? 0.55 : 0.42;
-  g.lineWidth = isFeatured ? 7.5 : 6;
-  g.stroke();
-  g.restore();
-
-  // Dark road casing
-  trace();
-  g.strokeStyle = 'rgba(5,7,13,0.92)';
-  g.lineWidth = isFeatured ? 6.2 : 5.2;
+  g.strokeStyle = '#000000';
+  g.lineWidth = isFeatured ? 7 : 6;
   g.stroke();
 
-  // Crisp track line
   trace();
-  g.strokeStyle = isFeatured ? '#b8ffff' : '#edf3ff';
-  g.lineWidth = isFeatured ? 3.2 : 2.6;
+  g.strokeStyle = accent;
+  g.lineWidth = isFeatured ? 4.5 : 4;
+  g.stroke();
+
+  trace();
+  g.strokeStyle = '#f0f0f0';
+  g.lineWidth = isFeatured ? 2.2 : 1.8;
   g.stroke();
 
   // Start / finish chequered tick perpendicular to segment 0->1
@@ -2231,26 +2231,13 @@ function raceCamera(dt) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
       camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
     }
-    // Expressive spring-damper yaw follow: lets you clearly SEE rear slip angle & drift catches
-    const velYaw = spd > 4.5 ? Math.atan2(veh.vx, veh.vz) : yaw;
-    const slipOffset = veh.slipAngle != null
-      ? clamp(-veh.slipAngle * 0.46, -0.34, 0.34)
-      : clamp(angDiff(yaw, velYaw) * 0.42, -0.34, 0.34);
-    const tgtYaw = yaw + slipOffset;
-    const yawErr = angDiff(camState.yaw, tgtYaw);
-    const yStiff = isFar ? 72 : 96, yDamp = isFar ? 15.2 : 17.5;
-    camState.yawVel += (yawErr * yStiff - camState.yawVel * yDamp) * cdt;
-    camState.yaw += camState.yawVel * cdt;
+    // Locked heading chase camera (zero turning lag — instant 1:1 response like the original!)
+    camState.yaw = yaw;
+    camState.yawVel = 0;
 
-    // Pro Chase (6.5m dist, 2.45m height, looking 16m ahead) / Far Broadcast Chase (9.0m, 3.35m, 18.5m)
-    const d0 = (isFar ? 9.0 : 6.5)
-      + spd * (isFar ? 0.011 : 0.009)
-      + camState.acc * 0.014
-      - camState.dive * (isFar ? 0.55 : 0.44)
-      + camState.shiftKick * 0.28;
-    const hTuck = spdNorm * spdNorm * (isFar ? 0.32 : 0.22);
-    const hgt = (isFar ? 3.35 : 2.45) - hTuck - camState.dive * 0.14;
-    const cyaw = camState.yaw + look.yaw - camState.apex * 0.22;
+    const d0 = (isFar ? 8.2 : 5.8) + spd * 0.008;
+    const hgt = isFar ? 2.95 : 2.08;
+    const cyaw = yaw + look.yaw;
     const d = d0 * Math.cos(look.pitch);
     const tx = root.position.x - Math.sin(cyaw) * d;
     const tz = root.position.z - Math.cos(cyaw) * d;
@@ -2268,31 +2255,23 @@ function raceCamera(dt) {
 
     if (camState.pos.lengthSq() === 0 || camState.pos.distanceToSquared(root.position) > 400) {
       camState.pos.set(tx, ty, tz);
-      camState.posVel.set(0, 0, 0);
     } else {
-      const kXZ = Math.min(1, cdt * (isFar ? 15 : 21));
-      camState.pos.x = lerp(camState.pos.x, tx, kXZ);
-      camState.pos.z = lerp(camState.pos.z, tz, kXZ);
-      const yErr = ty - camState.pos.y;
-      camState.posVel.y += (yErr * 125 - camState.posVel.y * 20.5) * cdt;
-      camState.pos.y += camState.posVel.y * cdt;
+      // Lock XZ directly to car heading (zero turn lag), gently smooth Y over bumps
+      camState.pos.x = tx;
+      camState.pos.z = tz;
+      camState.pos.y = lerp(camState.pos.y, ty, Math.min(1, cdt * 16));
     }
-    camera.position.set(camState.pos.x + shX * 0.045, camState.pos.y + shY * 0.038, camState.pos.z);
-    // Look far down the track (~16m ahead) so upcoming corners & apexes are crystal clear
-    const la = (isFar ? 18.5 : 16.0) * Math.max(0, Math.cos(look.yaw));
-    const lookYaw = camState.yaw + camState.apex * 0.34;
+    camera.position.set(camState.pos.x + shX * 0.025, camState.pos.y + shY * 0.022, camState.pos.z);
+    const la = (isFar ? 12.0 : 8.5) * Math.max(0, Math.cos(look.yaw));
     camState.look.set(
-      root.position.x + Math.sin(lookYaw) * la,
-      root.position.y + (isFar ? 1.15 : 1.05) - camState.dive * 0.22 + shY * 0.025,
-      root.position.z + Math.cos(lookYaw) * la,
+      root.position.x + Math.sin(yaw) * la,
+      root.position.y + 1.0,
+      root.position.z + Math.cos(yaw) * la,
     );
-    camera.up.set(Math.sin(camState.rollLag), Math.cos(camState.rollLag), 0);
+    camera.up.set(0, 1, 0);
     camera.lookAt(camState.look);
-    // Pro Chase: 60° idle -> 75° at 330 km/h | Far Chase: 56° -> 68°
-    const baseFov = isFar ? 56 : 60;
-    const spdFov = (isFar ? 12 : 15) * Math.pow(clamp(spdNorm, 0, 1), 1.3);
-    const targetFov = baseFov + spdFov + fovKick;
-    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.6));
+    const targetFov = (isFar ? 56 : 58) + Math.min(14, spd * 0.13);
+    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 4));
   } else {
     // Onboard cameras: 1 = TV Pod (T-Cam), 2 = Cockpit / Halo, 3 = Nose
     const idx = clamp(cm - 1, 0, 2);
@@ -2351,18 +2330,16 @@ function menuCamera(dt) {
     camera.lookAt(p.x, p.y - 0.12, p.z);
     camera.fov = 40;
   } else {
-    // Full-bleed centered hero showcase: sweeping low-angle orbit over the live biome
-    const startAngle = Math.atan2(fx, fz) + 0.56;
-    const a = startAngle + menuT * 0.15;
-    const r = 5.85 + Math.sin(menuT * 0.2) * 0.45;
-    const h = 1.24 + Math.sin(menuT * 0.28) * 0.24;
+    // Classic Minecraft title panorama: car sits cleanly in lower half below logo & stone buttons
+    const a = Math.atan2(sunDir.x * 0.6 + fx, sunDir.z * 0.6 + fz) + Math.sin(menuT * 0.07) * 0.65;
+    const r = 8.4, h = 2.0 + Math.sin(menuT * 0.18) * 0.2;
     const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
     const gy = world.surface(cx, cz, sW).y;
-    let cy = Math.max(p.y + h, gy + 0.85);
+    let cy = Math.max(p.y + h, gy + 1.0);
     if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
     camera.position.set(cx, cy, cz);
-    camera.lookAt(p.x, p.y + 0.36, p.z);
-    camera.fov = 44;
+    camera.lookAt(p.x, p.y + 2.7, p.z);
+    camera.fov = 54;
   }
   camera.updateProjectionMatrix();
   // Keep showcase car lights & grounded biome lighting alive on the menu
