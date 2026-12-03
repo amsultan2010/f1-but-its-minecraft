@@ -149,44 +149,54 @@ const GradeShader = {
       }
       // Pure color-space atmospheric sun scatter & subtle optical flare (zero depth-buffer reads)
       if (sunVis > 0.001) {
-        // god rays: march toward the sun through the depth buffer, only sky lets light through
-        const int N = 20;
-        vec2 dv = (sunPos - vUv) / float(N);
-        float jit = h12(vUv * 913.7);
-        vec2 uv = vUv + dv * jit;
-        float acc = 0.0, w = 1.0;
-        for (int i = 0; i < N; i++) {
-          vec2 suv = clamp(uv, 0.001, 0.999);
-          float sky = skyMask(suv);
-          vec2 q = (uv - sunPos) * vec2(aspect, 1.0);
-          acc += sky * w * exp(-length(q) * 3.2);
-          w *= 0.96;
-          uv += dv;
-        }
-        float shafts = acc / float(N);
         vec2 qd = (vUv - sunPos) * vec2(aspect, 1.0);
-        float near = exp(-length(qd) * 1.6);
-        col += sunCol * shafts * rays * sunVis * (0.35 + 0.9 * near);
-        // lens flare ghosts along the line through the screen centre, gated by sun visibility
-        float vis = skyMask(clamp(sunPos, 0.001, 0.999));
-        vec2 axis = vec2(0.5) - sunPos;
-        float fl = 0.0;
-        for (int k = 1; k <= 4; k++) {
-          vec2 c = sunPos + axis * (0.45 * float(k));
-          float r = 0.025 + 0.02 * float(k);
-          float d = length((vUv - c) * vec2(aspect, 1.0));
-          fl += (1.0 - smoothstep(r * 0.6, r, d)) * (0.12 / float(k));
+        float dist = length(qd);
+        float veil = (exp(-dist * 2.1) * 0.13 + exp(-dist * 6.2) * 0.16) * rays * sunVis;
+        // Sample local sky brightness around sunPos from tDiffuse to gate glare/flare behind hills/caves
+        float inFrame = smoothstep(-0.18, 0.04, sunPos.x) * smoothstep(1.18, 0.96, sunPos.x)
+                      * smoothstep(-0.18, 0.04, sunPos.y) * smoothstep(1.18, 0.96, sunPos.y);
+        float occ = 0.35;
+        if (inFrame > 0.001) {
+          vec2 sp = clamp(sunPos, 0.015, 0.985);
+          float s0 = luma(texture2D(tDiffuse, sp).rgb);
+          float s1 = luma(texture2D(tDiffuse, clamp(sp + vec2(0.014, 0.008), 0.01, 0.99)).rgb);
+          float s2 = luma(texture2D(tDiffuse, clamp(sp - vec2(0.014, 0.008), 0.01, 0.99)).rgb);
+          float sunLum = max(s0, (s1 + s2) * 0.5);
+          occ = mix(0.35, smoothstep(0.75, 2.0, sunLum), inFrame);
         }
-        float halo = smoothstep(0.03, 0.0, abs(length((vUv - sunPos) * vec2(aspect, 1.0)) - 0.32)) * 0.05;
-        col += sunCol * (fl + halo) * vis * sunVis * flare;
+        col += sunCol * veil * (0.35 + 0.65 * occ);
+        if (flare > 0.001 && inFrame > 0.01 && occ > 0.02) {
+          vec2 axis = vec2(0.5) - sunPos;
+          float fl = 0.0;
+          for (int k = 1; k <= 3; k++) {
+            float fk = float(k);
+            vec2 c = sunPos + axis * (0.48 * fk);
+            float r = 0.022 + 0.018 * fk;
+            float d = length((vUv - c) * vec2(aspect, 1.0));
+            fl += (1.0 - smoothstep(r * 0.45, r, d)) * (0.085 / fk);
+          }
+          float ring = smoothstep(0.024, 0.0, abs(dist - 0.30)) * 0.035;
+          col += sunCol * (fl + ring) * occ * inFrame * sunVis * flare;
+        }
       }
-      // split toning: cool shadows, warm highlights, then saturation & subtle filmic contrast
-      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col *= mix(shadowTint, hiTint, smoothstep(0.05, 0.9, l));
-      l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = max(mix(vec3(l), col, sat), 0.0);
-      vec2 v = (vUv - 0.5) * vec2(aspect * 0.75, 1.0);
-      col *= mix(0.72, 1.0, smoothstep(0.96, 0.28, length(v)));
+      // BSL/Complementary split toning: cool sky-tinted shadows, warm sun highlights
+      float l = luma(col);
+      col *= mix(shadowTint, hiTint, smoothstep(0.06, 0.88, l));
+      // Subtle bounded filmic S-curve contrast (preserves cave shadow floor & HDR headroom)
+      float l2 = max(luma(col), 0.0);
+      float t = clamp(l2, 0.0, 1.0);
+      float sBoost = (t * t * (3.0 - 2.0 * t) - t) * (contrast - 1.0);
+      col = max(col * (1.0 + sBoost / max(l2, 0.08)), 0.0);
+      // Vibrance-protected saturation so muted terrain pops without neon-clipping vivid liveries
+      float l3 = luma(col);
+      float cMax = max(col.r, max(col.g, col.b));
+      float cMin = min(col.r, min(col.g, col.b));
+      float curSat = (cMax - cMin) / max(cMax, 0.001);
+      float effSat = mix(sat, 1.0 + (sat - 1.0) * 0.45, smoothstep(0.45, 0.92, curSat));
+      col = max(mix(vec3(l3), col, effSat), 0.0);
+      // Gentle cinematic vignette
+      vec2 v = (vUv - 0.5) * vec2(aspect * 0.72, 1.0);
+      col *= mix(0.84, 1.0, smoothstep(1.05, 0.32, length(v)));
       gl_FragColor = vec4(col, 1.0);
     }`,
 };
