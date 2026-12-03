@@ -1324,8 +1324,10 @@ export class World {
     if (qd > 1e8) H = Math.round(tr);
     else {
       const delta = tr - qh;
-      const t = smoothstep(R - 0.5, R + 3.5 + 0.5 * Math.abs(delta), qd);
-      H = Math.round(lerp(qh, tr, t));
+      const t = smoothstep(R - 0.25, R + 3.8 + 0.55 * Math.abs(delta), qd);
+      const blended = lerp(qh, tr, t);
+      // Right past the smooth verge boundary, never round UP above road level unless terrain genuinely rises
+      H = (qd < R + 1.5 && delta < 0.8) ? Math.floor(blended + 0.05) : Math.round(blended);
     }
     c.raw = H;
     if (B.ice && H < this.water) { c.h = this.water; c.top = A.ice; c.sideTop = A.packed_ice; c.sub = A.packed_ice; c.deep = A.stone; return c; }
