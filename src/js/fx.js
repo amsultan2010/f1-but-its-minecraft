@@ -267,7 +267,7 @@ export class Post {
     g.cNear.value = this.camera.near; g.cFar.value = this.camera.far;
     const th = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
     g.tanHalf.value.set(th * this.camera.aspect, th);
-    const sz = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const sz = this.renderer.getDrawingBufferSize(this._sz);
     g.px.value.set(1 / sz.x, 1 / sz.y);
     g.aoOn.value = this.ao ? 1 : 0;
     g.flare.value = this.noFlare ? 0 : 0.55;
@@ -302,3 +302,211 @@ export class EnvProbe {
     if (this.face === 0) this.rt.texture.needsPMREMUpdate = true;
   }
 }
+
+// ---------------------------------------------------------------- VFX quality presets
+export const VFX_QUALITY = {
+  low:    { key: 'low',    sparks: 0.35, smoke: 0.35, skids: 0.4,  weather: 0.25 },
+  medium: { key: 'medium', sparks: 0.6,  smoke: 0.6,  skids: 0.65, weather: 0.5  },
+  high:   { key: 'high',   sparks: 0.85, smoke: 0.85, skids: 0.85, weather: 0.78 },
+  ultra:  { key: 'ultra',  sparks: 1.0,  smoke: 1.0,  skids: 1.0,  weather: 1.0  },
+};
+const _QUALITY_BY_INDEX = [VFX_QUALITY.low, VFX_QUALITY.medium, VFX_QUALITY.high, VFX_QUALITY.ultra];
+
+export function resolveVfxQuality(level) {
+  if (typeof level === 'number') return _QUALITY_BY_INDEX[Math.max(0, Math.min(3, level | 0))];
+  if (typeof level === 'string') {
+    const k = level.toLowerCase();
+    if (VFX_QUALITY[k]) return VFX_QUALITY[k];
+  }
+  return VFX_QUALITY.high;
+}
+
+// ---------------------------------------------------------------- titanium sparks (zero-GC instanced streaks)
+export class Sparks {
+  constructor(opts = {}) {
+    const max = this.max = opts.max ?? 420;
+    this.budget = max;
+    this.emitScale = 1;
+    this.enabled = true;
+    this.cursor = 0;
+    this.active = 0;
+
+    // Flat SoA pools (zero per-frame object allocations)
+    this.pos = new Float32Array(max * 3);
+    this.vel = new Float32Array(max * 3);
+    this.life = new Float32Array(max);
+    this.maxLife = new Float32Array(max);
+    this.size = new Float32Array(max);
+    this.groundY = new Float32Array(max);
+
+    const base = new THREE.BoxGeometry(1, 1, 1);
+    const g = this.geom = new THREE.InstancedBufferGeometry();
+    g.index = base.index;
+    g.attributes.position = base.attributes.position;
+    g.attributes.normal = base.attributes.normal;
+    g.instanceCount = max;
+
+    this.aPos = new THREE.InstancedBufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
+    this.aVel = new THREE.InstancedBufferAttribute(this.vel, 3).setUsage(THREE.DynamicDrawUsage);
+    this.aLife = new THREE.InstancedBufferAttribute(this.life, 1).setUsage(THREE.DynamicDrawUsage);
+    this.aSize = new THREE.InstancedBufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aPos', this.aPos);
+    g.setAttribute('aVel', this.aVel);
+    g.setAttribute('aLife', this.aLife);
+    g.setAttribute('aSize', this.aSize);
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      vertexShader: `
+        attribute vec3 aPos;
+        attribute vec3 aVel;
+        attribute float aLife;
+        attribute float aSize;
+        varying float vLife;
+        varying float vShade;
+        void main() {
+          if (aLife <= 0.001) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            vLife = 0.0; vShade = 1.0;
+            return;
+          }
+          float spd = length(aVel);
+          vec3 fwd = spd > 0.05 ? aVel / spd : vec3(0.0, 1.0, 0.0);
+          vec3 upRef = abs(fwd.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+          vec3 right = normalize(cross(upRef, fwd));
+          vec3 up = cross(fwd, right);
+          float thick = (0.026 + 0.022 * aLife) * aSize;
+          float len = clamp(spd * 0.024, 0.12, 0.9) * aSize * (0.35 + 0.65 * aLife);
+          vec3 world = aPos + right * (position.x * thick) + up * (position.y * thick) + fwd * (position.z * len);
+          vLife = aLife;
+          vShade = 0.85 + 0.15 * abs(normal.y);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
+        }`,
+      fragmentShader: `
+        varying float vLife;
+        varying float vShade;
+        void main() {
+          if (vLife <= 0.001) discard;
+          // White-hot titanium core -> crisp orange -> glowing red ember
+          vec3 ember = vec3(1.55, 0.28, 0.04);
+          vec3 orange = vec3(2.3, 1.08, 0.18);
+          vec3 core = vec3(2.6, 2.45, 1.85);
+          vec3 col = vLife > 0.65
+            ? mix(orange, core, (vLife - 0.65) / 0.35)
+            : mix(ember, orange, vLife / 0.65);
+          float alpha = smoothstep(0.0, 0.18, vLife);
+          gl_FragColor = vec4(col * vShade, alpha);
+        }`,
+    });
+
+    this.mesh = new THREE.Mesh(g, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    this.setQuality('high');
+  }
+
+  setQuality(level) {
+    const q = resolveVfxQuality(level);
+    this.emitScale = q.sparks;
+    this.budget = Math.max(32, Math.round(this.max * q.sparks));
+    this.geom.instanceCount = this.budget;
+    return this;
+  }
+
+  setEnabled(on) {
+    this.enabled = !!on;
+    if (!this.enabled) { this.clear(); this.mesh.visible = false; }
+    return this;
+  }
+
+  clear() {
+    this.life.fill(0);
+    this.active = 0;
+    this.aLife.needsUpdate = true;
+    this.mesh.visible = false;
+  }
+
+  emit(x, y, z, vx, vy, vz, count = 4, intensity = 1, groundY = y - 0.05) {
+    if (!this.enabled || count <= 0 || intensity <= 0.01) return;
+    const n = Math.max(1, Math.round(count * this.emitScale));
+    const bud = this.budget;
+    for (let j = 0; j < n; j++) {
+      const i = this.cursor = (this.cursor + 1) % bud;
+      const i3 = i * 3;
+      const spread = 1.4 + intensity * 2.2;
+      this.pos[i3]     = x + (Math.random() - 0.5) * 0.16;
+      this.pos[i3 + 1] = y + Math.random() * 0.06;
+      this.pos[i3 + 2] = z + (Math.random() - 0.5) * 0.16;
+      this.vel[i3]     = vx + (Math.random() - 0.5) * spread;
+      this.vel[i3 + 1] = vy + (0.8 + Math.random() * 2.4) * (0.6 + 0.5 * intensity);
+      this.vel[i3 + 2] = vz + (Math.random() - 0.5) * spread;
+      const ml = (0.16 + Math.random() * 0.28) * (0.75 + 0.35 * intensity);
+      this.maxLife[i] = ml;
+      this.life[i] = 1.0;
+      this.size[i] = (0.7 + Math.random() * 0.75) * (0.75 + 0.35 * intensity);
+      this.groundY[i] = groundY;
+    }
+    this.active = bud;
+    this.mesh.visible = true;
+    this.aPos.needsUpdate = true;
+    this.aVel.needsUpdate = true;
+    this.aLife.needsUpdate = true;
+    this.aSize.needsUpdate = true;
+  }
+
+  emitBottoming(x, y, z, vx, vz, intensity = 1, groundY = y) {
+    const cnt = 3 + Math.round(intensity * 7);
+    this.emit(x, y + 0.05, z, vx * 0.45, 0.7 + intensity * 1.4, vz * 0.45, cnt, intensity, groundY);
+  }
+
+  emitScrape(x, y, z, vx, vz, nx = 0, nz = 0, intensity = 1, groundY = y - 0.25) {
+    const cnt = 4 + Math.round(intensity * 8);
+    const kick = 2.5 + intensity * 3.0;
+    this.emit(x, y, z, vx * 0.35 + nx * kick, 1.4 + intensity * 1.6, vz * 0.35 + nz * kick, cnt, intensity, groundY);
+  }
+
+  update(dt) {
+    if (!this.enabled || this.active === 0) return;
+    const cdt = dt > 0.05 ? 0.05 : dt;
+    const bud = this.budget;
+    const pos = this.pos, vel = this.vel, life = this.life, maxLife = this.maxLife, gy = this.groundY;
+    const drag = Math.max(0, 1 - 1.35 * cdt);
+    let alive = 0;
+    for (let i = 0; i < bud; i++) {
+      let l = life[i];
+      if (l <= 0) continue;
+      l -= cdt / maxLife[i];
+      if (l <= 0) { life[i] = 0; continue; }
+      const i3 = i * 3;
+      let vx = vel[i3] * drag;
+      let vy = vel[i3 + 1] - 18.5 * cdt;
+      let vz = vel[i3 + 2] * drag;
+      let px = pos[i3] + vx * cdt;
+      let py = pos[i3 + 1] + vy * cdt;
+      let pz = pos[i3 + 2] + vz * cdt;
+      const floor = gy[i] + 0.025;
+      if (py < floor) {
+        py = floor;
+        vy = Math.abs(vy) * 0.42 + 0.35;
+        vx = vx * 0.76 + (Math.random() - 0.5) * 2.2;
+        vz = vz * 0.76 + (Math.random() - 0.5) * 2.2;
+        l *= 0.84;
+      }
+      pos[i3] = px; pos[i3 + 1] = py; pos[i3 + 2] = pz;
+      vel[i3] = vx; vel[i3 + 1] = vy; vel[i3 + 2] = vz;
+      life[i] = l;
+      alive++;
+    }
+    this.active = alive;
+    this.mesh.visible = alive > 0;
+    this.aPos.needsUpdate = true;
+    this.aVel.needsUpdate = true;
+    this.aLife.needsUpdate = true;
+  }
+}
+export function createSparks(opts) { return new Sparks(opts); }
+
+// ---------------------------------------------------------------- blocky Minecraft tyre smoke (zero-GC instanced voxels)
