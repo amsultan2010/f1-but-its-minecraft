@@ -2180,25 +2180,31 @@ const camState = {
 };
 // Onboard mount points relative to car chassis: [TV Pod (T-Cam), Cockpit / Halo, Nose]
 function onboardPos(c) {
-  const cz = c.frontAxleZ - (sel.era === '2026' ? 1.48 : 1.32);
-  return [[0, c.height - 0.02, cz - 0.16], [0, 0.82, cz + 0.04], [0, 0.78, c.frontAxleZ + 0.12], [0, c.height + 0.12, c.tail + 0.02]];
+  const cz = c.frontAxleZ - (sel.era === '2026' ? 1.46 : 1.32);
+  return [
+    [0, Math.max(1.44, c.height + 0.16), cz - 0.22], // 1: TV Pod (iconic F1 broadcast T-Cam above airbox/halo)
+    [0, 0.88, cz + 0.08],                            // 2: Cockpit / Halo eye-level
+    [0, 0.62, c.frontAxleZ + 0.36],                  // 3: Nose cam
+  ];
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+const camUpTmp = new THREE.Vector3();
 function raceCamera(dt) {
   const cdt = Math.min(dt, 0.05);
   const yaw = veh.yaw, spd = Math.abs(veh.u), cm = settings.cam, root = car.root;
   look.idle = look.drag ? 0 : look.idle + cdt;
-  if (look.idle > 0.25) { const k = Math.min(1, cdt * 3.2); look.yaw -= look.yaw * k; look.pitch -= look.pitch * k; }
+  if (look.idle > 0.25) { const k = Math.min(1, cdt * 3.4); look.yaw -= look.yaw * k; look.pitch -= look.pitch * k; }
 
-  // Smooth corner apex look-in (blends steering angle + lateral G)
-  const spdNorm = clamp(spd / 94, 0, 1);
+  // Speed normalized to 330 km/h (91.67 m/s) for authentic F1 dynamic FOV & aero feel
+  const spdNorm = clamp(spd / 91.67, 0, 1.08);
   const steerAng = veh.steerAngle != null ? veh.steerAngle : veh.delta;
-  const latG = veh.latG != null ? veh.latG : clamp(veh.ay / 9.81, -5, 5);
-  const steerTarget = clamp(-steerAng * 2.15 + latG * 0.045, -0.52, 0.52) * clamp(spd / 18, 0, 1);
-  camState.apex = lerp(camState.apex, steerTarget, Math.min(1, cdt * 7.2));
+  const latG = veh.latG != null ? veh.latG : clamp((veh.ay || 0) / 9.81, -6, 6);
+  const longG = veh.longG != null ? veh.longG : clamp((veh.ax || 0) / 9.81, -6.5, 4);
+  const steerTarget = clamp(-steerAng * 2.25 + latG * 0.052, -0.58, 0.58) * clamp(spd / 16, 0, 1);
+  camState.apex = lerp(camState.apex, steerTarget, Math.min(1, cdt * 7.8));
 
-  // Nuanced kerb rib rumble, off-track chatter & high-speed aero buffeting
-  const kerbAmt = veh.kerbIntensity != null ? veh.kerbIntensity : ((sC.kerb || sF.kerb || (sC.path && sC.d != null && sC.d > world.hw - 1.4 && sC.d < world.hw + 1.4)) ? clamp(spd / 28, 0, 1) : 0);
+  // Tactile kerb rib rumble, off-track chatter, floor bottoming & high-speed aero buffeting
+  const kerbAmt = veh.kerbIntensity != null ? veh.kerbIntensity : ((sC.kerb || sF.kerb || (sC.path && sC.d != null && sC.d > world.hw - 1.4 && sC.d < world.hw + 1.4)) ? clamp(spd / 26, 0, 1) : 0);
   const offTrack = veh.offTrack != null ? veh.offTrack : (sC.path === false);
   const targetShake = kerbAmt * 0.72
     + (offTrack ? 0.92 : 0) * clamp(spd / 22, 0, 1)
