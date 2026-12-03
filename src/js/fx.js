@@ -57,6 +57,16 @@ SC.fog_fragment = `#ifdef USE_FOG
     vec3 cTint = mix(vec3(0.45, 0.96, 1.05), vec3(0.92, 1.0, 0.82), clamp(cNet * 0.45, 0.0, 1.0));
     gl_FragColor.rgb *= 1.0 + uCaus * (1.0 - cd * 0.58) * cNet * cTint;
   }
+  if (uCaveCaus > 0.001) {
+    float relY = vFogW.y - uCaveWaterY;
+    if (relY > -9.0 && relY < 4.5) {
+      float band = relY <= 0.0
+        ? (1.0 - smoothstep(0.0, 9.0, -relY))
+        : (1.0 - smoothstep(0.0, 4.5, relY)) * 0.55;
+      float cn = causNet(vFogW.xz * 0.36 + vec2(0.0, uCausT * 0.12));
+      gl_FragColor.rgb += vec3(0.10, 0.56, 0.50) * cn * band * uCaveCaus * 0.32;
+    }
+  }
   vec3 fv = vFogW - cameraPosition; float fd = length(fv); vec3 fdir = fv / max(fd, 1e-3);
   #ifdef FOG_EXP2
     float fogF = 1.0 - exp(-pow(max(fd * fogDensity, 0.0), 1.5));
