@@ -69,15 +69,20 @@ SC.fog_fragment = `#ifdef USE_FOG
   }
   vec3 fv = vFogW - cameraPosition; float fd = length(fv); vec3 fdir = fv / max(fd, 1e-3);
   #ifdef FOG_EXP2
-    float fogF = 1.0 - exp(-pow(max(fd * fogDensity, 0.0), 1.5));
+    float fogF = 1.0 - exp(-pow(max(fd * fogDensity, 0.0), 1.45));
   #else
     float fogF = smoothstep(fogNear, fogFar, fd);
   #endif
-  float hgt = clamp((vFogW.y - uFogBase) / 120.0, 0.0, 1.0);
-  fogF *= mix(1.0, 0.55, hgt);
-  float sunAmt = pow(max(dot(fdir, normalize(uFogSun + vec3(0.0, 1e-4, 0.0))), 0.0), 5.0);
-  vec3 fc = fogColor + uFogSunCol * sunAmt * 0.55;
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, clamp(fogF, 0.0, 1.0));
+  // Preserve distant mountain & ridge silhouettes while smoothly blending lower horizon haze
+  float hgt = clamp((vFogW.y - uFogBase) / 115.0, 0.0, 1.0);
+  fogF *= mix(1.0, 0.42, hgt);
+  vec3 sunN = normalize(uFogSun + vec3(0.0, 1e-4, 0.0));
+  float sunDot = max(dot(fdir, sunN), 0.0);
+  float mie = pow(sunDot, 5.0) * 0.48 + pow(sunDot, 22.0) * 0.24;
+  float horBand = exp(-max(fdir.y, 0.0) * 6.5);
+  vec3 baseFog = mix(fogColor, uFogHazeCol, clamp(horBand * uFogHazeAmt, 0.0, 0.72));
+  vec3 fc = baseFog + uFogSunCol * mie;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, clamp(fogF, 0.0, 0.96));
 #endif`;
 
 export function fogPatch(mat, extra) {
