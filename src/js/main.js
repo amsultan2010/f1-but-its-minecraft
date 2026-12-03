@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { inject } from '@vercel/analytics';
 import * as fx from './fx.js';
-const { fogU, fogPatch, skyU, Post, EnvProbe } = fx;
+const { fogU, fogPatch, skyU, EnvProbe } = fx;
+import { createRTXSystem } from './rtx.js';
 import { ERAS, ERA_ORDER, PHYS, BIOMES, BIOME_ORDER, TRACK_WIDTH, SPLASHES } from './data.js';
 import { World, makeBlockTexture, makeBlockMaterial, makePbrTexture, makePbrBlockMaterial, makeWaterMaterial, sharedUniforms } from './world.js';
 import * as car2 from './car2.js';
@@ -101,7 +102,6 @@ if (isSlowGpu && store.get('q4', null) === null) {
 }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2200);
-const post = new Post(renderer, scene, camera);
 let probe = null;
 
 // Phones always play in landscape: when the phone is held upright the whole app is turned 90°.
@@ -119,17 +119,6 @@ function layout() {
 }
 // pointer position in the app's own (possibly rotated) frame
 const appX = (e) => (view.rot ? e.clientY : e.clientX);
-function resize() {
-  layout();
-  const Q = QUALITY[settings.q];
-  renderer.setPixelRatio(getBaseDPR());
-  renderer.setSize(view.w, view.h, false);
-  camera.aspect = view.w / view.h;
-  camera.updateProjectionMatrix();
-  post.msaa = Q.msaa; post.setup(Q.postQ);
-  post.resize(view.w, view.h);
-}
-window.addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- lights & sky
 const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
@@ -139,6 +128,17 @@ sun.castShadow = true;
 const SCAM = sun.shadow.camera; SCAM.left = -52; SCAM.right = 52; SCAM.top = 52; SCAM.bottom = -52; SCAM.near = 25; SCAM.far = 480;
 sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.035;
 scene.add(sun, sun.target);
+const rtx = createRTXSystem({ renderer, scene, camera, sun, hemi });
+function resize() {
+  layout();
+  const basePr = getBaseDPR();
+  renderer.setPixelRatio(basePr);
+  renderer.setSize(view.w, view.h, false);
+  camera.aspect = view.w / view.h;
+  camera.updateProjectionMatrix();
+  rtx.resize(view.w, view.h, basePr);
+}
+window.addEventListener('resize', resize);
 const sky = makeShaderSky();
 scene.add(sky);
 const sunShafts = typeof fx.createSunShafts === 'function' ? fx.createSunShafts() : null;
