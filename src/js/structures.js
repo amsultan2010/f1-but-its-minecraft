@@ -830,67 +830,81 @@ export function buildStructure(world, st) {
       break;
     }
     case 'amethyst_geode': {
-      // Authentic 3-layer Minecraft amethyst geode: deepslate/basalt shell -> crisp white calcite -> sparkling purple amethyst core
+      // Grand cracked-open 3-layer Minecraft amethyst geode: basalt/obsidian shell -> crisp white calcite -> hollow faceted amethyst crystal cavern!
       const ameT = A.amethyst ?? A.coral_purple, calT = A.calcite ?? A.tc_white, deepT = A.deepslate ?? A.basalt;
-      const R = 7;
+      const R = 8;
       for (let y = -1; y <= R * 2 - 1; y++) {
         const cy = y - R + 1;
         for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
           const d = Math.hypot(x, cy, z);
-          if (d > R + 0.45 || d < R - 2.4) continue;
+          if (d > R + 0.45 || d < R - 2.6) continue;
           const [rx, rz] = rot(x, z);
-          if (rx > 1 && cy > -2) continue; // dramatic cracked-open face showing crystal cavern inside
-          if (d > R - 0.85) put(rx, y, rz, h(x, y, z) < 0.6 ? deepT : A.obsidian);
-          else if (d > R - 1.65) put(rx, y, rz, calT); // white calcite ring
-          else put(rx, y, rz, ameT); // sparkling faceted purple amethyst
+          if (rx > 1 && cy > -2) continue; // dramatic cracked-open grotto mouth showing crystal interior!
+          if (d > R - 0.90) put(rx, y, rz, h(x, y, z) < 0.62 ? A.basalt : A.obsidian);
+          else if (d > R - 1.75) put(rx, y, rz, calT); // crisp white calcite shell
+          else put(rx, y, rz, ameT); // sparkling faceted purple amethyst lining
         }
       }
-      put(0, 2, 0, ameT); put(0, 3, 0, ameT); put(0, 4, 0, ameT);
-      put(-1, 2, 1, ameT); put(-1, 3, 1, ameT);
-      put(1, 2, -1, ameT); put(-2, 4, 0, ameT);
-      put(0, 1, 2, A.shroomlight); // warm accent lantern at geode mouth
+      // Interior soaring amethyst crystal spires + subtle reflective pool at mouth
+      for (const [cx, cz, ch] of [[0, 0, 5], [-2, 1, 4], [1, -2, 3], [-2, -2, 4], [-1, 3, 3]]) {
+        const [rx, rz] = rot(cx, cz);
+        for (let y = 1; y <= ch; y++) put(rx, y, rz, ameT);
+      }
+      for (let a = 1; a <= 4; a++) for (let b = -2; b <= 2; b++) {
+        const [rx, rz] = rot(a, b);
+        put(rx, -1, rz, deepT);
+        if (Math.abs(b) <= 1 && a <= 3) put(rx, 0, rz, A.water);
+      }
+      put(0, 1, 0, A.shroomlight);
       break;
     }
     case 'lush_waterfall': {
-      // Lush Caves mossy terraced cliff with cascading turquoise waterfall, pool, hanging amber glow-berries & inlaid amethyst!
-      const deepT = A.deepslate ?? A.stone, dripT = A.dripstone ?? A.tc_brown;
-      const gbT = A.glow_berries ?? A.vine, ameT = A.amethyst ?? A.coral_purple, calT = A.calcite ?? A.tc_white;
-      const H = 16 + Math.floor(st.r * 8), W = 6;
+      // Gorgeous Lush Caves terraced stone/clay/moss cliff with cascading turquoise waterfall, shallow lagoon & flowering azalea canopy!
+      // (ZERO garish purple plaster & ZERO chunky solid green vine blocks!)
+      const deepT = A.deepslate ?? A.stone, tuffT = A.tuff ?? A.stone, azaT = A.azalea_leaves ?? A.moss;
+      const H = 18 + Math.floor(st.r * 8), W = 7;
       for (let y = -2; y <= H; y++) {
-        const depth = Math.max(2, Math.round(5 - (y / (H + 2)) * 2.2));
+        const depth = Math.max(2, Math.round(5.5 - (y / (H + 2)) * 2.4));
         for (let a = -W; a <= W; a++) {
-          if (Math.abs(a) === W && y > H * 0.7) continue;
+          if (Math.abs(a) === W && y > H * 0.65) continue;
           for (let b = -depth; b <= 0; b++) {
             const [px, pz] = rot(a, b);
             const v = h(a, y, b);
-            const isGeode = a >= 3 && y >= 4 && y <= 9 && b === 0;
-            const t = isGeode ? ((a === 3 || a === 5 || y === 4 || y === 9) ? calT : ameT)
-              : y === H ? A.moss
-              : v < 0.36 ? A.moss : v < 0.56 ? A.mossycobble : v < 0.78 ? dripT : deepT;
+            const terrace = (y % 5 === 0) && b === 0;
+            const t = (y >= H - 1) ? (v < 0.45 ? azaT : A.moss)
+              : terrace ? A.moss
+              : y <= 2 ? (v < 0.55 ? A.clay : A.moss)
+              : v < 0.30 ? A.moss : v < 0.55 ? tuffT : v < 0.80 ? A.stone : deepT;
             put(px, y, pz, t);
           }
         }
       }
-      // Cascading turquoise waterfall curtain & glowing spring basin
+      // Flowering azalea tree perched gracefully on the mossy waterfall ledge!
+      const [tx, tz] = rot(-4, -1);
+      for (let y = H; y <= H + 4; y++) put(tx, y, tz, A.tree);
+      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = 0; dy <= 2; dy++) {
+        if (dx * dx + dz * dz + dy * dy > 6) continue;
+        put(tx + dx, H + 4 + dy, tz + dz, h(dx, dy, dz) < 0.72 ? azaT : A.moss);
+      }
+      // Wide cascading turquoise waterfall curtain & glowing terraced clay spring basin
       for (let y = 0; y <= H; y++) {
-        for (let a = -1; a <= 1; a++) {
+        for (let a = -2; a <= 2; a++) {
+          if (Math.abs(a) === 2 && y > H * 0.55) continue;
           const [wx, wz] = rot(a, 1);
           put(wx, y, wz, A.water);
         }
       }
-      for (let a = -5; a <= 5; a++) for (let b = 1; b <= 6; b++) {
-        const d2 = a * a + (b - 3) * (b - 3);
-        if (d2 > 18) continue;
+      for (let a = -6; a <= 6; a++) for (let b = 1; b <= 7; b++) {
+        const d2 = a * a * 0.75 + (b - 3.5) * (b - 3.5);
+        if (d2 > 22) continue;
         const [px, pz] = rot(a, b);
-        put(px, -1, pz, d2 <= 4 ? A.prismarine : A.clay);
-        put(px, 0, pz, d2 <= 9 ? A.water : (h(a, b, 4) < 0.6 ? A.moss : A.mossycobble));
+        put(px, -1, pz, d2 <= 5 ? A.prismarine : A.clay);
+        put(px, 0, pz, d2 <= 12 ? A.water : (h(a, b, 4) < 0.52 ? A.moss : A.clay));
       }
-      // Draping warm amber glow-berry vines from the mossy overhang!
-      for (const a of [-W + 1, -3, -2, 2, 4, W - 1]) {
-        const [fx, fz] = rot(a, 1);
-        const len = 4 + Math.floor(h(a, 7, 9) * 6);
-        for (let k = 0; k < len; k++) put(fx, H - k, fz, gbT);
-      }
+      // Warm recessed sunlit cave lantern tucked inside the mossy cliff behind the waterfall mist
+      const [gx, gz] = rot(0, 0);
+      put(gx, 3, gz, A.glowstone);
+      put(gx, H - 2, gz, A.shroomlight);
       break;
     }
     // ---- 110% BIOME LANDMARKS (ZERO GRANDSTANDS/PIT BUILDINGS) ----
