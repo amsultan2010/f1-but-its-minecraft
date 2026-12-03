@@ -951,9 +951,9 @@ export function buildCar(gltf) {
     }
 
     if (sfChanged) {
-      shMat.opacity = 0.28 + 0.44 * sf;
-      const rb = 0.36 + 0.64 * sf;
-      rimBlurMat.color.setRGB(0.74 * rb, 0.78 * rb, 0.84 * rb);
+      shMat.opacity = 0.34 + 0.46 * sf;
+      const rb = 0.38 + 0.62 * sf;
+      rimBlurMat.color.setRGB(0.76 * rb, 0.80 * rb, 0.86 * rb);
     }
     tintApplied = hasTint;
     if (hasTint) lastTint.copy(tmpTint);
