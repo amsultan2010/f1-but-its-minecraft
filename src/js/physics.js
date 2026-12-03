@@ -240,23 +240,30 @@ export class Vehicle {
 
     // ---- brakes (per wheel), progressive hydraulics, ABS & trail-braking balance
     const d0 = this.delta;
-    const bTot = brk * P.brakeTq * 2;
+    const brkCurve = brk * (0.62 + 0.38 * brk);
+    const brkRate = brkCurve > this._brkEff ? 28 : 36;
+    this._brkEff += (brkCurve - this._brkEff) * Math.min(1, dt * brkRate);
+    const brkEff = this._brkEff;
+    const bTot = brkEff * P.brakeTq * 1.85;
     const bWheel = this._bWheel;
     bWheel[0] = bTot * P.brakeFront * 0.5;
     bWheel[1] = bWheel[0];
     bWheel[2] = bTot * (1 - P.brakeFront) * 0.5;
     bWheel[3] = bWheel[2];
     this.absOn = false;
-    // ABS: keep each tyre right at its peak braking slip (smooth modulation, no pulsing)
-    if (this.assist.abs && brk > 0) for (let i = 0; i < 4; i++) {
-      const over = (-W[i].kappa - this.kappaPk * 1.0) / (this.kappaPk * 0.4);
-      if (over > 0) { bWheel[i] *= clamp(1 - over, 0.12, 1); this.absOn = true; }
+    // Progressive ABS: holds each tyre right at peak braking slip without harsh pulsing or lockup snaps
+    if (this.assist.abs && brkEff > 0.01) for (let i = 0; i < 4; i++) {
+      const over = (-W[i].kappa - this.kappaPk * 0.96) / (this.kappaPk * 0.38);
+      if (over > 0) { bWheel[i] *= clamp(1 - over * 0.92, 0.14, 1); this.absOn = true; }
     }
-    // stability under braking: move bias forward while steering hard so the rear stays planted
-    if (brk > 0) { const sh = Math.min(1, Math.abs(d0) / 0.1) * 0.25; bWheel[2] *= 1 - sh; bWheel[3] *= 1 - sh; }
-    // rear tyres already working hard sideways get less brake (friction circle), so they keep grip
-    if (brk > 0 && this.assist.abs) for (let i = 2; i < 4; i++) {
-      const k = clamp(1 - ((W[i].sy || 0) - 0.75) * 1.6, 0.25, 1);
+    // Dynamic brake migration: keeps trail-braking rotation crisp on turn-in while protecting the rear at heavy threshold braking
+    if (brkEff > 0.01) {
+      const sh = Math.min(1, Math.abs(d0) / 0.14) * 0.12 * brkEff;
+      bWheel[2] *= 1 - sh; bWheel[3] *= 1 - sh;
+    }
+    // Rear tyres already working near lateral limit bleed brake pressure along the friction circle
+    if (brkEff > 0.01 && this.assist.abs) for (let i = 2; i < 4; i++) {
+      const k = clamp(1 - ((W[i].sy || 0) - 0.68) * 1.45, 0.28, 1);
       if (k < 1) { bWheel[i] *= k; this.absOn = true; }
     }
 
@@ -303,7 +310,7 @@ export class Vehicle {
       const sx = w.kappa / kappaPk;
       const sn = Math.hypot(sx, sy) || 1e-6;
       const F = D * mf(sn);
-      const fxw = F * (sx / sn) * (sx < 0 ? 1.15 : 1);
+      const fxw = F * (sx / sn) * (sx < 0 ? 1.08 : 1);
       let fyw = -F * (sy / sn);
       if (uAbs < 1.2) fyw = -vyw * m * 0.6;               // low-speed damping
       w.slip = sn; w.sy = Math.abs(sy);
@@ -344,7 +351,37 @@ export class Vehicle {
       }
     }
 
-    // ---- read-only telemetry
+    // ---- read-only telemetry (wheels, brakes, chassis pitch/roll, HUD/VFX/audio)
+    const wO = this.wheelOmega, wA = this.wheelAngle;
+    wO.fl = W[0].w; wO.fr = W[1].w; wO.rl = W[2].w; wO.rr = W[3].w;
+    wO.front = this.wf; wO.rear = this.wr;
+    wA.fl += W[0].w * dt; wA.fr += W[1].w * dt; wA.rl += W[2].w * dt; wA.rr += W[3].w * dt;
+    wA.front += this.wf * dt; wA.rear += this.wr * dt;
+    if (wA.front > 1e5 || wA.front < -1e5) {
+      const wrap = Math.PI * 2000;
+      wA.fl %= wrap; wA.fr %= wrap; wA.rl %= wrap; wA.rr %= wrap; wA.front %= wrap; wA.rear %= wrap;
+    }
+
+    // Carbon-ceramic brake disc thermal model (0..1): rapid heat soak under heavy braking, airflow + radiative cooling
+    const pScale = 1 / Math.max(1, P.brakeTq * 115);
+    const pwrF = (bWheel[0] * Math.abs(W[0].w) + bWheel[1] * Math.abs(W[1].w)) * pScale;
+    const pwrR = (bWheel[2] * Math.abs(W[2].w) + bWheel[3] * Math.abs(W[3].w)) * pScale;
+    const coolK = 0.14 + 0.0082 * uAbs;
+    this.brakeTempF = clamp(this.brakeTempF + (pwrF * 1.45 - this.brakeTempF * (coolK + 0.24 * this.brakeTempF)) * dt, 0, 1);
+    this.brakeTempR = clamp(this.brakeTempR + (pwrR * 1.35 - this.brakeTempR * (coolK + 0.24 * this.brakeTempR)) * dt, 0, 1);
+    this.brakeTemp = Math.max(this.brakeTempF, this.brakeTempR * 0.92);
+
+    // Suspension chassis dynamics: damped spring for pitch (squat > 0, brake dive < 0) and roll (lateral lean)
+    const shiftKick = (this.sinceShift < 0.06 && this._lastShiftDir > 0) ? 0.0035 : 0;
+    const pitchTgt = clamp(this.ax * 0.00058 + shiftKick, -0.032, 0.022);
+    const rollTgt = clamp(-this.ay * 0.00085 + (onKerb ? kerbScale * kerbWave * 0.0035 : 0), -0.038, 0.038);
+    const pAcc = (pitchTgt - this.pitch) * 140 - this._pitchVel * 19;
+    this._pitchVel += pAcc * dt;
+    this.pitch = clamp(this.pitch + this._pitchVel * dt, -0.04, 0.03);
+    const rAcc = (rollTgt - this.roll) * 155 - this._rollVel * 20;
+    this._rollVel += rAcc * dt;
+    this.roll = clamp(this.roll + this._rollVel * dt, -0.045, 0.045);
+
     const slopeRate = dt > 0 ? clamp((slope - this._prevSlope) / dt, -5, 5) : 0;
     this._prevSlope = slope;
     let bot = 0;
@@ -367,8 +404,9 @@ export class Vehicle {
     this.longG = this.ax / G;
     this.surface = airborne ? 'air' : offTrack ? 'offtrack' : onKerb ? 'kerb' : 'asphalt';
     this.throttle = clamp(thrEff, 0, 1);
-    this.brake = clamp(brk, 0, 1);
+    this.brake = clamp(brkEff, 0, 1);
     this.steer = P.steerLock > 0 ? clamp(this.delta / P.steerLock, -1, 1) : 0;
+    this.steerAngle = this.delta;
     this.rpmNorm = clamp((this.rpm - P.rpmIdle) / Math.max(1, P.rpmMax - P.rpmIdle), 0, 1.05);
   }
   shift(dir) {
