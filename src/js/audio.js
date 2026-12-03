@@ -258,9 +258,12 @@ export class Audio {
     if (this.pendingEra) this.post(this.pendingEra);
   }
   resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume(); }
-  setMuted(m) { this.muted = m; this._apply(); }
+  setMuted(m) { this.muted = !!m; this._apply(); }
+  getMuted() { return this.muted; }
+  toggleMute() { this.setMuted(!this.muted); return this.muted; }
   // overall volume 0..1 (the slider); squared so the low end of the slider stays usable
-  setVolume(v) { this.level = Math.max(0, Math.min(1, v)) ** 2; this._apply(); }
+  setVolume(v) { const c = Math.max(0, Math.min(1, v)); this._rawVol = c; this.level = c * c; this._apply(); }
+  getVolume() { return this._rawVol; }
   _apply() {
     const t = this.ctx ? this.ctx.currentTime : 0;
     if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : this.vol * this.level, t, 0.02);
@@ -270,6 +273,27 @@ export class Audio {
     const d = { era: era === '2026' ? 0 : era === '2010' ? 1 : 2, cyl: P.cyl, rmax: P.rpmMax };
     if (!this.ready) { this.pendingEra = d; return; }
     this.post(d);
+  }
+  // Optional direct kerb rumble setter (also supported via st.kerb / st.onKerb in update)
+  setKerb(intensity = 0, speed = 0) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    const k = Math.max(0, Math.min(1, intensity)) * Math.min(1, speed / 8);
+    // Kerb rib cadence scales with speed (~16..58 Hz)
+    const freq = Math.max(14, Math.min(62, speed * 0.95));
+    this.kerb.osc.frequency.setTargetAtTime(freq, t, 0.03);
+    this.kerb.fl.frequency.setTargetAtTime(120 + Math.min(140, speed * 1.8), t, 0.04);
+    this.kerb.g.gain.setTargetAtTime(k * 0.42, t, 0.025);
+    this.kerbNoise.g.gain.setTargetAtTime(k * 0.34, t, 0.025);
+  }
+  // Dedicated gear shift hook: triggers worklet ignition-cut bark / downshift crackle + mechanical snap
+  shift(dir = 'up', intensity = 1) {
+    if (!this.ready) return;
+    const isDown = dir === 'down' || dir === -1;
+    this._shiftMsg.shift = isDown ? -1 : 1;
+    this._shiftMsg.shiftInt = intensity;
+    this.post(this._shiftMsg);
+    this.click((isDown ? 0.18 : 0.14) * intensity, isDown ? 1450 : 2150);
   }
   update(st) {
     if (!this.ready) return;
