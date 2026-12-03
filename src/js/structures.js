@@ -499,25 +499,25 @@ export function buildStructure(world, st) {
       break;
     }
     case 'dripstone_cluster': {
-      // Towering pointed dripstone stalagmites with rich diamond/gold/redstone/emerald ore veins & magma basin
-      for (let k = 0; k < 9; k++) {
-        const sx = Math.round((h(k, 1, 14) - 0.5) * 12), sz = Math.round((h(k, 2, 14) - 0.5) * 12);
-        const sh = 7 + Math.floor(h(k, 3, 14) * 14);
+      // Towering pointed terracotta dripstone stalagmites & full column cluster with warm lava seep
+      const dripT = A.dripstone ?? A.tc_brown, deepT = A.deepslate ?? A.stone;
+      for (let k = 0; k < 11; k++) {
+        const sx = Math.round((h(k, 1, 14) - 0.5) * 14), sz = Math.round((h(k, 2, 14) - 0.5) * 14);
+        const sh = 8 + Math.floor(h(k, 3, 14) * 16);
         for (let y = -2; y <= sh; y++) {
-          const rad = y < sh * 0.35 ? 2 : y < sh * 0.72 ? 1 : 0;
+          const rad = y < sh * 0.30 ? 2 : y < sh * 0.68 ? 1 : 0;
           for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
             if (Math.abs(dx) + Math.abs(dz) > rad) continue;
             const v = h(sx + dx, y, sz + dz);
-            const ore = v < 0.055 ? A.coral_blue : v < 0.11 ? A.coral_yellow : v < 0.155 ? A.coral_pink : v < 0.21 ? A.moss : v < 0.56 ? A.tc_brown : A.desert_stone;
-            put(sx + dx, y, sz + dz, ore);
+            const tile = (y <= 1 && v < 0.35) ? deepT : v < 0.80 ? dripT : A.tc_brown;
+            put(sx + dx, y, sz + dz, tile);
           }
         }
       }
-      // Glowing lava seep & glow-lichen stone ring at base
       for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) {
         const d2 = x * x + z * z;
-        if (d2 <= 6) put(x, 0, z, A.lava);
-        else if (d2 <= 11 && h(x, z, 19) < 0.45) put(x, 0, z, h(x, z, 20) < 0.35 ? A.shroomlight : A.mossycobble);
+        if (d2 <= 5) put(x, 0, z, A.lava);
+        else if (d2 <= 11 && h(x, z, 19) < 0.5) put(x, 0, z, h(x, z, 20) < 0.25 ? A.shroomlight : dripT);
       }
       break;
     }
