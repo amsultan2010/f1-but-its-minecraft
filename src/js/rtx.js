@@ -386,10 +386,11 @@ const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
 function resolveBiomeKey(B) {
   if (!B) return 'meadow';
   if (B.cave || B.style === 'deepdark' || B.key === 'jeddah') return 'deepdark';
-  const k = String(B.style || B.key || '').toLowerCase();
+  const k = String(B.style || B.key || B.name || '').toLowerCase();
   if (BIOME_RTX[k]) return k;
   if (k === 'coast') return 'shore';
   if (k === 'forest') return 'meadow';
+  if (k === 'tundra') return 'arctic';
   if (k === 'vegas') return 'nether';
   if (k === 'miami') return 'ocean';
   if (k === 'suzuka') return 'cherry';
