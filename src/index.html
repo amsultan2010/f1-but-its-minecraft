@@ -672,37 +672,18 @@ html:not(.racing) #fpsBox{top:54px;right:18px}
 .touch #camName{display:none}
 .touch #tower{left:calc(10px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));transform:scale(.66);transform-origin:top left}
 .touch #mapItem{right:calc(10px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top))}
-.touch #hotbar{bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%) scale(.74);transform-origin:bottom center}
+.touch #hotbarWrap{bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%) scale(.74);transform-origin:bottom center}
 .touch #lights{top:16%;transform:translateX(-50%) scale(.62);transform-origin:top center}
 .touch #toast{top:auto;bottom:calc(150px + env(safe-area-inset-bottom))}
-.touch .mcb{min-height:44px}
-.short #title{padding:8px 10px 44px 10px}
-.short #titlePanel{width:min(300px,calc(var(--aw,100vw) * 0.44));min-width:240px;padding:8px 9px 9px;gap:6px;max-height:calc(var(--ah,100vh) - 52px)}
-.short #logo{max-width:220px}
-.short .qsec{padding:4px 6px;gap:4px}
-.short .qpill,.short .qnav{height:26px;font-size:13px}
-.short .qera{height:22px;font-size:12px}
-.short .qcar{height:26px}
-.short #titleBtns{gap:4px}
-.short #titleBtns .mcb{height:30px;font-size:15px}
-.short #titleBtns .mcb.primary{height:36px;font-size:18px}
-.short #titleSel{font-size:13px;padding:3px 8px;bottom:26px}
-.short .mcb{height:36px;font-size:19px}.short .mcb.big{height:40px;font-size:21px}
-.short #ver,.short #legal{font-size:13px}
+.touch .mcb{min-height:42px}
+.short #title{padding:8px 12px 10px}
+.short #logoWrap{max-width:190px}
+.short #cmdBar{padding:6px 8px;gap:6px}
+.short .cmdPill,.short .qnav,.short #bRace,.short .cmdNav .mcb{height:38px}
+.short #garageDock{padding:8px 12px 10px;gap:8px;max-height:calc(var(--ah,100vh) * 0.62);overflow-y:auto}
+.short .slot{min-height:60px;padding:6px 8px}
 .short #mapItem{width:118px;height:118px;padding:5px}
 .short.touch #mapItem{width:110px;height:110px}
-.short #garage{align-items:center}
-.short .inv{max-height:calc(var(--ah,100vh) * 0.98);overflow-y:auto;padding:4px 10px 8px}
-.short .inv h3{font-size:17px;margin:0 2px 4px}
-.short .tab{height:32px;font-size:18px}.short .tab.sel{height:36px}
-.short .stat .bar{height:6px}
-.short .inv .mcb{height:34px}
-.short .slots{grid-template-columns:repeat(5,minmax(0,52px));justify-content:center}
-.short .tooltip{font-size:15px;padding:5px 8px;line-height:1.3}
-.short .mcScreen .hdr{padding:6px 0;font-size:20px}
-.short .mcScreen .ftr{padding:6px}
-.short .mcScreen .body{padding:8px}
-.short #loading .lt{font-size:20px}
 </style>
 </head>
 <body>
@@ -712,19 +693,47 @@ html:not(.racing) #fpsBox{top:54px;right:18px}
 <!-- FPS COUNTER -->
 <div id="fpsBox" class="hidden"><span id="fpsVal">-- FPS</span></div>
 
-<!-- TITLE -->
+<!-- TITLE: Full-Bleed 3D Showcase -->
 <div id="title" class="screen">
-  <div id="titlePanel">
+  <div id="titleTop">
     <div id="logoWrap">
       <canvas id="logo" class="px"></canvas>
       <div id="splash"></div>
     </div>
-    <div class="qsec">
-      <div class="qhdr"><span>Circuit &amp; Biome</span><b id="qtBiome"></b></div>
-      <div class="qrow">
-        <button class="mcb qnav" id="qtPrev" aria-label="Previous track">&lsaquo;</button>
-        <button class="qpill" id="qtPill"><span class="qn mct" id="qtName"></span><span class="qd" id="qtDist"></span></button>
-        <button class="mcb qnav" id="qtNext" aria-label="Next track">&rsaquo;</button>
+    <button class="mcb ghost hidden" id="fsBtn">Fullscreen</button>
+  </div>
+
+  <div id="titleBottom">
+    <div id="cmdBar">
+      <div class="cmdCircuit">
+        <button class="mcb qnav" id="qtPrev" aria-label="Previous circuit">&lsaquo;</button>
+        <button class="cmdPill" id="qtPill" aria-label="Open Circuit Gallery">
+          <span class="pillAccent" id="qtAccent"></span>
+          <span class="pillText">
+            <span class="pillTop"><span class="pillName" id="qtName"></span><span class="pillBadge" id="qtBiome"></span></span>
+            <span class="pillMeta"><span id="qtDist"></span><span id="qtSub">CIRCUIT GALLERY</span></span>
+          </span>
+        </button>
+        <button class="mcb qnav" id="qtNext" aria-label="Next circuit">&rsaquo;</button>
+      </div>
+
+      <div class="cmdCar">
+        <button class="cmdPill" id="qcPill" aria-label="Open Garage">
+          <span id="selSw"></span>
+          <span class="pillText">
+            <span class="pillTop"><span class="pillName" id="selTxt"></span><span id="qcEra"></span></span>
+            <span class="pillMeta" id="qcEngine">PADDOCK GARAGE</span>
+          </span>
+        </button>
+      </div>
+
+      <button class="mcb primary" id="bRace">RACE<span class="kerb"></span></button>
+
+      <div class="cmdNav">
+        <button class="mcb ghost" id="bTracks">Tracks</button>
+        <button class="mcb ghost" id="bGarage">Garage</button>
+        <button class="mcb ghost" id="bOptions">Options</button>
+        <button class="mcb ghost" id="bControls">Controls</button>
       </div>
     </div>
     <div class="qsec">
