@@ -2810,14 +2810,23 @@ export class World {
         if (prev !== undefined && !(prev & 256) && leaf) return;
         vox.set(key, tile | (leaf ? 256 : 0) | (snowCap ? 512 : 0));
       };
+      const putFoliage = (x, y, z, tile, leaf = false, snowCap = false) => {
+        const lx = x - ox, lz = z - oz;
+        if (lx < -1 || lz < -1 || lx > size || lz > size || y < 0 || y > 255) return;
+        // Keep the racing surface & chase-camera envelope clear of low overhanging branches/rocks
+        const ci = clamp(Math.floor(lx / S) + 1, 0, W - 1), cj = clamp(Math.floor(lz / S) + 1, 0, W - 1);
+        const ck = cj * W + ci;
+        if (dd[ck] < this.hw + 1.1 && y >= hg[ck] - 0.5 && y < hg[ck] + 5.0) return;
+        put(x, y, z, tile, leaf, snowCap);
+      };
       for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
         const t = this.treeAtCell(cx, cz);
-        if (t) this.buildTree(t, put);
+        if (t) this.buildTree(t, putFoliage);
       }
       for (let cz = Math.floor((oz - 4) / DECOR_G); cz <= Math.floor((oz + size + 4) / DECOR_G); cz++)
         for (let cx = Math.floor((ox - 4) / DECOR_G); cx <= Math.floor((ox + size + 4) / DECOR_G); cx++) {
           const t = this.decorAtCell(cx, cz);
-          if (t) this.buildDecor(t, put);
+          if (t) this.buildDecor(t, putFoliage);
         }
       const hAt = (lx, lz) => {
         const i = clamp(Math.floor(lx / S) + 1, 0, W - 1), j = clamp(Math.floor(lz / S) + 1, 0, W - 1);
