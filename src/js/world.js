@@ -1063,21 +1063,25 @@ export class World {
       bump(ib, up); if (down > 0) bump(ia, -down);
     }
   }
-  // deck of the bridge: stone slab over the lower road, with low parapets
+  // deck of the bridge: stone slab over the lower road, with mossy arch haunches
   buildBridge(ox, oz, size, put) {
     const t = this.track, c = t.cross, A = this.A;
-    if (ox > c.x + 60 || ox + size < c.x - 60 || oz > c.z + 60 || oz + size < c.z - 60) return;
+    if (ox > c.x + 65 || ox + size < c.x - 65 || oz > c.z + 65 || oz + size < c.z - 65) return;
     for (let z = oz - 1; z <= oz + size; z++) for (let x = ox - 1; x <= ox + size; x++) {
-      if (Math.abs(x - c.x) > 60 || Math.abs(z - c.z) > 60) continue;
+      if (Math.abs(x - c.x) > 62 || Math.abs(z - c.z) > 62) continue;
       const a = t._nearWin(x + 0.5, z + 0.5, c.iLow, t.qa), ad = a.d;
-      if (ad > c.R + 1.5) continue;
+      if (ad > c.R + 4.5) continue;
       const b = t._nearWin(x + 0.5, z + 0.5, c.iUp, t.qb);
-      if (b.d > this.hw + 1.4) continue;
-      // a natural stone arch: grassy edges, thicker toward its ends, no parapets or piers
-      const y = Math.round(b.h) - 1, ends = smoothstep(c.R - 8, c.R + 1.5, ad), r = hash2(x, z, 74);
-      put(x, y, z, b.d > this.hw + 0.4 ? A.grass : A.stone);
-      const th = 2 + Math.round(ends * 5 + r);
-      for (let k = 1; k <= th; k++) put(x, y - k, z, hash2(x, z + k, 75) < 0.25 ? A.mossycobble : A.stone);
+      if (b.d > this.hw + 1.6) continue;
+      // keep bridge voxel top faces (y+1) strictly below the smooth upper road ribbon (never poking through asphalt)
+      const y = Math.floor(b.h - 1.15), ends = smoothstep(c.R - 6, c.R + 4.0, ad), r = hash2(x, z, 74);
+      const minClearY = ad < this.hw + 3.2 ? Math.ceil(a.h) + 7 : Math.floor(a.h) - 2;
+      put(x, y, z, b.d > this.hw + 0.6 ? A.grass : A.stone_brick);
+      const th = 2 + Math.round(ends * 6 + r);
+      for (let k = 1; k <= th; k++) {
+        if (y - k < minClearY) break;
+        put(x, y - k, z, hash2(x, z + k, 75) < 0.25 ? A.mossycobble : A.stone_brick);
+      }
     }
   }
 
