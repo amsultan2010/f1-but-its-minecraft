@@ -194,10 +194,25 @@ function getShadowTexture() {
   if (sharedShadowTex) return sharedShadowTex;
   const c = document.createElement('canvas'); c.width = 64; c.height = 128;
   const g = c.getContext('2d');
-  const gr = g.createRadialGradient(32, 64, 4, 32, 64, 64);
-  gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
+  g.clearRect(0, 0, 64, 128);
+  // Elliptical radial gradient scaled to fit strictly inside the 64x128 bounds
+  // so alpha reaches exact 0 well before all 4 quad edges (zero black rectangle artifact).
+  g.save();
+  g.translate(32, 64);
+  g.scale(0.45, 0.90);
+  const gr = g.createRadialGradient(0, 0, 6, 0, 0, 62);
+  gr.addColorStop(0.0, 'rgba(0,0,0,0.88)');
+  gr.addColorStop(0.48, 'rgba(0,0,0,0.52)');
+  gr.addColorStop(0.80, 'rgba(0,0,0,0.14)');
+  gr.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = gr;
+  g.beginPath();
+  g.arc(0, 0, 62, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
   sharedShadowTex = new THREE.CanvasTexture(c);
+  sharedShadowTex.wrapS = THREE.ClampToEdgeWrapping;
+  sharedShadowTex.wrapT = THREE.ClampToEdgeWrapping;
   return sharedShadowTex;
 }
 
@@ -208,18 +223,17 @@ function getRimBlurTexture() {
   const g = c.getContext('2d');
   g.clearRect(0, 0, sz, sz);
 
-  // Concentric metallic rim sheen
-  const ring = g.createRadialGradient(half, half, half * 0.16, half, half, half * 0.96);
+  // Concentric metallic rim sheen (reaches exact 0 before half * 0.90)
+  const ring = g.createRadialGradient(half, half, half * 0.16, half, half, half * 0.88);
   ring.addColorStop(0.0, 'rgba(255,255,255,0.0)');
-  ring.addColorStop(0.24, 'rgba(180,195,215,0.18)');
-  ring.addColorStop(0.58, 'rgba(225,235,250,0.36)');
-  ring.addColorStop(0.76, 'rgba(255,255,255,0.55)');
-  ring.addColorStop(0.84, 'rgba(210,220,235,0.22)');
-  ring.addColorStop(0.95, 'rgba(180,190,205,0.08)');
+  ring.addColorStop(0.24, 'rgba(180,195,215,0.16)');
+  ring.addColorStop(0.58, 'rgba(225,235,250,0.34)');
+  ring.addColorStop(0.76, 'rgba(255,255,255,0.48)');
+  ring.addColorStop(0.86, 'rgba(210,220,235,0.16)');
   ring.addColorStop(1.0, 'rgba(255,255,255,0.0)');
   g.fillStyle = ring;
   g.beginPath();
-  g.arc(half, half, half, 0, Math.PI * 2);
+  g.arc(half, half, half * 0.88, 0, Math.PI * 2);
   g.fill();
 
   // Radial brushed spoke motion streaks
@@ -227,8 +241,7 @@ function getRimBlurTexture() {
   g.translate(half, half);
   const streaks = 24;
   for (let i = 0; i < streaks; i++) {
-    const a = (i / streaks) * Math.PI * 2;
-    const alpha = (i % 2 === 0 ? 0.24 : 0.11);
+    const alpha = (i % 2 === 0 ? 0.22 : 0.10);
     g.rotate((Math.PI * 2) / streaks);
     const lg = g.createLinearGradient(half * 0.2, 0, half * 0.88, 0);
     lg.addColorStop(0, 'rgba(255,255,255,0)');
