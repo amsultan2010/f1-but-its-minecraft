@@ -1878,29 +1878,69 @@ export class World {
         if (border) hn = Math.min(hn, hTop) - 4;   // skirts hide LOD cracks
         if (hn >= hTop - 0.001) continue;
         const hh = hTop;
-        let segs;
-        if (S >= 4) segs = [[hn, hh, hh - hn <= 1.5 ? sideTop[k] : band[k] ? A.tc_orange : sub[k]]];
-        else if (band[k]) {
-          segs = [[Math.max(hn, hh - 1), hh, sideTop[k]]];
+        const fsh = FACE_SHADE[dIdx];
+        // side-wall corner AO from flanking columns in the neighbor plane
+        const ti = dIdx < 2 ? 0 : (dIdx === 2 ? -1 : 1), tj = dIdx < 2 ? (dIdx === 0 ? 1 : -1) : 0;
+        const hStart = hg[(j + dj - tj) * W + i + di - ti];
+        const hEnd = hg[(j + dj + tj) * W + i + di + ti];
+        const sTop0 = hStart > hh - 0.5 ? 1 : 0, sTop1 = hEnd > hh - 0.5 ? 1 : 0;
+        const aTop0 = fsh * (sTop0 ? AO[1] : 1), aTop1 = fsh * (sTop1 ? AO[1] : 1);
+        const emitWall = (y0, y1, tile) => {
+          if (y1 - y0 <= 0.001) return;
+          const atFloor = y0 <= hn + 0.01;
+          const b0 = atFloor ? fsh * AO[hStart > y0 + 0.4 ? 2 : 1] : fsh * (hStart > y0 + 0.4 ? AO[1] : 1);
+          const b1 = atFloor ? fsh * AO[hEnd > y0 + 0.4 ? 2 : 1] : fsh * (hEnd > y0 + 0.4 ? AO[1] : 1);
+          const t0 = y1 >= hh - 0.01 ? aTop0 : fsh * (hStart > y1 - 0.4 ? AO[1] : 1);
+          const t1 = y1 >= hh - 0.01 ? aTop1 : fsh * (hEnd > y1 - 0.4 ? AO[1] : 1);
+          geo.side(dIdx, x0, z0, x1, z1, y0, y1, tile, b0, wx, wz, b0, t0, t1, b1);
+        };
+        if (S >= 4) {
+          emitWall(hn, hh, hh - hn <= 1.5 ? sideTop[k] : band[k] ? A.tc_orange : sub[k]);
+        } else if (band[k]) {
+          emitWall(Math.max(hn, hh - 1), hh, sideTop[k]);
           for (let y = Math.floor(hh) - 1; y >= Math.floor(hn); y -= 1) {
             const y0 = Math.max(hn, y), y1 = Math.min(hh - 1, y + 1);
-            if (y1 <= y0) continue;
-            const bt = [A.tc_orange, A.tc_white, A.tc_red, A.tc_yellow, A.tc_orange, A.tc_brown, A.tc_lgray, A.tc_red][((Math.floor(y / 2) % 8) + 8) % 8];
-            segs.push([y0, y1, bt]);
+            if (y1 > y0) emitWall(y0, y1, TC_BANDS[((Math.floor(y / 2) % 8) + 8) % 8]);
           }
-        } else segs = [[Math.max(hn, hh - 1), hh, sideTop[k]], [Math.max(hn, hh - 4), hh - 1, sub[k]], [hn, hh - 4, deep[k]]];
-        for (const [y0, y1, tile] of segs) {
-          if (y1 - y0 <= 0.001) continue;
-          geo.side(dIdx, x0, z0, x1, z1, y0, y1, tile, y0 <= hn + 0.01 ? 0.6 : 1, wx, wz);
+        } else {
+          emitWall(Math.max(hn, hh - 1), hh, sideTop[k]);
+          emitWall(Math.max(hn, hh - 4), hh - 1, sub[k]);
+          emitWall(hn, hh - 4, deep[k]);
         }
       }
-      if (fl[k] === 1 && this.water > h) water.flat(x0, z0, x1, z1, this.water - 0.12);
-      if (fl[k] === 2 && this.lava > h) lava.top(x0, z0, x1, z1, this.lava - 0.12, A.lava, 1, 1, 1, 1, wx, wz);
+      if (fl[k] === 1 && this.water > h) { fmask[(j - 1) * n + (i - 1)] = 1; hasWater = true; }
+      else if (fl[k] === 2 && this.lava > h) { fmask[(j - 1) * n + (i - 1)] = 2; hasLava = true; }
       if (S === 1 && (!fl[k] || (fl[k] === 1 && this.st === 'shore')) && !sm[k]) {
         const p = this.plantFor(wx, wz, top[k], h);
         if (p >= 0) plants.cross(x0 + 0.5, h, z0 + 0.5, p, hash2(wx, wz, 77));
-        else if (p === -2) { const bh = 3 + Math.floor(hash2(wx, wz, 78) * 5); for (let i = 0; i < bh; i++) plants.cross(x0 + 0.5, h + i, z0 + 0.5, A.p_papyrus, hash2(wx, wz, 77)); }
-        else if (p === -3) { const bh = 4 + Math.floor(hash2(wx, wz, 78) * 12); for (let i = 0; i < bh; i++) plants.cross(x0 + 0.5, h + i, z0 + 0.5, A.p_kelp, hash2(wx, wz, 77)); }
+        else if (p === -2) { const bh = 3 + Math.floor(hash2(wx, wz, 78) * 5); for (let ii = 0; ii < bh; ii++) plants.cross(x0 + 0.5, h + ii, z0 + 0.5, A.p_papyrus, hash2(wx, wz, 77)); }
+        else if (p === -3) { const bh = 4 + Math.floor(hash2(wx, wz, 78) * 12); for (let ii = 0; ii < bh; ii++) plants.cross(x0 + 0.5, h + ii, z0 + 0.5, A.p_kelp, hash2(wx, wz, 77)); }
+      }
+      if (S === 1 && fl[k] === 1 && (this.st === 'jungle' || this.st === 'taiga') && hash2(wx, wz, 91) < 0.045 * this.floraDensity) plants.top(x0, z0, x1, z1, this.water - 0.09, A.waterlily, 1, 1, 1, 1, wx, wz);
+    }
+
+    // 2D greedy meshing for water & lava surfaces (10-30x fewer triangles on lakes/oceans/lava seas)
+    if (hasWater || hasLava) {
+      for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+          const kind = fmask[j * n + i];
+          if (!kind) continue;
+          let w = 1;
+          while (i + w < n && fmask[j * n + i + w] === kind) w++;
+          let h = 1;
+          outer: while (j + h < n) {
+            const row = (j + h) * n + i;
+            for (let dx = 0; dx < w; dx++) if (fmask[row + dx] !== kind) break outer;
+            h++;
+          }
+          for (let dy = 0; dy < h; dy++) {
+            const row = (j + dy) * n + i;
+            for (let dx = 0; dx < w; dx++) fmask[row + dx] = 0;
+          }
+          const x0 = i * S, z0 = j * S, x1 = (i + w) * S, z1 = (j + h) * S;
+          if (kind === 1) water.flat(x0, z0, x1, z1, this.water - 0.12);
+          else lava.top(x0, z0, x1, z1, this.lava - 0.12, A.lava, 1, 1, 1, 1, ox + x0, oz + z0);
+        }
       }
       if (S === 1 && fl[k] === 1 && (this.st === 'jungle' || this.st === 'taiga') && hash2(wx, wz, 91) < 0.045) plants.top(x0, z0, x1, z1, this.water - 0.09, A.waterlily, 1, 1, 1, 1, wx, wz);
     }
