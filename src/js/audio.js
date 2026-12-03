@@ -236,11 +236,23 @@ export class Audio {
       s.connect(fl); fl.connect(g); g.connect(this.master); s.start();
       return { g, fl };
     };
-    this.wind = noise('bandpass', 500, 0.5);
+    // Aerodynamic wind rush (low cockpit buffet + high-speed air hiss)
+    this.wind = noise('bandpass', 420, 0.55);
+    this.windHi = noise('bandpass', 1500, 0.75);
+    // Tyre scrub (early slip grain) + dual-resonance tyre squeal
+    this.scrub = noise('bandpass', 520, 1.6);
     this.squeal = noise('bandpass', 1150, 9);
     this.squeal2 = noise('bandpass', 1650, 12);
+    // Surface rumble (off-track gravel/grass) & tarmac road hum
     this.rumble = noise('lowpass', 260, 0.7);
     this.road = noise('lowpass', 140, 0.9);
+    // Kerb rumble thump: speed-locked periodic thump oscillator + lowpass impact body
+    const kOsc = ctx.createOscillator(); kOsc.type = 'sawtooth'; kOsc.frequency.value = 32;
+    const kLp = ctx.createBiquadFilter(); kLp.type = 'lowpass'; kLp.frequency.value = 155; kLp.Q.value = 1.6;
+    const kG = ctx.createGain(); kG.gain.value = 0;
+    kOsc.connect(kLp); kLp.connect(kG); kG.connect(this.master); kOsc.start();
+    this.kerb = { osc: kOsc, fl: kLp, g: kG };
+    this.kerbNoise = noise('bandpass', 190, 1.1);
     this.noiseBuf = nb;
     this.ready = true;
     if (this.pendingEra) this.post(this.pendingEra);
