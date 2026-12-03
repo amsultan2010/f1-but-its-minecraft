@@ -193,6 +193,25 @@ void waterWave(vec2 p, float t, float distFade, out float h, out vec2 grad) {
   );
 }
 
+vec3 skyReflect(vec3 R, vec3 sd) {
+  float y = max(R.y, 0.0);
+  vec3 c = mix(hor, zen, pow(y, 0.44));
+  float horGlow = exp(-y * 7.5);
+  c = mix(c, hor * 1.14 + sunCol * 0.12 * (1.0 - uWaterCave), horGlow * 0.55);
+  if (cover > 0.01 && uWaterCave < 0.5) {
+    vec2 cp = R.xz / (y + 0.10) * 0.75 + cameraPosition.xz * 0.00035 + vec2(uTime * 0.005, uTime * 0.002);
+    float cl = sin(cp.x * 2.1 + sin(cp.y * 1.7)) * 0.5 + cos(cp.y * 2.4 - sin(cp.x * 1.5)) * 0.5;
+    float dens = smoothstep(0.62 - cover * 0.48, 0.92 - cover * 0.35, cl * 0.5 + 0.5) * smoothstep(0.02, 0.22, y);
+    c = mix(c, vec3(1.0, 0.98, 0.95) * 1.12, dens * 0.78);
+  }
+  if (uWaterCave > 0.5) {
+    // Warm dripstone/lantern & cool amethyst/sculk reflections dancing on cave pools
+    float glowWave = 0.5 + 0.5 * sin(R.x * 6.0 + uTime * 0.4) * cos(R.z * 6.0 - uTime * 0.3);
+    c += mix(vec3(0.06, 0.34, 0.38), vec3(0.42, 0.24, 0.08), glowWave) * uWaterGlow * 0.48;
+  }
+  return c;
+}
+
 void main() {
   vec3 Vvec = cameraPosition - vW;
   float dist = length(Vvec);
@@ -205,7 +224,10 @@ void main() {
 
   float ndv = max(dot(n, V), 0.0);
   float fres = 0.035 + 0.965 * pow(1.0 - ndv, 4.6);
-  vec3 col = mix(deep, hor, clamp(fres, 0.0, 0.94));
+  vec3 R = reflect(-V, n);
+  vec3 sd = normalize(sunDir + vec3(0.0, 1e-4, 0.0));
+  vec3 skyc = skyReflect(R, sd);
+  vec3 col = mix(deep, skyc, clamp(fres, 0.0, 0.94));
   float alpha = mix(mix(0.68, 0.82, 1.0 - uWaterClarity), 0.97, fres);
   gl_FragColor = vec4(col, alpha);
 
