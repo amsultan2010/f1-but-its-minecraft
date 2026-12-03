@@ -1284,10 +1284,11 @@ export class World {
   }
 
   // half width of the smooth verge: varies along the track so the edge never looks ruled
+  // always >= hw + 1.85 so outer kerbs (hw + 1.24) sit cleanly inside the smooth zone
   runoff(x, z) {
-    if (this.st === 'shore') return this.hw + 1.2;   // narrow verge, like a street circuit
+    if (this.st === 'shore') return this.hw + 1.85;   // tight Monte Carlo street-circuit verge, cleanly outside kerbs
     if (this.st === 'deepdark') return this.hw + 2.4; // crisp underground street-circuit shoulders
-    return this.hw + 1.6 + 3.4 * (0.5 + 0.5 * this.noise3.n2(x / 41 + 3.7, z / 41 - 8.1));
+    return this.hw + 2.0 + 3.0 * (0.5 + 0.5 * this.noise3.n2(x / 41 + 3.7, z / 41 - 8.1));
   }
 
   column(x, z) {
