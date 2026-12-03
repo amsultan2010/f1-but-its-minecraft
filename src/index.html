@@ -169,7 +169,7 @@ img,canvas.px{image-rendering:pixelated}
 }
 .ftrActions{display:flex;gap:10px;align-items:center;margin-left:auto}
 
-/* ---------- Minecraft "Select World" Tracks Screen ---------- */
+/* ---------- Minecraft "Select World" + F1 Advancement Tracks Screen ---------- */
 #trackFilters{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .fchip{
   height:32px;padding:0 10px;cursor:pointer;font-size:15px;color:#e0e0e0;text-shadow:2px 2px 0 #262626;
@@ -183,10 +183,14 @@ img,canvas.px{image-rendering:pixelated}
 #trackSelInfo strong{font-weight:400;color:var(--mc-yellow)}
 #trackSelInfo .pxt{color:var(--mc-gray);font-size:15px}
 
+#trackLayout{
+  width:min(1220px,100%);display:grid;
+  grid-template-columns:minmax(0,1.25fr) minmax(320px,410px);
+  gap:14px;align-items:start;padding-bottom:8px;
+}
 #trackList{
-  width:min(1160px,100%);display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(236px,1fr));
-  gap:10px;align-content:start;padding-bottom:8px;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(252px,1fr));
+  gap:8px;align-content:start;
 }
 .tcard{
   position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;height:auto;
