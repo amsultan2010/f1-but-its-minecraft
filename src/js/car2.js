@@ -790,14 +790,14 @@ export function buildCar(gltf) {
     const active = brakeHeat > 0.015;
     if (active) {
       // HDR blackbody curve: deep cherry red -> incandescent molten orange -> bright orange-gold bloom peak
-      const hdr = 0.85 + Math.pow(brakeHeat, 1.35) * 1.15;
-      const rCol = Math.min(2.1, (0.72 + brakeHeat * 0.52) * hdr);
-      const gCol = Math.pow(brakeHeat, 1.48) * 0.86 * hdr;
-      const bCol = Math.pow(brakeHeat, 3.0) * 0.28 * hdr;
+      const hdr = 0.92 + Math.pow(brakeHeat, 1.32) * 1.38;
+      const rCol = Math.min(2.45, (0.76 + brakeHeat * 0.56) * hdr);
+      const gCol = Math.pow(brakeHeat, 1.44) * 0.94 * hdr;
+      const bCol = Math.pow(brakeHeat, 2.8) * 0.34 * hdr;
       brakeDiscMat.color.setRGB(rCol, gCol, bCol);
-      brakeDiscMat.opacity = Math.min(0.96, brakeHeat * 0.96);
-      brakeHaloMat.color.setRGB(1.35 * hdr * 0.65, Math.pow(brakeHeat, 1.35) * 0.62 * hdr, Math.pow(brakeHeat, 2.9) * 0.16 * hdr);
-      brakeHaloMat.opacity = Math.max(0, (brakeHeat - 0.16) * 0.48);
+      brakeDiscMat.opacity = Math.min(0.98, brakeHeat * 0.98);
+      brakeHaloMat.color.setRGB(1.48 * hdr * 0.68, Math.pow(brakeHeat, 1.32) * 0.68 * hdr, Math.pow(brakeHeat, 2.8) * 0.20 * hdr);
+      brakeHaloMat.opacity = Math.max(0, (brakeHeat - 0.14) * 0.54);
     } else {
       brakeDiscMat.opacity = 0;
       brakeHaloMat.opacity = 0;
