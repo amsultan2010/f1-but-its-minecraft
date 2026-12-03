@@ -107,10 +107,35 @@ function bindFogUniforms(sh) {
 
 export function fogPatch(mat, extra) {
   const prev = mat.onBeforeCompile;
+  const isPbr = !!(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial);
+  const isLit = isPbr || !!mat.isMeshLambertMaterial;
   mat.onBeforeCompile = (sh, r) => {
     if (extra) extra(sh, r);
     else if (prev) prev.call(mat, sh, r);
     bindFogUniforms(sh);
+    if (isLit && sh.fragmentShader.includes('#include <aomap_fragment>')) {
+      const hasWN = sh.fragmentShader.includes('vWN');
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uRtxTime, uRtxActive, uRtxEmissive, uRtxSpecBoost;
+        uniform vec3 uRtxSunWarm, uRtxSkyBounce, uRtxGroundBounce;`
+      );
+      const rtxChunk = isPbr ? `#include <aomap_fragment>
+        if (uRtxActive > 0.5) {
+          // Warm sunlight punch vs cool-azure sky-bounce contrast (Minecraft RTX / BSL look)
+          reflectedLight.directDiffuse *= uRtxSunWarm;
+          float skyMask = ${hasWN ? 'clamp(vWN.y * 0.5 + 0.5, 0.0, 1.0)' : '0.65'};
+          float gndMask = ${hasWN ? 'clamp(-vWN.y * 0.5 + 0.5, 0.0, 1.0)' : '0.25'};
+          reflectedLight.indirectDiffuse *= mix(vec3(1.0), uRtxSkyBounce, 0.35 + 0.45 * skyMask);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * uRtxGroundBounce * (0.35 + 0.65 * gndMask);
+        }` : `#include <aomap_fragment>
+        if (uRtxActive > 0.5) {
+          reflectedLight.directDiffuse *= mix(vec3(1.0), uRtxSunWarm, 0.65);
+          reflectedLight.indirectDiffuse *= mix(vec3(1.0), uRtxSkyBounce, 0.35);
+        }`;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', rtxChunk);
+    }
   };
   const prevKey = mat.customProgramCacheKey;
   mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '|rtxfog2';
