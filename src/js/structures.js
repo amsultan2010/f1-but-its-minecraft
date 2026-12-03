@@ -38,18 +38,18 @@ export function pickStructure(world, gx, gz) {
       else type = r < 0.24 ? 'pyramid' : r < 0.44 ? 'desert_oasis' : r < 0.62 ? 'sandstone_arch' : r < 0.76 ? 'well' : r < 0.9 ? 'fossil' : 'boulder';
       break;
     case 'jungle':
-      type = c.fluid ? null : r < 0.28 ? 'temple' : r < 0.62 ? 'mossy_arch' : 'boulder';
+      type = c.fluid ? null : r < 0.28 ? 'temple' : r < 0.58 ? 'bamboo_grove' : r < 0.84 ? 'mossy_arch' : 'boulder';
       break;
     case 'taiga':
-      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.36 ? 'rock_spire' : r < 0.68 ? 'fallen_giant' : 'boulder';
+      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.34 ? 'rock_spire' : r < 0.60 ? 'stone_ruin' : r < 0.82 ? 'fallen_giant' : 'boulder';
       break;
     case 'nether':
-      if (c.fluid === 2) type = r < 0.35 ? 'bridge' : 'lavaspire';
-      else type = r < 0.45 ? 'lavaspire' : r < 0.85 ? 'basalt_cluster' : 'bridge';
+      if (c.fluid === 2) type = r < 0.34 ? 'bridge' : r < 0.72 ? 'lavaspire' : 'obsidian_spire';
+      else type = r < 0.36 ? 'lavaspire' : r < 0.64 ? 'obsidian_spire' : r < 0.88 ? 'basalt_cluster' : 'bridge';
       break;
     case 'shore':
-      if (c.fluid === 1) type = c.h < world.water - 3 ? (r < 0.5 ? 'reef' : r < 0.75 ? 'sea_stack' : r < 0.9 ? 'shipwreck' : 'ruins') : 'sea_stack';
-      else type = r < 0.55 ? 'rock_spire' : 'boulder';
+      if (c.fluid === 1) type = c.h < world.water - 2 ? (r < 0.34 ? 'sailboat' : r < 0.54 ? 'buoy' : r < 0.76 ? 'sea_stack' : r < 0.90 ? 'reef' : 'shipwreck') : (r < 0.5 ? 'sea_stack' : 'buoy');
+      else type = r < 0.34 ? 'lighthouse' : r < 0.72 ? 'rock_spire' : 'boulder';
       break;
     case 'ocean':
       type = r < 0.48 ? 'reef' : r < 0.68 ? 'ruins' : r < 0.82 ? 'shipwreck' : r < 0.92 ? 'monument' : 'boulder';
