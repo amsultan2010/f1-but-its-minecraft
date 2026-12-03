@@ -52,11 +52,15 @@ SC.fog_pars_fragment = `#ifdef USE_FOG
   }
 #endif`;
 SC.fog_fragment = `#ifdef USE_FOG
+  vec3 fv = vFogW - cameraPosition; float fd = length(fv); vec3 fdir = fv / max(fd, 1e-3);
   if (uCaus > 0.001) {
-    float cd = clamp((uCausTop - vFogW.y) / 62.0, 0.0, 1.0);
-    float cNet = causNet(vFogW.xz * 0.24) * 2.1 + causNet(vFogW.xz * 0.52 + 3.1) * 0.80;
-    vec3 cTint = mix(vec3(0.42, 0.96, 1.06), vec3(0.92, 1.0, 0.82), clamp(cNet * 0.45, 0.0, 1.0));
-    gl_FragColor.rgb *= 1.0 + uCaus * (1.0 - cd * 0.58) * cNet * cTint;
+    // Vivid sunlit underwater caustic ribbons dancing across sandy seabed, coral reefs & ruins
+    float cd = clamp((uCausTop - vFogW.y) / 68.0, 0.0, 1.0);
+    float cDist = 1.0 - smoothstep(85.0, 195.0, fd);
+    float cNet = causNet(vFogW.xz * 0.22 + vec2(uCausT * 0.04, -uCausT * 0.03)) * 2.25
+               + causNet(vFogW.xz * 0.46 + vec2(3.1 - uCausT * 0.05, 1.7)) * 0.92;
+    vec3 cTint = mix(vec3(0.46, 0.96, 1.08), vec3(0.96, 1.00, 0.90), clamp(cNet * 0.42, 0.0, 1.0));
+    gl_FragColor.rgb *= 1.0 + uCaus * (1.0 - cd * 0.52) * cDist * cNet * cTint * 0.88;
   }
   if (uCaveCaus > 0.001) {
     float relY = vFogW.y - uCaveWaterY;
@@ -68,7 +72,6 @@ SC.fog_fragment = `#ifdef USE_FOG
       gl_FragColor.rgb += vec3(0.10, 0.58, 0.52) * cn * band * uCaveCaus * 0.34;
     }
   }
-  vec3 fv = vFogW - cameraPosition; float fd = length(fv); vec3 fdir = fv / max(fd, 1e-3);
   #ifdef FOG_EXP2
     float df = max(fd * fogDensity, 0.0);
     float fogF = 1.0 - exp(-df * sqrt(df));
@@ -85,6 +88,14 @@ SC.fog_fragment = `#ifdef USE_FOG
   float mie = s4 * sunDot * 0.52 + s16 * s4 * 0.28;
   float horBand = exp(-max(fdir.y, 0.0) * 6.2);
   vec3 baseFog = mix(fogColor, uFogHazeCol, clamp(horBand * uFogHazeAmt, 0.0, 0.74));
+  if (uCaus > 0.001) {
+    // Bright sunlit tropical underwater vertical column gradient (radiant sky-aqua above -> rich sapphire below)
+    float upGrad = smoothstep(-0.22, 0.52, fdir.y);
+    vec3 deepOceanFog = mix(fogColor * vec3(0.76, 0.90, 1.12), uFogHazeCol * 0.72, 0.35);
+    vec3 brightOceanFog = mix(uFogHazeCol, vec3(0.28, 0.80, 1.02), 0.32);
+    baseFog = mix(deepOceanFog, brightOceanFog, upGrad);
+    mie *= 0.85;
+  }
   vec3 fc = baseFog + uFogSunCol * mie;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, clamp(fogF, 0.0, 0.96));
 #endif`;
@@ -191,8 +202,9 @@ export function fogPatch(mat, extra) {
         uniform float uShadowRadius, uShadowFarAmt;`
       );
       const roadSheenChunk = isRoad ? `
-          // Subtle motorsport wet-asphalt Fresnel sheen & grazing sun specular along road surface
+          // Subtle motorsport wet-asphalt Fresnel sheen gated by direct sunlight so car shadows stay deep & grounded
           #ifdef USE_FOG
+            float roadLit = clamp(dot(reflectedLight.directDiffuse, vec3(0.45, 0.45, 0.45)), 0.0, 1.0);
             float tarmacVar = 0.80 + 0.20 * sin(vFogW.x * 0.19 + vFogW.z * 0.13) * cos(vFogW.x * 0.11 - vFogW.z * 0.21);
             vec3 rViewW = normalize(cameraPosition - vFogW);
             vec3 rReflW = reflect(-rViewW, vec3(0.0, 1.0, 0.0));
@@ -200,9 +212,9 @@ export function fogPatch(mat, extra) {
             float rs2 = rSun * rSun;
             float rs4 = rs2 * rs2;
             float rs16 = rs4 * rs4;
-            float roadGlint = (rs16 * rs4 * 0.55 + rs4 * 0.08) * tarmacVar * uRtxRoadSheen;
+            float roadGlint = (rs16 * rs4 * 0.52 + rs4 * 0.07) * tarmacVar * uRtxRoadSheen * roadLit;
             reflectedLight.directSpecular += uRtxSunWarm * roadGlint * (0.28 + 0.72 * fres);
-            reflectedLight.indirectSpecular += uRtxSkyBounce * (0.095 * fres * tarmacVar * uRtxRoadSheen);
+            reflectedLight.indirectSpecular += uRtxSkyBounce * (0.072 * fres * tarmacVar * uRtxRoadSheen * (0.30 + 0.70 * roadLit));
           #endif` : '';
       const faceShadeChunk = hasWN ? `
           // Crisp BSL/Complementary Minecraft directional face shading: warm sunlit top vs sapphire-cool vertical sides
@@ -636,7 +648,7 @@ const FINAL_GRADE_FRAG = `
   uniform sampler2D tDiffuse;
   uniform sampler2D tBloom;
   uniform vec2 sunPos, px;
-  uniform float sunVis, sat, sharp, rays, aspect, flare, contrast, bloomStr;
+  uniform float sunVis, sat, sharp, rays, aspect, flare, contrast, bloomStr, underwater, uTime;
   uniform vec3 sunCol, shadowTint, hiTint;
   #include <tonemapping_pars_fragment>
   varying vec2 vUv;
@@ -661,6 +673,21 @@ const FINAL_GRADE_FRAG = `
     // 1/4-res Dual-Kawase selective bloom merged directly (zero extra full-res composite pass!)
     if (bloomStr > 0.001) {
       col += texture2D(tBloom, vUv).rgb * bloomStr;
+    }
+    // Radiant underwater volumetric sun-shafts streaming diagonally down from overhead ocean surface (Miami)
+    if (underwater > 0.5 && rays > 0.008) {
+      vec2 uSrc = vec2(clamp(sunPos.x, 0.14, 0.86), max(sunPos.y, 1.08));
+      vec2 rel = (vUv - uSrc) * vec2(aspect, 1.0);
+      float ang = atan(rel.x, -rel.y);
+      float beam1 = 0.5 + 0.5 * sin(ang * 13.0 + uTime * 0.32);
+      float beam2 = 0.5 + 0.5 * sin(ang * 23.0 - uTime * 0.24 + 1.4);
+      float beam3 = 0.5 + 0.5 * sin(ang * 7.0 + uTime * 0.14 + 2.6);
+      float shaft = (beam1 * 0.52 + beam2 * 0.30 + beam3 * 0.18);
+      shaft = shaft * shaft * shaft;
+      float vFade = smoothstep(0.06, 0.96, vUv.y) * exp(-abs(rel.x) * 0.85);
+      float topGlow = exp(-max(1.0 - vUv.y, 0.0) * 3.8) * exp(-abs(rel.x) * 1.15);
+      vec3 aquaBeam = mix(vec3(0.32, 0.88, 1.04), vec3(0.86, 0.98, 1.06), shaft * 0.65);
+      col += aquaBeam * (shaft * vFade * 0.24 + topGlow * 0.14) * rays;
     }
     // Ultra-light 3-tap color-space volumetric sun shafts & subtle optical flare
     if (sunVis > 0.008 && rays > 0.008) {
@@ -740,10 +767,10 @@ const BIOME_GRADE_MOODS = {
   peaks:      { sh: [0.85, 0.95, 1.13], hi: [1.06, 1.02, 0.96], sat: 1.15, bloom: 0.96, thresh: 1.14, contrast: 1.20 },
   mexico:     { sh: [0.85, 0.95, 1.13], hi: [1.06, 1.02, 0.96], sat: 1.15, bloom: 0.96, thresh: 1.14, contrast: 1.20 },
   arctic:     { sh: [0.85, 0.95, 1.14], hi: [1.08, 1.01, 0.95], sat: 1.14, bloom: 0.94, thresh: 1.14, contrast: 1.19 },
-  ocean:      { sh: [0.82, 0.99, 1.12], hi: [0.98, 1.06, 1.07], sat: 1.20, bloom: 1.16, thresh: 1.02, contrast: 1.20 },
-  miami:      { sh: [0.82, 0.99, 1.12], hi: [0.98, 1.06, 1.07], sat: 1.20, bloom: 1.16, thresh: 1.02, contrast: 1.20 },
-  nether:     { sh: [1.07, 0.87, 0.85], hi: [1.15, 0.96, 0.83], sat: 1.20, bloom: 1.28, thresh: 0.92, contrast: 1.24 },
-  vegas:      { sh: [1.07, 0.87, 0.85], hi: [1.15, 0.96, 0.83], sat: 1.20, bloom: 1.28, thresh: 0.92, contrast: 1.24 },
+  ocean:      { sh: [0.84, 0.98, 1.14], hi: [1.04, 1.06, 1.08], sat: 1.24, bloom: 1.20, thresh: 1.00, contrast: 1.19 },
+  miami:      { sh: [0.84, 0.98, 1.14], hi: [1.04, 1.06, 1.08], sat: 1.24, bloom: 1.20, thresh: 1.00, contrast: 1.19 },
+  nether:     { sh: [1.08, 0.85, 0.88], hi: [1.18, 0.96, 0.82], sat: 1.24, bloom: 1.42, thresh: 0.86, contrast: 1.25 },
+  vegas:      { sh: [1.08, 0.85, 0.88], hi: [1.18, 0.96, 0.82], sat: 1.24, bloom: 1.42, thresh: 0.86, contrast: 1.25 },
   // Jeddah multi-biome cavern (Ancient City cyan, Dripstone lava amber, Lush moss emerald, Amethyst violet)
   deepdark:   { sh: [0.84, 0.94, 1.09], hi: [1.07, 1.02, 1.05], sat: 1.21, bloom: 1.38, thresh: 0.90, contrast: 1.20 },
   jeddah:     { sh: [0.84, 0.94, 1.09], hi: [1.07, 1.02, 1.05], sat: 1.21, bloom: 1.38, thresh: 0.90, contrast: 1.20 },
@@ -770,6 +797,7 @@ export class Post {
     this.grade = null;
     this._qualityKey = 'high';
     this._mood = BIOME_GRADE_MOODS.default;
+    this.underwater = false;
     this._bloomResScale = 1.0;
     this._bloomStrengthMul = 1.0;
     this._raysMul = 1.0;
@@ -937,6 +965,8 @@ export class Post {
       flare: { value: 0.36 },
       contrast: { value: 1.21 },
       bloomStr: { value: 0.24 },
+      underwater: { value: 0.0 },
+      uTime: { value: 0.0 },
       shadowTint: { value: new THREE.Color(0.88, 0.96, 1.11) },
       hiTint: { value: new THREE.Color(1.08, 1.02, 0.91) },
       px: { value: new THREE.Vector2(1 / w, 1 / h) },
@@ -1001,6 +1031,8 @@ export class Post {
     g.aspect.value = this.camera.aspect;
     g.px.value.set(1 / dw, 1 / dh);
     g.flare.value = this.noFlare ? 0 : 0.36 * this._raysMul;
+    g.underwater.value = this.underwater ? 1.0 : 0.0;
+    g.uTime.value = fogU.uRtxTime.value;
     g.toneMappingExposure.value = r.toneMappingExposure || 1.0;
 
     let bStr = this.bloom.strength;
