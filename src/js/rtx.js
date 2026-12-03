@@ -457,6 +457,23 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     if (u.cover) u.cover.value = isDeepDark ? 0 : (curBiome.clouds ?? 0.35);
   }
 
+  function applyEffectiveResolution() {
+    const lvl = ADAPTIVE_LEVELS[adaptLevel];
+    const targetPr = Math.max(0.5, Math.min(2.0, +(basePr * lvl.resScale).toFixed(3)));
+    if (Math.abs(targetPr - appliedPr) >= 0.03) {
+      appliedPr = targetPr;
+      renderer.setPixelRatio(targetPr);
+      renderer.setSize(viewW, viewH, false);
+      post.resize(viewW, viewH);
+    }
+    post.setAdaptiveScales({
+      bloomResScale: lvl.bloomRes,
+      bloomStrengthMul: lvl.bloomMul,
+      raysMul: lvl.raysMul,
+    });
+    shadowEvery = lvl.shadowEvery;
+  }
+
   function render(sceneArg, cameraArg) {
     renderer.render(sceneArg || scene, cameraArg || camera);
   }
