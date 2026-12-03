@@ -30,7 +30,7 @@ const MAJOR_STRUCTS = new Set([
   'coral_arch', 'prismarine_arch', 'sandstone_arch', 'ice_arch', 'ice_spire_cluster',
   'rock_spire', 'sea_stack', 'sailboat', 'bridge',
   'plains_cottage', 'woodland_tower', 'taiga_cabin', 'cherry_pagoda',
-  'coastal_villa',
+  'mineshaft_portal', 'coastal_villa',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
 
@@ -186,6 +186,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-3.5, 7, -3.5, 3.5, 12, 3.5, A.cherry_leaves_o);
       box(-4.5, 12, -4.5, 4.5, 14, 4.5, A.darkoak);
       return true;
+    case 'mineshaft_portal':
+      box(-5, -2, -3, 5, 6, 3, A.tc_orange);
+      box(-3, 0, 2.5, 3, 5, 4, A.darkoak);
+      return true;
   }
   return false;
 }
@@ -243,7 +247,7 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.32 ? 'glacial_ridge' : r < 0.56 ? 'ice_spire_cluster' : r < 0.74 ? 'taiga_cabin' : r < 0.90 ? 'ice_arch' : 'waterfall_cliff';
       break;
     case 'badlands':
-      type = c.fluid ? null : r < 0.44 ? 'hoodoo' : r < 0.76 ? 'mesa_arch' : r < 0.90 ? 'fossil' : 'boulder';
+      type = c.fluid ? null : r < 0.36 ? 'hoodoo' : r < 0.64 ? 'mesa_arch' : r < 0.86 ? 'mineshaft_portal' : 'fossil';
       break;
     case 'arctic':
       type = c.top === A.ice
@@ -259,7 +263,7 @@ export function pickStructure(world, gx, gz) {
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower' || type === 'cherry_pagoda') && c.d < 36) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower' || type === 'cherry_pagoda' || type === 'mineshaft_portal') && c.d < 36) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
@@ -1232,6 +1236,26 @@ export function buildStructure(world, st) {
         }
       }
       put(0, 15, 0, A.shroomlight); put(0, 16, 0, A.crimson_stem);
+      break;
+    }
+    case 'mineshaft_portal': {
+      // Iconic Minecraft Badlands Abandoned Mineshaft timber portal cut into a terracotta bluff with gold ore!
+      const bands = [A.tc_orange, A.tc_red, A.tc_yellow, A.tc_white, A.tc_brown];
+      for (let y = -2; y <= 7; y++) {
+        const bt = bands[((Math.floor(y / 2) % bands.length) + bands.length) % bands.length];
+        for (let a = -5; a <= 5; a++) for (let b = -4; b <= 1; b++) {
+          if (Math.abs(a) <= 2 && y >= 0 && y <= 4 && b >= -2) continue; // dark mine tunnel mouth
+          const [px, pz] = rot(a, b);
+          put(px, y, pz, h(a, y, b) < 0.08 ? A.coral_yellow : bt);
+        }
+      }
+      // Dark-oak mine timber frame & glowing lantern
+      for (const s of [-3, 3]) {
+        for (let y = 0; y <= 5; y++) { const [px, pz] = rot(s, 2); put(px, y, pz, A.darkoak); }
+      }
+      for (let a = -3; a <= 3; a++) { const [px, pz] = rot(a, 2); put(px, 5, pz, A.darkoak); }
+      const [lx, lz] = rot(0, 2);
+      put(lx, 4, lz, A.glowstone);
       break;
     }
   }
