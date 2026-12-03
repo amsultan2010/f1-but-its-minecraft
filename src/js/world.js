@@ -1225,64 +1225,31 @@ export class World {
     let type = null;
     if (k === 'taiga') {
       if (c.top === A.snow || c.top === A.stone || c.top === A.sand) type = null;
-      else if (c.h > b + 40 || c.top === A.coniferous_litter) type = rr < 0.85 ? 'spruce' : 'bush';
-      else type = rr < 0.35 ? 'oak' : rr < 0.6 ? 'birch' : rr < 0.82 ? 'spruce' : rr < 0.92 ? 'bigoak' : 'bush';
+      else if (c.h > b + 40 || c.top === A.coniferous_litter) type = rr < 0.35 ? 'tallspruce' : rr < 0.85 ? 'spruce' : 'bush';
+      else type = rr < 0.25 ? 'oak' : rr < 0.45 ? 'birch' : rr < 0.65 ? 'tallspruce' : rr < 0.85 ? 'spruce' : rr < 0.93 ? 'bigoak' : 'bush';
     } else if (k === 'jungle') {
       if (c.top === A.stone || c.top === A.clay) type = null;
-      else type = rr < 0.22 ? 'giant' : rr < 0.55 ? 'jungle' : rr < 0.9 ? 'bush' : 'oak';
-    } else if (k === 'desert') type = c.band ? null : c.h < this.water + 4 ? (rr < 0.75 ? 'palm' : null) : rr < 0.82 ? 'cactus' : rr < 0.9 ? 'acacia' : 'deadbush';
-    else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.04 ? 'spike' : null) : c.top === A.stone ? null : rr < 0.9 ? 'spruce' : 'spike';
+      else type = rr < 0.24 ? 'giant' : rr < 0.58 ? 'jungle' : rr < 0.9 ? 'bush' : 'oak';
+    } else if (k === 'desert') type = c.band ? null : c.h < this.water + 4 ? (rr < 0.8 ? 'palm' : null) : rr < 0.82 ? 'cactus' : rr < 0.92 ? 'acacia' : 'deadbush';
+    else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.08 ? 'spike' : null) : c.top === A.stone ? null : rr < 0.4 ? 'tallspruce' : rr < 0.84 ? 'spruce' : 'spike';
     else if (k === 'nether') {
       const reg = this.netherRegion(x, z);
-      if (reg === 'crimson') type = rr < 0.8 ? 'crimson' : 'glow';
-      else if (reg === 'warped') type = rr < 0.8 ? 'warped' : 'glow';
-      else if (reg === 'basalt') type = rr < 0.7 ? 'pillar' : null;
-      else if (reg === 'soul') type = rr < 0.3 ? 'spire' : null;
-      else type = rr < 0.35 ? 'pillar' : rr < 0.7 ? 'spire' : 'glow';
+      if (reg === 'crimson') type = rr < 0.82 ? 'crimson' : 'glow';
+      else if (reg === 'warped') type = rr < 0.82 ? 'warped' : 'glow';
+      else if (reg === 'basalt') type = rr < 0.72 ? 'pillar' : null;
+      else if (reg === 'soul') type = rr < 0.32 ? 'spire' : null;
+      else type = rr < 0.38 ? 'pillar' : rr < 0.72 ? 'spire' : 'glow';
     }
-    else if (k === 'shore') type = c.top !== A.grass ? null : rr < 0.55 ? 'oak' : rr < 0.75 ? 'birch' : 'bush';
-    else if (k === 'darkforest') type = c.top === A.dirt ? null : rr < 0.72 ? 'darkoak' : rr < 0.8 ? 'redmush' : rr < 0.86 ? 'brownmush' : rr < 0.94 ? 'oak' : 'bush';
-    else if (k === 'cherry') type = c.top !== A.grass ? null : rr < 0.82 ? 'cherry' : rr < 0.92 ? 'cbush' : 'oak';
-    else if (k === 'peaks') type = c.top === A.snow || c.top === A.packed_ice ? (rr < 0.12 ? 'spike' : null) : c.top === A.grass ? (rr < 0.9 ? 'spruce' : 'bush') : rr < 0.25 ? 'spruce' : null;
-    else if (k === 'ocean') type = rr < 0.75 ? 'coral' : 'pillar_p';
-    else if (k === 'badlands') type = c.top === A.grass || c.top === A.dry_dirt ? (rr < 0.7 ? 'oak' : 'deadbush') : c.band ? null : rr < 0.55 ? 'cactus' : 'deadbush';
-    else if (k === 'meadow') type = c.top !== A.grass ? null : rr < 0.45 ? 'oak' : rr < 0.75 ? 'birch' : 'bush';
+    else if (k === 'shore') type = c.top !== A.grass ? null : rr < 0.42 ? 'palm' : rr < 0.72 ? 'oak' : rr < 0.88 ? 'birch' : 'bush';
+    else if (k === 'plains') type = c.top !== A.grass ? null : rr < 0.38 ? 'oak' : rr < 0.58 ? 'bigoak' : rr < 0.78 ? 'birch' : 'bush';
+    else if (k === 'darkforest') type = c.top === A.dirt ? null : rr < 0.7 ? 'darkoak' : rr < 0.8 ? 'redmush' : rr < 0.88 ? 'brownmush' : rr < 0.95 ? 'oak' : 'bush';
+    else if (k === 'cherry') type = c.top !== A.grass ? null : rr < 0.35 ? 'bigcherry' : rr < 0.84 ? 'cherry' : rr < 0.94 ? 'cbush' : 'oak';
+    else if (k === 'peaks') type = c.top === A.snow || c.top === A.packed_ice ? (rr < 0.16 ? 'spike' : null) : c.top === A.grass ? (rr < 0.4 ? 'tallspruce' : rr < 0.9 ? 'spruce' : 'bush') : rr < 0.3 ? 'spruce' : null;
+    else if (k === 'ocean') type = rr < 0.78 ? 'coral' : 'pillar_p';
+    else if (k === 'badlands') type = c.top === A.grass || c.top === A.dry_dirt ? (rr < 0.7 ? 'oak' : 'deadbush') : c.band ? null : rr < 0.62 ? 'cactus' : 'deadbush';
+    else if (k === 'meadow') type = c.top !== A.grass ? null : rr < 0.35 ? 'oak' : rr < 0.55 ? 'bigoak' : rr < 0.8 ? 'birch' : 'bush';
     if (!type) return null;
     return { type, x, z, y: c.h, r: hash2(cx, cz, seed + 4), h2: hash2(cx, cz, seed + 5) };
-  }
-
-  // Riviera: apartment blocks and villas on a 12 m grid (plus palms); plains: oaks, birches, farmhouses
-  _buildingCell(cx, cz, x, z) {
-    const G = this.treeGrid, seed = this.B.seed, A = this.A, coast = this.st === 'shore';
-    const rr = hash2(cx, cz, seed + 3), r = hash2(cx, cz, seed + 4), h2 = hash2(cx, cz, seed + 5);
-    const q = this.track.near(x + 0.5, z + 0.5, false);
-    if (coast) {
-      const di = this.inland(x, z);
-      const city = di < 700 && q.d < 520;
-      const house = di > 30 && (city ? rr < 0.82 : rr < 0.2);
-      if (house) {
-        // centred in its cell so the footprint never crosses into the next one
-        const hs = 2 + Math.floor(r * (G / 2 - 3)), mx = cx * G + Math.floor(G / 2), mz = cz * G + Math.floor(G / 2);
-        const qc = this.track.near(mx + 0.5, mz + 0.5, false);
-        if (qc.d < this.runoff(mx, mz) + hs * 1.45 + 2.5) return null;
-        let y = 1e9, yMax = -1e9;
-        for (const [ax, az] of [[-hs, -hs], [hs, -hs], [-hs, hs], [hs, hs], [0, 0]]) { const cc = this.column(mx + ax, mz + az); if (cc.fluid || cc.smooth) return null; y = Math.min(y, cc.h); yMax = Math.max(yMax, cc.h); }
-        if (yMax - y > 9) return null;
-        const tall = (city ? 6 + Math.floor(Math.pow(h2, 1.6) * 26) : 4 + Math.floor(h2 * 4)) + (qc.d < 60 ? 0 : 2);
-        return { type: 'house', x: mx, z: mz, y, hs, tall, r, h2, base: yMax - y };
-      }
-      if (rr < 0.92 && di > 10) {
-        const c = this.column(x, z);
-        if (c.fluid || c.smooth || c.d < this.runoff(x, z) + 2) return null;
-        return { type: q.d < 260 || r < 0.6 ? 'palm' : 'oak', x, z, y: c.h, r, h2 };
-      }
-      return null;
-    }
-    const c = this.column(x, z);
-    if (c.d < this.hw + 9 + 4 * hash2(cx, cz, seed + 6) || c.fluid || c.smooth) return null;
-
-    const type = rr < 0.4 ? 'oak' : rr < 0.55 ? 'bigoak' : rr < 0.75 ? 'birch' : 'bush';
-    return { type, x, z, y: c.h, r, h2 };
   }
 
   buildTree(t, put) {
@@ -1321,8 +1288,10 @@ export class World {
         blob(x, y + h - 1, z, 2.2, 2.6, A.aspen_leaves, 0.75);
         break;
       }
-      case 'spruce': {
-        const h = 9 + Math.floor(r * 10), snow = this.st === 'arctic' || y > this.B.base + 60;
+      case 'spruce': case 'tallspruce': {
+        const tall = t.type === 'tallspruce';
+        const h = (tall ? 15 : 9) + Math.floor(r * (tall ? 10 : 9));
+        const snow = this.st === 'arctic' || y > this.B.base + 55;
         for (let i = 0; i < h; i++) put(x, y + i, z, A.pine);
         for (let ly = 3; ly <= h + 1; ly++) {
           const f = (h + 1 - ly) / (h - 2);
