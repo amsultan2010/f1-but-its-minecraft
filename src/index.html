@@ -734,21 +734,27 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
   </div>
 </div>
 
-<!-- GARAGE: Classic Minecraft Inventory Panel -->
+<!-- GARAGE: Minecraft Inventory Paddock Panel -->
 <div id="garage" class="screen hidden">
   <div id="garageDock">
     <div class="tabs" id="eraTabs"></div>
-    <div class="garageHdr">
+    <div class="garageTop">
       <h3 id="chassisName">Garage</h3>
+      <span class="garageKerb"></span>
     </div>
     <div class="garageBody">
-      <div class="slots" id="teamSlots"></div>
+      <div class="garageLeft">
+        <div class="slots" id="teamSlots"></div>
+        <div class="garageFoot">
+          <span id="garageEngine"></span>
+          <div class="garageBtns">
+            <button class="mcb primary" id="gRace" style="min-width:136px">Race<span class="kerb"></span></button>
+            <button class="mcb" id="gBack" style="min-width:104px">Done</button>
+          </div>
+        </div>
+      </div>
       <div class="garageSpecs">
         <div class="tooltip" id="tip"></div>
-        <div class="garageBtns">
-          <button class="mcb primary" id="gRace" style="min-width:140px">Race<span class="kerb"></span></button>
-          <button class="mcb" id="gBack" style="min-width:110px">Done</button>
-        </div>
       </div>
     </div>
   </div>
