@@ -555,7 +555,7 @@ export class World {
     this.treeGrid = { desert: 7, jungle: 4, taiga: 5, nether: 5, arctic: 5, shore: 6, plains: 6, darkforest: 4, cherry: 4, peaks: 6, ocean: 4, badlands: 7, meadow: 6, deepdark: 6 }[this.st] ?? 6;
     const t = this.track;
     this.start = { x: t.X[0], z: t.Z[0], tx: t.TX[0], tz: t.TZ[0] };
-    this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone, deepdark: A.basalt }[this.st] ?? A.stone;
+    this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone, deepdark: A.deepslate ?? A.basalt }[this.st] ?? A.stone;
     this.treeCache = new Map();
     this.decorCache = new Map();
     this.structGrid = { desert: 125, jungle: 120, taiga: 130, nether: 112, arctic: 118, shore: 74, plains: 140, darkforest: 120, cherry: 112, peaks: 125, ocean: 84, badlands: 118, meadow: 135, deepdark: 108 }[this.st] ?? 130;
