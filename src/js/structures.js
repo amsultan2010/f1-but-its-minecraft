@@ -122,15 +122,14 @@ export function buildStructure(world, st) {
       let y0 = 0;
       box(-9, -6, -9, 9, -1, 9, A.mossycobble);
       for (const [s, hh] of tiers) {
-        box(-s, y0, -s, s, y0 + hh - 1, s, (x, y, z) => (h(x, z, y) < 0.45 ? A.mossycobble : A.cobble));
+        box(-s, y0, -s, s, y0 + hh - 1, s, (x, y, z) => (h(x, z, y) < 0.5 ? A.mossycobble : A.cobble));
         y0 += hh;
       }
       for (let y = 0; y < 3; y++) for (let k = -1; k <= 1; k++) { const [a, b] = rot(k, -8); del(a, y, b); const [c, d] = rot(k, -7); del(c, y, d); }
-      // hanging vines on the walls
-      for (let i = 0; i < 26; i++) {
-        const side = Math.floor(h(i, 1, 2) * 4), pos = Math.floor(h(i, 2, 3) * 15) - 7, len = 2 + Math.floor(h(i, 3, 4) * 5);
+      for (let i = 0; i < 32; i++) {
+        const side = Math.floor(h(i, 1, 2) * 4), pos = Math.floor(h(i, 2, 3) * 15) - 7, len = 2 + Math.floor(h(i, 3, 4) * 6);
         const [a, b] = side === 0 ? [pos, -9] : side === 1 ? [pos, 9] : side === 2 ? [-9, pos] : [9, pos];
-        for (let y = 0; y < len; y++) put(a, 4 - y, b, A.vine);
+        for (let y = 0; y < len; y++) put(a, 5 - y, b, A.vine);
       }
       box(-1, y0, -1, 1, y0 + 1, 1, A.mossycobble);
       break;
