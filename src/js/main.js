@@ -1289,6 +1289,7 @@ function renderOptions() {
   const g = $('optGrid'); g.innerHTML = '';
   g.append(
     optBtn('Camera', () => CAMS[settings.cam], () => cycleCam()),
+    optBtn('Ghost Car', () => (settings.ghost ? 'On' : 'Off'), () => setGhostEnabled(!settings.ghost)),
     optBtn('Traction Control', () => ['Off', 'Medium', 'High'][settings.tc], () => { settings.tc = (settings.tc + 1) % 3; store.set('tc', settings.tc); syncAssists(); }),
     optBtn('ABS', () => (settings.abs ? 'On' : 'Off'), () => { settings.abs = !settings.abs; store.set('abs', settings.abs); syncAssists(); }),
     optBtn('Steering Assist', () => (settings.steer ? 'On' : 'Off'), () => { settings.steer = !settings.steer; store.set('steer', settings.steer); syncAssists(); }),
@@ -1956,6 +1957,7 @@ let overlay = null; // null | 'pause' | 'options' (in-race menus)
 function togglePause() {
   paused = !paused;
   overlay = paused ? 'pause' : null;
+  if (paused) syncGhostHudBadge();
   $('pause').classList.toggle('hidden', !paused);
   $('options').classList.add('hidden'); $('options').classList.remove('ingame');
   document.documentElement.classList.toggle('menuopen', paused);
@@ -1967,6 +1969,7 @@ $('menuBtn').onclick = () => { if (!paused) togglePause(); };
 $('pResume').onclick = togglePause;
 document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'race' && !paused) togglePause(); });
 $('pRestart').onclick = () => { togglePause(); startRace(); };
+if ($('pGhost')) $('pGhost').onclick = () => setGhostEnabled(!settings.ghost);
 $('pOptions').onclick = () => { optionsReturn = 'pause'; overlay = 'options'; $('pause').classList.add('hidden'); renderOptions(); $('options').classList.add('ingame'); $('options').classList.remove('hidden'); };
 $('pMenu').onclick = backToTitle;
 
