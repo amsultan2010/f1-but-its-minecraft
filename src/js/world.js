@@ -2172,48 +2172,57 @@ export class World {
     }
   }
 
-  // Jeddah Deep Dark + Cave: cathedral-scale vaulted cavern ceiling (20-27m clearance for chase cameras),
-  // alternating between Lush/Dripstone/Magma Caves (tapered stalactites, glowing diamond/gold/redstone/emerald
-  // ore clusters, mossy shelves, glow-berry vines, magma fissures & lavafalls) and Deep Dark Ancient City
-  // sectors (reinforced deepslate arches, towering pillars, pulsing cyan sculk, hanging soul-fire chandeliers).
+  // Jeddah 3-Biome Grand Mega-Cavern: cathedral-scale vaulted cavern ceiling (24-34m high, 80m+ wide),
+  // seamlessly transitioning through:
+  //   1. Deep Dark: pitch-navy sculk & cyan specks, bone-ivory sculk catalysts, Ancient City deepslate brick
+  //      arches/pillars and wrought-iron cyan soul lanterns.
+  //   2. Dripstone Caves: vaulted deepslate/stone/dripstone ceiling, hundreds of tapered pointed terracotta
+  //      dripstone stalactites, floor-to-ceiling hourglass dripstone columns & warm lavafalls.
+  //   3. Lush Caves + Amethyst Geodes: vibrant green moss terraces, dense curtains of glowing amber
+  //      glow-berry vines hanging from the vault, cascading turquoise waterfalls & inlaid purple amethyst geodes!
   buildCaveVault(ox, oz, size, put) {
     const A = this.A, n = this.noise3, n2 = this.noise2, hw = this.hw;
-    const maxSpan = hw + 24;
-    const wallStart = hw + 10;
+    const maxSpan = hw + 30;
+    const wallStart = hw + 13;
     const t = this.track;
+    const sculkT = A.sculk ?? A.dark_prismarine;
+    const catT = A.sculk_catalyst ?? A.prismarine;
+    const deepT = A.deepslate ?? A.basalt;
+    const brickT = A.deepslate_bricks ?? A.stone_brick;
+    const dripT = A.dripstone ?? A.tc_brown;
+    const gbT = A.glow_berries ?? A.vine;
+    const ameT = A.amethyst ?? A.coral_purple;
+    const calT = A.calcite ?? A.tc_white;
+    const soulT = A.soul_lantern ?? A.blue_ice;
+
     for (let z = oz - 1; z <= oz + size; z++) for (let x = ox - 1; x <= ox + size; x++) {
       const q = t.near(x + 0.5, z + 0.5, false);
       if (q.d > maxSpan + 4) continue;
       const h = Math.round(q.h);
-      const ancient = this.isAncientSector(q.s);
+      const zone = this.caveZone(q.s);
+      const ancient = zone === 'deepdark';
       const u = clamp(q.d / maxSpan, 0, 1);
-      // High cathedral arch: 26m at track centerline, curving down to ~15m at cavern walls (zero camera clipping!)
-      const archH = Math.round(26 - 11 * u * u + 2.8 * n.n2(x / 13, z / 13) + 1.3 * n2.n2(x / 5.5, z / 5.5));
-      const ceilY = h + Math.max(15, archH);
+      // Grand cathedral dome: 32m at centerline curving organically down to ~18m at cavern walls
+      const archH = Math.round(32 - 14 * u * u + 3.4 * n.n2(x / 16, z / 16) + 1.5 * n2.n2(x / 6, z / 6));
+      const ceilY = h + Math.max(17, archH);
       const rr = hash2(x, z, 83);
       const patch = n2.n2(x / 18, z / 18);
 
-      // 1. Richly textured vaulted cavern roof (2 blocks thick so no sky peeks through)
-      // Keep 75%+ rich dark textured deepslate/stone/dripstone with delicate glowing sculk veins & ore seams
+      // 1. Vaulted cavern ceiling (2 blocks thick so zero sky peeks through)
       let roofTile;
-      if (ancient) {
-        roofTile = patch > 0.44 ? (rr < 0.36 ? A.warped_wart : A.dark_prismarine)
-          : patch > 0.30 ? (rr < 0.35 ? A.prismarine : A.dark_prismarine)
-          : rr < 0.36 ? A.stone_brick
-          : rr < 0.68 ? A.basalt : A.obsidian;
+      if (zone === 'deepdark') {
+        roofTile = patch > 0.34 ? (rr < 0.14 ? catT : sculkT)
+          : rr < 0.38 ? brickT : rr < 0.80 ? deepT : A.obsidian;
+      } else if (zone === 'dripstone') {
+        roofTile = patch > 0.08 ? (rr < 0.72 ? dripT : A.tc_brown)
+          : rr < 0.45 ? deepT : rr < 0.82 ? A.stone : A.cobble;
       } else {
-        // Lush / Dripstone ceiling with clustered ore veins, mossy patches & warm glow-lichen flecks
-        const oreCluster = n.n2(x / 5.5 + 11, z / 5.5 - 7);
-        if (oreCluster > 0.66) {
-          roofTile = rr < 0.28 ? A.coral_blue : rr < 0.56 ? A.coral_yellow : rr < 0.78 ? A.coral_pink : A.coral_purple;
-        } else if (patch > 0.28) {
-          roofTile = rr < 0.06 ? A.glowstone : rr < 0.72 ? A.moss : A.mossycobble;
-        } else {
-          roofTile = rr < 0.015 ? A.shroomlight : rr < 0.24 ? A.tc_brown : rr < 0.54 ? A.cobble : A.stone;
-        }
+        // Lush Caves ceiling: mossy canopy shelves & glowing amber vine roots
+        roofTile = patch > -0.15 ? (rr < 0.76 ? A.moss : A.mossycobble)
+          : rr < 0.40 ? dripT : rr < 0.76 ? deepT : A.stone;
       }
       put(x, ceilY, z, roofTile);
-      put(x, ceilY + 1, z, ancient ? A.obsidian : A.basalt);
+      put(x, ceilY + 1, z, deepT);
 
       // 2. Dramatic hanging ceiling features (strictly above h + 13 so chase/far-chase cameras NEVER clip!)
       if (!ancient) {
@@ -2400,15 +2409,15 @@ export class World {
     const t = this.track;
     if (this.isCave) {
       const q = t.near(x, z, false);
-      const maxSpan = this.hw + 24;
+      const maxSpan = this.hw + 30;
       if (q.d <= maxSpan + 4) {
         const u = clamp(q.d / maxSpan, 0, 1);
         const h = Math.round(q.h);
-        const archH = Math.round(26 - 11 * u * u + 2.8 * this.noise3.n2(x / 13, z / 13) + 1.3 * this.noise2.n2(x / 5.5, z / 5.5));
-        let ceilY = h + Math.max(15, archH);
-        if (this.isAncientSector(q.s)) {
-          const sMod = ((q.s % 44) + 44) % 44;
-          if (sMod < 3.5) ceilY = Math.min(ceilY, h + Math.max(15, Math.round(21 - 6.0 * u * u)));
+        const archH = Math.round(32 - 14 * u * u + 3.4 * this.noise3.n2(x / 16, z / 16) + 1.5 * this.noise2.n2(x / 6, z / 6));
+        let ceilY = h + Math.max(17, archH);
+        if (this.caveZone(q.s) === 'deepdark') {
+          const sMod = ((q.s % 54) + 54) % 54;
+          if (sMod < 3.5) ceilY = Math.min(ceilY, h + Math.max(17, Math.round(25 - 8.5 * u * u)));
         }
         return ceilY - 0.5;
       }
@@ -3063,17 +3072,25 @@ export class World {
       }
       // Lightweight far-LOD cave roof over the track so long Jeddah straights stay richly enclosed in the distance
       if (this.isCave && S <= 8) {
-        const roofSpan = this.hw + 24;
+        const roofSpan = this.hw + 30;
+        const deepT = A.deepslate ?? A.basalt;
+        const dripT = A.dripstone ?? A.tc_brown;
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const gbT = A.glow_berries ?? A.shroomlight;
         for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
           const k = j * W + i;
           if (dd[k] > roofSpan) continue;
           const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
           const wx = ox + x0, wz = oz + z0;
           const u = clamp(dd[k] / roofSpan, 0, 1);
-          const cy = hg[k] + 26 - 11 * u * u;
+          const cy = hg[k] + 32 - 14 * u * u;
+          const q = this.track.near(wx + S * 0.5, wz + S * 0.5, false);
+          const zone = this.caveZone(q.s);
           const rr = hash2(wx, wz, 87);
-          const rt = rr < 0.025 ? A.warped_wart : rr < 0.04 ? A.glowstone : rr < 0.48 ? A.basalt : A.stone;
-          geo.bottom(x0, z0, x1, z1, cy, rt, 0.72, wx, wz);
+          const rt = zone === 'deepdark' ? (rr < 0.25 ? sculkT : deepT)
+            : zone === 'dripstone' ? (rr < 0.58 ? dripT : deepT)
+            : (rr < 0.14 ? gbT : rr < 0.65 ? A.moss : deepT);
+          geo.bottom(x0, z0, x1, z1, cy, rt, 0.76, wx, wz);
         }
       }
       const tKeep = S >= 16 ? 0.055 : S >= 8 ? 0.16 : 1.0;
