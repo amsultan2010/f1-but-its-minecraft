@@ -104,10 +104,16 @@ export class Vehicle {
 
   powerAt(rpm) {
     const P = this.P, x = rpm / P.rpmMax;
-    // Strong mid-range torque fill with crisp top-end pull and soft rev-limit roll-off
-    const shape = clamp(0.30 + 0.70 * Math.sin(Math.PI / 2 * Math.min(1, x / 0.92)), 0, 1) * (x > 1.02 ? Math.max(0, 1 - (x - 1.02) * 6) : 1);
+    // Explosive F1 mid-range torque fill with crisp top-end pull and soft rev-limit roll-off
+    const shape = clamp(0.32 + 0.68 * Math.sin(Math.PI / 2 * Math.min(1, x / 0.90)), 0, 1) * (x > 1.02 ? Math.max(0, 1 - (x - 1.02) * 6) : 1);
     let ers = P.powerERS;
-    if (P.powerERS > 0) ers *= clamp(1 - (Math.abs(this.u) - P.ersFadeFrom) / (P.ersFadeTo - P.ersFadeFrom), 0, 1);
+    if (P.powerERS > 0) {
+      const uAbs = Math.abs(this.u);
+      // FIA-style progressive MGU-K launch ramp prevents low-speed wheelspin explosions while keeping rocket punch
+      const ersRamp = clamp(0.42 + 0.58 * (uAbs / 28), 0.42, 1);
+      const ersFade = clamp(1 - (uAbs - P.ersFadeFrom) / (P.ersFadeTo - P.ersFadeFrom), 0, 1);
+      ers *= ersRamp * ersFade;
+    }
     return P.powerICE * shape + ers * clamp(x * 1.9, 0, 1);
   }
 
@@ -128,21 +134,35 @@ export class Vehicle {
       } else { thr = brk * 0.3 * clamp((this.u + 7) / 2.5, 0, 1); brk = 0; }   // gentle reverse, tops out around 25 km/h
     }
 
-    // ---- steering. Full input asks for roughly the lock the tyres can use at this speed
-    // (like the F1 games' steering linearity); without assist you get more lock than grip.
-    const qd = 0.5 * RHO * this.u * this.u * P.claZ;
+    // ---- aero & ground-effect venturi floor downforce (scales steeply with v² for 4.5-5.5G sweepers)
+    const q = 0.5 * RHO * this.u * this.u;
+    if (P.mode === 'active') {
+      const wantX = thr > 0.90 && brk < 0.02 && Math.abs(ins.steer) < 0.14 && uAbs > 38;
+      // snap back to full high-downforce Z-mode instantaneously on braking or turn-in
+      this.aeroMode += clamp((wantX ? 1 : 0) - this.aeroMode, -dt / (brk > 0.04 || Math.abs(ins.steer) > 0.16 ? 0.03 : 0.12), dt / 0.28);
+    } else if (P.mode === 'drs') {
+      if (brk > 0.05 || thr < 0.5) this.drs = false;
+      else if (this.drsReq && uAbs > 25) this.drs = true;
+      this.aeroMode += clamp((this.drs ? 1 : 0) - this.aeroMode, -dt / 0.10, dt / 0.22);
+    }
+    const venturiRamp = clamp((uAbs - 28) / 48, 0, 1);
+    const venturiGain = (P.mode === 'active' ? 0.13 : 0.0) * venturiRamp;
+    const claZEff = P.claZ * (1 + venturiGain);
+    const cla = lerp(claZEff, P.claX * (1 + venturiGain * 0.25), this.aeroMode);
+    const cda = lerp(P.cdaZ, P.cdaX, this.aeroMode);
+    const down = q * cla, drag = q * cda;
+
+    // ---- steering: razor-sharp F1 rack calibrated to live aero grip (zero boaty understeer)
+    const qd = q * claZEff;
     const gripAcc = P.mu * (m * G + qd) / m;
     const geoLock = this.L * gripAcc / Math.max(this.u * this.u, 1);
-    let want = geoLock * this.tune.lockK + this.alphaPk * (ins.pad ? this.tune.lockA + 0.1 : this.tune.lockA);
-    // Light trail-braking preserves crisp apex turn-in; heavy threshold braking at high speed
-    // gently tapers lock so the nose stays planted without washing out.
-    if (uAbs > 28) want *= 1 - 0.18 * brk * brk * Math.min(1, (uAbs - 28) / 35);
-    let lock = Math.min(P.steerLock, this.assist.steer ? want : want * 1.5);
-    // Subtle speed-sensitive steering curve on digital/stick input: razor-sharp around center
-    // in high-speed sweepers (Suzuka esses, Jeddah) while nimble at full lock in hairpins.
+    let want = geoLock * this.tune.lockK + this.alphaPk * (ins.pad ? this.tune.lockA + 0.08 : this.tune.lockA);
+    // Under heavy straight-line threshold braking at > 130 km/h, gently taper excess lock while keeping trail-braking crisp
+    if (uAbs > 36) want *= 1 - 0.12 * brk * brk * Math.min(1, (uAbs - 36) / 38);
+    let lock = Math.min(P.steerLock, this.assist.steer ? want : want * 1.38);
     const sRaw = ins.steer;
-    const hiSpd = clamp((uAbs - 35) / 45, 0, 1);
-    const sShaped = sRaw * (1 - 0.18 * hiSpd * (1 - Math.abs(sRaw)));
+    const hiSpd = clamp((uAbs - 45) / 45, 0, 1);
+    const sShaped = sRaw * (1 - (ins.pad ? 0.10 : 0.06) * hiSpd * (1 - Math.abs(sRaw)));
     let target = sShaped * lock;
     if (this.assist.steer && uAbs > 8) { // progressive automatic catch of a sliding rear
       const rearSlide = Math.atan2(this.v - this.b * this.rho, uAbs);
