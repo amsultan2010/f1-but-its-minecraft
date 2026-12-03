@@ -21,6 +21,7 @@ self.onmessage = (e) => {
   try {
     if (m.type === 'init') {
       gen = m.gen;
+      if (world && typeof world.dispose === 'function') world.dispose();
       world = new World(m.biome, m.track, m.A, {});
       applyOpts(world, m.opts);
       return;
