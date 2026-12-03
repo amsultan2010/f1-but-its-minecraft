@@ -356,7 +356,7 @@ function polishMaterial(mat, isWheel) {
     mat.polygonOffsetUnits = -1;
   }
   for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'clearcoatNormalMap']) {
-    if (mat[k]) mat[k].anisotropy = 16;
+    if (mat[k]) mat[k].anisotropy = 8;
   }
 
   // Strip ALL baked self-illumination on exterior body/wing/halo/tyre/carbon/metal parts
