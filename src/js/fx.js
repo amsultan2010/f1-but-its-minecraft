@@ -912,3 +912,174 @@ const BIOME_TO_WEATHER = {
   spa: 'mist', taiga: 'mist', plains: 'mist', coast: 'mist', shore: 'mist',
 };
 
+export class BiomeWeather {
+  constructor(opts = {}) {
+    const max = this.max = opts.max ?? 2000;
+    this.radius = opts.radius ?? 58;
+    this.height = opts.height ?? 38;
+    this.budget = max;
+    this.enabled = true;
+    this.kind = null;
+    this.preset = null;
+    this.time = 0;
+
+    this.pos = new Float32Array(max * 3);
+    this.vel = new Float32Array(max);
+    this.seed = new Float32Array(max);
+
+    const R = this.radius, H = this.height;
+    for (let i = 0; i < max; i++) {
+      this.pos[i * 3]     = (Math.random() - 0.5) * R * 2;
+      this.pos[i * 3 + 1] = Math.random() * H;
+      this.pos[i * 3 + 2] = (Math.random() - 0.5) * R * 2;
+      this.vel[i] = 0.6 + Math.random() * 0.85;
+      this.seed[i] = Math.random();
+    }
+
+    const g = this.geom = new THREE.BufferGeometry();
+    this.aPos = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', this.aPos);
+    g.setAttribute('aSeed', new THREE.BufferAttribute(this.seed, 1));
+    g.setDrawRange(0, max);
+
+    this.uniforms = {
+      uColA:    { value: new THREE.Color(1, 1, 1) },
+      uColB:    { value: new THREE.Color(1, 1, 1) },
+      uSize:    { value: 10.0 },
+      uOpacity: { value: 0.85 },
+      uShape:   { value: 0.0 }, // 0=square pixel, 1=petal/leaf, 2=bubble ring, 3=rain streak
+      uGlow:    { value: 0.0 },
+      uTime:    { value: 0.0 },
+    };
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: this.uniforms,
+      vertexShader: `
+        attribute float aSeed;
+        uniform float uSize;
+        uniform float uTime;
+        uniform float uGlow;
+        varying float vSeed;
+        varying float vFade;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          float dist = max(-mv.z, 1.0);
+          float sz = uSize * (0.7 + 0.6 * aSeed) * (18.0 / dist);
+          gl_PointSize = clamp(sz, 1.5, 22.0);
+          vSeed = aSeed;
+          float pulse = uGlow > 0.5 ? (0.55 + 0.45 * sin(uTime * 3.8 + aSeed * 62.83)) : 1.0;
+          vFade = smoothstep(58.0, 22.0, dist) * smoothstep(1.2, 4.0, dist) * pulse;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform vec3 uColA;
+        uniform vec3 uColB;
+        uniform float uOpacity;
+        uniform float uShape;
+        uniform float uGlow;
+        varying float vSeed;
+        varying float vFade;
+        void main() {
+          vec2 p = gl_PointCoord - 0.5;
+          float a = 1.0;
+          if (uShape > 2.5) {
+            // Rain mist streak
+            if (abs(p.x) > 0.14) discard;
+            a = 1.0 - abs(p.y) * 1.8;
+          } else if (uShape > 1.5) {
+            // Crisp pixel bubble ring
+            float d = max(abs(p.x), abs(p.y));
+            if (d > 0.45 || (d < 0.24 && p.x + p.y < 0.18)) discard;
+            a = 0.9;
+          } else if (uShape > 0.5) {
+            // Drifting cherry petal / forest leaf pixel diamond
+            if (abs(p.x) + abs(p.y) * 1.25 > 0.48) discard;
+          } else {
+            // Crisp Minecraft square particle
+            if (max(abs(p.x), abs(p.y)) > 0.44) discard;
+          }
+          vec3 col = mix(uColA, uColB, vSeed);
+          col *= (1.0 + uGlow * 0.75);
+          gl_FragColor = vec4(col, a * uOpacity * vFade);
+        }`,
+    });
+
+    this.mesh = new THREE.Points(g, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    this.p = this.mesh; // backwards-compatible alias for main.js
+    this.setQuality('high');
+  }
+
+  setQuality(level) {
+    const q = resolveVfxQuality(level);
+    this.budget = Math.max(150, Math.round(this.max * q.weather));
+    this.geom.setDrawRange(0, this.budget);
+    return this;
+  }
+
+  setEnabled(on) {
+    this.enabled = !!on;
+    this.mesh.visible = this.enabled && !!this.kind;
+    return this;
+  }
+
+  set(kind) {
+    const p = kind ? WEATHER_PRESETS[kind] : null;
+    this.kind = p ? kind : null;
+    this.preset = p;
+    this.mesh.visible = this.enabled && !!p;
+    if (!p) return this;
+    const u = this.uniforms;
+    u.uColA.value.setRGB(p.colA[0], p.colA[1], p.colA[2]);
+    u.uColB.value.setRGB(p.colB[0], p.colB[1], p.colB[2]);
+    u.uSize.value = p.size;
+    u.uOpacity.value = p.opacity;
+    u.uShape.value = p.shape;
+    u.uGlow.value = p.glow;
+    return this;
+  }
+
+  setBiome(biomeKeyOrObj) {
+    if (!biomeKeyOrObj) return this.set(null);
+    const key = typeof biomeKeyOrObj === 'string'
+      ? biomeKeyOrObj.toLowerCase()
+      : ((biomeKeyOrObj.style || biomeKeyOrObj.key || '').toLowerCase());
+    return this.set(BIOME_TO_WEATHER[key] || null);
+  }
+
+  update(dt, cx, cy, cz) {
+    if (!this.enabled || !this.preset) return;
+    const cdt = dt > 0.05 ? 0.05 : dt;
+    this.time += cdt;
+    this.uniforms.uTime.value = this.time;
+
+    const p = this.preset;
+    const bud = this.budget, R = this.radius, R2 = R * 2, H = this.height;
+    const pos = this.pos, vel = this.vel;
+    const fall = p.fall, wx = p.windX, wz = p.windZ, sway = p.sway;
+    const t = this.time;
+    const minY = cy - 6, maxY = cy + H - 6;
+
+    for (let i = 0; i < bud; i++) {
+      const i3 = i * 3;
+      const v = vel[i];
+      let x = pos[i3]     + (wx * v + Math.sin(t * 1.4 + i * 0.37) * sway) * cdt;
+      let y = pos[i3 + 1] - fall * v * cdt;
+      let z = pos[i3 + 2] + (wz * v + Math.cos(t * 1.1 + i * 0.53) * sway) * cdt;
+
+      const rx = x - cx, rz = z - cz;
+      if (rx > R) x -= R2; else if (rx < -R) x += R2;
+      if (rz > R) z -= R2; else if (rz < -R) z += R2;
+      if (y < minY) y += H; else if (y > maxY) y -= H;
+
+      pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = z;
+    }
+    this.aPos.needsUpdate = true;
+  }
+}
+export function createBiomeWeather(opts) { return new BiomeWeather(opts); }
+
+// ---------------------------------------------------------------- unified VFX manager
