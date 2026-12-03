@@ -2388,7 +2388,7 @@ export class World {
       const idx = (s0 + d) % N;
       ahead.push([t.X[idx], t.Z[idx]]);
     }
-    this.update(cx, cz, 12, range, detail, ahead);
+    this.update(cx, cz, 22, range, detail, ahead);
     const total = this.want ? this.want.size : 0;
     const countDone = () => {
       if (!this.want) return 0;
@@ -2397,7 +2397,7 @@ export class World {
       return d;
     };
     const initialDone = countDone();
-    if (progressCb) progressCb(initialDone, total);
+    if (cb) cb(initialDone, total);
     if (initialDone >= total || total === 0) {
       return Promise.resolve({ done: initialDone, total, ms: performance.now() - t0 });
     }
@@ -2407,19 +2407,19 @@ export class World {
         if (settled) return;
         settled = true;
         this._preloadCb = null;
-        this._drainUploads(24, 64);
+        this._drainUploads(32, 96);
         const done = countDone();
-        if (progressCb) progressCb(done, total);
+        if (cb) cb(done, total);
         resolve({ done, total, ms: performance.now() - t0 });
       };
       const step = () => {
         if (settled) return;
-        this.update(cx, cz, 14, range, detail, ahead);
+        this.update(cx, cz, 22, range, detail, ahead);
         const done = countDone();
-        if (progressCb) progressCb(done, total);
+        if (cb) cb(done, total);
         if (done >= total || performance.now() - t0 >= timeoutMs) { finish(); return; }
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(step);
-        else setTimeout(step, 8);
+        else setTimeout(step, 6);
       };
       this._preloadCb = () => {
         if (settled) return;
