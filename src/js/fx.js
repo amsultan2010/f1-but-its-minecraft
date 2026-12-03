@@ -136,10 +136,22 @@ export function fogPatch(mat, extra) {
           float fres = pow(1.0 - max(dot(normal, Vdir), 0.0), 4.0);
           reflectedLight.directSpecular *= (1.0 + uRtxSpecBoost * (0.45 + 0.95 * gloss2));
           reflectedLight.indirectSpecular += uRtxSkyBounce * (0.045 * fres * gloss2 * uRtxSpecBoost);
+          // Vivid breathing glow on sculk, glow berries, amethyst, lava, sea/soul lanterns
+          float emLum = dot(totalEmissiveRadiance, vec3(0.3, 0.6, 0.1));
+          if (emLum > 0.005) {
+            #ifdef USE_FOG
+              float ep = 0.93 + 0.07 * sin(uRtxTime * 2.1 + vFogW.x * 0.14 + vFogW.z * 0.14);
+            #else
+              float ep = 0.95 + 0.05 * sin(uRtxTime * 2.1);
+            #endif
+            totalEmissiveRadiance *= uRtxEmissive * ep;
+          }
         }` : `#include <aomap_fragment>
         if (uRtxActive > 0.5) {
           reflectedLight.directDiffuse *= mix(vec3(1.0), uRtxSunWarm, 0.65);
           reflectedLight.indirectDiffuse *= mix(vec3(1.0), uRtxSkyBounce, 0.35);
+          float emLum = dot(totalEmissiveRadiance, vec3(0.3, 0.6, 0.1));
+          if (emLum > 0.005) totalEmissiveRadiance *= uRtxEmissive;
         }`;
       sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', rtxChunk);
     }
