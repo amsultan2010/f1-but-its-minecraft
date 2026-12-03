@@ -529,6 +529,9 @@ export function buildStructure(world, st) {
       for (let y = 0; y <= 5; y++) for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) if (x * x + z * z + (y * 1.05) ** 2 <= R * R) put(x, y, z, A.snow);
       for (let d = -7; d <= -4; d++) for (let k = -1; k <= 1; k++) for (let y = 0; y <= 2; y++) { const [a, b] = rot(k, d); put(a, y, b, A.snow); }
       for (let d = -7; d <= -3; d++) for (let y = 0; y <= 1; y++) { const [a, b] = rot(0, d); del(a, y, b); }
+      // Warm cozy interior hearth glow peeking out of frosted ice window
+      put(0, 1, 0, A.glowstone);
+      for (const s of [-4, 4]) { const [wx, wz] = rot(s, 0); put(wx, 1, wz, A.glass); }
       put(0, 6, 0, A.packed_ice);
       break;
     }
