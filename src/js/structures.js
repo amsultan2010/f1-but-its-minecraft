@@ -29,7 +29,7 @@ const MAJOR_STRUCTS = new Set([
   'lush_waterfall', 'dripstone_cluster', 'amethyst_geode', 'shroom_grove',
   'coral_arch', 'prismarine_arch', 'sandstone_arch', 'ice_arch', 'ice_spire_cluster',
   'rock_spire', 'sea_stack', 'sailboat', 'bridge',
-  'plains_cottage', 'taiga_cabin', 'coastal_villa',
+  'plains_cottage', 'woodland_tower', 'taiga_cabin', 'coastal_villa',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
 
@@ -175,6 +175,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-5.5, 5, -4.5, 5.5, 8, 4.5, roof);
       return true;
     }
+    case 'woodland_tower':
+      box(-4.5, -2, -4.5, 4.5, 11, 4.5, A.darkoak);
+      box(-5.5, 11, -5.5, 5.5, 14, 5.5, A.cobble);
+      return true;
   }
   return false;
 }
@@ -217,7 +221,7 @@ export function pickStructure(world, gx, gz) {
       type = r < 0.28 ? 'coral_arch' : r < 0.52 ? 'reef' : r < 0.72 ? 'prismarine_arch' : r < 0.84 ? 'ruins' : r < 0.92 ? 'shipwreck' : 'monument';
       break;
     case 'darkforest':
-      type = c.fluid ? null : r < 0.46 ? 'shroom_grove' : r < 0.72 ? 'stone_ruin' : r < 0.92 ? 'mossy_arch' : 'fallen_giant';
+      type = c.fluid ? null : r < 0.38 ? 'shroom_grove' : r < 0.66 ? 'woodland_tower' : r < 0.86 ? 'mossy_arch' : 'fallen_giant';
       break;
     case 'cherry':
       type = c.fluid ? null : r < 0.36 ? 'torii_shrine' : r < 0.64 ? 'cherry_pond' : r < 0.84 ? 'waterfall_cliff' : 'mossy_arch';
@@ -248,7 +252,7 @@ export function pickStructure(world, gx, gz) {
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin') && c.d < 36) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower') && c.d < 36) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
@@ -1181,6 +1185,26 @@ export function buildStructure(world, st) {
       for (let y = 1; y <= 11; y++) put(cx, y, cz, y % 3 === 0 ? A.mossycobble : A.cobble);
       const [lx, lz] = rot(0, -4);
       put(lx, 1, lz, A.pine); put(lx, 2, lz, A.shroomlight);
+      break;
+    }
+    case 'woodland_tower': {
+      // Iconic Minecraft Dark Forest Woodland Mansion watchtower (dark oak framing, cobble base, glowing windows)
+      box(-5, -4, -5, 5, 1, 5, (x, y, z) => (h(x, z, y) < 0.4 ? A.mossycobble : A.cobble));
+      for (let y = 2; y <= 11; y++) {
+        for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
+          if (Math.abs(a) !== 4 && Math.abs(b) !== 4) continue;
+          const corner = Math.abs(a) === 4 && Math.abs(b) === 4;
+          const win = (y === 4 || y === 5 || y === 8 || y === 9) && (Math.abs(a) <= 1 || Math.abs(b) <= 1);
+          put(a, y, b, corner ? A.darkoak : win ? A.glass : (y === 6 ? A.darkoak : A.planks));
+        }
+      }
+      put(0, 4, 0, A.glowstone); put(0, 8, 0, A.glowstone);
+      // Overhanging dark oak gabled roof
+      for (let r = 0; r <= 4; r++) {
+        for (let a = -5 + r; a <= 5 - r; a++) for (let b = -5 + r; b <= 5 - r; b++) {
+          put(a, 12 + r, b, r === 0 ? A.cobble : A.darkoak);
+        }
+      }
       break;
     }
   }
