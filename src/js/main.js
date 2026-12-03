@@ -1969,8 +1969,12 @@ async function startRace() {
   audio.setEra(sel.era, PHYS[sel.era]);
   placeCarAt(world.track.N - 30);
   lap.n = 0; lap.armed = false; lap.prevS = null; lap.last = null; lap.valid = true; lap.splits = []; lap.bestSplits = store.get('splits.' + bestKey(), null);
+  lap.lastSec = [null, null, null];
+  resetLapSectors();
   ghostSys.load(sel.biome);
   ghostSys.resetRec();
+  sectorPopT = 0;
+  $('sectorPop')?.classList.add('hidden');
   raceTime = 0; lap.start = 0;
   if (vfx) vfx.clear(); else skid.clear();
   camState.init = false;
@@ -2019,6 +2023,7 @@ function backToTitle() {
   $('options').classList.remove('ingame');
   $('pause').classList.add('hidden');
   $('lights').classList.add('hidden');
+  $('sectorPop')?.classList.add('hidden');
   ghostSys.hide();
   placeCarAt(world.track.N - 30);
   showScreen('title');
@@ -2326,12 +2331,23 @@ function simulate(dt) {
     lap.curS = s; world.track.hint = s;   // figure-8 tracks: keep following the pass the car is on
     if (lap.prevS != null) {
       const ds = s - lap.prevS;
+      const s1End = Math.floor(N / 3), s2End = Math.floor((2 * N) / 3);
       if (ds < -N / 2) {
         if (lap.n > 0 && lap.armed) completeLap();
         lap.n++; lap.start = raceTime; lap.armed = false; lap.valid = true; lap.splits = []; lap.off = 0;
+        resetLapSectors();
         ghostSys.resetRec();
         ghostSys.sampleRec(0, car.root.position.x, carY, car.root.position.z, veh.yaw, -gTilt.p, gTilt.r, true);
-      } else if (ds > N / 2) lap.armed = false;
+      } else if (ds > N / 2) {
+        lap.armed = false;
+      } else if (lap.n > 0 && ds >= 0) {
+        const lapT = raceTime - lap.start;
+        if (!lap.secDone[0] && lap.prevS < s1End && s >= s1End) {
+          recordSector(0, lapT);
+        } else if (lap.secDone[0] && !lap.secDone[1] && lap.prevS < s2End && s >= s2End) {
+          recordSector(1, lapT - lap.curSec[0]);
+        }
+      }
       if (s > N * 0.45 && s < N * 0.55) lap.armed = true;
       const k = Math.floor(s / 10);
       if (lap.n && lap.splits[k] == null) lap.splits[k] = raceTime - lap.start;
@@ -2546,17 +2562,29 @@ function syncCarTransform(dt) {
 function completeLap() {
   const t = raceTime - lap.start;
   lap.last = t;
+  if (lap.secDone[0] && lap.secDone[1]) {
+    recordSector(2, t - lap.curSec[0] - lap.curSec[1]);
+  }
+  const lapSecs = lap.curSec.map((v) => (v != null ? +v.toFixed(3) : null));
+  lap.lastSec = lapSecs.slice();
   const key = bestKey(), prev = bestTimes[key];
   const prevTrackBest = getTrackBest(sel.biome).time;
   if (lap.valid && (prev == null || t < prev)) {
     bestTimes[key] = t; store.set('best', bestTimes);
     lap.bestSplits = lap.splits.slice(); store.set('splits.' + key, lap.bestSplits);
+    const secEntry = bestSectors[key] || { best: [null, null, null], pb: [null, null, null] };
+    secEntry.pb = lapSecs;
+    for (let i = 0; i < 3; i++) {
+      if (lapSecs[i] != null && (secEntry.best[i] == null || lapSecs[i] < secEntry.best[i])) secEntry.best[i] = lapSecs[i];
+    }
+    bestSectors[key] = secEntry;
+    store.set('sectors', bestSectors);
     if (prevTrackBest == null || t <= prevTrackBest) {
       ghostSys.sampleRec(t, car.root.position.x, carY, car.root.position.z, veh.yaw, -gTilt.p, gTilt.r, true);
-      ghostSys.saveRec(sel.biome, sel.era, t, [null, null, null]);
+      ghostSys.saveRec(sel.biome, sel.era, t, lapSecs);
     }
     toast('Advancement Made!', 'Purple Lap  ' + fmt(t), A.glowstone);
-    flash('Lap ' + fmt(t), 2, '#c37bff');
+    flash('NEW PB  ' + fmt(t), 2.2, '#d46eff');
   } else flash((lap.valid ? 'Lap ' : 'Invalid lap ') + fmt(t), 2, lap.valid ? '#fff' : '#ff6b6b');
 }
 // invisible walls along the outer edge of the verge
