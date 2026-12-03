@@ -229,16 +229,24 @@ export function racingLineMesh(rl, ph, fogPatch) {
       const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
     }
     const y = Y[i] + 0.06;
-    pos.set([X[i] - tz * W, y, Z[i] + tx * W, X[i] + tz * W, y, Z[i] - tx * W], i * 6);
+    const p = i * 6;
+    pos[p] = X[i] - tz * W; pos[p + 1] = y; pos[p + 2] = Z[i] + tx * W;
+    pos[p + 3] = X[i] + tz * W; pos[p + 4] = y; pos[p + 5] = Z[i] - tx * W;
     const c = cols[ph[i]];
-    col.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6);
+    col[p] = c.r; col[p + 1] = c.g; col[p + 2] = c.b;
+    col[p + 3] = c.r; col[p + 4] = c.g; col[p + 5] = c.b;
     // dashed like an F1 game line: 4 m on, 1 m gap
-    if (i % 5 !== 4) { const i1 = (i + 1) % N; idx.push(i * 2, i1 * 2, i * 2 + 1, i * 2 + 1, i1 * 2, i1 * 2 + 1); }
+    if (i % 5 !== 4) {
+      const i1 = i + 1 < N ? i + 1 : 0;
+      const v0 = i * 2, v1 = i1 * 2;
+      idx[ip++] = v0; idx[ip++] = v1; idx[ip++] = v0 + 1;
+      idx[ip++] = v0 + 1; idx[ip++] = v1; idx[ip++] = v1 + 1;
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.setIndex(idx);
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingSphere();
   const m = fogPatch(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.82, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, side: THREE.DoubleSide, toneMapped: false }));
   const mesh = new THREE.Mesh(g, m);
