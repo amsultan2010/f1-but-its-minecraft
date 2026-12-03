@@ -2248,17 +2248,68 @@ export class World {
 
 // ---------------------------------------------------------------- geometry builder (typed-array, zero-GC hot path)
 export class GeoBuilder {
-  constructor() { this.p = []; this.nm = []; this.uv = []; this.tl = []; this.c = []; this.ix = []; this.count = 0; }
+  constructor(initVerts = 2048, coolAO = true) {
+    this._cap = initVerts;
+    this.p = new Float32Array(initVerts * 3);
+    this.nm = new Int8Array(initVerts * 3);
+    this.uv = new Float32Array(initVerts * 2);
+    this.tl = new Uint8Array(initVerts);
+    this.c = new Uint8Array(initVerts * 3);
+    this.ix = new Uint32Array((initVerts >> 2) * 6);
+    this.vCount = 0;
+    this.iCount = 0;
+    this.count = 0;
+    this.mnx = 1e9; this.mny = 1e9; this.mnz = 1e9;
+    this.mxx = -1e9; this.mxy = -1e9; this.mxz = -1e9;
+    this.coolAO = coolAO;
+  }
+  _grow(needV, needI) {
+    if (needV > this._cap) {
+      let cap = this._cap;
+      while (cap < needV) cap <<= 1;
+      const p = new Float32Array(cap * 3); p.set(this.p); this.p = p;
+      const nm = new Int8Array(cap * 3); nm.set(this.nm); this.nm = nm;
+      const uv = new Float32Array(cap * 2); uv.set(this.uv); this.uv = uv;
+      const tl = new Uint8Array(cap); tl.set(this.tl); this.tl = tl;
+      const c = new Uint8Array(cap * 3); c.set(this.c); this.c = c;
+      this._cap = cap;
+    }
+    if (needI > this.ix.length) {
+      let icap = this.ix.length || 3072;
+      while (icap < needI) icap <<= 1;
+      const ix = new Uint32Array(icap); ix.set(this.ix); this.ix = ix;
+    }
+  }
   _v(x, y, z, nx, ny, nz, u, v, t, a) {
-    this.p.push(x, y, z); this.nm.push(nx, ny, nz); this.uv.push(u, v); this.tl.push(t); this.c.push(a, a, a);
+    const vi = this.vCount++;
+    const v3 = vi * 3, v2 = vi * 2;
+    this.p[v3] = x; this.p[v3 + 1] = y; this.p[v3 + 2] = z;
+    this.nm[v3] = Math.round(nx * 127); this.nm[v3 + 1] = Math.round(ny * 127); this.nm[v3 + 2] = Math.round(nz * 127);
+    this.uv[v2] = u; this.uv[v2 + 1] = v;
+    this.tl[vi] = t;
+    const ac = a > 1 ? 1 : a < 0 ? 0 : a;
+    if (this.coolAO && ac < 0.88) {
+      const sh = (0.88 - ac) * 0.14;
+      this.c[v3] = (ac * (1 - sh) * 255 + 0.5) | 0;
+      this.c[v3 + 1] = (ac * (1 - sh * 0.4) * 255 + 0.5) | 0;
+      this.c[v3 + 2] = (Math.min(1, ac * (1 + sh * 0.5)) * 255 + 0.5) | 0;
+    } else {
+      const b = (ac * 255 + 0.5) | 0;
+      this.c[v3] = b; this.c[v3 + 1] = b; this.c[v3 + 2] = b;
+    }
+    if (x < this.mnx) this.mnx = x; if (x > this.mxx) this.mxx = x;
+    if (y < this.mny) this.mny = y; if (y > this.mxy) this.mxy = y;
+    if (z < this.mnz) this.mnz = z; if (z > this.mxz) this.mxz = z;
   }
   _q(flip) {
-    const s = this.count * 4;
-    if (flip) this.ix.push(s + 1, s + 2, s + 3, s + 1, s + 3, s);
-    else this.ix.push(s, s + 1, s + 2, s, s + 2, s + 3);
+    const s = this.count * 4, k = this.iCount, ix = this.ix;
+    if (flip) { ix[k] = s + 1; ix[k + 1] = s + 2; ix[k + 2] = s + 3; ix[k + 3] = s + 1; ix[k + 4] = s + 3; ix[k + 5] = s; }
+    else { ix[k] = s; ix[k + 1] = s + 1; ix[k + 2] = s + 2; ix[k + 3] = s; ix[k + 4] = s + 2; ix[k + 5] = s + 3; }
+    this.iCount = k + 6;
     this.count++;
   }
   top(x0, z0, x1, z1, y, t, a00, a10, a11, a01, wx, wz) {
+    if (this.vCount + 4 > this._cap || this.iCount + 6 > this.ix.length) this._grow(this.vCount + 4, this.iCount + 6);
     const du = x1 - x0, dv = z1 - z0;
     this._v(x0, y, z0, 0, 1, 0, wx, wz, t, a00);
     this._v(x0, y, z1, 0, 1, 0, wx, wz + dv, t, a01);
@@ -2267,6 +2318,7 @@ export class GeoBuilder {
     this._q(a00 + a11 < a01 + a10);
   }
   flat(x0, z0, x1, z1, y) {
+    if (this.vCount + 4 > this._cap || this.iCount + 6 > this.ix.length) this._grow(this.vCount + 4, this.iCount + 6);
     this._v(x0, y, z0, 0, 1, 0, 0, 0, 0, 1); this._v(x0, y, z1, 0, 1, 0, 0, 0, 0, 1);
     this._v(x1, y, z1, 0, 1, 0, 0, 0, 0, 1); this._v(x1, y, z0, 0, 1, 0, 0, 0, 0, 1);
     this._q(false);
