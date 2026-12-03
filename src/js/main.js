@@ -7,7 +7,6 @@ import { ERAS, ERA_ORDER, PHYS, BIOMES, BIOME_ORDER, TRACK_WIDTH, SPLASHES } fro
 import { World, makeBlockTexture, makeBlockMaterial, makePbrTexture, makePbrBlockMaterial, makeWaterMaterial, sharedUniforms } from './world.js';
 import * as car2 from './car2.js';
 const { buildCar, carLightU } = car2;
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Vehicle } from './physics.js';
 import { Audio } from './audio.js';
 import { TilePool } from './tilepool.js';
@@ -66,10 +65,13 @@ function applyPreset(idx) {
   store.set('q4', q); store.set('shadows', settings.shadows); store.set('clouds', settings.clouds);
   store.set('particles', settings.particles); store.set('dist', settings.dist); store.set('resScale', settings.resScale);
 }
+let adaptiveDpr = 1.0;
 function getEffectiveDPR() {
   const Q = QUALITY[settings.q];
-  if (settings.resScale === 3) return Math.min(DPR, isTouch ? 2 : 2);
-  return Math.max(0.5, Math.min(Q.pr, 2) * RES_SCALES[settings.resScale]);
+  const base = settings.resScale === 3
+    ? Math.min(DPR, isTouch ? 2 : 2)
+    : Math.max(0.5, Math.min(Q.pr, 2) * RES_SCALES[settings.resScale]);
+  return Math.max(0.5, base * adaptiveDpr);
 }
 function getRenderRange() { return DIST_RANGES[settings.dist] || QUALITY[settings.q].range; }
 
@@ -80,6 +82,18 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Detect slow/software WebGL renderers (e.g. SwiftShader/llvmpipe) so initial startup is snappy
+const isSlowGpu = (() => {
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : String(gl.getParameter(gl.RENDERER) || '');
+    return /swiftshader|llvmpipe|software|microsoft basic|subzero/i.test(name);
+  } catch { return false; }
+})();
+if (isSlowGpu && store.get('q4', null) === null) {
+  settings.q = 1; settings.shadows = 1; settings.dist = 0; settings.resScale = 1;
+}
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 3000);
 const post = new Post(renderer, scene, camera);
@@ -118,10 +132,18 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 3);
 sun.castShadow = true;
 const SCAM = sun.shadow.camera; SCAM.left = -52; SCAM.right = 52; SCAM.top = 52; SCAM.bottom = -52; SCAM.near = 25; SCAM.far = 480;
-sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.04;
+sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.035;
 scene.add(sun, sun.target);
 const sky = makeShaderSky();
 scene.add(sky);
+const sunShafts = typeof fx.createSunShafts === 'function' ? fx.createSunShafts() : null;
+if (sunShafts) scene.add(sunShafts.mesh);
+
+// Dynamic car lighting for Deep Dark / cave / night circuits (headlamp beam + cyan sculk / brake tail bounce)
+const carHeadLight = new THREE.PointLight(0xfff4de, 0, 34, 1.5);
+const carTailLight = new THREE.PointLight(0xff2414, 0, 12, 1.8);
+const carSculkLight = new THREE.PointLight(0x16e8e0, 0, 18, 1.6);
+scene.add(carHeadLight, carTailLight, carSculkLight);
 
 function makeShaderSky() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1500, 40, 20), new THREE.ShaderMaterial({
@@ -159,14 +181,21 @@ function makeShaderSky() {
             c += mix(vec3(0.75, 0.82, 0.95) * 0.9, vec3(1.0, 0.98, 0.92) * 1.8, moonCore) * moonRim;
           }
         }
-        // Subtle blocky pixel stars & nether glow when night > 0.5
+        // Subtle blocky pixel stars & nether/deepdark glow when night > 0.5
         if (night > 0.5) {
-          c += vec3(0.52, 0.09, 0.02) * exp(-abs(y) * 4.2) * 0.62;
-          if (y > 0.08) {
-            vec2 sg = floor(d.xz / (y + 0.12) * 34.0);
-            float st = step(0.993, h21(sg));
-            float tw = 0.65 + 0.35 * sin(time * 2.4 + h21(sg + 7.1) * 6.283);
-            c += vec3(1.0, 0.94, 0.85) * st * tw * smoothstep(0.08, 0.25, y) * 0.9;
+          if (night > 1.5) {
+            // Deep Dark cavern dome: moody obsidian-teal gradient + glowing sculk mist veins
+            c = mix(vec3(0.012, 0.024, 0.036), vec3(0.02, 0.07, 0.09), exp(-abs(y) * 3.8));
+            float vein = smoothstep(0.62, 0.92, sin(d.x * 11.0 + time * 0.15) * cos(d.z * 11.0 - time * 0.12));
+            c += vec3(0.03, 0.28, 0.30) * vein * smoothstep(0.05, 0.6, abs(y)) * 0.45;
+          } else {
+            c += vec3(0.52, 0.09, 0.02) * exp(-abs(y) * 4.2) * 0.62;
+            if (y > 0.08) {
+              vec2 sg = floor(d.xz / (y + 0.12) * 34.0);
+              float st = step(0.993, h21(sg));
+              float tw = 0.65 + 0.35 * sin(time * 2.4 + h21(sg + 7.1) * 6.283);
+              c += vec3(1.0, 0.94, 0.85) * st * tw * smoothstep(0.08, 0.25, y) * 0.9;
+            }
           }
         }
         gl_FragColor = vec4(c, 1.0);
@@ -293,28 +322,47 @@ const sunDir = new THREE.Vector3();
 const sunCol = new THREE.Color();
 let curBiome = null;
 
+const isDeepDark = (B) => !!(B && (B.style === 'deepdark' || B.key === 'jeddah' || B.cave));
+
 function applyBiomeLook(B) {
   curBiome = B;
-  const el = THREE.MathUtils.degToRad(B.sunElev), az = THREE.MathUtils.degToRad(B.sunAz);
+  const deepDark = isDeepDark(B);
+  const el = THREE.MathUtils.degToRad(B.sunElev ?? (deepDark ? 36 : 32));
+  const az = THREE.MathUtils.degToRad(B.sunAz ?? 200);
   sunDir.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
-  sunCol.setHex(B.sunColor);
-  skyU.zen.value.setHex(B.zenith); skyU.hor.value.setHex(B.horizon); skyU.sunDir.value.copy(sunDir);
-  skyU.sunCol.value.copy(sunCol); skyU.cover.value = B.clouds; skyU.night.value = B.night ? 1 : 0;
-  scene.fog.color.setHex(B.fogColor ?? B.horizon);
+  sunCol.setHex(deepDark ? (B.sunColor ?? 0x32d6dc) : B.sunColor);
+  skyU.zen.value.setHex(deepDark ? (B.zenith ?? 0x050b12) : B.zenith);
+  skyU.hor.value.setHex(deepDark ? (B.horizon ?? 0x0a1c24) : B.horizon);
+  skyU.sunDir.value.copy(sunDir);
+  skyU.sunCol.value.copy(sunCol);
+  skyU.cover.value = deepDark ? 0 : B.clouds;
+  skyU.night.value = deepDark ? 2 : (B.night ? 1 : 0);
+  scene.fog.color.setHex(deepDark ? (B.fogColor ?? 0x07151c) : (B.fogColor ?? B.horizon));
   seaTop.visible = !!B.underwater; seaTop.position.y = B.water; seaTop.material.uniforms.fogC.value.copy(scene.fog.color); seaTop.material.uniforms.dens.value = B.fogDensity;
-  fogU.uCaus.value = B.underwater ? 0.42 : 0; fogU.uCausTop.value = B.water; post.noFlare = !!B.underwater;
-  fogU.uFogSun.value.copy(sunDir); fogU.uFogSunCol.value.copy(sunCol).multiplyScalar(B.night ? 0 : 0.68); fogU.uFogBase.value = B.base;
-  hemi.color.setHex(B.hemi[0]); hemi.groundColor.setHex(B.hemi[1]);
+  fogU.uCaus.value = B.underwater ? 0.42 : 0; fogU.uCausTop.value = B.water;
+  post.noFlare = !!(B.underwater || deepDark || B.night);
+  post.setBiomeMood?.(deepDark ? 'deepdark' : (B.style || B.key));
+  fogU.uFogSun.value.copy(sunDir);
+  fogU.uFogSunCol.value.copy(sunCol).multiplyScalar(deepDark ? 0.35 : (B.night ? 0 : 0.72));
+  fogU.uFogBase.value = B.base;
+  if (deepDark) {
+    hemi.color.setHex(B.hemi?.[0] ?? 0x1b7c8a);
+    hemi.groundColor.setHex(B.hemi?.[1] ?? 0x07131a);
+  } else {
+    hemi.color.setHex(B.hemi[0]); hemi.groundColor.setHex(B.hemi[1]);
+  }
   sun.color.copy(sunCol);
   applyFogDensity();
   applyLightLevels();
   buildSkyEnv();
-  cloudLayer.configure(B, settings.clouds);
-  audio.setBiome?.(B.style || B.key);
+  cloudLayer.configure(B, settings.clouds && !deepDark);
+  audio.setBiome?.(B);
   if (mats) {
     const w = mats.water.uniforms;
-    w.zen.value.setHex(B.zenith); w.hor.value.setHex(B.horizon); w.sunDir.value.copy(sunDir); w.sunCol.value.copy(sunCol);
-    w.deep.value.setHex({ jungle: 0x0f3b2c, desert: 0x0e5a5a, shore: 0x08788c, plains: 0x2a4a44, darkforest: 0x1f3a30, cherry: 0x2a5a6a, peaks: 0x14506e, badlands: 0x3a5a5a, meadow: 0x1e4a5a }[B.style || B.key] ?? 0x0b3550); w.cover.value = B.clouds;
+    w.zen.value.setHex(deepDark ? 0x050e16 : B.zenith); w.hor.value.setHex(deepDark ? 0x0b222c : B.horizon);
+    w.sunDir.value.copy(sunDir); w.sunCol.value.copy(sunCol);
+    w.deep.value.setHex({ jungle: 0x0f3b2c, desert: 0x0e5a5a, shore: 0x08788c, plains: 0x2a4a44, darkforest: 0x1f3a30, cherry: 0x2a5a6a, peaks: 0x14506e, badlands: 0x3a5a5a, meadow: 0x1e4a5a, deepdark: 0x041e28 }[B.style || B.key] ?? 0x0b3550);
+    w.cover.value = deepDark ? 0 : B.clouds;
   }
 }
 function applyFogDensity() {
@@ -324,48 +372,65 @@ function applyFogDensity() {
   scene.fog.density = curBiome.fogDensity * pbrMul * clamp(distScale, 0.72, 1.35);
 }
 
-// studio + subtle biome-tinted reflections so the F1 car paint pops in every biome
-let studioEnv = null;
-const tmpCarCol = new THREE.Color();
-function carStudio() {
-  const B = curBiome; if (!B) return;
-  const k = 1 / (B.exposure * (QUALITY[settings.q].pbr ? 1.0 : 0.96));
-  tmpCarCol.setHex(B.sunColor);
-  const wr = lerp(1.0, tmpCarCol.r, 0.22), wg = lerp(1.0, tmpCarCol.g, 0.22), wb = lerp(1.0, tmpCarCol.b, 0.22);
-  carLightU.uCarSun.value.setRGB(5.35 * k * wr, 5.15 * k * wg, 4.95 * k * wb);
-  tmpCarCol.setHex(B.hemi[0]);
-  carLightU.uCarSky.value.setRGB(0.68 * k * lerp(1, tmpCarCol.r, 0.25), 0.7 * k * lerp(1, tmpCarCol.g, 0.25), 0.74 * k * lerp(1, tmpCarCol.b, 0.25));
-  carLightU.uCarGround.value.setRGB(0.18 * k, 0.18 * k, 0.18 * k);
-  if (car) car.setEnvIntensity(0.78 * k);
+// Biome-matched car lighting & PMREM reflections so the F1 car sits naturally in world light, shadows, and caves
+let carShadeMul = 1.0;
+function carBaseEnvIntensity(B) {
+  if (!B) return 0.58;
+  if (isDeepDark(B)) return 0.22;
+  if (B.night || B.style === 'nether') return 0.34;
+  if (B.underwater || B.style === 'ocean') return 0.46;
+  const st = B.style || B.key;
+  if (st === 'darkforest' || st === 'taiga' || st === 'jungle') return 0.54;
+  if (st === 'shore' || st === 'arctic' || st === 'peaks') return 0.68;
+  return 0.62;
 }
-function getStudioEnv() {
-  if (!studioEnv) studioEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  return studioEnv;
+function carStudio(shadeMul = carShadeMul) {
+  const B = curBiome; if (!B) return;
+  const deepDark = isDeepDark(B);
+  const sunScale = (deepDark ? 0.55 : (B.night ? 0.65 : 1.0)) * shadeMul;
+  carLightU.uCarSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunScale);
+  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.45 + 0.55 * shadeMul));
+  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.75);
+  car?.setEnvIntensity?.(carBaseEnvIntensity(B) * shadeMul);
+}
+function getBiomeEnv() {
+  if (!skyEnv) buildSkyEnv();
+  return skyEnv ? skyEnv.texture : null;
 }
 function applyLightLevels() {
   const B = curBiome; if (!B) return;
   const pbr = QUALITY[settings.q].pbr;
   const st = B.style || B.key;
+  const deepDark = isDeepDark(B);
   // Lift daytime hemisphere shadow fill so shadowed F1 asphalt keeps visible grain & white lines
-  const shadowBoost = !B.night && (st === 'cherry' || st === 'darkforest' || st === 'taiga' || st === 'jungle') ? 1.24 : 1.08;
-  hemi.intensity = B.hemi[2] * (B.night ? (pbr ? 0.65 : 0.88) : (pbr ? 0.96 : 1.08) * shadowBoost);
-  sun.intensity = B.sun * (pbr ? 1.12 : 1.06);
-  renderer.toneMappingExposure = B.exposure * (pbr ? 1.0 : 0.96);
-  if (matsP) for (const k of ['solid', 'plant', 'lava']) matsP[k].envMapIntensity = (B.night ? 0.8 : 1) * (QUALITY[settings.q].fx?.env ?? 0.55);
+  const shadowBoost = !B.night && !deepDark && (st === 'cherry' || st === 'darkforest' || st === 'taiga' || st === 'jungle') ? 1.24 : 1.08;
+  hemi.intensity = deepDark
+    ? (B.hemi?.[2] ?? 0.95) * (pbr ? 1.05 : 1.2)
+    : B.hemi[2] * (B.night ? (pbr ? 0.65 : 0.88) : (pbr ? 0.96 : 1.08) * shadowBoost);
+  sun.intensity = deepDark ? (B.sun ?? 1.65) * (pbr ? 1.1 : 1.0) : B.sun * (pbr ? 1.15 : 1.08);
+  renderer.toneMappingExposure = (B.exposure || 1.0) * (deepDark ? 1.12 : (pbr ? 1.02 : 0.97));
+  if (matsP) {
+    const envBase = QUALITY[settings.q].fx?.env ?? 0.58;
+    for (const k of ['solid', 'plant', 'lava']) {
+      matsP[k].envMapIntensity = (deepDark ? 1.15 : (B.night ? 0.82 : 1.06)) * envBase;
+    }
+  }
   carStudio();
 }
-// sky -> prefiltered environment map, used for block reflections and sky light
+// sky -> prefiltered environment map matching each biome's actual palette & brightness (used for blocks & car)
 const pmrem = new THREE.PMREMGenerator(renderer);
 let skyEnv = null;
 const envScene = new THREE.Scene(); envScene.add(makeShaderSky());
 function buildSkyEnv() {
-  if (!matsP) return;
   const saved = skyU.camPos.value.clone(); skyU.camPos.value.set(0, 0, 0);
-  const rt = pmrem.fromScene(envScene, 0.035, 0.1, 2000);
+  const rt = pmrem.fromScene(envScene, 0.04, 0.1, 2000);
   skyU.camPos.value.copy(saved);
   if (skyEnv) skyEnv.dispose();
   skyEnv = rt;
-  for (const k of ['solid', 'plant', 'lava']) { matsP[k].envMap = rt.texture; matsP[k].needsUpdate = true; }
+  if (matsP) {
+    for (const k of ['solid', 'plant', 'lava']) { matsP[k].envMap = rt.texture; matsP[k].needsUpdate = true; }
+  }
+  if (car) { car.setEnv?.(rt.texture); carStudio(); }
 }
 function swapBlockMats() {
   if (!mats) return;
@@ -447,8 +512,17 @@ async function ensureMats() {
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const gltfCache = new Map();
+const loadedCarFiles = new Set();
+function isCarCached(file) {
+  if (typeof car2.isCarCached === 'function') return !!car2.isCarCached(file);
+  return loadedCarFiles.has(file) || gltfCache.has(file);
+}
 async function loadGLTF(file) {
-  if (typeof car2.loadCarGLTF === 'function') return car2.loadCarGLTF(file);
+  if (typeof car2.loadCarGLTF === 'function') {
+    const g = await car2.loadCarGLTF(file);
+    loadedCarFiles.add(file);
+    return g;
+  }
   if (gltfCache.has(file)) return gltfCache.get(file);
   try { await MeshoptDecoder.ready; } catch { /* ignore */ }
   const tryLoad = async (url) => {
@@ -466,7 +540,29 @@ async function loadGLTF(file) {
   };
   const g = await tryLoad(file);
   gltfCache.set(file, g);
+  loadedCarFiles.add(file);
   return g;
+}
+let prefetchedCars = false;
+function prefetchMenuCars() {
+  if (prefetchedCars) return;
+  prefetchedCars = true;
+  // Prioritize current era first, then remaining eras
+  const orderedEras = [sel.era, ...ERA_ORDER.filter((e) => e !== sel.era)];
+  const urls = [];
+  for (const e of orderedEras) {
+    for (const tm of ERAS[e].teams) {
+      const f = 'm_' + tm.model + '.glb';
+      if (!urls.includes(f)) urls.push(f);
+    }
+  }
+  if (typeof car2.prefetchCars === 'function') {
+    car2.prefetchCars(urls);
+  } else if (typeof car2.prefetchCar === 'function') {
+    urls.forEach((u, i) => setTimeout(() => car2.prefetchCar(u), 250 + i * 280));
+  } else if (typeof car2.preloadCar === 'function') {
+    urls.forEach((u, i) => setTimeout(() => car2.preloadCar(u), 350 + i * 360));
+  }
 }
 
 // ---------------------------------------------------------------- state
@@ -479,18 +575,30 @@ let car = null, carFile = null, world = null, worldKey = null, veh = null;
 const audio = new Audio();
 
 const teamOf = () => ERAS[sel.era].teams[clamp(sel.team, 0, ERAS[sel.era].teams.length - 1)];
+let carLoadSeq = 0;
 async function ensureCar() {
   const file = 'm_' + teamOf().model + '.glb';
   if (carFile !== file) {
-    const g = await loadGLTF(file);
-    if ('m_' + teamOf().model + '.glb' !== file) return;
-    if (car) { scene.remove(car.root); car.dispose(); }
-    car = buildCar(g); carFile = file;
-    scene.add(car.root);
-    car.setEnv(getStudioEnv()); carStudio();
-    veh = null;
+    const seq = ++carLoadSeq;
+    const shimmer = $('carShimmer');
+    const cached = isCarCached(file);
+    if (shimmer && !cached && screen !== 'loading') {
+      shimmer.textContent = 'Loading ' + teamOf().name + '…';
+      shimmer.classList.remove('hidden');
+    }
+    try {
+      const g = await loadGLTF(file);
+      if (seq !== carLoadSeq || 'm_' + teamOf().model + '.glb' !== file) return;
+      if (car) { scene.remove(car.root); car.dispose(); }
+      car = buildCar(g); carFile = file;
+      scene.add(car.root);
+      car.setEnv?.(getBiomeEnv()); carStudio();
+      veh = null;
+    } finally {
+      if (shimmer && seq === carLoadSeq) shimmer.classList.add('hidden');
+    }
   }
-  car.setLivery(teamOf());
+  if (car) car.setLivery(teamOf());
 }
 
 async function ensureWorld() {
@@ -597,16 +705,64 @@ function showScreen(name) {
   document.documentElement.classList.toggle('racing', racing);
   $('tDrs').classList.add('hidden');
   window.__orient?.();
-  if (name === 'title') { $('splash').textContent = SPLASHES[Math.floor(Math.random() * SPLASHES.length)]; updateTitleSel(); }
+  if (name === 'title') { $('splash').textContent = SPLASHES[Math.floor(Math.random() * SPLASHES.length)]; updateTitleSel(); prefetchMenuCars(); }
   if (name === 'tracks') renderTracks();
-  if (name === 'garage') renderGarage();
+  if (name === 'garage') { renderGarage(); prefetchMenuCars(); }
   if (name === 'options') renderOptions();
-  menuT = 0;
+  if (name !== 'title') menuT = 0;
 }
 function updateTitleSel() {
-  const t = teamOf();
+  const t = teamOf(), B = BIOMES[sel.biome];
   $('selSw').style.background = `linear-gradient(135deg, ${t.base} 60%, ${t.accent} 60%)`;
-  $('selTxt').textContent = `${sel.era} ${t.name} · ${BIOMES[sel.biome].circuit} - ${BIOMES[sel.biome].name}`;
+  $('selTxt').textContent = `${sel.era} ${t.name} #${t.num} · ${B.circuit} (${B.name})`;
+  const qtBiome = $('qtBiome');
+  if (qtBiome) {
+    qtBiome.textContent = B.name;
+    $('qtName').textContent = B.circuit;
+    $('qtDist').textContent = (TRACKS[sel.biome].length * 8 / 1000).toFixed(1) + ' km';
+    $('qtCarLbl').textContent = `${t.name} #${t.num}`;
+    const erasEl = $('qtEras');
+    erasEl.innerHTML = '';
+    for (const e of ERA_ORDER) {
+      const b = document.createElement('button');
+      b.className = 'qera' + (sel.era === e ? ' sel' : '');
+      b.textContent = e;
+      b.onclick = async () => {
+        if (sel.era === e) return;
+        sel.era = e; sel.team = 0; store.set('era', e); store.set('team', 0);
+        updateTitleSel();
+        await ensureCar();
+        if (world && car) placeCarAt(world.track.N - 30);
+      };
+      erasEl.appendChild(b);
+    }
+    const carsEl = $('qtCars');
+    carsEl.innerHTML = '';
+    ERAS[sel.era].teams.forEach((tm, idx) => {
+      const b = document.createElement('button');
+      b.className = 'qcar' + (sel.team === idx ? ' sel' : '');
+      b.style.background = `linear-gradient(135deg, ${tm.base} 62%, ${tm.accent} 62%)`;
+      b.title = `${sel.era} ${tm.name} #${tm.num}`;
+      const n = document.createElement('span'); n.className = 'qnum'; n.textContent = tm.num;
+      b.appendChild(n);
+      b.onclick = async () => {
+        if (sel.team === idx) return;
+        sel.team = idx; store.set('team', idx);
+        updateTitleSel();
+        await ensureCar();
+        if (world && car) placeCarAt(world.track.N - 30);
+      };
+      carsEl.appendChild(b);
+    });
+  }
+}
+function stepBiome(dir) {
+  const idx = BIOME_ORDER.indexOf(sel.biome);
+  const next = BIOME_ORDER[(idx + dir + BIOME_ORDER.length) % BIOME_ORDER.length];
+  if (next === sel.biome) return;
+  sel.biome = next; store.set('biome', next);
+  updateTitleSel();
+  switchWorld();
 }
 const fmt = (t) => { if (t == null) return '–:––.–––'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); };
 const bestTimes = store.get('best', {});
@@ -616,11 +772,12 @@ function renderTracks() {
   for (const k of BIOME_ORDER) {
     const B = BIOMES[k];
     const r = document.createElement('button'); r.className = 'wrow' + (sel.biome === k ? ' sel' : '');
+    const bIdx = BIOME_ORDER.indexOf(k);
     let ic;
-    if (thumbsOk) {
+    if (thumbsOk && thumbsImg.width >= (bIdx + 1) * THUMB) {
       ic = document.createElement('canvas'); ic.width = ic.height = THUMB;
-      ic.getContext('2d').drawImage(thumbsImg, BIOME_ORDER.indexOf(k) * THUMB, 0, THUMB, THUMB, 0, 0, THUMB, THUMB);
-    } else ic = tileCanvas(A[B.icon], 4);
+      ic.getContext('2d').drawImage(thumbsImg, bIdx * THUMB, 0, THUMB, THUMB, 0, 0, THUMB, THUMB);
+    } else ic = tileCanvas(A[B.icon] ?? A.stone, 4);
     ic.className = 'px';
     const best = Object.entries(bestTimes).filter(([key]) => key.startsWith(k + '|')).sort((a, b) => a[1] - b[1])[0];
     const tx = document.createElement('div');
@@ -765,7 +922,7 @@ function applyQuality() {
   if (probe && probe.size !== psz) { probe.rt.dispose(); probe = null; }
   if (Q.probe && !probe) { probe = new EnvProbe(renderer, psz); probe.size = psz; }
   if (!Q.probe && probe) { probe.rt.dispose(); probe = null; }
-  car?.setEnv(getStudioEnv()); carStudio();
+  car?.setEnv?.(getBiomeEnv()); carStudio();
   post.ao = Q.ao; post.fx = Q.fx;
   if (Q.fx) sharedUniforms.uBump.value = Q.fx.bump;
   swapBlockMats();
@@ -828,6 +985,9 @@ $('bTracks').onclick = () => showScreen('tracks');
 $('bGarage').onclick = () => showScreen('garage');
 $('bOptions').onclick = () => { optionsReturn = 'title'; $('options').classList.remove('ingame'); showScreen('options'); };
 $('bControls').onclick = () => showScreen('controls');
+if ($('qtPrev')) $('qtPrev').onclick = () => stepBiome(-1);
+if ($('qtNext')) $('qtNext').onclick = () => stepBiome(1);
+if ($('qtPill')) $('qtPill').onclick = () => showScreen('tracks');
 $('tRace').onclick = () => startRace();
 $('tBack').onclick = () => showScreen('title');
 $('gRace').onclick = () => startRace();
@@ -1492,6 +1652,8 @@ function simulate(dt) {
   pushAudio(I);
   for (const e of veh.events) {
     if (e === 'up' || e === 'down') {
+      if (e === 'up') camState.shiftKick = Math.min(1.0, camState.shiftKick + 0.85);
+      else camState.shiftKick = Math.max(-0.5, camState.shiftKick - 0.35);
       if (typeof audio.shift === 'function') audio.shift(e);
       else audio.click(sel.era === '2026' ? 0.12 : 0.2, sel.era === '2026' ? 2200 : 1500);
     }
@@ -1504,11 +1666,13 @@ function pushAudio(I) {
   const offroad = veh.offTrack != null ? veh.offTrack : (!sC.path && sC.d > world.hw + 1);
   const gR = veh.gear > 0 ? veh.ratios[veh.gear - 1] : veh.ratios[0];
   const onboard = settings.cam >= 2;
+  const tun = curBiome?.tunnel;
+  const inTunnel = !!(tun && lap.curS >= tun[0] && lap.curS <= tun[1]);
   audio.update({
     rpm: veh.rpm, load: clamp(I.thr * (1 - veh.tcCut) * (veh.shiftT > 0 ? 0.3 : 1), 0, 1), boost: veh.boost, lim: veh.limiter,
     gwF: Math.abs(veh.wr) / (2 * Math.PI) * gR * 28, gwA: (sel.era === '2026' ? 0.012 : 0.016) * Math.min(1, spd / 15),
     vol: 0.9, lp: onboard ? 1.0 : 0.7, speed: spd, windMul: onboard ? 1 : 0.6, slip: veh.slipRatio ?? Math.max(veh.slipF, veh.slipR),
-    onPath: sC.path !== false, offroad, kerb: veh.kerbIntensity || 0, onKerb: !!veh.onKerb,
+    onPath: sC.path !== false, offroad, kerb: veh.kerbIntensity || 0, onKerb: !!veh.onKerb, inTunnel,
   });
 }
 // points along the track ahead of the car: the next ~4 s of driving (160-360 m)
@@ -1523,6 +1687,29 @@ function aheadPts(speed) {
   }
   return aheadArr;
 }
+let synthBrakeHeat = 0, shiftFlashT = 0;
+function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
+  if (!car) return;
+  const p = car.root.position;
+  const sy = Math.sin(veh ? veh.yaw : 0), cy = Math.cos(veh ? veh.yaw : 0);
+  if (darkScene) {
+    carHeadLight.position.set(p.x + sy * 4.4, p.y + 1.15, p.z + cy * 4.4);
+    carHeadLight.intensity = deepDark ? 7.5 : 4.2;
+    carSculkLight.position.set(p.x, p.y + 1.6, p.z);
+    carSculkLight.intensity = deepDark ? 3.2 : 0;
+  } else {
+    carHeadLight.intensity = 0;
+    carSculkLight.intensity = 0;
+  }
+  const tailBoost = (brakeAmt > 0.12 ? brakeAmt * 2.2 : 0) + (darkScene ? 1.4 : (rainLight ? 0.45 : 0));
+  if (tailBoost > 0.05) {
+    carTailLight.position.set(p.x - sy * 2.5, p.y + 0.72, p.z - cy * 2.5);
+    carTailLight.intensity = tailBoost;
+  } else {
+    carTailLight.intensity = 0;
+  }
+}
+
 function syncCarTransform(dt) {
   const sy = Math.sin(veh.yaw), cy = Math.cos(veh.yaw), rx = -cy, rz = sy;
   const cg = car.halfWB - veh.a;
@@ -1552,18 +1739,78 @@ function syncCarTransform(dt) {
   car.root.rotation.set(-gTilt.p, veh.yaw, gTilt.r);
   if (dt > 0) {
     const P = veh.P;
+    const spd = Math.abs(veh.u);
     const dn = 0.5 * 1.2 * veh.u * veh.u * lerp(P.claZ, P.claX, veh.aeroMode);
     car.chassis.position.y += ((-dn / 900000) - car.chassis.position.y) * Math.min(1, dt * 10);
-    car.chassis.rotation.x += (clamp(-veh.ax * 0.0008, -0.015, 0.015) - car.chassis.rotation.x) * Math.min(1, dt * 5);
-    // body roll: an F1 car barely rolls (stiff suspension), so keep it subtle and slow
-    car.chassis.rotation.z += (clamp(-veh.ay * 0.00035, -0.007, 0.007) - car.chassis.rotation.z) * Math.min(1, dt * 3.5);
-    for (const w of car.wheels) {
-      w.spin.rotation.x += (w.front ? veh.wf : veh.wr) * dt;
-      if (w.front) w.steer.rotation.y = -veh.delta;
+    const tgtPitch = veh.pitch != null ? clamp(veh.pitch, -0.03, 0.03) : clamp(-veh.ax * 0.0008, -0.015, 0.015);
+    const tgtRoll = veh.roll != null ? clamp(veh.roll, -0.02, 0.02) : clamp(-veh.ay * 0.00035, -0.007, 0.007);
+    car.chassis.rotation.x += (tgtPitch - car.chassis.rotation.x) * Math.min(1, dt * 6);
+    car.chassis.rotation.z += (tgtRoll - car.chassis.rotation.z) * Math.min(1, dt * 4.5);
+
+    // Wheel spin & steering from physics telemetry (supports both new car2.js hooks & legacy wheels)
+    const steerAng = veh.steerAngle != null ? veh.steerAngle : veh.delta;
+    const wf = (veh.wheelOmega && typeof veh.wheelOmega === 'object') ? (veh.wheelOmega.front ?? veh.wf) : (veh.wheelOmega ?? veh.wf);
+    const wr = (veh.wheelOmega && typeof veh.wheelOmega === 'object') ? (veh.wheelOmega.rear ?? veh.wr) : (veh.wheelOmega ?? veh.wr);
+    const frontAng = (veh.wheelAngle && typeof veh.wheelAngle === 'object') ? veh.wheelAngle.front : veh.wheelAngle;
+    const rearAng = (veh.wheelAngle && typeof veh.wheelAngle === 'object') ? veh.wheelAngle.rear : veh.wheelAngle;
+
+    if (typeof car.updateWheels === 'function') {
+      car.updateWheels({ wf, wr, steer: steerAng, speed: spd, dt });
+    } else if (typeof car.setWheelSpin === 'function') {
+      car.setWheelSpin(wf, wr, steerAng, dt);
+    } else {
+      for (const w of car.wheels) {
+        if (w.front && frontAng != null) w.spin.rotation.x = frontAng;
+        else if (!w.front && rearAng != null) w.spin.rotation.x = rearAng;
+        else w.spin.rotation.x += (w.front ? wf : wr) * dt;
+        if (w.front) w.steer.rotation.y = -steerAng;
+      }
     }
+
+    // Cherry-hot glowing carbon brake discs & rear rain/tail light + exhaust glow
+    const brkAmt = veh.brake != null ? veh.brake : inp.brk;
+    const thrAmt = veh.throttle != null ? veh.throttle : inp.thr;
+    if (veh.brakeTemp != null) {
+      synthBrakeHeat = clamp(veh.brakeTemp, 0, 1);
+    } else {
+      const heatIn = brkAmt * clamp(spd / 42, 0, 1.5) * 1.45;
+      const cool = (0.28 + spd * 0.012) * synthBrakeHeat;
+      synthBrakeHeat = clamp(synthBrakeHeat + (heatIn - cool) * dt, 0, 1);
+    }
+    if (veh.justShifted) {
+      shiftFlashT = 0.14;
+      if ((veh.shiftDir ?? 1) > 0) camState.shiftKick = Math.min(1.0, camState.shiftKick + 0.75);
+    } else if (shiftFlashT > 0) {
+      shiftFlashT = Math.max(0, shiftFlashT - dt);
+    }
+    const deepDark = isDeepDark(curBiome);
+    const darkScene = deepDark || !!curBiome?.night;
+    const tun = curBiome?.tunnel;
+    const inTunnel = !!(tun && lap.curS >= tun[0] && lap.curS <= tun[1]);
+    const targetShade = inTunnel ? 0.42 : (deepDark ? 0.85 : 1.0);
+    carShadeMul += (targetShade - carShadeMul) * Math.min(1, dt * 6);
+    carStudio(carShadeMul);
+    const ersHarvest = (P.mode === 'active' || P.powerERS > 0) && brkAmt > 0.15;
+    const rainFlash = ersHarvest && ((performance.now() & 128) === 0);
+    car.setBrakeGlow?.(synthBrakeHeat, dt);
+    car.setCarLights?.({
+      braking: brkAmt > 0.1,
+      ers: ersHarvest,
+      throttle: clamp(thrAmt + (shiftFlashT > 0 ? 0.35 : 0), 0, 1),
+      night: darkScene,
+      time: performance.now() / 1000,
+    });
+    updateDynamicCarLights(darkScene, deepDark, brkAmt, rainFlash);
   } else {
+    synthBrakeHeat = 0; shiftFlashT = 0; carShadeMul = 1.0;
+    carStudio(1.0);
     car.chassis.position.y = 0; car.chassis.rotation.set(0, 0, 0);
-    for (const w of car.wheels) { w.spin.rotation.x = 0; w.steer.rotation.y = 0; }
+    if (typeof car.updateWheels === 'function') {
+      car.updateWheels({ wf: 0, wr: 0, steer: 0, speed: 0, dt: 0 });
+    } else {
+      for (const w of car.wheels) { w.spin.rotation.x = 0; w.steer.rotation.y = 0; }
+    }
+    car.setBrakeGlow?.(0);
   }
   car.root.updateMatrixWorld(true);
 }
@@ -1649,8 +1896,12 @@ function collide(ox, oz, sy, cy, rx, rz) {
   }
 }
 
-// ---------------------------------------------------------------- camera
-const camState = { init: false, pos: new THREE.Vector3(), yaw: 0, look: new THREE.Vector3(), fov: 60, acc: 0, apex: 0, shake: 0, shakeT: 0 };
+// ---------------------------------------------------------------- camera (spring-damper Chase/Far/T-Cam/Cockpit)
+const camState = {
+  init: false, pos: new THREE.Vector3(), posVel: new THREE.Vector3(),
+  yaw: 0, yawVel: 0, look: new THREE.Vector3(),
+  fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, shake: 0, shakeT: 0,
+};
 // onboard cameras from the car's own dimensions: T-cam, cockpit, nose, rear wing
 function onboardPos(c) {
   const cz = c.frontAxleZ - (sel.era === '2026' ? 1.48 : 1.32);
@@ -1658,67 +1909,114 @@ function onboardPos(c) {
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 function raceCamera(dt) {
+  const cdt = Math.min(dt, 0.05);
   const yaw = veh.yaw, spd = Math.abs(veh.u), cm = settings.cam, root = car.root;
-  look.idle = look.drag ? 0 : look.idle + dt;
-  if (look.idle > 0.25) { const k = Math.min(1, dt * 3); look.yaw -= look.yaw * k; look.pitch -= look.pitch * k; }
+  look.idle = look.drag ? 0 : look.idle + cdt;
+  if (look.idle > 0.25) { const k = Math.min(1, cdt * 3.2); look.yaw -= look.yaw * k; look.pitch -= look.pitch * k; }
 
-  // Smooth apex/steering lookahead & suspension/kerb vibration
-  const spdNorm = clamp(spd / 92, 0, 1);
-  const steerTarget = clamp(-veh.delta * 2.2, -0.45, 0.45) * clamp(spd / 22, 0, 1);
-  camState.apex = lerp(camState.apex, steerTarget, Math.min(1, dt * 6.5));
-  const kerbAmt = veh.kerbIntensity != null ? veh.kerbIntensity : ((sC.kerb || sF.kerb || (sC.path && sC.d != null && sC.d > world.hw - 1.4 && sC.d < world.hw + 1.4)) ? clamp(spd / 30, 0, 1) : 0);
+  // Smooth corner apex look-in (blends steering angle + lateral G)
+  const spdNorm = clamp(spd / 94, 0, 1);
+  const steerAng = veh.steerAngle != null ? veh.steerAngle : veh.delta;
+  const latG = veh.latG != null ? veh.latG : clamp(veh.ay / 9.81, -5, 5);
+  const steerTarget = clamp(-steerAng * 2.15 + latG * 0.045, -0.52, 0.52) * clamp(spd / 18, 0, 1);
+  camState.apex = lerp(camState.apex, steerTarget, Math.min(1, cdt * 7.2));
+
+  // Nuanced kerb rib rumble, off-track chatter & high-speed aero buffeting
+  const kerbAmt = veh.kerbIntensity != null ? veh.kerbIntensity : ((sC.kerb || sF.kerb || (sC.path && sC.d != null && sC.d > world.hw - 1.4 && sC.d < world.hw + 1.4)) ? clamp(spd / 28, 0, 1) : 0);
   const offTrack = veh.offTrack != null ? veh.offTrack : (sC.path === false);
-  const targetShake = kerbAmt * 0.62
-    + (offTrack ? 0.85 : 0) * clamp(spd / 24, 0, 1)
-    + spdNorm * spdNorm * 0.14;
-  camState.shake = lerp(camState.shake, targetShake, Math.min(1, dt * 14));
-  camState.shakeT += dt * (26 + spd * 0.55);
-  const shX = Math.sin(camState.shakeT * 1.7) * Math.cos(camState.shakeT * 0.63) * camState.shake;
-  const shY = Math.sin(camState.shakeT * 2.3 + 1.1) * camState.shake;
+  const targetShake = kerbAmt * 0.72
+    + (offTrack ? 0.92 : 0) * clamp(spd / 22, 0, 1)
+    + (veh.bottoming || 0) * 0.45
+    + spdNorm * spdNorm * 0.16;
+  camState.shake = lerp(camState.shake, targetShake, Math.min(1, cdt * 15));
+  camState.shakeT += cdt * (28 + spd * 0.62);
+  const shX = Math.sin(camState.shakeT * 1.73) * Math.cos(camState.shakeT * 0.67) * camState.shake;
+  const shY = (Math.sin(camState.shakeT * 2.35 + 1.1) * 0.7 + Math.sin(camState.shakeT * 4.9) * 0.3) * camState.shake;
 
-  // Acceleration surge for subtle FOV kick & chase pull-back
-  camState.acc = lerp(camState.acc, clamp(veh.ax, -55, 32), Math.min(1, dt * 4.5));
-  const fovKick = clamp(camState.acc * 0.065, -2.5, 3.2);
+  // Longitudinal acceleration, braking dive, lateral roll lag & crisp upshift kick
+  const longAcc = veh.longG != null ? clamp(veh.longG * 9.81, -58, 34) : clamp(veh.ax, -58, 34);
+  camState.acc = lerp(camState.acc, longAcc, Math.min(1, cdt * 5.2));
+  const brakeDiveTgt = clamp(-camState.acc / 40, -0.35, 1.0);
+  camState.dive = lerp(camState.dive, brakeDiveTgt, Math.min(1, cdt * 6.5));
+  camState.shiftKick *= Math.exp(-cdt * 11.5);
+  camState.rollLag = lerp(camState.rollLag, clamp(latG * 0.011, -0.045, 0.045), Math.min(1, cdt * 6));
+  const fovKick = clamp(camState.acc * 0.068, -2.8, 3.6) + camState.shiftKick * 1.85;
 
   if (cm <= 1) {
-    if (!camState.init) { camState.yaw = yaw; camState.init = true; camState.pos.set(0, 0, 0); }
+    if (!camState.init) {
+      camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
+      camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
+    }
+    // Spring-damper yaw follow (silky smooth oversteer/apex tracking)
     const velYaw = spd > 5 ? Math.atan2(veh.vx, veh.vz) : yaw;
-    const tgt = yaw + angDiff(yaw, velYaw) * 0.14;
-    camState.yaw += angDiff(camState.yaw, tgt) * Math.min(1, dt * 11);
-    // rigid follow with speed/accel pull-back and smooth apex lookahead
-    const d0 = (cm === 0 ? 4.9 : 8.2) + spd * 0.0085 + camState.acc * 0.011;
-    const hgt = cm === 0 ? 1.42 : 2.55;
-    const cyaw = camState.yaw + look.yaw - camState.apex * 0.14;
+    const tgtYaw = yaw + angDiff(yaw, velYaw) * 0.18;
+    const yawErr = angDiff(camState.yaw, tgtYaw);
+    const yStiff = cm === 0 ? 115 : 85, yDamp = cm === 0 ? 19.5 : 16.5;
+    camState.yawVel += (yawErr * yStiff - camState.yawVel * yDamp) * cdt;
+    camState.yaw += camState.yawVel * cdt;
+
+    // Dynamic distance, high-speed height tuck, braking dive & upshift kick
+    const d0 = (cm === 0 ? 4.85 : 8.1)
+      + spd * (cm === 0 ? 0.0082 : 0.011)
+      + camState.acc * 0.012
+      - camState.dive * (cm === 0 ? 0.34 : 0.48)
+      + camState.shiftKick * 0.24;
+    const hTuck = spdNorm * spdNorm * (cm === 0 ? 0.22 : 0.34);
+    const hgt = (cm === 0 ? 1.46 : 2.58) - hTuck - camState.dive * 0.12;
+    const cyaw = camState.yaw + look.yaw - camState.apex * 0.18;
     const d = d0 * Math.cos(look.pitch);
-    const cx = root.position.x - Math.sin(cyaw) * d, cz = root.position.z - Math.cos(cyaw) * d;
-    let cyy = root.position.y + hgt + d0 * Math.sin(look.pitch);
-    const ground = world.surface(cx, cz, sW).y;
-    const blockTop = world.obstacle(cx, cz, cyy - 0.6);
-    cyy = Math.max(cyy, ground + 0.8, blockTop != null ? blockTop + 0.6 : -1e9);
-    if (camState.pos.lengthSq() === 0 || Math.abs(camState.pos.y - cyy) > 20) camState.pos.y = cyy;
-    camState.pos.set(cx, lerp(camState.pos.y, cyy, Math.min(1, dt * 14)), cz);
-    camera.position.set(camState.pos.x + shX * 0.04, camState.pos.y + shY * 0.035, camState.pos.z);
-    const la = 4.6 * Math.max(0, Math.cos(look.yaw));
-    const lookYaw = camState.yaw + camState.apex * 0.32;
-    camState.look.set(root.position.x + Math.sin(lookYaw) * la, root.position.y + 0.88 + shY * 0.02, root.position.z + Math.cos(lookYaw) * la);
-    camera.up.set(0, 1, 0);
+    const tx = root.position.x - Math.sin(cyaw) * d;
+    const tz = root.position.z - Math.cos(cyaw) * d;
+    let ty = root.position.y + hgt + d0 * Math.sin(look.pitch);
+    const ground = world.surface(tx, tz, sW).y;
+    const blockTop = world.obstacle(tx, tz, ty - 0.6);
+    ty = Math.max(ty, ground + 0.78, blockTop != null ? blockTop + 0.55 : -1e9);
+    // Cave ceiling clearance so Jeddah Deep Dark cavern rock never clips the chase camera
+    if (typeof world.ceiling === 'function') {
+      const ceil = world.ceiling(tx, tz);
+      if (ceil != null) ty = Math.min(ty, ceil - 1.1);
+    } else if (isDeepDark(curBiome)) {
+      ty = Math.min(ty, root.position.y + 5.2);
+    }
+
+    if (camState.pos.lengthSq() === 0 || camState.pos.distanceToSquared(root.position) > 400) {
+      camState.pos.set(tx, ty, tz);
+      camState.posVel.set(0, 0, 0);
+    } else {
+      // Critically damped spring on Y, crisp responsive spring on XZ
+      const kXZ = Math.min(1, cdt * (cm === 0 ? 22 : 16));
+      camState.pos.x = lerp(camState.pos.x, tx, kXZ);
+      camState.pos.z = lerp(camState.pos.z, tz, kXZ);
+      const yErr = ty - camState.pos.y;
+      camState.posVel.y += (yErr * 120 - camState.posVel.y * 20) * cdt;
+      camState.pos.y += camState.posVel.y * cdt;
+    }
+    camera.position.set(camState.pos.x + shX * 0.042, camState.pos.y + shY * 0.036, camState.pos.z);
+    const la = (cm === 0 ? 5.2 : 6.0) * Math.max(0, Math.cos(look.yaw));
+    const lookYaw = camState.yaw + camState.apex * 0.36;
+    camState.look.set(
+      root.position.x + Math.sin(lookYaw) * la,
+      root.position.y + 0.86 - camState.dive * 0.14 + shY * 0.02,
+      root.position.z + Math.cos(lookYaw) * la,
+    );
+    camera.up.set(Math.sin(camState.rollLag), Math.cos(camState.rollLag), 0);
     camera.lookAt(camState.look);
-    const targetFov = (cm === 0 ? 57 : 55) + Math.min(18, spdNorm * spdNorm * 14 + spdNorm * 5) + fovKick;
-    camState.fov = lerp(camState.fov, targetFov, Math.min(1, dt * 4));
+    const targetFov = (cm === 0 ? 57 : 55) + Math.min(19, spdNorm * spdNorm * 15 + spdNorm * 5) + fovKick;
+    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.2));
   } else {
-    // onboard cameras: T-cam (2), Cockpit (3), Nose (4), Rear wing (5)
+    // Onboard cameras: T-cam (2), Cockpit (3), Nose (4), Rear wing (5)
     const p = onboardPos(car)[cm - 2];
-    camera.position.set(p[0], p[1], p[2]).applyMatrix4(car.chassis.matrixWorld);
-    const apexLead = (cm === 2 || cm === 3) ? camState.apex * 2.2 : 0;
-    tmpV.set(p[0] - apexLead, p[1] - 0.06, p[2] + 10).applyMatrix4(car.chassis.matrixWorld);
+    camera.position.set(p[0], p[1] - camState.dive * 0.025, p[2] + camState.dive * 0.04 - camState.shiftKick * 0.02).applyMatrix4(car.chassis.matrixWorld);
+    const apexLead = (cm === 2 || cm === 3) ? camState.apex * 2.5 : 0;
+    tmpV.set(p[0] - apexLead, p[1] - 0.06 - camState.dive * 0.18, p[2] + 10).applyMatrix4(car.chassis.matrixWorld);
     camera.up.set(0, 1, 0).applyQuaternion(car.root.quaternion);
     camera.lookAt(tmpV);
-    const vib = cm === 3 ? 0.0085 : 0.006;
-    camera.rotation.x += shY * vib;
-    camera.rotation.y += shX * vib * 0.7;
+    const vib = cm === 3 ? 0.009 : 0.0065;
+    camera.rotation.x += shY * vib + camState.shiftKick * 0.007;
+    camera.rotation.y += shX * vib * 0.72;
     const baseFov = cm === 3 ? 72 : cm === 5 ? 62 : 65;
-    const targetFov = baseFov + Math.min(12, spdNorm * 10) + fovKick * 0.7;
-    camState.fov = lerp(camState.fov, targetFov, Math.min(1, dt * 4));
+    const targetFov = baseFov + Math.min(13, spdNorm * 11) + fovKick * 0.75;
+    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.2));
     camState.init = false;
   }
   camera.fov = camState.fov; camera.updateProjectionMatrix();
@@ -1727,37 +2025,75 @@ let menuT = 0;
 function menuCamera(dt) {
   menuT += dt;
   const p = car.root.position;
+  const fx = Math.sin(veh.yaw), fz = Math.cos(veh.yaw);
   if (screen === 'garage') {
-    const fx = Math.sin(veh.yaw), fz = Math.cos(veh.yaw);
     const base = Math.atan2(sunDir.x * 0.8 + fx, sunDir.z * 0.8 + fz);
-    const a = base + Math.sin(menuT * 0.18) * 0.7, r = 6.4;
-    camera.position.set(p.x + Math.sin(a) * r, p.y + 1.6, p.z + Math.cos(a) * r);
-    camera.lookAt(p.x, p.y + 0.45, p.z);
-    camera.translateX(view.w > 760 ? -1.6 : 0);
+    const a = base + Math.sin(menuT * 0.22) * 0.72, r = 6.1;
+    camera.position.set(p.x + Math.sin(a) * r, p.y + 1.48, p.z + Math.cos(a) * r);
+    camera.lookAt(p.x, p.y + 0.48, p.z);
+    camera.translateX(view.w > 760 ? -1.55 : 0);
     camera.fov = 38;
   } else {
-    const fx = Math.sin(veh.yaw), fz = Math.cos(veh.yaw);
-    const a = Math.atan2(sunDir.x * 0.6 + fx, sunDir.z * 0.6 + fz) + Math.sin(menuT * 0.05) * 0.9, r = 9.5, h = 1.9 + Math.sin(menuT * 0.15) * 0.3;
-    const gy = world.surface(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r, sW).y;
-    camera.position.set(p.x + Math.sin(a) * r, Math.max(p.y + h, gy + 1.2), p.z + Math.cos(a) * r);
-    camera.lookAt(p.x, p.y + 3.4, p.z);
-    camera.fov = 58;
+    // Cinematic slow-orbiting low-angle car showcase inside the live biome
+    const startAngle = Math.atan2(fx, fz) + 0.58;
+    const a = startAngle + menuT * 0.16;
+    const r = 5.75 + Math.sin(menuT * 0.22) * 0.45;
+    const h = 1.18 + Math.sin(menuT * 0.31) * 0.28;
+    const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
+    const gy = world.surface(cx, cz, sW).y;
+    camera.position.set(cx, Math.max(p.y + h, gy + 0.85), cz);
+    camera.lookAt(p.x, p.y + 0.52, p.z);
+    // Offset car cleanly into the open right 70% showcase area away from the left command panel
+    camera.translateX(view.w > 760 ? -1.18 : (view.w > 520 ? -0.65 : 0));
+    camera.fov = 44;
   }
   camera.updateProjectionMatrix();
+  // Keep showcase car lights & dynamic cavern glow alive on the menu
+  const deepDark = isDeepDark(curBiome);
+  const darkScene = deepDark || !!curBiome?.night;
+  const pulse = 0.5 + 0.5 * Math.sin(menuT * 2.4);
+  car.setCarLights?.({ braking: false, ers: true, throttle: 0.08, night: darkScene, time: menuT });
+  car.setBrakeGlow?.(0);
+  updateDynamicCarLights(darkScene, deepDark, 0, pulse > 0.55);
 }
 
-// ---------------------------------------------------------------- main loop
+// ---------------------------------------------------------------- main loop & smart 60+ FPS budgeter
 let last = performance.now();
-const perf = { acc: 0, n: 0, lowered: 0 };
-function watchPerf(dt) {
-  if (window.__noPerf || screen !== 'race' || paused) { perf.acc = 0; perf.n = 0; return; }
-  perf.acc += dt; perf.n++;
-  if (perf.acc < 5) return;
+const perf = { emaMs: 16.6, acc: 0, n: 0, goodAcc: 0, lowered: 0, tileBudget: 4 };
+function watchPerf(rawDt) {
+  const ms = Math.min(rawDt * 1000, 120);
+  perf.emaMs += (ms - perf.emaMs) * 0.08;
+  // Adaptive per-frame tile upload budget: throttle uploads smoothly when frame time rises
+  const Q = QUALITY[settings.q];
+  if (perf.emaMs > 22) perf.tileBudget = 1;
+  else if (perf.emaMs > 17.5) perf.tileBudget = Math.max(1, Math.min(2, Q.budget));
+  else perf.tileBudget = Q.budget;
+
+  if (window.__noPerf || screen === 'loading' || paused) { perf.acc = 0; perf.n = 0; perf.goodAcc = 0; return; }
+  perf.acc += rawDt; perf.n++;
+  if (perf.acc < 2.5) return;
   const fps = perf.n / perf.acc;
   perf.acc = 0; perf.n = 0;
-  if (fps < 33 && settings.q > 0 && perf.lowered < 2) {
-    applyPreset(settings.q - 1); perf.lowered++; resize(); applyQuality();
-    toast('Graphics adjusted', 'Now on ' + QUALITY[settings.q].name + ' for smoother FPS', A.stone);
+
+  if (fps < 44) {
+    perf.goodAcc = 0;
+    if (adaptiveDpr > 0.72) {
+      adaptiveDpr = Math.max(0.68, +(adaptiveDpr - 0.14).toFixed(2));
+      resize();
+    } else if (fps < 34 && settings.q > 0 && perf.lowered < 2) {
+      adaptiveDpr = 1.0;
+      applyPreset(settings.q - 1); perf.lowered++; resize(); applyQuality();
+      if (screen === 'race') toast('Graphics adjusted', 'Now on ' + QUALITY[settings.q].name + ' for smoother FPS', A.stone);
+    }
+  } else if (fps > 58 && adaptiveDpr < 1.0) {
+    perf.goodAcc += 2.5;
+    if (perf.goodAcc >= 5.0) {
+      perf.goodAcc = 0;
+      adaptiveDpr = Math.min(1.0, +(adaptiveDpr + 0.1).toFixed(2));
+      resize();
+    }
+  } else {
+    perf.goodAcc = 0;
   }
 }
 const UP = new THREE.Vector3(0, 1, 0);
@@ -1814,11 +2150,11 @@ function frame(now) {
     if (!paused) simulate(dt);
     raceCamera(dt);
     if (!paused) updateHud(dt);
-    world.update(camera.position.x, camera.position.z, Q.budget, range, Q.detail, aheadPts(Math.abs(veh.u)));
+    world.update(camera.position.x, camera.position.z, perf.tileBudget, range, Q.detail, aheadPts(Math.abs(veh.u)));
     if (settings.particles) { debris.update(paused ? 0 : dt); if (!vfx) smoke.update(paused ? 0 : dt); }
   } else if (screen !== 'loading') {
     menuCamera(dt);
-    world.update(car.root.position.x, car.root.position.z, Q.budget + 2, Math.min(range, 700), Q.detail);
+    world.update(car.root.position.x, car.root.position.z, Math.min(perf.tileBudget + 1, Q.budget + 2), Math.min(range, 700), Q.detail);
   }
   if (vfx) vfx.update(paused ? 0 : dt, camera.position.x, camera.position.y, camera.position.z);
   else if (settings.particles) weather.update(dt, camera.position.x, camera.position.y, camera.position.z);
@@ -1826,6 +2162,8 @@ function frame(now) {
   const focus = car.root.position;
   fitShadow(focus);
   sky.position.copy(camera.position);
+  const deepDark = isDeepDark(curBiome);
+  if (sunShafts) sunShafts.update(camera, sunDir, sunCol, t, !curBiome?.night && !curBiome?.underwater && !deepDark);
   cloudLayer.update(t, camera.position.x, camera.position.z);
   if (seaTop.visible) { seaTop.position.x = camera.position.x; seaTop.position.z = camera.position.z; seaTop.material.uniforms.t.value = t; fogU.uCausT.value = t; }
   // the reflection probe renders one cube face every third frame (it re-draws the world)
@@ -1833,7 +2171,7 @@ function frame(now) {
   if (window.__camHook) window.__camHook(camera, car);
   // the loading screen covers the view: skip drawing so all the time goes into building terrain
   if (screen === 'loading') return;
-  post.render(sunDir, sunCol, curBiome?.night);
+  post.render(sunDir, sunCol, curBiome?.night || deepDark);
 }
 
 // ---------------------------------------------------------------- boot

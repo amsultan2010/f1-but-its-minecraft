@@ -302,7 +302,7 @@ export function makePbrTexture(img, A) {
   return tex;
 }
 
-export const sharedUniforms = { uTime: { value: 0 }, uBump: { value: 0.7 } };
+export const sharedUniforms = { uTime: { value: 0 }, uBump: { value: 0.7 }, uDeepDark: { value: 0 } };
 
 // Physically based block material (the "RTX" look): per-texel normals and roughness, GGX sun
 // highlights, sky reflections from the environment map, leaf translucency.
@@ -316,6 +316,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
     sh.uniforms.tPbr = { value: pbr };
     sh.uniforms.uTime = sharedUniforms.uTime;
     sh.uniforms.uBump = sharedUniforms.uBump;
+    sh.uniforms.uDeepDark = sharedUniforms.uDeepDark;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float tl;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying vec3 vWN;\nuniform float uTime;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTUV = uv; vTL = tl; vWN = normal;')
@@ -333,7 +334,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           }
         }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr, tPbr;\nuniform float uBump;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying vec3 vWN;')
+      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr, tPbr;\nuniform float uBump, uTime, uDeepDark;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying vec3 vWN;')
       .replace('#include <map_fragment>', `
         float L = floor(vTL + 0.5);
         vec2 tdx = dFdx(vTUV), tdy = dFdy(vTUV);
@@ -356,7 +357,14 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 2.6;
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 3.0;`)
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 3.0;
+        if (uDeepDark > 0.5) {
+          float pulse = 0.82 + 0.28 * sin(uTime * 2.2);
+          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += vec3(0.14, 0.92, 1.0) * 2.7;
+          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.78, 0.86) * pulse * 1.45;
+          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.56, 0.68) * pulse * 0.65;
+          else if (abs(L - ${A.coral_pink}.0) < 0.5 || abs(L - ${A.coral_yellow}.0) < 0.5 || abs(L - ${A.coral_purple}.0) < 0.5 || abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 1.15;
+        }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // rough blocks hardly mirror the sky (no horizon occlusion otherwise -> blue sheen on gravel)
         reflectedLight.indirectSpecular *= pow(1.0 - roughnessFactor, 1.6) * 1.5;
@@ -382,6 +390,7 @@ export function makeBlockMaterial(tex, A, opts = {}) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tArr = { value: tex };
     sh.uniforms.uTime = sharedUniforms.uTime;
+    sh.uniforms.uDeepDark = sharedUniforms.uDeepDark;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float tl;\nvarying vec2 vTUV;\nvarying float vTL;\nuniform float uTime;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTUV = uv; vTL = tl;')
@@ -399,14 +408,21 @@ export function makeBlockMaterial(tex, A, opts = {}) {
           }
         }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr;\nvarying vec2 vTUV;\nvarying float vTL;')
+      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr;\nuniform float uTime, uDeepDark;\nvarying vec2 vTUV;\nvarying float vTL;')
       .replace('#include <map_fragment>', `
         float L = floor(vTL + 0.5);
         vec4 texel = textureGrad(tArr, vec3(fract(vTUV), L), dFdx(vTUV), dFdy(vTUV));
         diffuseColor *= texel;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 2.2;
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 2.6;`);
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 2.6;
+        if (uDeepDark > 0.5) {
+          float pulse = 0.82 + 0.28 * sin(uTime * 2.2);
+          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += vec3(0.14, 0.92, 1.0) * 2.4;
+          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.78, 0.86) * pulse * 1.25;
+          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += vec3(0.04, 0.56, 0.68) * pulse * 0.55;
+          else if (abs(L - ${A.coral_pink}.0) < 0.5 || abs(L - ${A.coral_yellow}.0) < 0.5 || abs(L - ${A.coral_purple}.0) < 0.5 || abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += texel.rgb * 1.0;
+        }`);
   };
   m.customProgramCacheKey = () => 'block' + (opts.side || 0);
   return m;
@@ -479,20 +495,21 @@ export class World {
     if (biome.sea) this._coastSetup(biome);
     this.track = new Track(trackPts);
     this.under = !!biome.underwater;   // the whole circuit lies on the sea floor
+    this.isCave = !!biome.cave || this.st === 'deepdark';
     const minH = this.under ? -999 : Math.max(this.water, this.lava) + (biome.lava ? 7 : 2.5);
-    this.track.setHeights((x, z) => this.terrainRaw(x, z, 0), minH, { taiga: 0.115, arctic: 0.06, plains: 0.03, shore: 0.1, darkforest: 0.03, cherry: 0.09, peaks: 0.05, ocean: 0.06, badlands: 0.1, meadow: 0.115 }[this.st] ?? 0.1);
+    this.track.setHeights((x, z) => this.terrainRaw(x, z, 0), minH, { taiga: 0.115, arctic: 0.06, plains: 0.03, shore: 0.1, darkforest: 0.03, cherry: 0.09, peaks: 0.05, ocean: 0.06, badlands: 0.1, meadow: 0.115, deepdark: 0.045 }[this.st] ?? 0.1);
     if (biome.bridge) this._bridgeSetup(minH);
     this.group = new THREE.Group();
     this.tiles = new Map();
     this.col = { h: 0, top: 0, smooth: 0, d: 0, s: 0, kind: 0, sideTop: 0, sub: 0, deep: 0, fluid: 0, raw: 0, band: 0 };
     this.pathTiles = biome.path.map((n) => A[n]);
-    this.treeGrid = { desert: 8, jungle: 4, taiga: 5, nether: 7, arctic: 6, shore: 7, plains: 7, darkforest: 5, cherry: 6, peaks: 6, ocean: 5, badlands: 9, meadow: 8 }[this.st];
+    this.treeGrid = { desert: 7, jungle: 4, taiga: 5, nether: 6, arctic: 6, shore: 6, plains: 7, darkforest: 4, cherry: 5, peaks: 6, ocean: 5, badlands: 8, meadow: 7, deepdark: 7 }[this.st] ?? 7;
     const t = this.track;
     this.start = { x: t.X[0], z: t.Z[0], tx: t.TX[0], tz: t.TZ[0] };
-    this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone }[this.st];
+    this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone, deepdark: A.basalt }[this.st] ?? A.stone;
     this.treeCache = new Map();
     this.decorCache = new Map();
-    this.structGrid = { desert: 200, jungle: 185, taiga: 210, nether: 170, arctic: 180, shore: 95, plains: 220, darkforest: 185, cherry: 190, peaks: 200, ocean: 115, badlands: 185, meadow: 220 }[this.st];
+    this.structGrid = { desert: 170, jungle: 165, taiga: 180, nether: 150, arctic: 165, shore: 88, plains: 185, darkforest: 165, cherry: 160, peaks: 175, ocean: 105, badlands: 165, meadow: 185, deepdark: 145 }[this.st] ?? 180;
     this.structCache = new Map();
     this.inflight = new Set();
     this.voxTreeMaxS = 2;   // real voxel trees out to the 64 m tiles, so trees never visibly swap
@@ -501,6 +518,11 @@ export class World {
     this.structMaxS = 8;
     this.want = null;
     this.pool = null;
+    this._uploadQueue = [];
+    this.uploadBudgetMs = 2.5;
+    this.maxUploadsPerFrame = 4;
+    this._preloadCb = null;
+    if (mats && mats.solid) sharedUniforms.uDeepDark.value = this.st === 'deepdark' ? 1 : 0;
     // preallocated scratch buffers reused across buildTileData calls (zero per-tile GC)
     const W = TILE_N + 2, CW = TILE_N + 1;
     this._tileBufs = {
@@ -510,9 +532,18 @@ export class World {
       ch: new Float32Array(CW * CW), fmask: new Uint8Array(TILE_N * TILE_N),
     };
     this._voxMap = new Map();
+    const cool = this.st !== 'nether';
+    this._geoSolid = new GeoBuilder(8192, cool);
+    this._geoPlant = new GeoBuilder(512, cool);
+    this._geoWater = new GeoBuilder(256, false);
+    this._geoLava = new GeoBuilder(256, false);
     this._roadMeshes = [];
     this._roadDisposables = [];
-    if (mats && mats.solid && typeof document !== 'undefined') this._buildRoadMeshes();
+    this.backdropMesh = null;
+    if (mats && mats.solid && typeof document !== 'undefined') {
+      this._buildRoadMeshes();
+      this._buildBackdropMesh();
+    }
   }
   // ---- Procedural F1 Road: pixel-crisp asphalt, rubbered-in racing line, white edge lines,
   //      3D alternating red/white (or biome-accented) corner kerbs, and chequered start/grid boxes.
@@ -526,6 +557,7 @@ export class World {
     // biome-harmonised tarmac base RGB
     let br = 46, bg = 48, bb = 54;
     if (st === 'nether') { br = 38; bg = 32; bb = 36; }
+    else if (st === 'deepdark') { br = 30; bg = 37; bb = 45; }
     else if (st === 'desert' || st === 'badlands') { br = 56; bg = 52; bb = 47; }
     else if (st === 'ocean' || st === 'shore') { br = 42; bg = 47; bb = 54; }
     else if (st === 'arctic') { br = 48; bg = 52; bb = 60; }
@@ -643,6 +675,8 @@ export class World {
       badlands: [[0.78, 0.25, 0.14], [0.96, 0.92, 0.84]],
       nether: [[0.98, 0.34, 0.09], [0.88, 0.84, 0.82]],
       desert: [[0.82, 0.14, 0.14], [0.96, 0.92, 0.84]],
+      deepdark: [[0.06, 0.88, 0.95], [0.18, 0.23, 0.30]],
+      cherry: [[0.94, 0.45, 0.64], [0.97, 0.95, 0.96]],
     }[st] || [[0.85, 0.14, 0.14], [0.95, 0.95, 0.95]];
     const kp = [], kn = [], kc = [], ki = [];
     const pushKerbSide = (mask, sign) => {
@@ -752,6 +786,105 @@ export class World {
       this._roadDisposables.push(gGeo, gMat);
     }
   }
+  // ---- Single-draw-call Far-Away Horizon Backdrop Ring (layered Minecraft-stepped biome silhouettes)
+  _buildBackdropMesh() {
+    const B = this.B, st = this.st;
+    const baseY = (B.water > -500 && !this.under ? Math.min(B.base, B.water) : B.base) - 45;
+    const fogHex = B.fogColor ?? B.horizon ?? 0xc8daf2;
+    const fogC = new THREE.Color(fogHex);
+    const PAL = {
+      deepdark: { low: 0x0b1620, mid: 0x122634, top: 0x185c6e, step: 22, amp: 320, mode: 'cavern' },
+      nether: { low: 0x3b0e08, mid: 0x621a0e, top: 0xb83a14, step: 20, amp: 290, mode: 'fortress' },
+      peaks: { low: 0x4b5c72, mid: 0x6c7c92, top: 0xeef4fc, step: 18, amp: 380, mode: 'alpine' },
+      badlands: { low: 0x9c4c28, mid: 0xc86b36, top: 0xe29d5e, step: 24, amp: 210, mode: 'mesa' },
+      desert: { low: 0xc8a46e, mid: 0xdcb87c, top: 0xead09c, step: 14, amp: 155, mode: 'dune' },
+      cherry: { low: 0x5c7292, mid: 0x9288a8, top: 0xf4d2e0, step: 16, amp: 260, mode: 'fuji' },
+      shore: { low: 0x4f6d82, mid: 0x708b94, top: 0xaabcc6, step: 16, amp: 200, mode: 'coast' },
+      ocean: { low: 0x0a3e54, mid: 0x105872, top: 0x1e809a, step: 14, amp: 180, mode: 'reef' },
+      jungle: { low: 0x2a5634, mid: 0x3f7044, top: 0x689066, step: 18, amp: 240, mode: 'karst' },
+      taiga: { low: 0x385248, mid: 0x556c6a, top: 0xd0dce6, step: 18, amp: 290, mode: 'alpine' },
+      arctic: { low: 0x6286b0, mid: 0x8eb8dc, top: 0xeaf4ff, step: 18, amp: 250, mode: 'alpine' },
+      darkforest: { low: 0x2e4a32, mid: 0x466248, top: 0x6e886e, step: 14, amp: 155, mode: 'hills' },
+      meadow: { low: 0x4a7048, mid: 0x6a8670, top: 0xdbe6f2, step: 18, amp: 270, mode: 'alpine' },
+      plains: { low: 0x5c7a52, mid: 0x7a9274, top: 0x9eb2a8, step: 12, amp: 130, mode: 'hills' },
+    };
+    const pal = PAL[st] || PAL.plains;
+    const cLow = new THREE.Color(pal.low), cMid = new THREE.Color(pal.mid), cTop = new THREE.Color(pal.top);
+    const pos = [], col = [], idx = [];
+    const rings = [
+      { R: 1260, segs: 96, hScale: 0.68, fogMix: 0.42, seedOff: 1.3 },
+      { R: 1640, segs: 128, hScale: 1.0, fogMix: 0.64, seedOff: 5.7 },
+    ];
+    const tmp = new THREE.Color();
+    for (const rg of rings) {
+      const { R, segs, hScale, fogMix, seedOff } = rg;
+      const baseV = pos.length / 3;
+      const hs = new Float32Array(segs);
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const nx = Math.cos(a) * 2.4 + seedOff, nz = Math.sin(a) * 2.4 - seedOff;
+        let v = 0.5 + 0.5 * this.noise.fbm(nx, nz, 3);
+        const r2 = this.noise2.ridge(nx * 1.9, nz * 1.9, 3);
+        let h;
+        if (pal.mode === 'mesa') {
+          h = v > 0.52 ? 0.85 : v > 0.34 ? 0.46 : 0.14;
+        } else if (pal.mode === 'fortress' || pal.mode === 'cavern') {
+          h = 0.45 + 0.55 * Math.pow(r2, 1.3) + (i % 7 === 0 ? 0.24 : 0);
+        } else if (pal.mode === 'fuji') {
+          const fuji = Math.exp(-Math.pow(((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI, 2) * 5.0);
+          h = 0.22 + 0.42 * v + 0.72 * fuji;
+        } else if (pal.mode === 'karst') {
+          h = 0.18 + 0.82 * Math.pow(r2, 2.2);
+        } else if (pal.mode === 'dune') {
+          h = 0.15 + 0.48 * v + (i % 19 === 0 ? 0.38 : 0);
+        } else {
+          h = 0.2 + 0.45 * v + 0.55 * Math.pow(r2, 1.8);
+        }
+        // Minecraft-style stepped quantization
+        const rawH = h * pal.amp * hScale;
+        hs[i] = Math.max(24, Math.round(rawH / pal.step) * pal.step);
+      }
+      // 3 vertical bands per segment (base -> mid -> peak) for clean vertical color gradient
+      for (let i = 0; i <= segs; i++) {
+        const ii = i % segs;
+        const a = (i / segs) * Math.PI * 2;
+        const x = Math.cos(a) * R, z = Math.sin(a) * R;
+        const topH = hs[ii];
+        const y0 = baseY, y1 = baseY + topH * 0.55 + 45, y2 = baseY + topH + 45;
+        pos.push(x, y0, z, x, y1, z, x, y2, z);
+        tmp.copy(cLow).lerp(fogC, fogMix * 0.92); col.push(tmp.r, tmp.g, tmp.b);
+        tmp.copy(cMid).lerp(fogC, fogMix * 0.75); col.push(tmp.r, tmp.g, tmp.b);
+        const snowPeak = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.62;
+        tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'fortress' ? cTop : cMid).lerp(fogC, fogMix * 0.55);
+        col.push(tmp.r, tmp.g, tmp.b);
+      }
+      for (let i = 0; i < segs; i++) {
+        const v0 = baseV + i * 3, v1 = baseV + (i + 1) * 3;
+        // inward-facing quads (visible from inside the ring)
+        idx.push(v0, v0 + 1, v1 + 1, v0, v1 + 1, v1);
+        idx.push(v0 + 1, v0 + 2, v1 + 2, v0 + 1, v1 + 2, v1 + 1);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: true,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(this.start.x, 0, this.start.z);
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    this.group.add(mesh);
+    this.backdropMesh = mesh;
+    this._roadDisposables.push(geo, mat);
+  }
+  setBackdropVisible(visible) {
+    if (this.backdropMesh) this.backdropMesh.visible = !!visible;
+  }
   // Riviera: a precomputed field of 'distance inland from the sea' (negative at sea), 8 m grid
   _coastSetup(B) {
     const poly = B.sea, G = 8, x0 = -1700, z0 = -1900, W = 450, H = 560;
@@ -844,6 +977,16 @@ export class World {
     if (s2 > 0.45) return 'soul';
     if (s2 < -0.5) return 'basalt';
     return 'rack';
+  }
+  // Jeddah Deep Dark: seamlessly alternate ~320 m sectors between Deep Dark Ancient City & Lush/Dripstone Caves
+  isAncientSector(s) {
+    if (this.st !== 'deepdark') return false;
+    const N = this.track ? this.track.N : 6000;
+    const ss = ((s % N) + N) % N;
+    // Start/finish straight (0..380 & N-260..N) and alternating ~320m bands are Ancient City
+    if (ss < 360 || ss > N - 260) return true;
+    const wave = Math.sin((ss / 310) * Math.PI);
+    return wave >= 0;
   }
 
   // ---- raw terrain (absolute block height). d = distance to track centreline
@@ -969,6 +1112,17 @@ export class World {
         h = b + hills + peaks - sea * 48;
         break;
       }
+      case 'deepdark': {
+        // Massive subterranean mega-cavern: track flows smoothly through a carved gorge flanked by
+        // rugged basalt/deepslate cavern walls (rising 24-44m high) and glowing lava chasms
+        const floorUndul = 6 * n.fbm(wx / 380, wz / 380, 3) + 2.5 * n.fbm(wx / 110, wz / 110, 2);
+        const wallMask = smoothstep(22, 62, d);
+        const cavernWall = (26 + 22 * n.ridge(wx / 140, wz / 140, 4)) * wallMask;
+        const grotto = smoothstep(0.18, 0.48, n2.fbm(x / 190, z / 190, 3)) * smoothstep(24, 52, d);
+        const chasm = grotto * 38;
+        h = b + floorUndul + cavernWall - chasm;
+        break;
+      }
     }
     return h + this.detail(x, z, d);
   }
@@ -991,6 +1145,7 @@ export class World {
       case 'badlands': return m * (0.8 * n3.fbm(x / 24, z / 24, 2) + 3 * knoll);
       case 'meadow': return m * (2.6 * n3.fbm(x / 24, z / 24, 3) + 0.9 * n.n2(x / 7.5, z / 7.5) + 13 * knoll);
       case 'plains': return m * (1.0 * n3.fbm(x / 26, z / 26, 2) + 0.4 * n.n2(x / 8, z / 8) + 3 * knoll);
+      case 'deepdark': return m * (3.4 * n3.fbm(x / 16, z / 16, 3) + 1.6 * n.n2(x / 5.5, z / 5.5) + 14 * knoll);
     }
     return 0;
   }
@@ -998,6 +1153,7 @@ export class World {
   // half width of the smooth verge: varies along the track so the edge never looks ruled
   runoff(x, z) {
     if (this.st === 'shore') return this.hw + 1.2;   // narrow verge, like a street circuit
+    if (this.st === 'deepdark') return this.hw + 2.4; // crisp underground street-circuit shoulders
     return this.hw + 1.6 + 3.4 * (0.5 + 0.5 * this.noise3.n2(x / 41 + 3.7, z / 41 - 8.1));
   }
 
@@ -1184,6 +1340,34 @@ export class World {
         if (H > b + 45 + 4 * this.noise2.n2(x / 14, z / 14) && this.noise2.n2(x / 7, z / 7) > 0.1) { c.top = A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; break; }
         c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.permafrost; c.deep = A.stone;
         break;
+      case 'deepdark': {
+        const ancient = this.isAncientSector(c.s);
+        const sculk = this.noise2.fbm(x / 24, z / 24, 2);
+        const r = hash2(x, z, 69);
+        if (ancient) {
+          // Deep Dark Ancient City: deepslate bricks, obsidian & glowing cyan sculk patches
+          if (sculk > 0.16) {
+            c.top = sculk > 0.40 ? A.warped_nylium : r < 0.35 ? A.prismarine : A.dark_prismarine;
+            c.sideTop = A.dark_prismarine; c.sub = A.basalt; c.deep = A.obsidian;
+          } else {
+            c.top = r < 0.25 ? A.obsidian : r < 0.55 ? A.basalt_top : A.stone_brick;
+            c.sideTop = A.basalt; c.sub = A.basalt; c.deep = A.obsidian;
+          }
+        } else {
+          // Lush / Dripstone Cave: moss, dripstone brown/tan, cobble & glowing ore specks
+          if (sculk > 0.26) {
+            c.top = r < 0.72 ? A.moss : A.mossycobble;
+            c.sideTop = A.mossycobble; c.sub = A.stone; c.deep = A.basalt;
+          } else if (sculk < -0.22) {
+            c.top = r < 0.6 ? A.tc_brown : A.desert_stone;
+            c.sideTop = A.tc_brown; c.sub = A.stone; c.deep = A.basalt;
+          } else {
+            c.top = r < 0.04 ? A.blue_ice : r < 0.08 ? A.coral_yellow : r < 0.35 ? A.cobble : A.stone;
+            c.sideTop = A.stone; c.sub = A.basalt; c.deep = A.obsidian;
+          }
+        }
+        break;
+      }
     }
   }
 
@@ -1204,50 +1388,56 @@ export class World {
     const fn = this.noise3.fbm(x / 260, z / 260, 2);
     let dens;
     switch (k) {
-      case 'taiga': dens = 0.3 + 0.6 * smoothstep(-0.3, 0.25, fn); break;
-      case 'jungle': dens = 0.55 + 0.4 * smoothstep(-0.3, 0.3, fn); break;
-      case 'desert': dens = 0.16; break;
-      case 'arctic': dens = 0.1 + 0.5 * smoothstep(-0.2, 0.35, fn); break;
-      case 'nether': { const reg = this.netherRegion(x, z); dens = reg === 'crimson' || reg === 'warped' ? 0.7 : 0.28; break; }
-      case 'shore': dens = this.inland(x, z) < 12 ? 0 : 0.12 + 0.3 * smoothstep(-0.2, 0.35, fn); break;
-      case 'plains': dens = 0.05 + 0.4 * smoothstep(0.15, 0.5, fn); break;
-      case 'darkforest': dens = 0.62 + 0.36 * smoothstep(-0.4, 0.2, fn); break;
-      case 'cherry': dens = 0.3 + 0.45 * smoothstep(-0.3, 0.3, fn); break;
-      case 'peaks': dens = 0.12 + 0.4 * smoothstep(-0.2, 0.3, fn); break;
-      case 'ocean': dens = 0.2 + 0.4 * smoothstep(0.0, 0.4, this.noise2.fbm(x / 110, z / 110, 3)); break;
-      case 'badlands': dens = 0.14; break;
-      case 'meadow': dens = 0.04 + 0.22 * smoothstep(0.2, 0.55, fn); break;
+      case 'taiga': dens = 0.42 + 0.52 * smoothstep(-0.35, 0.2, fn); break;
+      case 'jungle': dens = 0.65 + 0.32 * smoothstep(-0.35, 0.25, fn); break;
+      case 'desert': dens = 0.22; break;
+      case 'arctic': dens = 0.18 + 0.52 * smoothstep(-0.25, 0.3, fn); break;
+      case 'nether': { const reg = this.netherRegion(x, z); dens = reg === 'crimson' || reg === 'warped' ? 0.82 : 0.42; break; }
+      case 'shore': dens = this.inland(x, z) < 10 ? 0 : 0.20 + 0.36 * smoothstep(-0.25, 0.3, fn); break;
+      case 'plains': dens = 0.10 + 0.45 * smoothstep(0.1, 0.48, fn); break;
+      case 'darkforest': dens = 0.72 + 0.26 * smoothstep(-0.45, 0.15, fn); break;
+      case 'cherry': dens = 0.44 + 0.46 * smoothstep(-0.35, 0.25, fn); break;
+      case 'peaks': dens = 0.22 + 0.46 * smoothstep(-0.25, 0.25, fn); break;
+      case 'ocean': dens = 0.32 + 0.45 * smoothstep(-0.05, 0.35, this.noise2.fbm(x / 110, z / 110, 3)); break;
+      case 'badlands': dens = 0.24; break;
+      case 'meadow': dens = 0.08 + 0.30 * smoothstep(0.15, 0.5, fn); break;
+      case 'deepdark': dens = 0.52; break;
     }
     if (hash2(cx, cz, seed) > dens) return null;
     const c = this.column(x, z);
-    if (c.d < this.hw + (k === 'darkforest' ? 5 : k === 'plains' ? 9 : 7) + 4 * hash2(cx, cz, seed + 6) || c.fluid || c.smooth) return null;
+    if (c.d < this.hw + (k === 'darkforest' ? 5 : k === 'plains' ? 9 : k === 'deepdark' ? 5.5 : 7) + 4 * hash2(cx, cz, seed + 6) || c.fluid || c.smooth) return null;
     const rr = hash2(cx, cz, seed + 3), b = this.B.base;
     let type = null;
     if (k === 'taiga') {
       if (c.top === A.snow || c.top === A.stone || c.top === A.sand) type = null;
-      else if (c.h > b + 40 || c.top === A.coniferous_litter) type = rr < 0.35 ? 'tallspruce' : rr < 0.85 ? 'spruce' : 'bush';
-      else type = rr < 0.25 ? 'oak' : rr < 0.45 ? 'birch' : rr < 0.65 ? 'tallspruce' : rr < 0.85 ? 'spruce' : rr < 0.93 ? 'bigoak' : 'bush';
+      else if (c.h > b + 36 || c.top === A.coniferous_litter) type = rr < 0.48 ? 'tallspruce' : rr < 0.88 ? 'spruce' : 'bush';
+      else type = rr < 0.18 ? 'oak' : rr < 0.32 ? 'birch' : rr < 0.66 ? 'tallspruce' : rr < 0.88 ? 'spruce' : rr < 0.94 ? 'bigoak' : 'bush';
     } else if (k === 'jungle') {
       if (c.top === A.stone || c.top === A.clay) type = null;
-      else type = rr < 0.24 ? 'giant' : rr < 0.58 ? 'jungle' : rr < 0.9 ? 'bush' : 'oak';
-    } else if (k === 'desert') type = c.band ? null : c.h < this.water + 4 ? (rr < 0.8 ? 'palm' : null) : rr < 0.82 ? 'cactus' : rr < 0.92 ? 'acacia' : 'deadbush';
-    else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.08 ? 'spike' : null) : c.top === A.stone ? null : rr < 0.4 ? 'tallspruce' : rr < 0.84 ? 'spruce' : 'spike';
+      else type = rr < 0.34 ? 'giant' : rr < 0.72 ? 'jungle' : rr < 0.92 ? 'bush' : 'oak';
+    } else if (k === 'desert') type = c.band ? null : c.h < this.water + 5 ? (rr < 0.85 ? 'palm' : null) : rr < 0.80 ? 'cactus' : rr < 0.92 ? 'acacia' : 'deadbush';
+    else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.16 ? 'spike' : null) : c.top === A.stone ? null : rr < 0.38 ? 'tallspruce' : rr < 0.72 ? 'spruce' : 'spike';
     else if (k === 'nether') {
       const reg = this.netherRegion(x, z);
-      if (reg === 'crimson') type = rr < 0.82 ? 'crimson' : 'glow';
-      else if (reg === 'warped') type = rr < 0.82 ? 'warped' : 'glow';
-      else if (reg === 'basalt') type = rr < 0.72 ? 'pillar' : null;
-      else if (reg === 'soul') type = rr < 0.32 ? 'spire' : null;
-      else type = rr < 0.38 ? 'pillar' : rr < 0.72 ? 'spire' : 'glow';
+      if (reg === 'crimson') type = rr < 0.80 ? 'crimson' : 'glow';
+      else if (reg === 'warped') type = rr < 0.80 ? 'warped' : 'glow';
+      else if (reg === 'basalt') type = rr < 0.76 ? 'pillar' : 'glow';
+      else if (reg === 'soul') type = rr < 0.42 ? 'spire' : 'glow';
+      else type = rr < 0.42 ? 'pillar' : rr < 0.78 ? 'spire' : 'glow';
     }
-    else if (k === 'shore') type = c.top !== A.grass ? null : rr < 0.42 ? 'palm' : rr < 0.72 ? 'oak' : rr < 0.88 ? 'birch' : 'bush';
-    else if (k === 'plains') type = c.top !== A.grass ? null : rr < 0.38 ? 'oak' : rr < 0.58 ? 'bigoak' : rr < 0.78 ? 'birch' : 'bush';
-    else if (k === 'darkforest') type = c.top === A.dirt ? null : rr < 0.7 ? 'darkoak' : rr < 0.8 ? 'redmush' : rr < 0.88 ? 'brownmush' : rr < 0.95 ? 'oak' : 'bush';
-    else if (k === 'cherry') type = c.top !== A.grass ? null : rr < 0.35 ? 'bigcherry' : rr < 0.84 ? 'cherry' : rr < 0.94 ? 'cbush' : 'oak';
-    else if (k === 'peaks') type = c.top === A.snow || c.top === A.packed_ice ? (rr < 0.16 ? 'spike' : null) : c.top === A.grass ? (rr < 0.4 ? 'tallspruce' : rr < 0.9 ? 'spruce' : 'bush') : rr < 0.3 ? 'spruce' : null;
-    else if (k === 'ocean') type = rr < 0.78 ? 'coral' : 'pillar_p';
-    else if (k === 'badlands') type = c.top === A.grass || c.top === A.dry_dirt ? (rr < 0.7 ? 'oak' : 'deadbush') : c.band ? null : rr < 0.62 ? 'cactus' : 'deadbush';
-    else if (k === 'meadow') type = c.top !== A.grass ? null : rr < 0.35 ? 'oak' : rr < 0.55 ? 'bigoak' : rr < 0.8 ? 'birch' : 'bush';
+    else if (k === 'shore') type = c.top !== A.grass ? null : rr < 0.48 ? 'palm' : rr < 0.76 ? 'oak' : rr < 0.90 ? 'birch' : 'bush';
+    else if (k === 'plains') type = c.top !== A.grass ? null : rr < 0.34 ? 'oak' : rr < 0.64 ? 'bigoak' : rr < 0.82 ? 'birch' : 'bush';
+    else if (k === 'darkforest') type = c.top === A.dirt ? null : rr < 0.74 ? 'darkoak' : rr < 0.83 ? 'redmush' : rr < 0.90 ? 'brownmush' : rr < 0.96 ? 'oak' : 'bush';
+    else if (k === 'cherry') type = c.top !== A.grass ? null : rr < 0.50 ? 'bigcherry' : rr < 0.88 ? 'cherry' : rr < 0.96 ? 'cbush' : 'oak';
+    else if (k === 'peaks') type = c.top === A.snow || c.top === A.packed_ice ? (rr < 0.24 ? 'spike' : null) : c.top === A.grass ? (rr < 0.48 ? 'tallspruce' : rr < 0.92 ? 'spruce' : 'bush') : rr < 0.35 ? 'spruce' : null;
+    else if (k === 'ocean') type = rr < 0.74 ? 'coral' : 'pillar_p';
+    else if (k === 'badlands') type = c.top === A.grass || c.top === A.dry_dirt ? (rr < 0.72 ? 'oak' : 'deadbush') : c.band ? null : rr < 0.68 ? 'cactus' : 'deadbush';
+    else if (k === 'meadow') type = c.top !== A.grass ? null : rr < 0.30 ? 'oak' : rr < 0.60 ? 'bigoak' : rr < 0.84 ? 'birch' : 'bush';
+    else if (k === 'deepdark') {
+      const ancient = this.isAncientSector(c.s);
+      type = ancient ? (rr < 0.58 ? 'sculk_pillar' : rr < 0.85 ? 'glow_cluster' : 'stalagmite')
+        : (rr < 0.68 ? 'stalagmite' : rr < 0.90 ? 'glow_cluster' : 'sculk_pillar');
+    }
     if (!type) return null;
     return { type, x, z, y: c.h, r: hash2(cx, cz, seed + 4), h2: hash2(cx, cz, seed + 5) };
   }
@@ -1405,8 +1595,10 @@ export class World {
         break;
       }
       case 'pillar_p': {
-        const h = 3 + Math.floor(r * r * 14);
-        for (let i = 0; i < h; i++) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) put(x + a, y + i, z + b, hash2(x + a, y + i, z + b) < 0.35 ? A.mossycobble : A.stone);
+        // Underwater prismarine column crowned with glowing sea-lantern
+        const h = 4 + Math.floor(r * r * 15);
+        for (let i = 0; i < h; i++) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) put(x + a, y + i, z + b, hash2(x + a, y + i, z + b) < 0.45 ? A.prismarine : A.dark_prismarine);
+        put(x, y + h, z, A.glowstone); put(x + 1, y + h, z + 1, A.glowstone);
         break;
       }
       case 'cactus': {
@@ -1497,6 +1689,42 @@ export class World {
         }
         break;
       }
+      case 'stalagmite': {
+        // Rising pointed dripstone stalagmite with occasional glowing ore blocks
+        const h = 6 + Math.floor(r * r * 14);
+        for (let i = 0; i < h; i++) {
+          const w = i < h * 0.32 ? 1 : 0;
+          for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) {
+            if (Math.abs(a) + Math.abs(b) > w) continue;
+            const hv = hash2(x + a * 3, z + b * 5 + i * 7, 93);
+            const tile = hv < 0.05 ? A.blue_ice : hv < 0.09 ? A.coral_yellow : hv < 0.13 ? A.coral_pink : hv < 0.55 ? A.tc_brown : A.desert_stone;
+            put(x + a, y + i, z + b, tile);
+          }
+        }
+        break;
+      }
+      case 'sculk_pillar': {
+        // Ancient City deepslate brick column with creeping sculk & glowing blue soul-fire lantern
+        const h = 8 + Math.floor(r * 10);
+        for (let i = 0; i < h; i++) {
+          const base = i < 2;
+          for (let a = 0; a <= (base ? 1 : 0); a++) for (let b = 0; b <= (base ? 1 : 0); b++) {
+            const tile = (i === 0 && hash2(x + a, z + b, 94) < 0.45) ? A.warped_nylium
+              : (i % 4 === 0) ? A.dark_prismarine : (i % 2 === 0 ? A.stone_brick : A.obsidian);
+            put(x + a, y + i, z + b, tile);
+          }
+        }
+        put(x, y + h, z, A.blue_ice);
+        put(x, y + h + 1, z, A.obsidian);
+        break;
+      }
+      case 'glow_cluster': {
+        // Bioluminescent sculk / glowing ore crystal cluster
+        const ores = [A.blue_ice, A.warped_wart, A.coral_purple, A.coral_yellow, A.shroomlight];
+        const ct = ores[Math.floor(t.h2 * ores.length)];
+        blob(x, y + 1, z, 1.5 + r * 0.8, 1.4, ct, 0.8);
+        break;
+      }
     }
   }
   // simplified far-LOD silhouette for a tree
@@ -1528,6 +1756,9 @@ export class World {
       case 'glow': return { y0: 0, y1: 2.5, rad: 1.4, tile: A.glowstone };
       case 'crimson': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.wart, trunk: A.crimson_stem };
       case 'warped': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.warped_wart, trunk: A.warped_stem };
+      case 'stalagmite': return { y0: 0, y1: 6 + r * r * 14, rad: 1.1, tile: A.tc_brown, cone: true };
+      case 'sculk_pillar': return { y0: 0, y1: 8 + r * 10, rad: 1.0, tile: A.obsidian };
+      case 'glow_cluster': return { y0: 0, y1: 2.4, rad: 1.4, tile: A.warped_wart };
     }
     return null;
   }
@@ -1546,7 +1777,7 @@ export class World {
     const G = DECOR_G, seed = this.B.seed + 500, k = this.st, A = this.A;
     const x = cx * G + 1 + Math.floor(hash2(cx, cz, seed + 1) * (G - 2));
     const z = cz * G + 1 + Math.floor(hash2(cx, cz, seed + 2) * (G - 2));
-    const dens = { taiga: 0.2, jungle: 0.26, desert: 0.09, arctic: 0.12, nether: 0.14, shore: 0.14, plains: 0.1, darkforest: 0.22, cherry: 0.14, peaks: 0.16, ocean: 0.16, badlands: 0.1, meadow: 0.12 }[k];
+    const dens = { taiga: 0.24, jungle: 0.30, desert: 0.12, arctic: 0.16, nether: 0.20, shore: 0.18, plains: 0.14, darkforest: 0.26, cherry: 0.20, peaks: 0.20, ocean: 0.20, badlands: 0.14, meadow: 0.16, deepdark: 0.26 }[k] ?? 0.14;
     const q = this.track.near(x + 0.5, z + 0.5, false);
     const nearB = q.d < 70 ? 1.6 : 1;   // a bit busier right along the circuit
     if (hash2(cx, cz, seed) > dens * nearB) return null;
@@ -1567,6 +1798,7 @@ export class World {
     else if (k === 'badlands') type = rr < 0.8 ? 'rock' : 'bones';
     else if (k === 'meadow') type = rr < 0.45 ? 'rock' : rr < 0.6 ? 'log' : 'shrub';
     else if (k === 'plains') type = rr < 0.3 ? 'rock' : rr < 0.8 ? 'shrub' : 'log';
+    else if (k === 'deepdark') type = this.isAncientSector(q.s) ? (rr < 0.55 ? 'sculk_sensor' : 'rock') : (rr < 0.55 ? 'rock' : 'lava_seep');
     else type = rr < 0.6 ? 'rock' : 'magma';
     const len = 4 + Math.floor(r * 4), dir = hash2(cx, cz, seed + 5) < 0.5 ? 0 : 1, h0 = c.h;
     if (type === 'log') {
@@ -1597,6 +1829,7 @@ export class World {
   buildDecor(t, put) {
     const A = this.A, { x, y, z, r } = t, k = this.st;
     const rockTiles = k === 'desert' ? [A.desert_stone, A.desert_stone, A.desert_sandstone] : k === 'nether' ? [A.netherrack, A.basalt, A.netherrack]
+      : k === 'deepdark' ? [A.basalt, A.obsidian, A.dark_prismarine]
       : k === 'ocean' ? [A.stone, A.gravel, A.mossycobble] : k === 'badlands' ? [A.tc_orange, A.tc_red, A.tc_yellow] : k === 'shore' || k === 'peaks' ? [A.stone, A.cobble, A.gravel]
       : k === 'arctic' ? [A.stone, A.cobble, A.stone] : k === 'jungle' ? [A.mossycobble, A.mossycobble, A.stone] : [A.stone, A.mossycobble, A.cobble];
     switch (t.type) {
@@ -1631,6 +1864,127 @@ export class World {
       case 'bones': for (let i = 0; i < 3; i++) put(x + (t.dir ? i : 0), y, z + (t.dir ? 0 : i), A.silver_sand); break;
       case 'drift': for (let dx = -1; dx <= 1; dx++) for (let dz = -2; dz <= 2; dz++) if (Math.abs(dx) + Math.abs(dz) < 3) put(x + dx, y, z + dz, A.snow); break;
       case 'magma': put(x, y, z, A.glowstone); put(x + 1, y, z, A.basalt); put(x, y, z + 1, A.basalt_top); break;
+      case 'sculk_sensor':
+        put(x, y, z, A.dark_prismarine); put(x, y + 1, z, A.prismarine);
+        if (r < 0.5) put(x, y + 2, z, A.warped_wart);
+        put(x + 1, y, z, A.warped_nylium); put(x, y, z + 1, A.dark_prismarine);
+        break;
+      case 'lava_seep':
+        put(x, y, z, A.lava); put(x + 1, y, z, A.basalt); put(x - 1, y, z, A.obsidian); put(x, y, z + 1, A.tc_brown);
+        break;
+    }
+  }
+
+  // Jeddah Deep Dark + Cave: cathedral-scale vaulted cavern ceiling (20-27m clearance for chase cameras),
+  // alternating between Lush/Dripstone Caves (stalactites, glowing ore veins, glow lichen, lava falls)
+  // and Deep Dark Ancient City sectors (deepslate pillars, towering arches, glowing cyan sculk, soul-fire lanterns).
+  buildCaveVault(ox, oz, size, put) {
+    const A = this.A, n = this.noise3, n2 = this.noise2, hw = this.hw;
+    const maxSpan = hw + 22;
+    const wallStart = hw + 11;
+    // Track-aligned soul-fire lanterns & Ancient City arches / pillars (computed once per tile from nearby track indices)
+    const t = this.track, N = t.N;
+    for (let z = oz - 1; z <= oz + size; z++) for (let x = ox - 1; x <= ox + size; x++) {
+      const q = t.near(x + 0.5, z + 0.5, false);
+      if (q.d > maxSpan + 4) continue;
+      const h = Math.round(q.h);
+      const ancient = this.isAncientSector(q.s);
+      const u = clamp(q.d / maxSpan, 0, 1);
+      // High cathedral arch: 25m at track centerline, smoothly curving down to ~15m at cavern walls (zero camera clipping!)
+      const archH = Math.round(25 - 10 * u * u + 2.6 * n.n2(x / 13, z / 13) + 1.2 * n2.n2(x / 5.5, z / 5.5));
+      const ceilY = h + Math.max(15, archH);
+      const rr = hash2(x, z, 83);
+
+      // 1. Vaulted cavern roof (2 blocks thick so no sky peeks through)
+      const sculkRoof = n2.n2(x / 19, z / 19);
+      let roofTile;
+      if (ancient) {
+        roofTile = sculkRoof > 0.34 ? (rr < 0.35 ? A.warped_wart : A.dark_prismarine)
+          : sculkRoof > 0.16 ? A.prismarine
+          : rr < 0.25 ? A.obsidian : A.basalt;
+      } else {
+        // Lush / Dripstone ceiling with glowing ore veins & glow lichen
+        roofTile = rr < 0.018 ? A.blue_ice
+          : rr < 0.036 ? A.coral_yellow
+          : rr < 0.052 ? A.coral_pink
+          : rr < 0.068 ? A.coral_blue
+          : rr < 0.095 ? A.glowstone
+          : sculkRoof > 0.32 ? A.moss
+          : rr < 0.3 ? A.cobble : A.stone;
+      }
+      put(x, ceilY, z, roofTile);
+      put(x, ceilY + 1, z, ancient ? A.obsidian : A.basalt);
+
+      // 2. Hanging ceiling features (strictly above h + 13 so chase/far-chase cameras NEVER clip!)
+      if (!ancient) {
+        // Pointed dripstone stalactites & lush cave vines hanging from the vault
+        if (rr < 0.042 && q.d > 3.5) {
+          const maxLen = Math.min(7, Math.max(2, ceilY - (h + 14)));
+          const len = 2 + Math.floor(hash2(x, z, 84) * maxLen);
+          for (let k = 1; k <= len; k++) {
+            put(x, ceilY - k, z, k === len ? A.desert_stone : A.tc_brown);
+          }
+        } else if (sculkRoof > 0.36 && rr > 0.88 && q.d > hw - 1) {
+          const vlen = 2 + Math.floor(hash2(x, z, 85) * 4);
+          for (let k = 1; k <= vlen; k++) put(x, ceilY - k, z, k === vlen ? A.shroomlight : A.vine, true);
+        }
+      } else {
+        // Ancient City: towering overhead deepslate arches every ~56 m
+        const sMod = ((q.s % 56) + 56) % 56;
+        if (sMod < 2.2) {
+          const archBottom = h + Math.max(16, Math.round(21 - 5.5 * u * u));
+          for (let y = archBottom; y < ceilY; y++) {
+            put(x, y, z, y === archBottom ? A.dark_prismarine : ((x + y + z) & 1) ? A.obsidian : A.stone_brick);
+          }
+          // Glowing blue soul lantern hanging at arch shoulders
+          if (Math.abs(q.d - (hw + 2.5)) < 0.7 && sMod < 1.1) {
+            put(x, archBottom - 1, z, A.basalt);
+            put(x, archBottom - 2, z, A.blue_ice);
+          }
+        }
+      }
+
+      // 3. Track-side glowing blue soul-fire lanterns (Ancient City) & cave torches (Dripstone)
+      if (q.d >= hw + 2.8 && q.d <= hw + 4.1) {
+        const sLantern = ((q.s % 26) + 26) % 26;
+        if (sLantern < 1.05) {
+          if (ancient) {
+            put(x, h, z, A.obsidian);
+            put(x, h + 1, z, A.basalt);
+            put(x, h + 2, z, A.basalt);
+            put(x, h + 3, z, A.blue_ice); // glowing soul-fire lantern!
+            put(x, h + 4, z, A.dark_prismarine);
+          } else {
+            put(x, h, z, A.cobble);
+            put(x, h + 1, z, A.tc_brown);
+            put(x, h + 2, z, A.shroomlight);
+            put(x, h + 3, z, A.moss);
+          }
+        }
+      }
+
+      // 4. Rugged cavern side walls & lava waterfalls outside the shoulders
+      if (q.d >= wallStart && q.d <= wallStart + 6) {
+        const isLavaFall = !ancient && ((Math.floor(q.s / 95) * 95 + 40) <= q.s && q.s <= (Math.floor(q.s / 95) * 95 + 42.2)) && q.d <= wallStart + 1.8;
+        if (isLavaFall) {
+          for (let y = h - 1; y <= ceilY - 1; y++) put(x, y, z, A.lava);
+        } else if (ancient && (((q.s % 28) + 28) % 28) < 2.2 && q.d <= wallStart + 2.5) {
+          // Massive Ancient City deepslate brick pillars supporting the cavern vault
+          for (let y = h - 1; y <= ceilY; y++) {
+            put(x, y, z, y % 5 === 0 ? A.dark_prismarine : (y % 2 === 0 ? A.stone_brick : A.obsidian));
+          }
+        } else if (rr < 0.35 && q.d >= wallStart + 2.5) {
+          // Rugged ore-veined cavern wall ribs
+          const ribTop = ceilY - 1;
+          for (let y = h; y <= ribTop; y++) {
+            const ov = hash2(x * 3 + y, z * 5 - y, 86);
+            const wt = ancient
+              ? (ov < 0.08 ? A.warped_wart : ov < 0.22 ? A.dark_prismarine : ov < 0.5 ? A.basalt : A.obsidian)
+              : (ov < 0.025 ? A.blue_ice : ov < 0.05 ? A.coral_yellow : ov < 0.075 ? A.coral_pink : ov < 0.10 ? A.coral_blue : ov < 0.3 ? A.cobble : A.stone);
+            put(x, y, z, wt);
+          }
+        }
+      }
     }
   }
 
@@ -1718,6 +2072,11 @@ export class World {
   // ahead: points along the track the car is about to drive ([[x,z], ...]); land near them gets
   // full detail early, so blocks and trees are built before the car gets there
   update(cx, cz, budgetMs, range, detail = 1, ahead = null) {
+    if (this.backdropMesh) {
+      this.backdropMesh.position.x = cx;
+      this.backdropMesh.position.z = cz;
+      this.backdropMesh.updateMatrix();
+    }
     const want = new Map();
     const path = [[cx, cz], ...(ahead || [])];
     this.want = want;
@@ -1737,7 +2096,7 @@ export class World {
         const ex = Math.max(0, Math.abs(ax + sx * tt - mx) - size / 2), ez = Math.max(0, Math.abs(az + sz * tt - mz) - size / 2);
         dp = Math.min(dp, Math.hypot(ex, ez));
       }
-      const dl = Math.min(dist, dp * 1.5);
+      const dl = Math.min(dist, dp * 1.35);
       const S = size / TILE_N;
       // only the land around the circuit gets fine detail; far-off country stays a coarse
       // backdrop (it still shows the mountains, and the minimap draws everything anyway)
@@ -1748,23 +2107,27 @@ export class World {
         visit(ox, oz, h); visit(ox + h, oz, h); visit(ox, oz + h, h); visit(ox + h, oz + h, h);
         return;
       }
-      want.set(ox + ',' + oz + ',' + S, { ox, oz, S, dist: Math.min(dist, dp) + S * 6 });
+      // Forward-looking priority: tiles directly ahead along the track get built first (zero corner pop-in)
+      const prio = Math.min(dist, dp * 0.65) + S * 5;
+      want.set(ox + ',' + oz + ',' + S, { ox, oz, S, dist: prio });
     };
     for (let i = r0x; i <= r1x; i++) for (let j = r0z; j <= r1z; j++) visit(i * ROOT, j * ROOT, ROOT);
+    // Drain finished worker tiles within per-frame upload budget (eliminates GPU upload lag spikes)
+    const upBudget = budgetMs >= 20 ? budgetMs * 0.6 : this.uploadBudgetMs;
+    const upMax = budgetMs >= 20 ? 18 : this.maxUploadsPerFrame;
+    this._drainUploads(upBudget, upMax);
     const todo = [];
     for (const [k, w] of want) if (!this.tiles.has(k)) todo.push([k, w]);
-    // Keep old tiles until the area is covered by new ones: only drop tiles not wanted
-    // once nothing is pending near them (simple approach: drop when todo is empty or far).
     todo.sort((a, b) => a[1].dist - b[1].dist);
     let pending;
     if (this.pool && this.pool.ok) {
-      // background builders: keep them busy with the most urgent tiles
+      // background builders: keep all workers saturated with the most urgent forward tiles
       for (const [k, w] of todo) {
         if (this.inflight.has(k)) continue;
         if (!this.pool.request(this, k, w.ox, w.oz, w.S)) break;
         this.inflight.add(k);
       }
-      pending = todo.length;
+      pending = todo.length + this._uploadQueue.length;
     } else {
       const t0 = performance.now();
       let built = 0;
@@ -1789,11 +2152,93 @@ export class World {
     return pending;
   }
   disposeTile(t) { for (const m of t.meshes) { this.group.remove(m); m.geometry.dispose(); } }
+  // Drain queued worker tile payloads into Three.js meshes within a per-frame time/count budget
+  _drainUploads(budgetMs = this.uploadBudgetMs, maxCount = this.maxUploadsPerFrame) {
+    const q = this._uploadQueue;
+    if (!q.length) return 0;
+    if (q.length > 1 && this.want) {
+      q.sort((a, b) => {
+        const wa = this.want.get(a.k), wb = this.want.get(b.k);
+        return (wa ? wa.dist : 1e9) - (wb ? wb.dist : 1e9);
+      });
+    }
+    const t0 = performance.now();
+    let uploaded = 0;
+    while (q.length && uploaded < maxCount) {
+      if (uploaded > 0 && performance.now() - t0 > budgetMs) break;
+      const item = q.shift();
+      if (this.tiles.has(item.k) || (this.want && !this.want.has(item.k))) continue;
+      this.tiles.set(item.k, this.meshesFrom(item.parts, item.ox, item.oz, item.S));
+      uploaded++;
+    }
+    return uploaded;
+  }
   // a tile finished on a background builder
   receive(k, ox, oz, S, parts) {
     this.inflight.delete(k);
-    if (this.tiles.has(k) || !this.want || !this.want.has(k)) return;
-    this.tiles.set(k, this.meshesFrom(parts, ox, oz, S));
+    if (this.tiles.has(k) || (this.want && !this.want.has(k))) return;
+    this._uploadQueue.push({ k, ox, oz, S, parts });
+    if (this._preloadCb) this._preloadCb();
+  }
+  // Pre-queue & build priority tiles along the starting straight and upcoming corners so the
+  // track is immediately ready with zero pop-in. Returns a Promise<{ done, total, ms }>.
+  preloadTrackTiles(progressCb = null, opts = {}) {
+    const t0 = performance.now();
+    const t = this.track, N = t.N;
+    const range = opts.range ?? 420;
+    const detail = opts.detail ?? 1;
+    const lookDist = opts.lookDist ?? 540;
+    const timeoutMs = opts.timeoutMs ?? 2400;
+    const startS = opts.startS ?? (N - 30);
+    const s0 = ((Math.round(startS) % N) + N) % N;
+    const cx = t.X[s0], cz = t.Z[s0];
+    const ahead = [];
+    for (let d = 32; d <= lookDist; d += 36) {
+      const idx = (s0 + d) % N;
+      ahead.push([t.X[idx], t.Z[idx]]);
+    }
+    this.update(cx, cz, 12, range, detail, ahead);
+    const total = this.want ? this.want.size : 0;
+    const countDone = () => {
+      if (!this.want) return 0;
+      let d = 0;
+      for (const k of this.want.keys()) if (this.tiles.has(k)) d++;
+      return d;
+    };
+    const initialDone = countDone();
+    if (progressCb) progressCb(initialDone, total);
+    if (initialDone >= total || total === 0) {
+      return Promise.resolve({ done: initialDone, total, ms: performance.now() - t0 });
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        this._preloadCb = null;
+        this._drainUploads(24, 64);
+        const done = countDone();
+        if (progressCb) progressCb(done, total);
+        resolve({ done, total, ms: performance.now() - t0 });
+      };
+      const step = () => {
+        if (settled) return;
+        this.update(cx, cz, 14, range, detail, ahead);
+        const done = countDone();
+        if (progressCb) progressCb(done, total);
+        if (done >= total || performance.now() - t0 >= timeoutMs) { finish(); return; }
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(step);
+        else setTimeout(step, 8);
+      };
+      this._preloadCb = () => {
+        if (settled) return;
+        this._drainUploads(6, 8);
+        const done = countDone();
+        if (progressCb) progressCb(done, total);
+        if (done >= total) finish();
+      };
+      step();
+    });
   }
   buildTile(ox, oz, S) { return this.meshesFrom(this.buildTileData(ox, oz, S), ox, oz, S); }
   meshesFrom(parts, ox, oz, S) {
@@ -1831,10 +2276,10 @@ export class World {
       ch[j * CW + i] = q.d < 1e8 ? q.h : 0;
     }
     const cool = this.st !== 'nether';
-    const geo = new GeoBuilder(S === 1 ? 8192 : 4096, cool);
-    const plants = new GeoBuilder(512, cool);
-    const water = new GeoBuilder(256, false);
-    const lava = new GeoBuilder(256, false);
+    const geo = this._geoSolid; geo.reset(cool);
+    const plants = this._geoPlant; plants.reset(cool);
+    const water = this._geoWater; water.reset(false);
+    const lava = this._geoLava; lava.reset(false);
     const aoStr = this.aoStrength;
     const AO = [1, 1 - 0.24 * aoStr, 1 - 0.42 * aoStr, 1 - 0.58 * aoStr];
     const AO_LEAF = [1, 1 - 0.14 * aoStr, 1 - 0.28 * aoStr, 1 - 0.42 * aoStr];
@@ -1914,7 +2359,7 @@ export class World {
         const p = this.plantFor(wx, wz, top[k], h);
         if (p >= 0) plants.cross(x0 + 0.5, h, z0 + 0.5, p, hash2(wx, wz, 77));
         else if (p === -2) { const bh = 3 + Math.floor(hash2(wx, wz, 78) * 5); for (let ii = 0; ii < bh; ii++) plants.cross(x0 + 0.5, h + ii, z0 + 0.5, A.p_papyrus, hash2(wx, wz, 77)); }
-        else if (p === -3) { const bh = 4 + Math.floor(hash2(wx, wz, 78) * 12); for (let ii = 0; ii < bh; ii++) plants.cross(x0 + 0.5, h + ii, z0 + 0.5, A.p_kelp, hash2(wx, wz, 77)); }
+        else if (p === -3) { const bh = 6 + Math.floor(hash2(wx, wz, 78) * 14); for (let ii = 0; ii < bh; ii++) plants.cross(x0 + 0.5, h + ii, z0 + 0.5, A.p_kelp, hash2(wx, wz, 77)); }
       }
       if (S === 1 && fl[k] === 1 && (this.st === 'jungle' || this.st === 'taiga') && hash2(wx, wz, 91) < 0.045 * this.floraDensity) plants.top(x0, z0, x1, z1, this.water - 0.09, A.waterlily, 1, 1, 1, 1, wx, wz);
     }
@@ -1973,6 +2418,7 @@ export class World {
         return hg[j * W + i];
       };
       if (this.st === 'shore') this.buildStreet(ox, oz, size, put);
+      if (this.isCave) this.buildCaveVault(ox, oz, size, put);
       if (this.track.cross) this.buildBridge(ox, oz, size, put);
       const opaqueOf = { [A.leaves]: A.leaves_o, [A.jungleleaves]: A.jungleleaves_o, [A.pine_needles]: A.pine_needles_o, [A.aspen_leaves]: A.aspen_leaves_o, [A.acacia_leaves]: A.acacia_leaves_o, [A.cherry_leaves]: A.cherry_leaves_o, [A.darkoak_leaves]: A.darkoak_leaves_o };
       // 3D occupancy check for baked per-vertex Minecraft AO (includes terrain contact AO)
@@ -2051,8 +2497,21 @@ export class World {
             if (!t || t.type !== 'rock') continue;
             const lx = t.x - ox, lz = t.z - oz;
             if (lx < 0 || lz < 0 || lx >= size || lz >= size) continue;
-            geo.box(lx + 0.5 - t.rad, t.y, lz + 0.5 - t.rad, lx + 0.5 + t.rad, t.y + t.rad + 0.6, lz + 0.5 + t.rad, this.st === 'arctic' ? A.snow : this.st === 'desert' ? A.desert_stone : this.st === 'nether' ? A.netherrack : this.st === 'plains' ? A.dry_grass : this.st === 'badlands' ? A.tc_orange : this.st === 'ocean' ? A.stone : this.st === 'shore' || this.st === 'peaks' ? A.stone : A.mossycobble, 0.85, ox, oz);
+            geo.box(lx + 0.5 - t.rad, t.y, lz + 0.5 - t.rad, lx + 0.5 + t.rad, t.y + t.rad + 0.6, lz + 0.5 + t.rad, this.st === 'arctic' ? A.snow : this.st === 'desert' ? A.desert_stone : this.st === 'nether' ? A.netherrack : this.st === 'deepdark' ? A.basalt : this.st === 'plains' ? A.dry_grass : this.st === 'badlands' ? A.tc_orange : this.st === 'ocean' ? A.stone : this.st === 'shore' || this.st === 'peaks' ? A.stone : A.mossycobble, 0.85, ox, oz);
           }
+      }
+      // Lightweight far-LOD cave roof over the track so long Jeddah straights stay enclosed in the distance
+      if (this.isCave && S <= 8) {
+        const roofSpan = this.hw + 22;
+        for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
+          const k = j * W + i;
+          if (dd[k] > roofSpan) continue;
+          const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
+          const wx = ox + x0, wz = oz + z0;
+          const u = clamp(dd[k] / roofSpan, 0, 1);
+          const cy = hg[k] + 25 - 10 * u * u;
+          geo.bottom(x0, z0, x1, z1, cy, A.obsidian, 0.52, wx, wz);
+        }
       }
       for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
         const t = this.treeAtCell(cx, cz);
@@ -2185,11 +2644,11 @@ export class World {
       if (top === A.coniferous_litter && r < 0.06) return A.p_mushroom;
       if (top === A.moss && r < 0.1) return A.p_fern;
     } else if (k === 'cherry' && top === A.grass) {
-      if (r < 0.2 + 0.2 * Math.max(0, patch)) return r < 0.13 ? A.p_petals : A.p_grass;
-      if (patch < -0.4 && r < 0.3) return A.p_grass2;
+      if (r < 0.34 + 0.22 * Math.max(0, patch)) return r < 0.24 ? A.p_petals : A.p_grass;
+      if (patch < -0.35 && r < 0.40) return A.p_grass2;
     } else if (k === 'meadow' && top === A.grass) {
-      if (r < 0.16) return r < 0.1 ? A.p_grass2 : A.p_grass;
-      if (r < 0.16 + 0.2 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
+      if (r < 0.18) return r < 0.11 ? A.p_grass2 : A.p_grass;
+      if (r < 0.22 + 0.28 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'peaks') {
       if (top === A.grass && r < 0.2) return r < 0.03 ? A.p_viola : A.p_grass;
       if (top === A.stone && r < 0.01) return A.p_dry_shrub;
@@ -2198,6 +2657,9 @@ export class World {
       if ((top === A.grass || top === A.dry_dirt) && r < 0.25) return A.p_dry_grass;
     } else if (k === 'arctic' && top === A.snow) {
       if (r < 0.008) return A.p_dry_shrub;
+    } else if (k === 'deepdark') {
+      if (top === A.moss && r < 0.24) return r < 0.14 ? A.p_fern : A.p_grass;
+      if ((top === A.dark_prismarine || top === A.warped_nylium) && r < 0.08) return A.p_mushroom;
     }
     return -1;
   }
@@ -2230,11 +2692,18 @@ export class World {
     for (const t of this.tiles.values()) this.disposeTile(t);
     this.tiles.clear();
     this.inflight.clear();
+    this._uploadQueue.length = 0;
   }
 
   dispose() {
+    this._preloadCb = null;
+    this._uploadQueue.length = 0;
     for (const t of this.tiles.values()) this.disposeTile(t);
     this.tiles.clear();
+    if (this.backdropMesh) {
+      this.group.remove(this.backdropMesh);
+      this.backdropMesh = null;
+    }
     if (this._roadMeshes) {
       for (const m of this._roadMeshes) this.group.remove(m);
       this._roadMeshes.length = 0;
@@ -2256,6 +2725,14 @@ export class GeoBuilder {
     this.tl = new Uint8Array(initVerts);
     this.c = new Uint8Array(initVerts * 3);
     this.ix = new Uint32Array((initVerts >> 2) * 6);
+    this.vCount = 0;
+    this.iCount = 0;
+    this.count = 0;
+    this.mnx = 1e9; this.mny = 1e9; this.mnz = 1e9;
+    this.mxx = -1e9; this.mxy = -1e9; this.mxz = -1e9;
+    this.coolAO = coolAO;
+  }
+  reset(coolAO = this.coolAO) {
     this.vCount = 0;
     this.iCount = 0;
     this.count = 0;

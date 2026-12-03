@@ -1,11 +1,18 @@
-// Background terrain builders: a few workers each own a copy of the (deterministic) world
-// generator and return finished tile geometry as transferable typed arrays.
+// Background terrain builders: worker pool that owns deterministic world generators
+// and returns finished tile geometry as transferable typed arrays.
 export class TilePool {
+  static recommendedWorkers() {
+    const hw = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : 4;
+    return Math.max(1, Math.min(6, hw));
+  }
   constructor(url, n) {
     this.ok = false; this.workers = []; this.gen = 0; this.world = null; this.jobs = new Map();
     this.opts = {};
+    this.maxInflightPerWorker = 6;
+    const rec = TilePool.recommendedWorkers();
+    const count = n ? Math.min(6, Math.max(n, rec)) : rec;
     try {
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < count; i++) {
         const w = new Worker(url);
         w.busy = 0;
         w.onmessage = (e) => this._msg(w, e.data);
@@ -42,13 +49,15 @@ export class TilePool {
   request(world, key, ox, oz, S) {
     if (!this.ok || world !== this.world) return false;
     let best = null;
-    for (const w of this.workers) if (w.busy < 4 && (!best || w.busy < best.busy)) best = w;
+    const lim = this.maxInflightPerWorker;
+    for (const w of this.workers) if (w.busy < lim && (!best || w.busy < best.busy)) best = w;
     if (!best) return false;
     best.busy++;
     best.postMessage({ type: 'job', gen: this.gen, key, ox, oz, S });
     return true;
   }
   get idle() { return this.workers.every((w) => w.busy === 0); }
+  get busyCount() { let s = 0; for (const w of this.workers) s += w.busy; return s; }
   _msg(w, m) {
     if (m.type === 'error') { this._fail(); return; }
     if (m.type !== 'tile') return;

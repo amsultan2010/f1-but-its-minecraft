@@ -213,24 +213,49 @@ const GradeShader = {
         float halo = smoothstep(0.03, 0.0, abs(length((vUv - sunPos) * vec2(aspect, 1.0)) - 0.32)) * 0.05;
         col += sunCol * (fl + halo) * vis * sunVis * flare;
       }
-      // split toning: cool shadows, warm highlights, then saturation
+      // split toning: cool shadows, warm highlights, then saturation & subtle filmic contrast
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col *= mix(shadowTint, hiTint, smoothstep(0.05, 0.9, l));
       l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = max(mix(vec3(l), col, sat), 0.0);
       vec2 v = (vUv - 0.5) * vec2(aspect * 0.75, 1.0);
-      col *= mix(0.7, 1.0, smoothstep(0.95, 0.25, length(v)));
+      col *= mix(0.72, 1.0, smoothstep(0.96, 0.28, length(v)));
       gl_FragColor = vec4(col, 1.0);
     }`,
+};
+
+const BIOME_GRADE_MOODS = {
+  default:    { sh: [0.92, 0.96, 1.07], hi: [1.07, 1.01, 0.92], sat: 1.13, bloom: 1.0 },
+  cherry:     { sh: [0.95, 0.94, 1.06], hi: [1.08, 0.99, 0.98], sat: 1.15, bloom: 1.08 },
+  desert:     { sh: [0.94, 0.95, 1.04], hi: [1.10, 1.02, 0.88], sat: 1.14, bloom: 1.05 },
+  badlands:   { sh: [0.95, 0.93, 1.03], hi: [1.11, 1.00, 0.88], sat: 1.16, bloom: 1.05 },
+  arctic:     { sh: [0.88, 0.95, 1.10], hi: [1.04, 1.02, 1.00], sat: 1.08, bloom: 0.95 },
+  ocean:      { sh: [0.84, 0.98, 1.08], hi: [0.96, 1.05, 1.06], sat: 1.14, bloom: 1.15 },
+  nether:     { sh: [1.06, 0.88, 0.86], hi: [1.14, 0.96, 0.84], sat: 1.18, bloom: 1.25 },
+  deepdark:   { sh: [0.78, 0.96, 1.08], hi: [0.92, 1.08, 1.12], sat: 1.18, bloom: 1.45 },
 };
 
 export class Post {
   constructor(renderer, scene, camera) {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
     this.enabled = true; this.composer = null; this.q = -1;
+    this._mood = BIOME_GRADE_MOODS.default;
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this._sz = new THREE.Vector2();
+  }
+  setBiomeMood(style) {
+    const k = typeof style === 'string' ? style.toLowerCase() : 'default';
+    this._mood = BIOME_GRADE_MOODS[k] || (k === 'jeddah' || k === 'cave' ? BIOME_GRADE_MOODS.deepdark : BIOME_GRADE_MOODS.default);
+    this._applyMood();
+  }
+  setQuality(_q) { /* kept for compatibility with main.js */ }
+  _applyMood() {
+    if (!this.grade) return;
+    const g = this.grade.uniforms, m = this._mood;
+    g.shadowTint.value.setRGB(m.sh[0], m.sh[1], m.sh[2]);
+    g.hiTint.value.setRGB(m.hi[0], m.hi[1], m.hi[2]);
+    g.sat.value = m.sat;
   }
   setup(q) {
     if (this.composer && q === this.q) return;
@@ -247,11 +272,12 @@ export class Post {
     // share one depth texture between both ping-pong targets so the grade pass can always read it
     c.renderTarget2.depthTexture = rt.depthTexture;
     c.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.2, 0.5, 0.95);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.52, 0.92);
     c.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
     c.addPass(this.grade);
     c.addPass(new OutputPass());
+    this._applyMood();
   }
   resize(w, h) { if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); } }
   render(sunDir, sunCol, night) {
@@ -271,10 +297,84 @@ export class Post {
     g.px.value.set(1 / sz.x, 1 / sz.y);
     g.aoOn.value = this.ao ? 1 : 0;
     g.flare.value = this.noFlare ? 0 : 0.55;
-    if (this.fx) { this.bloom.strength = this.fx.bloom; g.rays.value = this.fx.rays; g.sharp.value = this.fx.sharp; g.aoAmt.value = this.fx.aoAmt; }
+    if (this.fx) {
+      this.bloom.strength = this.fx.bloom * (this._mood?.bloom ?? 1.0);
+      g.rays.value = this.fx.rays; g.sharp.value = this.fx.sharp; g.aoAmt.value = this.fx.aoAmt;
+    }
     this.composer.render();
   }
 }
+
+// ---------------------------------------------------------------- lightweight volumetric sun shafts / godray glow
+// Single additive billboard quad around the sun disc: near-zero GPU cost, works on ALL quality tiers!
+export class SunShafts {
+  constructor() {
+    this.uniforms = {
+      uCol: { value: new THREE.Color(0xffe0a8) },
+      uTime: { value: 0 },
+      uIntensity: { value: 0.72 },
+    };
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      fog: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 uCol;
+        uniform float uTime;
+        uniform float uIntensity;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          if (r > 1.0) discard;
+          float a = atan(p.y, p.x);
+          // Soft multi-frequency volumetric sun rays slowly breathing
+          float ray1 = 0.5 + 0.5 * sin(a * 7.0 + uTime * 0.14);
+          float ray2 = 0.5 + 0.5 * sin(a * 13.0 - uTime * 0.09 + 1.3);
+          float ray3 = 0.5 + 0.5 * cos(a * 21.0 + uTime * 0.05);
+          float shafts = pow(ray1 * 0.52 + ray2 * 0.34 + ray3 * 0.14, 2.2);
+          float core = exp(-r * 6.8) * 1.15;
+          float corona = exp(-r * 2.6) * 0.42;
+          float radial = pow(1.0 - r, 2.15) * (0.28 + 0.72 * shafts);
+          float glow = (core + corona + radial * 0.62) * uIntensity;
+          vec3 col = mix(uCol, vec3(1.0, 0.97, 0.90), clamp(core * 0.7, 0.0, 1.0));
+          gl_FragColor = vec4(col * glow, clamp(glow, 0.0, 1.0));
+        }`,
+    });
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -8;
+    this.mesh.scale.set(520, 520, 1);
+    this._fwd = new THREE.Vector3();
+  }
+  update(camera, sunDir, sunCol, time, enabled = true) {
+    if (!enabled) { this.mesh.visible = false; return; }
+    camera.getWorldDirection(this._fwd);
+    const dot = this._fwd.dot(sunDir);
+    if (dot < -0.15) { this.mesh.visible = false; return; }
+    this.mesh.visible = true;
+    this.mesh.position.copy(camera.position).addScaledVector(sunDir, 1280);
+    this.mesh.quaternion.copy(camera.quaternion);
+    this.uniforms.uCol.value.copy(sunCol);
+    this.uniforms.uTime.value = time;
+    // Stronger warm shafts when looking toward the sun, gentler at periphery
+    const vis = THREE.MathUtils.smoothstep(dot, -0.1, 0.55);
+    const elevBoost = 1.0 + (1.0 - THREE.MathUtils.clamp(sunDir.y, 0.0, 1.0)) * 0.45;
+    this.uniforms.uIntensity.value = 0.58 * vis * elevBoost;
+  }
+}
+export function createSunShafts() { return new SunShafts(); }
 
 // ---------------------------------------------------------------- reflection probe (one face per frame)
 export class EnvProbe {
@@ -899,6 +999,7 @@ const WEATHER_PRESETS = {
   fireflies: { colA: [0.86, 1.0,  0.38], colB: [0.52, 0.92, 0.30], size: 9,  fall: -0.15,windX: 0.35,windZ: 0.25, sway: 1.4,  opacity: 0.85, shape: 0, glow: 1.0 },
   leaves:    { colA: [0.46, 0.74, 0.28], colB: [0.76, 0.68, 0.24], size: 11, fall: 0.95, windX: 1.0, windZ: 0.5,  sway: 1.5,  opacity: 0.85, shape: 1, glow: 0.0 },
   mist:      { colA: [0.84, 0.91, 0.96], colB: [0.72, 0.82, 0.90], size: 9,  fall: 4.2,  windX: 1.5, windZ: 0.4,  sway: 0.3,  opacity: 0.42, shape: 3, glow: 0.0 },
+  sculk:     { colA: [0.06, 0.96, 0.92], colB: [0.16, 0.62, 1.0],  size: 11, fall: -0.36,windX: 0.25,windZ: 0.18, sway: 1.25, opacity: 0.94, shape: 0, glow: 1.2 },
 };
 
 const BIOME_TO_WEATHER = {
@@ -910,6 +1011,7 @@ const BIOME_TO_WEATHER = {
   monza: 'fireflies', darkforest: 'fireflies', jungle: 'fireflies',
   forest: 'leaves', meadow: 'leaves',
   spa: 'mist', taiga: 'mist', plains: 'mist', coast: 'mist', shore: 'mist',
+  jeddah: 'sculk', deepdark: 'sculk', cave: 'sculk',
 };
 
 export class BiomeWeather {
@@ -997,11 +1099,19 @@ export class BiomeWeather {
             // Drifting cherry petal / forest leaf pixel diamond
             if (abs(p.x) + abs(p.y) * 1.25 > 0.48) discard;
           } else {
-            // Crisp Minecraft square particle
-            if (max(abs(p.x), abs(p.y)) > 0.44) discard;
+            // Crisp Minecraft square particle (+ soft emissive halo when glowing)
+            float sq = max(abs(p.x), abs(p.y));
+            if (uGlow > 0.5) {
+              float core = 1.0 - smoothstep(0.18, 0.28, sq);
+              float halo = exp(-length(p) * 5.2) * 0.72;
+              a = clamp(core + halo, 0.0, 1.0);
+              if (a < 0.03) discard;
+            } else if (sq > 0.44) {
+              discard;
+            }
           }
           vec3 col = mix(uColA, uColB, vSeed);
-          col *= (1.0 + uGlow * 0.75);
+          col *= (1.0 + uGlow * 0.95);
           gl_FragColor = vec4(col, a * uOpacity * vFade);
         }`,
     });

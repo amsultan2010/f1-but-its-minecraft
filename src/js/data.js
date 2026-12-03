@@ -200,10 +200,20 @@ export const BIOMES = {
     path: ['stone_block', 'gravel', 'stone', 'stone_block', 'cobble'],
     offGrip: 0.45, offDrag: 0.6, particle: [0.92, 0.95, 1.0],
   },
+  jeddah: {
+    name: 'Deep Dark', track: 'Jeddah-shaped', circuit: 'Jeddah', seed: 211, icon: 'dark_prismarine', style: 'deepdark', cave: true, night: true,
+    sunElev: 52, sunAz: 165, sunColor: 0x56d8e8, sun: 2.3,
+    zenith: 0x030810, horizon: 0x0b1f2c, fogDensity: 0.0022, fogColor: 0x071520, clouds: 0, exposure: 1.38,
+    hemi: [0x2a889e, 0x162230, 1.55],
+    base: 64, water: -999, lava: 46, grass: 'dark_prismarine', width: 20,
+    path: ['basalt_top', 'stone_brick', 'obsidian', 'stone_block'],
+    offGrip: 0.68, offDrag: 0.42, particle: [0.08, 0.82, 0.88],
+  },
 };
 
 // mixed so neighbouring cards in the track menu have different colours
-export const BIOME_ORDER = ['coast', 'badlands', 'plains', 'arctic', 'suzuka', 'vegas', 'spa', 'desert', 'monza', 'miami', 'jungle', 'mexico', 'forest'];
+// jeddah is appended at index 13 so existing 13-slot thumbs.png indices remain aligned
+export const BIOME_ORDER = ['coast', 'badlands', 'plains', 'arctic', 'suzuka', 'vegas', 'spa', 'desert', 'monza', 'miami', 'jungle', 'mexico', 'forest', 'jeddah'];
 export const TRACK_WIDTH = 22;
 
 export const SPLASHES = [
