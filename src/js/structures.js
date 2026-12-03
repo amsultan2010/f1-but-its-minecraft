@@ -29,7 +29,7 @@ const MAJOR_STRUCTS = new Set([
   'lush_waterfall', 'dripstone_cluster', 'amethyst_geode', 'shroom_grove',
   'coral_arch', 'prismarine_arch', 'sandstone_arch', 'ice_arch', 'ice_spire_cluster',
   'rock_spire', 'sea_stack', 'sailboat', 'bridge',
-  'plains_cottage', 'coastal_villa',
+  'plains_cottage', 'taiga_cabin', 'coastal_villa',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
 
@@ -168,9 +168,9 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     case 'bridge':
       box(-2.5, 4, -36, 2.5, 7, 36, A.nether_brick);
       return true;
-    case 'plains_cottage': case 'coastal_villa': {
-      const wall = st.type === 'coastal_villa' ? A.wool_white : A.planks;
-      const roof = st.type === 'coastal_villa' ? A.brick : A.darkoak;
+    case 'plains_cottage': case 'taiga_cabin': case 'coastal_villa': {
+      const wall = st.type === 'coastal_villa' ? A.wool_white : st.type === 'taiga_cabin' ? A.pine : A.planks;
+      const roof = st.type === 'coastal_villa' ? A.brick : st.type === 'taiga_cabin' ? A.pine_planks : A.darkoak;
       box(-5, -2, -4, 5, 5, 4, wall);
       box(-5.5, 5, -4.5, 5.5, 8, 4.5, roof);
       return true;
@@ -203,7 +203,7 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.28 ? 'temple' : r < 0.52 ? 'bamboo_grove' : r < 0.74 ? 'waterfall_cliff' : r < 0.92 ? 'mossy_arch' : 'boulder';
       break;
     case 'taiga':
-      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.30 ? 'rock_spire' : r < 0.54 ? 'waterfall_cliff' : r < 0.74 ? 'stone_ruin' : r < 0.90 ? 'fallen_giant' : 'boulder';
+      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.28 ? 'taiga_cabin' : r < 0.50 ? 'rock_spire' : r < 0.72 ? 'waterfall_cliff' : r < 0.88 ? 'stone_ruin' : 'fallen_giant';
       break;
     case 'nether':
       if (c.fluid === 2) type = r < 0.30 ? 'bridge' : r < 0.66 ? 'lavaspire' : 'obsidian_spire';
@@ -229,7 +229,7 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.38 ? 'plains_cottage' : r < 0.68 ? 'windmill' : r < 0.88 ? 'stone_ruin' : 'fallen_giant';
       break;
     case 'peaks':
-      type = c.fluid ? null : r < 0.32 ? 'glacial_ridge' : r < 0.58 ? 'ice_spire_cluster' : r < 0.78 ? 'waterfall_cliff' : r < 0.92 ? 'ice_arch' : 'rock_spire';
+      type = c.fluid ? null : r < 0.32 ? 'glacial_ridge' : r < 0.56 ? 'ice_spire_cluster' : r < 0.74 ? 'taiga_cabin' : r < 0.90 ? 'ice_arch' : 'waterfall_cliff';
       break;
     case 'badlands':
       type = c.fluid ? null : r < 0.44 ? 'hoodoo' : r < 0.76 ? 'mesa_arch' : r < 0.90 ? 'fossil' : 'boulder';
@@ -248,7 +248,7 @@ export function pickStructure(world, gx, gz) {
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa') && c.d < 36) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin') && c.d < 36) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
@@ -1156,6 +1156,31 @@ export function buildStructure(world, st) {
           put(px, 7 + r, pz, A.brick);
         }
       }
+      break;
+    }
+    case 'taiga_cabin': {
+      // Cozy Minecraft Taiga spruce-log cabin with mossy cobble foundation, stone chimney & glowing hearth
+      box(-5, -4, -4, 5, 0, 4, (x, y, z) => (h(x, z, y) < 0.5 ? A.mossycobble : A.cobble));
+      for (let y = 1; y <= 4; y++) {
+        for (let a = -4; a <= 4; a++) for (let b = -3; b <= 3; b++) {
+          if (Math.abs(a) !== 4 && Math.abs(b) !== 3) continue;
+          const win = y === 2 && (Math.abs(a) === 1 || Math.abs(b) === 0);
+          const [px, pz] = rot(a, b);
+          put(px, y, pz, win ? A.glass : (y === 1 ? A.mossycobble : A.pine));
+        }
+      }
+      put(0, 2, 0, A.glowstone);
+      for (let r = 0; r <= 4; r++) {
+        for (let a = -5; a <= 5; a++) for (let b = -4 + r; b <= 4 - r; b++) {
+          const [px, pz] = rot(a, b);
+          put(px, 5 + r, pz, world.st === 'peaks' && r >= 2 ? A.snow : A.pine_planks);
+        }
+      }
+      // Stone chimney + warm lantern porch
+      const [cx, cz] = rot(3, 2);
+      for (let y = 1; y <= 11; y++) put(cx, y, cz, y % 3 === 0 ? A.mossycobble : A.cobble);
+      const [lx, lz] = rot(0, -4);
+      put(lx, 1, lz, A.pine); put(lx, 2, lz, A.shroomlight);
       break;
     }
   }
