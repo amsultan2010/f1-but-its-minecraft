@@ -325,25 +325,37 @@ img,canvas.px{image-rendering:pixelated}
   background:repeating-linear-gradient(90deg,var(--f1-red) 0 10px,#f4f4f4 10px 20px);
 }
 
-.garageBody{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;align-items:stretch}
-.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:4px;align-content:start}
+.garageBody{display:grid;grid-template-columns:1.22fr 1fr;gap:10px;align-items:stretch}
+.garageLeft{display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+.slots{display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,1fr));gap:5px;align-content:start}
 .slot{
-  position:relative;min-height:74px;background:var(--slot);border:2px solid #373737;cursor:pointer;
-  padding:6px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;color:#fff;
+  position:relative;height:82px;background:var(--slot);border:2px solid #000;cursor:pointer;
+  padding:3px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;color:#fff;
   box-shadow:inset 2px 2px 0 #373737,inset -2px -2px 0 #fff;
 }
-.slot:hover{filter:brightness(1.12);border-color:#fff}
+.slot:hover{background:#9f9f9f;border-color:#fff}
 .slot.sel{
-  outline:3px solid var(--mc-yellow);outline-offset:-3px;
+  background:#a6a694;outline:3px solid var(--mc-yellow);outline-offset:-3px;
+}
+.slot.sel::after{
+  content:'';position:absolute;left:3px;right:3px;bottom:3px;height:3px;background:var(--f1-red);
+}
+.slotSw{
+  position:relative;flex:1;width:100%;border:2px solid #000;overflow:hidden;
+  display:flex;align-items:flex-start;justify-content:flex-end;padding:2px 3px;
 }
 .slot .snum{
-  position:relative;z-index:1;align-self:flex-end;font-size:20px;line-height:1;
-  text-shadow:2px 2px 0 #000;
+  font-size:15px;line-height:1;color:#fff;background:rgba(0,0,0,.78);
+  padding:1px 4px;border:1px solid #000;text-shadow:1px 1px 0 #000;
 }
-.slot .sname{
-  position:relative;z-index:1;font-size:15px;text-shadow:2px 2px 0 #000;
-  background:rgba(0,0,0,.55);padding:1px 4px;align-self:flex-start;
+.slotLbl{
+  display:flex;align-items:center;justify-content:space-between;gap:2px;
+  padding:2px 3px 1px;background:rgba(16,16,20,.88);margin-top:2px;
 }
+.slot .sname{font-size:14px;color:#fff;text-shadow:1px 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .scode{font-size:11px;color:var(--mc-gray);flex:none}
+.garageFoot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#garageEngine{font-size:14px;color:#3d3d3d}
 
 .garageSpecs{display:flex;flex-direction:column;justify-content:space-between;gap:8px}
 /* Iconic Minecraft dark purple-bordered Item Tooltip! */
