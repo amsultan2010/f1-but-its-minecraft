@@ -2683,23 +2683,91 @@ export class World {
     }
   }
 
+  // Grand Dripstone Cathedral (20%) & Volcanic Dripstone Lava Gorge (16%) = 36% of Jeddah!
+  // Soaring 38-48m vaulted dome studded with multi-tier tapered stalactites + razor-sharp pointed tips,
+  // colossal hourglass dripstone columns, copper/tuff strata, and dramatic warm backlit lavafalls!
   _vaultDripstone(x, z, h, ceilY, u, q, sub, wallStart, rr, patch, put, cPut, putCross, S) {
     const A = this.A, hw = this.hw, n = this.noise3;
     const dripT = A.dripstone ?? A.tc_brown;
     const tuffT = A.tuff ?? A.stone;
     const deepT = A.deepslate ?? A.basalt;
     const pDown = A.pointed_dripstone_down;
-    // Dramatic multi-tier tapered dripstone stalactites + pointed tips (will be expanded in next commit!)
-    if (rr < 0.088 && q.d > 1.5) {
-      const maxLen = Math.min(13, Math.max(2, ceilY - (h + 15)));
-      const len = 2 + Math.floor(hash2(x, z, 84) * maxLen);
-      for (let k = 1; k <= len; k++) cPut(x, ceilY - k, z, k === 1 ? tuffT : dripT);
-      if (putCross && pDown != null) putCross(x, ceilY - len - 2, z, pDown, rr, 0.50, 2.0);
+    const isVolc = sub === 'lava_dripstone';
+    const safeMinY = q.d < hw + 3 ? h + 15 : h + 11;
+
+    // 1. Multi-tier tapered solid stalactites + razor-sharp pointed cross-quad tips
+    if (rr < 0.068 && q.d > 1.2) {
+      const avail = Math.max(2, ceilY - safeMinY - 2);
+      const maxLen = Math.min(16, avail);
+      const len = 3 + Math.floor(Math.pow(hash2(x, z, 84), 1.2) * maxLen);
+      for (let k = 1; k <= len; k++) {
+        cPut(x, ceilY - k, z, k === 1 ? (isVolc ? deepT : tuffT) : (k % 4 === 0 ? A.tc_brown : dripT));
+      }
+      // Sculpted flared stalactite root cluster on tall cathedral fangs
+      if (len >= 6 && q.d > hw * 0.45) {
+        const rootH = Math.min(4, Math.floor(len * 0.38));
+        for (let k = 1; k <= rootH; k++) {
+          cPut(x + 1, ceilY - k, z, dripT);
+          cPut(x - 1, ceilY - k, z, dripT);
+          if (k <= rootH - 1) {
+            cPut(x, ceilY - k, z + 1, dripT);
+            cPut(x, ceilY - k, z - 1, dripT);
+          }
+        }
+      }
+      // Razor-sharp pointed dripstone tip at the bottom of every stalactite!
+      if (putCross && pDown != null) {
+        const tipH = len >= 8 ? 2.4 : 1.7;
+        putCross(x, ceilY - len - tipH, z, pDown, rr, len >= 8 ? 0.56 : 0.46, tipH);
+      }
+    } else if (putCross && pDown != null && S <= 2 && rr < 0.21 && ceilY > safeMinY + 3) {
+      // Dense smaller pointed dripstone teeth studding the arched ceiling (zero shadow cost!)
+      const spH = 1.3 + hash2(x, z, 85) * 1.9;
+      putCross(x, ceilY - spH, z, pDown, rr, 0.44, spH);
     }
-    if (q.d >= wallStart && q.d <= wallStart + 10 && rr < 0.42 && q.d >= wallStart + 2.5) {
-      for (let y = h - 2; y < ceilY; y++) {
-        const ov = hash2(x * 3 + y, z * 5 - y, 86);
-        put(x, y, z, ov < 0.55 ? dripT : ov < 0.80 ? tuffT : deepT);
+
+    // 2. Sculpted cathedral cavern walls: colossal floor-to-ceiling hourglass columns, backlit lavafalls & tuff/copper strata
+    if (q.d >= wallStart && q.d <= wallStart + 11) {
+      const colSlot = ((q.s % 34) + 34) % 34;
+      const lavaPeriod = isVolc ? 38 : 82;
+      const lavaSlot = ((q.s % lavaPeriod) + lavaPeriod) % lavaPeriod;
+
+      if (lavaSlot >= 16 && lavaSlot <= (isVolc ? 19.8 : 18.6) && q.d <= wallStart + 2.4) {
+        // Dramatic warm glowing lavafall pouring 35m down the cliff to backlight the dripstone spires!
+        for (let y = h - 6; y <= ceilY - 2; y++) put(x, y, z, A.lava);
+        // Obsidian/basalt rim framing the magma chute
+        if (q.d >= wallStart + 1.5) put(x, h - 1, z, A.obsidian);
+      } else if (!isVolc && (((q.s % 74) + 74) % 74) >= 52 && (((q.s % 74) + 74) % 74) <= 54.4 && q.d <= wallStart + 2.2) {
+        // Shimmering underground mineral seep feeding the cathedral reflection pools
+        for (let y = h - 3; y <= ceilY - 2; y++) put(x, y, z, A.water);
+      } else if (colSlot < 3.6 && q.d <= wallStart + 3.6) {
+        // Colossal floor-to-ceiling hourglass dripstone buttress column anchoring the cathedral dome!
+        const colH = Math.max(12, ceilY - (h - 4));
+        for (let y = h - 4; y <= ceilY; y++) {
+          const f = Math.abs(((y - (h - 4)) / colH) - 0.5) * 2;
+          if (f < 0.35 && (colSlot < 0.7 || colSlot > 2.9 || q.d < wallStart + 0.8)) continue;
+          const hv = hash2(x * 3 + y, z * 5 - y, 87);
+          const wt = (y <= h + 1 || y >= ceilY - 2) && hv < 0.40 ? tuffT : hv < 0.82 ? dripT : A.tc_brown;
+          put(x, y, z, wt);
+        }
+      } else if (rr < 0.44 && q.d >= wallStart + 2.4) {
+        // Terraced copper / tuff / dripstone / deepslate geological strata
+        for (let y = h - 3; y < ceilY; y++) {
+          const ov = hash2(x * 3 + y, z * 5 - y, 86);
+          const strata = Math.sin(y * 0.28 + n.n2(x / 12, z / 12) * 2.4);
+          let wt;
+          if (isVolc) {
+            wt = strata > 0.52 ? (ov < 0.78 ? dripT : A.tc_brown)
+              : strata < -0.58 ? (ov < 0.55 ? A.basalt : A.obsidian)
+              : ov < 0.48 ? deepT : tuffT;
+          } else {
+            // Subtle warm copper/ochre terracotta mineral bands woven into tuff & dripstone cliffs
+            wt = strata > 0.42 ? (ov < 0.14 ? A.tc_orange : ov < 0.82 ? dripT : A.tc_brown)
+              : strata < -0.45 ? (ov < 0.65 ? tuffT : deepT)
+              : ov < 0.54 ? dripT : ov < 0.82 ? tuffT : A.stone;
+          }
+          put(x, y, z, wt);
+        }
       }
     }
   }
