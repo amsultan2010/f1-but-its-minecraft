@@ -3168,32 +3168,39 @@ export class World {
           geo.bottom(x0, z0, x1, z1, cy, rt, 0.76, wx, wz);
         }
       }
-      const tKeep = S >= 16 ? 0.055 : S >= 8 ? 0.16 : 1.0;
+      const tKeep = S >= 16 ? 0.075 : S >= 8 ? 0.22 : 1.0;
       const tStep = S >= 16 ? 2 : 1;
       for (let cz = c0z; cz <= c1z; cz += tStep) for (let cx = c0x; cx <= c1x; cx += tStep) {
-        // Decimate far-LOD cells BEFORE calling treeAtCell() (skips 84-95% of column queries on S=8/S=16!)
+        // Decimate far-LOD cells BEFORE calling treeAtCell() (skips 78-92% of column queries on S=8/S=16!)
         if (S >= 8 && hash2(cx, cz, 404) > tKeep) continue;
         const t = this.treeAtCell(cx, cz);
         if (!t) continue;
         if (S >= 8 && (t.type === 'bush' || t.type === 'cbush' || t.type === 'cactus' || t.type === 'glow' || t.type === 'deadbush')) continue;
-        const grow = S >= 16 ? 2.1 : S >= 8 ? 1.55 : 1;
+        const grow = S >= 16 ? 1.85 : S >= 8 ? 1.38 : 1;
         const lx = t.x - ox, lz = t.z - oz;
         if (lx < 0 || lz < 0 || lx >= size || lz >= size) continue;
         const p = this.treeProxy(t);
         if (!p) continue;
         if (!p.solid) p.rad *= grow;
+        const tTone = 0.86 + 0.10 * hash2(cx, cz, 409);
         if (S >= 8) {
-          // Ultra-lean single-box crown (no unseen bottom face, no separate thin trunk) -> 3x fewer far-LOD tris!
-          geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0 * 0.5, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, 0.88, ox, oz);
+          // Crisp lean silhouette: 2-tier cone for pines/stalagmites/spires, single canopy box for broadleafs
+          if (p.cone && S === 8) {
+            const hgt = p.y1 - p.y0;
+            geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y0 + hgt * 0.55, lz + 0.5 + p.rad, p.tile, tTone, ox, oz);
+            geo.boxNoBottom(lx + 0.5 - p.rad * 0.52, t.y + p.y0 + hgt * 0.55, lz + 0.5 - p.rad * 0.52, lx + 0.5 + p.rad * 0.52, t.y + p.y1, lz + 0.5 + p.rad * 0.52, p.tile, tTone * 1.04, ox, oz);
+          } else {
+            geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0 * 0.5, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, tTone, ox, oz);
+          }
         } else {
           if (p.trunk && p.y0 > 0) geo.boxNoBottom(lx + 0.5 - 0.5, t.y, lz, lx + 1, t.y + p.y0, lz + 1, p.trunk, 0.9, ox, oz);
           if (p.cone) {
             const steps = 2, hgt = p.y1 - p.y0;
             for (let s = 0; s < steps; s++) {
               const rad = p.rad * (1 - s / steps) + 0.5;
-              geo.boxNoBottom(lx + 0.5 - rad, t.y + p.y0 + hgt * s / steps, lz + 0.5 - rad, lx + 0.5 + rad, t.y + p.y0 + hgt * (s + 1) / steps, lz + 0.5 + rad, p.tile, 0.88, ox, oz);
+              geo.boxNoBottom(lx + 0.5 - rad, t.y + p.y0 + hgt * s / steps, lz + 0.5 - rad, lx + 0.5 + rad, t.y + p.y0 + hgt * (s + 1) / steps, lz + 0.5 + rad, p.tile, tTone, ox, oz);
             }
-          } else geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, 0.88, ox, oz);
+          } else geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, tTone, ox, oz);
         }
       }
     }
