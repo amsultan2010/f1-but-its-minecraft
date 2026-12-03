@@ -1538,7 +1538,8 @@ export class World {
     const cached = this.decorCache.get(key);
     if (cached !== undefined) return cached;
     const t = this._decorAtCell(cx, cz);
-    this.treeCache.set(key, t);
+    if (this.decorCache.size > 60000) this.decorCache.clear();
+    this.decorCache.set(key, t);
     return t;
   }
   _decorAtCell(cx, cz) {
@@ -1670,9 +1671,12 @@ export class World {
   surface(x, z, out) {
     const q = this.track.near(x, z);
     out.d = q.d; out.s = q.s; out.lat = q.lat;
+    const onKerb = q.d >= this.hw - 0.14 && q.d <= this.hw + 1.24 && ((q.lat >= 0 ? this.track.kerbP[q.i] : this.track.kerbM[q.i]) === 1);
+    out.kerb = onKerb ? 1 : 0;
     if (q.d < this.flat && q.d < this.runoff(x, z)) {
-      out.y = q.h; out.path = q.d < this.hw; out.fluid = 0; out.smooth = true;
-      out.grip = out.path ? 1 : Math.max(0.84, this.B.offGrip); out.drag = out.path ? 0 : this.B.offDrag * 0.3;
+      out.y = q.h + (onKerb ? 0.08 : 0); out.path = q.d < this.hw; out.fluid = 0; out.smooth = true;
+      out.grip = out.path ? 1 : onKerb ? 0.90 : Math.max(0.84, this.B.offGrip);
+      out.drag = out.path ? 0 : onKerb ? 0.04 : this.B.offDrag * 0.3;
       return out;
     }
     const c = this.column(Math.floor(x), Math.floor(z));
@@ -1774,8 +1778,7 @@ export class World {
     for (const [k, tile] of this.tiles) {
       if (want.has(k)) continue;
       // drop stale tiles once their replacements exist
-      const [ox, oz, S] = k.split(',').map(Number);
-      const size = S * TILE_N;
+      const ox = tile.ox, oz = tile.oz, size = tile.S * TILE_N;
       let covered = true;
       for (const [k2, w] of want) {
         if (this.tiles.has(k2)) continue;
@@ -1802,7 +1805,7 @@ export class World {
       m.matrixAutoUpdate = false; m.updateMatrix();
       this.group.add(m); meshes.push(m);
     }
-    return { meshes, S };
+    return { meshes, S, ox, oz };
   }
 
   buildTileData(ox, oz, S) {
