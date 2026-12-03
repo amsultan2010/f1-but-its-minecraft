@@ -243,9 +243,9 @@ export class Vehicle {
     Iw[0] = 1.1; Iw[1] = 1.1; Iw[2] = rearIw; Iw[3] = rearIw;
 
     // ---- tyres
-    const cd = Math.cos(d), sdn = Math.sin(d);
     let Fx = 0, Fy = 0, Mz = 0;
     const tanPk = Math.tan(this.alphaPk);
+    const kappaPk = this.kappaPk;
     let maxSF = 0, maxSR = 0, kapF = 0, kapR = 0;
     for (let i = 0; i < 4; i++) {
       const w = W[i];
@@ -258,15 +258,10 @@ export class Vehicle {
       const aT = Math.atan2(vyw, ve);
       const relax = Math.min(1, (Math.abs(vxw) + 3) * dt / 0.16);
       w.alpha += (aT - w.alpha) * relax;
-      const surf = w.front ? surfF : surfR;
-      const mu = P.mu * clamp(1 - 0.08 * (w.Fz / 3500 - 1), 0.75, 1.1) * surf.grip * (w.front ? 1 : this.tune.rearMu);
+      const effGrip = w.front ? this._gripF : this._gripR;
+      const mu = P.mu * clamp(1 - 0.08 * (w.Fz / 3500 - 1), 0.75, 1.1) * effGrip * (w.front ? 1 : this.tune.rearMu);
       const D = mu * w.Fz;
       const sy = Math.tan(w.alpha) / tanPk;
-      const force = (kap) => {
-        const sx = kap / this.kappaPk, sn = Math.hypot(sx, sy) || 1e-6, F = D * mf(sn);
-        // warm slicks bite harder longitudinally under braking than they do sideways
-        return [F * sx / sn * (sx < 0 ? 1.15 : 1), -F * sy / sn, sn];
-      };
       // implicit wheel-spin update
       const k0 = (w.w * w.R - vxw) / ve;
       const [fx0] = force(k0);
