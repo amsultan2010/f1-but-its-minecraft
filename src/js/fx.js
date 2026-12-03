@@ -161,6 +161,109 @@ export function fogPatch(mat, extra) {
   return mat;
 }
 
+// ---------------------------------------------------------------- animated shimmering RTX water
+const RTX_WATER_VERT = `varying vec3 vW;
+${THREE.ShaderChunk.fog_pars_vertex}
+void main() {
+  vec3 transformed = position;
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  vec4 mvPosition = viewMatrix * w;
+  gl_Position = projectionMatrix * mvPosition;
+${THREE.ShaderChunk.fog_vertex}
+}`;
+
+const RTX_WATER_FRAG = `uniform float uTime, cover, uWaterCave, uWaterGlow, uWaterClarity;
+uniform vec3 zen, hor, sunDir, sunCol, deep, uWaterShallow;
+varying vec3 vW;
+${THREE.ShaderChunk.common}
+${THREE.ShaderChunk.fog_pars_fragment}
+
+// Fast analytical multi-directional ripples (zero expensive per-pixel fbm loops -> locked 60 FPS)
+void waterWave(vec2 p, float t, float distFade, out float h, out vec2 grad) {
+  float a1 = p.x * 0.58 + p.y * 0.34 + t * 1.45;
+  float a2 = p.x * -0.44 + p.y * 0.72 - t * 1.15;
+  float a3 = p.x * 1.32 + p.y * -0.96 + t * 2.10;
+  float a4 = p.x * 2.45 + p.y * 1.92 - t * 2.75;
+  float w1 = 0.095, w2 = 0.072, w3 = 0.036 * distFade, w4 = 0.018 * distFade;
+  h = sin(a1) * w1 + sin(a2) * w2 + sin(a3) * w3 + sin(a4) * w4;
+  grad = vec2(
+    cos(a1) * 0.58 * w1 + cos(a2) * -0.44 * w2 + cos(a3) * 1.32 * w3 + cos(a4) * 2.45 * w4,
+    cos(a1) * 0.34 * w1 + cos(a2) * 0.72 * w2 + cos(a3) * -0.96 * w3 + cos(a4) * 1.92 * w4
+  );
+}
+
+void main() {
+  vec3 Vvec = cameraPosition - vW;
+  float dist = length(Vvec);
+  vec3 V = Vvec / max(dist, 1e-3);
+  float distFade = 1.0 / (1.0 + dist * 0.014);
+
+  float h; vec2 grad;
+  waterWave(vW.xz, uTime, distFade, h, grad);
+  vec3 n = normalize(vec3(-grad.x * 1.65, 1.0, -grad.y * 1.65));
+
+  float ndv = max(dot(n, V), 0.0);
+  float fres = 0.035 + 0.965 * pow(1.0 - ndv, 4.6);
+  vec3 col = mix(deep, hor, clamp(fres, 0.0, 0.94));
+  float alpha = mix(mix(0.68, 0.82, 1.0 - uWaterClarity), 0.97, fres);
+  gl_FragColor = vec4(col, alpha);
+
+${THREE.ShaderChunk.fog_fragment}
+}`;
+
+export function upgradeWaterMaterial(wm) {
+  if (!wm || !wm.isShaderMaterial || wm.userData?._rtxWater) return wm;
+  const u = wm.uniforms || (wm.uniforms = {});
+  if (!u.uTime) u.uTime = { value: 0 };
+  if (!u.zen) u.zen = { value: new THREE.Color(0x246ad6) };
+  if (!u.hor) u.hor = { value: new THREE.Color(0xd0e4f6) };
+  if (!u.sunDir) u.sunDir = { value: new THREE.Vector3(0, 1, 0) };
+  if (!u.sunCol) u.sunCol = { value: new THREE.Color(0xfff2dc) };
+  if (!u.deep) u.deep = { value: new THREE.Color(0x0b3a5a) };
+  if (!u.cover) u.cover = { value: 0.4 };
+  if (!u.uWaterShallow) u.uWaterShallow = { value: new THREE.Color(0x16a8a4) };
+  if (!u.uWaterCave) u.uWaterCave = { value: 0 };
+  if (!u.uWaterGlow) u.uWaterGlow = { value: 0 };
+  if (!u.uWaterClarity) u.uWaterClarity = { value: 0.65 };
+  Object.assign(u, fogU);
+  wm.vertexShader = RTX_WATER_VERT;
+  wm.fragmentShader = RTX_WATER_FRAG;
+  wm.transparent = true;
+  wm.depthWrite = false;
+  wm.fog = true;
+  wm.userData = wm.userData || {};
+  wm.userData._rtxWater = true;
+  wm.needsUpdate = true;
+  return wm;
+}
+
+export function makeRTXWaterMaterial() {
+  const wm = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: true,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      uTime: { value: 0 },
+      zen: { value: new THREE.Color(0x246ad6) },
+      hor: { value: new THREE.Color(0xd0e4f6) },
+      sunDir: { value: new THREE.Vector3(0, 1, 0) },
+      sunCol: { value: new THREE.Color(0xfff2dc) },
+      deep: { value: new THREE.Color(0x0b3a5a) },
+      cover: { value: 0.4 },
+      uWaterShallow: { value: new THREE.Color(0x16a8a4) },
+      uWaterCave: { value: 0 },
+      uWaterGlow: { value: 0 },
+      uWaterClarity: { value: 0.65 },
+    }]),
+    vertexShader: RTX_WATER_VERT,
+    fragmentShader: RTX_WATER_FRAG,
+  });
+  Object.assign(wm.uniforms, fogU);
+  wm.userData = { _rtxWater: true };
+  return wm;
+}
+
 // ---------------------------------------------------------------- sky
 export const skyU = {
   zen: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
