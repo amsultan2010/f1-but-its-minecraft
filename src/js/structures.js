@@ -30,7 +30,7 @@ const MAJOR_STRUCTS = new Set([
   'coral_arch', 'prismarine_arch', 'sandstone_arch', 'ice_arch', 'ice_spire_cluster',
   'rock_spire', 'sea_stack', 'sailboat', 'bridge',
   'plains_cottage', 'woodland_tower', 'taiga_cabin', 'cherry_pagoda',
-  'mineshaft_portal', 'coastal_villa',
+  'mineshaft_portal', 'ruined_portal', 'coastal_villa',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
 
@@ -190,6 +190,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-5, -2, -3, 5, 6, 3, A.tc_orange);
       box(-3, 0, 2.5, 3, 5, 4, A.darkoak);
       return true;
+    case 'ruined_portal':
+      box(-5, -1, -1.5, 5, 13, 1.5, A.obsidian);
+      box(-2.5, 2, -1, 2.5, 10, 1, A.amethyst ?? A.coral_purple);
+      return true;
   }
   return false;
 }
@@ -222,7 +226,7 @@ export function pickStructure(world, gx, gz) {
       break;
     case 'nether':
       if (c.fluid === 2) type = r < 0.30 ? 'bridge' : r < 0.66 ? 'lavaspire' : 'obsidian_spire';
-      else type = r < 0.28 ? 'lavaspire' : r < 0.54 ? 'nether_fortress_arch' : r < 0.76 ? 'obsidian_spire' : r < 0.92 ? 'basalt_cluster' : 'bridge';
+      else type = r < 0.24 ? 'lavaspire' : r < 0.46 ? 'nether_fortress_arch' : r < 0.66 ? 'ruined_portal' : r < 0.84 ? 'obsidian_spire' : 'basalt_cluster';
       break;
     case 'shore':
       if (c.fluid === 1) type = c.h < world.water - 2 ? (r < 0.36 ? 'sailboat' : r < 0.54 ? 'buoy' : r < 0.76 ? 'sea_stack' : r < 0.90 ? 'reef' : 'shipwreck') : (r < 0.5 ? 'sea_stack' : 'buoy');
@@ -263,7 +267,7 @@ export function pickStructure(world, gx, gz) {
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower' || type === 'cherry_pagoda' || type === 'mineshaft_portal') && c.d < 36) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower' || type === 'cherry_pagoda' || type === 'mineshaft_portal' || type === 'ruined_portal') && c.d < 36) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
@@ -1256,6 +1260,32 @@ export function buildStructure(world, st) {
       for (let a = -3; a <= 3; a++) { const [px, pz] = rot(a, 2); put(px, 5, pz, A.darkoak); }
       const [lx, lz] = rot(0, 2);
       put(lx, 4, lz, A.glowstone);
+      break;
+    }
+    case 'ruined_portal': {
+      // Iconic Minecraft Ruined Nether Portal: colossal obsidian arch, glowing purple portal core, magma & gold!
+      const coreT = A.amethyst ?? A.coral_purple;
+      box(-6, -3, -4, 6, 0, 4, (x, y, z) => {
+        const v = h(x, z, y);
+        return v < 0.25 ? A.netherrack : v < 0.48 ? A.obsidian : v < 0.60 ? A.glowstone : A.nether_brick;
+      });
+      for (let y = 1; y <= 13; y++) {
+        for (const s of [-4, 4]) {
+          const [px, pz] = rot(s, 0);
+          if (y > 10 && s > 0 && h(s, y, 1) < 0.5) continue; // dramatic ruined broken top corner!
+          put(px, y, pz, y === 13 ? A.coral_yellow : A.obsidian);
+        }
+      }
+      for (let a = -4; a <= 4; a++) {
+        const [px, pz] = rot(a, 0);
+        if (a <= 2) put(px, 13, pz, a === 0 ? A.coral_yellow : A.obsidian);
+      }
+      // Glowing shimmering violet portal interior
+      for (let y = 1; y <= 11; y++) for (let a = -3; a <= 3; a++) {
+        if (y > 9 && a > 1) continue;
+        const [px, pz] = rot(a, 0);
+        put(px, y, pz, coreT);
+      }
       break;
     }
   }
