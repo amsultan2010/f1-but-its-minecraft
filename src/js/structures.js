@@ -123,11 +123,11 @@ export function buildStructure(world, st) {
       box(-H, -6, -H, H, -1, H, A.sandstone);
       for (let l = 0; l <= H; l++) {
         const s = H - l;
-        const t = l === 4 || l === 8 ? A.desert_stone_brick : l === H ? A.tc_orange : A.sandstone_block;
+        const t = l === 4 || l === 9 || l === 13 ? A.desert_stone_brick : l === H ? A.tc_orange : A.sandstone_block;
         box(-s, l, -s, s, l, s, t);
       }
-      for (let y = 0; y < 4; y++) for (let k = -1; k <= 1; k++) for (let d = 0; d < 4; d++) { const [a, b] = rot(k, -H + d); del(a, y, b); }
-      for (const [a, b] of [[-H, -H], [H, -H], [-H, H], [H, H]]) box(a - 1, 0, b - 1, a + 1, 6, b + 1, (x, y) => (y === 6 ? A.tc_orange : y === 4 ? A.desert_stone_brick : A.desert_sandstone));
+      for (let y = 0; y < 5; y++) for (let k = -1; k <= 1; k++) for (let d = 0; d < 5; d++) { const [a, b] = rot(k, -H + d); del(a, y, b); }
+      for (const [a, b] of [[-H, -H], [H, -H], [-H, H], [H, H]]) box(a - 1, 0, b - 1, a + 1, 8, b + 1, (x, y) => (y === 8 ? A.tc_orange : y === 5 ? A.desert_stone_brick : A.desert_sandstone));
       break;
     }
     case 'well':
@@ -426,11 +426,11 @@ export function buildStructure(world, st) {
     }
     // ---- JEDDAH DEEP DARK + CAVE LANDMARKS ----
     case 'ancient_portal': {
-      // Towering Minecraft Ancient City Warden-frame portal arch with soul-fire lanterns & sculk veins
-      const span = 8, H = 16;
-      box(-span - 2, -4, -3, span + 2, 0, 3, (x, y, z) => {
+      // Colossal Minecraft Ancient City Warden-frame portal arch with soul-fire braziers & sprawling sculk
+      const span = 10, H = 18;
+      box(-span - 3, -5, -4, span + 3, 0, 4, (x, y, z) => {
         const v = h(x, z, y);
-        return v < 0.22 ? A.warped_nylium : v < 0.45 ? A.dark_prismarine : v < 0.72 ? A.basalt : A.obsidian;
+        return v < 0.28 ? A.warped_nylium : v < 0.50 ? A.dark_prismarine : v < 0.74 ? A.basalt : A.obsidian;
       });
       for (let y = 1; y <= H; y++) {
         for (const s of [-span, span]) {
