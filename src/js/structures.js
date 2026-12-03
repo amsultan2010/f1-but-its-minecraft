@@ -432,37 +432,41 @@ export function buildStructure(world, st) {
         const v = h(x, z, y);
         return v < 0.28 ? A.warped_nylium : v < 0.50 ? A.dark_prismarine : v < 0.74 ? A.basalt : A.obsidian;
       });
-      for (let y = 1; y <= H; y++) {
+      // Stepped approach dais with glowing sculk accent trim
+      box(-span, 1, -3, span, 1, 3, (x, y, z) => (Math.abs(z) === 3 ? A.dark_prismarine : h(x, z, 2) < 0.35 ? A.warped_nylium : A.stone_brick));
+      for (let y = 2; y <= H; y++) {
         for (const s of [-span, span]) {
           for (let dx = -1; dx <= 1; dx++) for (let dz = -2; dz <= 2; dz++) {
             const [px, pz] = rot(s + dx, dz);
             const isTrim = Math.abs(dz) === 2 && (y % 4 === 0);
-            put(px, y, pz, isTrim ? A.dark_prismarine : (y % 3 === 0 ? A.stone_brick : A.obsidian));
+            const isSoulSlot = dx === 0 && dz === 0 && (y === 6 || y === 12);
+            put(px, y, pz, isSoulSlot ? A.blue_ice : isTrim ? A.dark_prismarine : (y % 3 === 0 ? A.stone_brick : A.obsidian));
           }
         }
       }
-      // Stepped Warden-horn crown across the top
-      for (let a = -span - 2; a <= span + 2; a++) {
-        const crown = H + (Math.abs(a) > span - 2 ? 3 : Math.abs(a) < 3 ? 2 : 0);
+      // Stepped Warden-horn crown across the top with cyan soul-fire eyes
+      for (let a = -span - 3; a <= span + 3; a++) {
+        const crown = H + (Math.abs(a) > span - 2 ? 4 : Math.abs(a) < 3 ? 3 : 1);
         for (let y = H - 1; y <= crown; y++) {
           for (let b = -2; b <= 2; b++) {
             if (Math.abs(b) === 2 && y === crown) continue;
             const [px, pz] = rot(a, b);
-            put(px, y, pz, y === crown ? A.basalt_top : (h(a, y, b) < 0.2 ? A.dark_prismarine : A.obsidian));
+            const soulEye = Math.abs(a) === 2 && y === H + 1 && Math.abs(b) === 2;
+            put(px, y, pz, soulEye ? A.blue_ice : y === crown ? A.basalt_top : (h(a, y, b) < 0.24 ? A.dark_prismarine : A.obsidian));
           }
         }
       }
-      // Glowing soul-fire lanterns flanking the portal + sculk tendrils
-      for (const s of [-span + 2, span - 2]) {
-        const [lx, lz] = rot(s, -2);
-        put(lx, 1, lz, A.basalt); put(lx, 2, lz, A.basalt); put(lx, 3, lz, A.blue_ice); put(lx, 4, lz, A.obsidian);
-        const [rx, rz] = rot(s, 2);
-        put(rx, 1, rz, A.basalt); put(rx, 2, rz, A.basalt); put(rx, 3, rz, A.blue_ice); put(rx, 4, rz, A.obsidian);
+      // Glowing soul-fire braziers flanking the portal
+      for (const s of [-span + 2, -4, 4, span - 2]) {
+        for (const zSide of [-3, 3]) {
+          const [lx, lz] = rot(s, zSide);
+          put(lx, 2, lz, A.basalt); put(lx, 3, lz, A.basalt); put(lx, 4, lz, A.blue_ice); put(lx, 5, lz, A.dark_prismarine);
+        }
       }
-      // Sculk veins creeping around base
-      for (let i = 0; i < 28; i++) {
-        const sx = Math.round((h(i, 1, 5) - 0.5) * (span * 2 + 4));
-        const sz = Math.round((h(i, 2, 5) - 0.5) * 8);
+      // Bioluminescent sculk tendrils creeping around base
+      for (let i = 0; i < 40; i++) {
+        const sx = Math.round((h(i, 1, 5) - 0.5) * (span * 2 + 6));
+        const sz = Math.round((h(i, 2, 5) - 0.5) * 10);
         const [px, pz] = rot(sx, sz);
         put(px, 1, pz, h(i, 3, 5) < 0.55 ? A.warped_wart : A.prismarine);
       }
