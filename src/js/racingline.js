@@ -593,6 +593,10 @@ export function racingLineMesh(rl, ph, fogPatch) {
   });
   const m = fogPatch ? fogPatch(mat) : mat;
   const mesh = new THREE.Mesh(g, m);
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
   mesh.frustumCulled = false;
   mesh.renderOrder = 3;
   return mesh;
