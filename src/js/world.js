@@ -999,9 +999,11 @@ export class World {
         const stepSz = Math.max(8, pal.step * 0.65);
         hs[i] = Math.max(26, Math.round(rawH / stepSz) * stepSz);
       }
-      // 4 vertical bands per segment (skirt -> base -> upper ridge -> sky-feathered peak)
+      // 4 vertical bands per segment with crisp slope-based directional sunlit/shadow contrast
       for (let i = 0; i <= segs; i++) {
         const ii = i % segs;
+        const prevH = hs[(ii - 1 + segs) % segs], nextH = hs[(ii + 1) % segs];
+        const slopeShade = clamp(0.92 + (nextH - prevH) * 0.0038, 0.76, 1.12);
         const a = (i / segs) * Math.PI * 2;
         const x = Math.cos(a) * R, z = Math.sin(a) * R;
         const topH = hs[ii];
@@ -1011,20 +1013,17 @@ export class World {
         const y3 = baseY + topH + 52;
         pos.push(x, y0, z, x, y1, z, x, y2, z, x, y3, z);
         const sunRim = 0.5 + 0.5 * Math.cos(a - sunRad);
-        const snowPeak = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.58;
-        // skirt merges seamlessly into ground fog/horizon
-        tmp.copy(cLow).lerp(fogC, Math.min(0.96, fogMix * 0.85 + 0.32));
+        const snowPeak = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.54;
+        tmp.copy(cLow).lerp(fogC, Math.min(0.94, fogMix * 0.82 + 0.28));
         col.push(tmp.r, tmp.g, tmp.b);
-        // lower slope
-        tmp.copy(cLow).lerp(cMid, 0.35 + sunRim * 0.2).lerp(fogC, fogMix * 0.86);
+        tmp.copy(cLow).lerp(cMid, 0.35 + sunRim * 0.22).multiplyScalar(slopeShade).lerp(fogC, fogMix * 0.80);
         col.push(tmp.r, tmp.g, tmp.b);
-        // upper ridge with gentle directional sun warmth
-        tmp.copy(pal.mode === 'mesa' ? cTop : cMid).lerp(sunC, sunRim * 0.12).lerp(fogC, fogMix * 0.68);
+        tmp.copy(pal.mode === 'mesa' ? cTop : cMid).multiplyScalar(slopeShade).lerp(sunC, sunRim * 0.14).lerp(fogC, fogMix * 0.62);
         col.push(tmp.r, tmp.g, tmp.b);
-        // peak crest with sky/horizon feathering (no hard flat fog wall)
         tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'fortress' || pal.mode === 'reef' ? cTop : cMid)
-          .lerp(sunC, sunRim * 0.16)
-          .lerp(horC, fogMix * 0.62);
+          .multiplyScalar(0.94 + 0.08 * slopeShade)
+          .lerp(sunC, sunRim * 0.18)
+          .lerp(horC, fogMix * 0.56);
         col.push(tmp.r, tmp.g, tmp.b);
       }
       for (let i = 0; i < segs; i++) {
