@@ -439,8 +439,8 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
         reflectedLight.indirectSpecular *= pow(1.0 - roughnessFactor, 1.6) * 1.5;
         // BSL/Complementary-style sky/cavern bounce-light so shadowed hills & cavern walls never crush black
         if (uDeepDark > 0.5) {
-          reflectedLight.indirectDiffuse *= vec3(0.96, 1.04, 1.12);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.055, 0.068, 0.078);
+          reflectedLight.indirectDiffuse *= vec3(1.04, 1.05, 1.08);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.068, 0.072, 0.078);
         } else {
           float skyLift = 0.94 + 0.14 * max(vWN.y, 0.0);
           reflectedLight.indirectDiffuse *= vec3(1.08, 1.06, 1.04) * skyLift;
@@ -2943,8 +2943,8 @@ export class World {
     const t = this.treeAtCell(cx, cz);
     if (!t || t.type === 'bush' || t.type === 'glow') return null;
     if (t.hs) return Math.abs(ix - t.x) <= t.hs && Math.abs(iz - t.z) <= t.hs ? t : null;
-    const w = t.type === 'giant' || t.type === 'darkoak' || t.type === 'pillar_p' ? 2 : t.type === 'pillar' && t.r > 0.55 ? 2 : t.type === 'spire' || t.type === 'spike' || t.type === 'coral' ? 2 : 1;
-    const o = t.type === 'spire' || t.type === 'spike' || t.type === 'coral' ? -1 : 0;
+    const w = t.type === 'giant' || t.type === 'darkoak' || t.type === 'pillar_p' || t.type === 'dripstone_col' || t.type === 'ruined_arch_pier' ? 2 : t.type === 'pillar' && t.r > 0.55 ? 2 : t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' ? 2 : 1;
+    const o = t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' || t.type === 'dripstone_col' || t.type === 'ruined_arch_pier' ? -1 : 0;
     if (ix >= t.x + o && ix < t.x + o + w + (o ? 1 : 0) && iz >= t.z + o && iz < t.z + o + w + (o ? 1 : 0)) return t;
     return null;
   }
@@ -3289,8 +3289,15 @@ export class World {
   }
   getStats() {
     const lods = { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 };
-    for (const t of this.tiles.values()) lods[t.S] = (lods[t.S] || 0) + 1;
-    return { tiles: this.tiles.size, inflight: this.inflight.size, uploadQueue: this._uploadQueue.length, lods };
+    let shadowCasters = 0, totalMeshes = 0;
+    for (const t of this.tiles.values()) {
+      lods[t.S] = (lods[t.S] || 0) + 1;
+      for (let i = 0; i < t.meshes.length; i++) {
+        totalMeshes++;
+        if (t.meshes[i].castShadow) shadowCasters++;
+      }
+    }
+    return { tiles: this.tiles.size, inflight: this.inflight.size, uploadQueue: this._uploadQueue.length, lods, shadowCasters, totalMeshes };
   }
   disposeTile(t) { for (const m of t.meshes) { this.group.remove(m); m.geometry.dispose(); } }
   // Drain queued worker tile payloads into Three.js meshes within a per-frame time/count budget
