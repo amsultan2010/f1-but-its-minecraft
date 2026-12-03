@@ -1969,6 +1969,23 @@ export class World {
         }
         break;
       }
+      case 'amethyst_spire': {
+        // Sparkling purple amethyst crystal formation rimmed with white calcite
+        const ameT = A.amethyst ?? A.coral_purple;
+        const calT = A.calcite ?? A.tc_white;
+        const deepT = A.deepslate ?? A.basalt;
+        for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+          const d2 = dx * dx + dz * dz;
+          if (d2 <= 4) put(x + dx, y, z + dz, d2 >= 3 ? deepT : calT);
+        }
+        const h = 4 + Math.floor(r * 5);
+        for (let i = 1; i <= h; i++) put(x, y + i, z, ameT);
+        for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const sh = 1 + Math.floor(hash2(x + ox, z + oz, 98) * (h - 1));
+          for (let i = 1; i <= sh; i++) put(x + ox, y + i, z + oz, ameT);
+        }
+        break;
+      }
       case 'glow_cluster': {
         // Bioluminescent sculk / glowing ore crystal cluster
         const ores = [A.blue_ice, A.warped_wart, A.coral_purple, A.coral_yellow, A.shroomlight];
@@ -2011,6 +2028,7 @@ export class World {
       case 'dripstone_col': return { y0: 0, y1: 24 + r * 10, rad: 1.8, tile: A.dripstone ?? A.tc_brown };
       case 'sculk_pillar': return { y0: 0, y1: 9 + r * 10, rad: 1.0, tile: A.deepslate_bricks ?? A.obsidian };
       case 'azalea': return { y0: 3, y1: 7 + r * 3, rad: 2.8, tile: A.moss, trunk: A.tree };
+      case 'amethyst_spire': return { y0: 0, y1: 5 + r * 5, rad: 1.4, tile: A.amethyst ?? A.coral_purple };
       case 'glow_cluster': return { y0: 0, y1: 2.4, rad: 1.4, tile: A.warped_wart };
     }
     return null;
