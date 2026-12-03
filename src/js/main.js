@@ -1703,17 +1703,22 @@ function raceCamera(dt) {
     camState.look.set(root.position.x + Math.sin(lookYaw) * la, root.position.y + 0.88 + shY * 0.02, root.position.z + Math.cos(lookYaw) * la);
     camera.up.set(0, 1, 0);
     camera.lookAt(camState.look);
-    camState.fov = lerp(camState.fov, 58 + Math.min(16, spd * 0.13), Math.min(1, dt * 3));
+    const targetFov = (cm === 0 ? 57 : 55) + Math.min(18, spdNorm * spdNorm * 14 + spdNorm * 5) + fovKick;
+    camState.fov = lerp(camState.fov, targetFov, Math.min(1, dt * 4));
   } else {
-    // onboard cameras are fixed to the car (mouse look only moves the chase cameras)
+    // onboard cameras: T-cam (2), Cockpit (3), Nose (4), Rear wing (5)
     const p = onboardPos(car)[cm - 2];
     camera.position.set(p[0], p[1], p[2]).applyMatrix4(car.chassis.matrixWorld);
-    tmpV.set(p[0], p[1] - 0.06, p[2] + 10).applyMatrix4(car.chassis.matrixWorld);
+    const apexLead = (cm === 2 || cm === 3) ? camState.apex * 2.2 : 0;
+    tmpV.set(p[0] - apexLead, p[1] - 0.06, p[2] + 10).applyMatrix4(car.chassis.matrixWorld);
     camera.up.set(0, 1, 0).applyQuaternion(car.root.quaternion);
     camera.lookAt(tmpV);
-    const sh = Math.min(1, spd / 90) * 0.0022 + (sC.path === false ? Math.min(1, spd / 20) * 0.01 : 0);
-    camera.rotation.x += (Math.random() - 0.5) * sh; camera.rotation.y += (Math.random() - 0.5) * sh;
-    camState.fov = lerp(camState.fov, cm === 3 ? 74 : cm === 5 ? 62 : 66 + Math.min(10, spd * 0.08), Math.min(1, dt * 3));
+    const vib = cm === 3 ? 0.0085 : 0.006;
+    camera.rotation.x += shY * vib;
+    camera.rotation.y += shX * vib * 0.7;
+    const baseFov = cm === 3 ? 72 : cm === 5 ? 62 : 65;
+    const targetFov = baseFov + Math.min(12, spdNorm * 10) + fovKick * 0.7;
+    camState.fov = lerp(camState.fov, targetFov, Math.min(1, dt * 4));
     camState.init = false;
   }
   camera.fov = camState.fov; camera.updateProjectionMatrix();
@@ -1751,7 +1756,7 @@ function watchPerf(dt) {
   const fps = perf.n / perf.acc;
   perf.acc = 0; perf.n = 0;
   if (fps < 33 && settings.q > 0 && perf.lowered < 2) {
-    settings.q--; perf.lowered++; store.set('q3', settings.q); resize(); applyQuality();
+    applyPreset(settings.q - 1); perf.lowered++; resize(); applyQuality();
     toast('Graphics adjusted', 'Now on ' + QUALITY[settings.q].name + ' for smoother FPS', A.stone);
   }
 }
