@@ -1901,32 +1901,41 @@ export class World {
         break;
       }
       case 'stalagmite': {
-        // Rising pointed dripstone stalagmite with occasional glowing ore blocks
-        const h = 6 + Math.floor(r * r * 14);
+        // Rising pointed terracotta-tan dripstone stalagmite (tapered Minecraft spire!)
+        const dripT = A.dripstone ?? A.tc_brown;
+        const deepT = A.deepslate ?? A.stone;
+        const h = 7 + Math.floor(r * r * 16);
         for (let i = 0; i < h; i++) {
-          const w = i < h * 0.32 ? 1 : 0;
+          const w = i < h * 0.25 ? 2 : i < h * 0.62 ? 1 : 0;
           for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) {
             if (Math.abs(a) + Math.abs(b) > w) continue;
             const hv = hash2(x + a * 3, z + b * 5 + i * 7, 93);
-            const tile = hv < 0.05 ? A.blue_ice : hv < 0.09 ? A.coral_yellow : hv < 0.13 ? A.coral_pink : hv < 0.55 ? A.tc_brown : A.desert_stone;
+            const tile = (i === 0 && hv < 0.35) ? deepT : hv < 0.82 ? dripT : A.tc_brown;
             put(x + a, y + i, z + b, tile);
           }
         }
         break;
       }
       case 'sculk_pillar': {
-        // Ancient City deepslate brick column with creeping sculk & glowing blue soul-fire lantern
-        const h = 8 + Math.floor(r * 10);
+        // Ancient City deepslate brick column with creeping sculk & glowing wrought-iron soul lantern
+        const brickT = A.deepslate_bricks ?? A.stone_brick;
+        const deepT = A.deepslate ?? A.basalt;
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const catT = A.sculk_catalyst ?? A.prismarine;
+        const soulT = A.soul_lantern ?? A.blue_ice;
+        const h = 9 + Math.floor(r * 10);
         for (let i = 0; i < h; i++) {
           const base = i < 2;
           for (let a = 0; a <= (base ? 1 : 0); a++) for (let b = 0; b <= (base ? 1 : 0); b++) {
-            const tile = (i === 0 && hash2(x + a, z + b, 94) < 0.45) ? A.warped_nylium
-              : (i % 4 === 0) ? A.dark_prismarine : (i % 2 === 0 ? A.stone_brick : A.obsidian);
+            const hv = hash2(x + a, z + b + i * 3, 94);
+            const tile = (i === 0 && hv < 0.55) ? (hv < 0.18 ? catT : sculkT)
+              : (i === 1 && hv < 0.30) ? sculkT
+              : (i % 3 === 0 ? brickT : deepT);
             put(x + a, y + i, z + b, tile);
           }
         }
-        put(x, y + h, z, A.blue_ice);
-        put(x, y + h + 1, z, A.obsidian);
+        put(x, y + h, z, soulT);
+        put(x, y + h + 1, z, brickT);
         break;
       }
       case 'glow_cluster': {
@@ -1967,8 +1976,8 @@ export class World {
       case 'glow': return { y0: 0, y1: 2.5, rad: 1.4, tile: A.glowstone };
       case 'crimson': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.wart, trunk: A.crimson_stem };
       case 'warped': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.warped_wart, trunk: A.warped_stem };
-      case 'stalagmite': return { y0: 0, y1: 6 + r * r * 14, rad: 1.1, tile: A.tc_brown, cone: true };
-      case 'sculk_pillar': return { y0: 0, y1: 8 + r * 10, rad: 1.0, tile: A.obsidian };
+      case 'stalagmite': return { y0: 0, y1: 7 + r * r * 16, rad: 1.4, tile: A.dripstone ?? A.tc_brown, cone: true };
+      case 'sculk_pillar': return { y0: 0, y1: 9 + r * 10, rad: 1.0, tile: A.deepslate_bricks ?? A.obsidian };
       case 'glow_cluster': return { y0: 0, y1: 2.4, rad: 1.4, tile: A.warped_wart };
     }
     return null;
