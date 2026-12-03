@@ -278,23 +278,23 @@ export class Vehicle {
     this.absOn = false;
     // Progressive ABS: holds each tyre right at peak braking slip without harsh pulsing or lockup snaps
     if (this.assist.abs && brkEff > 0.01) for (let i = 0; i < 4; i++) {
-      const over = (-W[i].kappa - this.kappaPk * 0.96) / (this.kappaPk * 0.38);
+      const over = (-W[i].kappa - this.kappaPk * 0.98) / (this.kappaPk * 0.36);
       if (over > 0) { bWheel[i] *= clamp(1 - over * 0.92, 0.14, 1); this.absOn = true; }
     }
-    // Dynamic brake migration: keeps trail-braking rotation crisp on turn-in while protecting the rear at heavy threshold braking
+    // Dynamic brake migration: keeps trail-braking rotation crisp on turn-in while protecting rear stability
     if (brkEff > 0.01) {
-      const sh = Math.min(1, Math.abs(d0) / 0.14) * 0.12 * brkEff;
+      const sh = Math.min(1, Math.abs(d0) / 0.16) * 0.11 * brkEff;
       bWheel[2] *= 1 - sh; bWheel[3] *= 1 - sh;
     }
     // Rear tyres already working near lateral limit bleed brake pressure along the friction circle
     if (brkEff > 0.01 && this.assist.abs) for (let i = 2; i < 4; i++) {
-      const k = clamp(1 - ((W[i].sy || 0) - 0.68) * 1.45, 0.28, 1);
+      const k = clamp(1 - ((W[i].sy || 0) - 0.72) * 1.4, 0.30, 1);
       if (k < 1) { bWheel[i] *= k; this.absOn = true; }
     }
 
-    // ---- differential: asymmetric power/coast clutch LSD (freer turn-in on coast, stronger exit traction on power)
-    const lsdLock = Tdrive > 0 ? 280 + 0.40 * Tdrive : 150 + 0.22 * Math.abs(Tdrive);
-    const lsd = clamp((W[2].w - W[3].w) * 400, -lsdLock, lsdLock);
+    // ---- differential: asymmetric power/coast F1 clutch LSD (agile off-throttle turn-in, locked exit punch)
+    const lsdLock = Tdrive > 0 ? 320 + 0.42 * Tdrive : 140 + 0.20 * Math.abs(Tdrive);
+    const lsd = clamp((W[2].w - W[3].w) * 420, -lsdLock, lsdLock);
     const Tin = this._Tin;
     Tin[0] = 0; Tin[1] = 0; Tin[2] = Tdrive * 0.5 - lsd; Tin[3] = Tdrive * 0.5 + lsd;
     const Iw = this._Iw;
