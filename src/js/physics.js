@@ -75,6 +75,9 @@ export class Vehicle {
     // read-only telemetry for VFX, audio, camera dynamics, wheels/brakes, and HUD
     this.speedKmh = 0;
     this.slipRatio = 0;
+    this.bodySlip = 0;
+    this.slipAngle = 0;
+    this.yawRate = 0;
     this.onKerb = false;
     this.kerbIntensity = 0;
     this.offTrack = false;
@@ -404,6 +407,15 @@ export class Vehicle {
     const rAcc = (rollTgt - this.roll) * 170 - this._rollVel * 22;
     this._rollVel += rAcc * dt;
     this.roll = clamp(this.roll + this._rollVel * dt, -0.044, 0.044);
+
+    // Signed body/rear drift slipAngle (rad) & yawRate telemetry
+    const spdFade = clamp((uAbs - 2.5) / 5.5, 0, 1);
+    const bodySlip = Math.atan2(this.v, Math.max(2.0, uAbs)) * spdFade;
+    const rearSlip = Math.atan2(this.v - this.b * this.rho, Math.max(2.0, uAbs)) * spdFade;
+    const rawSlip = clamp(0.55 * bodySlip + 0.45 * rearSlip, -0.85, 0.85);
+    this.bodySlip = bodySlip;
+    this.slipAngle += (rawSlip - this.slipAngle) * Math.min(1, dt * 24);
+    this.yawRate = this.rho;
 
     const slopeRate = dt > 0 ? clamp((slope - this._prevSlope) / dt, -5, 5) : 0;
     this._prevSlope = slope;
