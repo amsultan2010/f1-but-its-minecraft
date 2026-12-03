@@ -11,27 +11,31 @@ function Res(f, q, sr){ // constant-peak band-pass biquad
 }
 Res.prototype.run=function(x){ const y=this.b0*x+this.b2*this.x2-this.a1*this.y1-this.a2*this.y2; this.x2=this.x1; this.x1=x; this.y2=this.y1; this.y1=y; return y; };
 const ERA = [
-  // 2026: 1.6 L turbo V6 (3 firings per rev), single exhaust after the turbine: deeper, gruff,
-  // high frequencies damped by the turbo, plus wastegate rasp, turbo whistle and MGU-K whine
-  { formants: [[160, 2.2, 1.0], [430, 3.0, 0.9], [980, 3.5, 0.55], [2100, 4.0, 0.25], [3600, 5.0, 0.08]],
-    comb: 3.3, combFb: -0.55, cylVar: [1, 0.86, 0.95, 1.06, 0.9, 1.0], jitter: 0.035, crack: 0.05, sat: 2.2,
-    lpLo: 900, lpHi: 4200, rasp: 0.22, turbo: 0.018, mguk: 0.032, gain: 2.0 },
-  // 2010: 2.4 L flat-plane V8 limited to 18,000 rpm (4 firings per rev), short open exhausts:
-  // the high, hard-edged scream
-  { formants: [[300, 2.0, 0.28], [900, 2.4, 0.8], [1900, 3.0, 1.0], [3300, 3.5, 0.6], [5200, 4.0, 0.25]],
-    comb: 1.9, combFb: -0.4, cylVar: [1, 0.97, 1.02, 0.96, 0.99, 1.03, 0.97, 1.0], jitter: 0.015, crack: 0.1, sat: 2.5,
-    lpLo: 1400, lpHi: 9000, rasp: 0.26, turbo: 0, mguk: 0, gain: 0.8 },
-  // 2006: first year of the 2.4 L V8, no rev limit (20,000 rpm): rawer and a touch brighter
-  { formants: [[290, 2.0, 0.3], [870, 2.4, 0.78], [2000, 3.0, 1.0], [3600, 3.5, 0.68], [5800, 4.0, 0.32]],
-    comb: 1.7, combFb: -0.4, cylVar: [1, 0.95, 1.03, 0.95, 0.99, 1.05, 0.96, 1.0], jitter: 0.02, crack: 0.13, sat: 2.8,
-    lpLo: 1600, lpHi: 10500, rasp: 0.3, turbo: 0, mguk: 0, gain: 0.72 },
+  // 2026: 1.6 L hybrid turbo V6 (3 firings per rev): deep punchy V6 body + crisp rev tone,
+  // dual-stage turbo spool + wastegate flutter on lift, and singing MGU-K harmonic whine
+  { formants: [[165, 2.1, 1.0], [450, 2.9, 0.92], [1050, 3.4, 0.62], [2250, 3.8, 0.32], [3850, 4.6, 0.12]],
+    harm: [0.16, 0.24, 0.14, 0.06, 0.0], cylOverride: 0,
+    comb: 3.25, combFb: -0.54, cylVar: [1, 0.87, 0.96, 1.06, 0.91, 1.0], jitter: 0.032, crack: 0.07, sat: 2.25,
+    lpLo: 980, lpHi: 4800, rasp: 0.24, turbo: 0.026, mguk: 0.038, gain: 1.95 },
+  // 2010: 2.4 L flat-plane V8 (18,000 rpm, 4 firings per rev): hard-edged screaming open exhaust
+  { formants: [[310, 2.0, 0.30], [920, 2.4, 0.85], [1950, 3.1, 1.05], [3450, 3.5, 0.68], [5400, 4.0, 0.30]],
+    harm: [0.05, 0.22, 0.20, 0.11, 0.04], cylOverride: 0,
+    comb: 1.88, combFb: -0.42, cylVar: [1, 0.97, 1.03, 0.96, 0.99, 1.03, 0.97, 1.0], jitter: 0.015, crack: 0.12, sat: 2.55,
+    lpLo: 1500, lpHi: 9400, rasp: 0.27, turbo: 0, mguk: 0, gain: 0.82 },
+  // 2006: high-rev V10 screamer (5 firings per rev feel, soaring harmonic trumpet choir up to 20,000 rpm)
+  { formants: [[340, 2.0, 0.28], [1080, 2.5, 0.86], [2250, 3.2, 1.08], [3950, 3.6, 0.76], [6100, 4.2, 0.36]],
+    harm: [0.03, 0.24, 0.22, 0.14, 0.10], cylOverride: 10,
+    comb: 1.58, combFb: -0.44, cylVar: [1, 0.96, 1.03, 0.95, 1.01, 0.98, 1.04, 0.96, 1.02, 0.99], jitter: 0.018, crack: 0.14, sat: 2.75,
+    lpLo: 1750, lpHi: 11200, rasp: 0.29, turbo: 0, mguk: 0, gain: 0.76 },
 ];
 class Eng {
   constructor(sr){
     this.sr=sr; this.seed=1234567; this.n=0;
     this.p={rpm:4000,load:0,cyl:6,era:0,boost:0,lim:0,gwF:0,gwA:0,vol:0,lp:1,rmax:12000};
     this.s={rpm:4000,load:0,boost:0,gwF:0,gwA:0,vol:0,lp:1};
-    this.fph=0; this.k=0; this.carry=0; this.cnt=0; this.env=0; this.pop=0;
+    this.fph=0; this.hph=0; this.k=0; this.carry=0; this.cnt=0; this.env=0;
+    this.pop=0; this.popF=0; this.crackleN=0; this.crackleWait=0;
+    this.shiftCut=0; this.shiftBark=0; this.bov=0; this.bovPh=0; this.prevLoad=0;
     this.lp1=0; this.lp2=0; this.hp=0; this.hpx=0; this.cr=0; this.crx=0; this.ni=0;
     this.tph=0; this.kph=0; this.gph=0; this.lastAmp=1;
     this.build(0);
