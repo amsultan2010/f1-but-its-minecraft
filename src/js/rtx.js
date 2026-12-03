@@ -207,6 +207,50 @@ const BIOME_RTX = {
     flare: 0.38,
     bloomMul: 1.00,
   },
+  taiga: {
+    mood: 'taiga',
+    sunWarm: [1.16, 1.02, 0.88],
+    skyBounce: [0.72, 0.90, 1.22],
+    groundBounce: [0.07, 0.08, 0.05],
+    hazeCol: 0xc2daf4,
+    hazeAmt: 0.38,
+    emissive: 1.26,
+    specBoost: 0.74,
+    sunMul: 1.22,
+    hemiMul: 1.18,
+    exposureMul: 1.03,
+    waterDeep: 0x104458,
+    waterShallow: 0x2c98a4,
+    waterClarity: 0.72,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.50,
+    flare: 0.38,
+    bloomMul: 1.02,
+  },
+  darkforest: {
+    mood: 'darkforest',
+    sunWarm: [1.16, 1.02, 0.88],
+    skyBounce: [0.74, 0.94, 1.18],
+    groundBounce: [0.06, 0.085, 0.045],
+    hazeCol: 0xb6ccb4,
+    hazeAmt: 0.40,
+    emissive: 1.32,
+    specBoost: 0.70,
+    sunMul: 1.20,
+    hemiMul: 1.20,
+    exposureMul: 1.04,
+    waterDeep: 0x14382e,
+    waterShallow: 0x2a8870,
+    waterClarity: 0.65,
+    waterCave: 0,
+    waterGlow: 0,
+    caveCaus: 0,
+    rays: 0.48,
+    flare: 0.36,
+    bloomMul: 1.06,
+  },
 };
 
 const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
@@ -221,6 +265,8 @@ function resolveBiomeKey(B) {
   if (k === 'miami') return 'ocean';
   if (k === 'suzuka') return 'cherry';
   if (k === 'mexico') return 'peaks';
+  if (k === 'monza') return 'darkforest';
+  if (k === 'spa') return 'taiga';
   return 'meadow';
 }
 
