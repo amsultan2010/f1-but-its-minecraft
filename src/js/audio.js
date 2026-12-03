@@ -430,6 +430,24 @@ export class Audio {
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2500;
     o.connect(lp); lp.connect(g); g.connect(this.ui); o.start(t); o.stop(t + dur + 0.02);
   }
+  // Crisp Minecraft XP-orb / F1 timing sector chime ('purple' | 'green' | 'yellow')
+  sectorChime(kind = 'green') {
+    if (!this.ready || this.muted) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const notes = kind === 'purple' ? [784, 1046.5, 1318.5] : kind === 'green' ? [659.25, 880] : [523.25];
+    notes.forEach((freq, idx) => {
+      const t0 = t + idx * 0.065;
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(freq, t0);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.14, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.16);
+      o.connect(g); g.connect(this.ui);
+      o.start(t0); o.stop(t0 + 0.18);
+    });
+  }
 }
 
 export { PROC };
