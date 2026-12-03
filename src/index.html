@@ -266,6 +266,33 @@ img,canvas.px{image-rendering:pixelated}
 }
 .scLegend span{display:inline-flex;align-items:center;gap:4px}
 .scLegend i{width:8px;height:4px;display:inline-block;border:1px solid #000}
+.scStats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.scStat{
+  background:#1f1f27;border:2px solid #000;padding:6px 8px;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.1),inset -2px -2px 0 rgba(0,0,0,.6);
+}
+.scStat span{display:block;font-size:12px;color:var(--mc-gray)}
+.scStat b{display:block;font-size:18px;font-weight:400;color:#fff;text-shadow:2px 2px 0 #000;margin-top:1px}
+.scPb{
+  background:rgba(16,0,16,.94);border:2px solid #2c0863;outline:2px solid #000;
+  padding:8px 10px;display:flex;flex-direction:column;gap:6px;font-variant-numeric:tabular-nums;
+}
+.scPbTop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.scPbLbl{font-size:13px;color:var(--mc-gray)}
+.scPbTime{font-size:21px;color:var(--f1-purple);text-shadow:2px 2px 0 #000}
+.scPbTime.empty{font-size:16px;color:#7a7a7a;text-shadow:none}
+.scGhostTag{
+  font-size:12px;padding:1px 6px;background:#0c2d34;border:1px solid var(--f1-cyan);color:var(--f1-cyan);
+}
+.scSecs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.scSec{
+  background:rgba(255,255,255,.05);border:1px solid #3c1878;padding:4px 6px;
+  display:flex;justify-content:space-between;align-items:baseline;font-size:14px;
+}
+.scSec span{color:var(--mc-gray);font-size:12px}
+.scSec b{font-weight:400;color:#e6e6e6}
+.scActions{display:flex;gap:8px}
+.scActions .mcb{flex:1}
 
 /* ---------- Classic Minecraft Inventory Garage (#c6c6c6 GUI + #100010 Purple Tooltip) ---------- */
 #garage{
