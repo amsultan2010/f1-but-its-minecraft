@@ -42,18 +42,18 @@ export function pickStructure(world, gx, gz) {
   let type = null;
   switch (world.st) {
     case 'desert':
-      if (c.band) type = r < 0.5 ? 'sandstone_arch' : 'boulder';
-      else type = r < 0.24 ? 'pyramid' : r < 0.44 ? 'desert_oasis' : r < 0.62 ? 'sandstone_arch' : r < 0.76 ? 'well' : r < 0.9 ? 'fossil' : 'boulder';
+      if (c.band) type = r < 0.58 ? 'sandstone_arch' : 'boulder';
+      else type = r < 0.28 ? 'pyramid' : r < 0.48 ? 'desert_oasis' : r < 0.68 ? 'sandstone_arch' : r < 0.82 ? 'well' : r < 0.92 ? 'fossil' : 'boulder';
       break;
     case 'jungle':
-      type = c.fluid ? null : r < 0.28 ? 'temple' : r < 0.58 ? 'bamboo_grove' : r < 0.84 ? 'mossy_arch' : 'boulder';
+      type = c.fluid ? null : r < 0.28 ? 'temple' : r < 0.52 ? 'bamboo_grove' : r < 0.74 ? 'waterfall_cliff' : r < 0.92 ? 'mossy_arch' : 'boulder';
       break;
     case 'taiga':
-      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.34 ? 'rock_spire' : r < 0.60 ? 'stone_ruin' : r < 0.82 ? 'fallen_giant' : 'boulder';
+      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.30 ? 'rock_spire' : r < 0.54 ? 'waterfall_cliff' : r < 0.74 ? 'stone_ruin' : r < 0.90 ? 'fallen_giant' : 'boulder';
       break;
     case 'nether':
-      if (c.fluid === 2) type = r < 0.34 ? 'bridge' : r < 0.72 ? 'lavaspire' : 'obsidian_spire';
-      else type = r < 0.36 ? 'lavaspire' : r < 0.64 ? 'obsidian_spire' : r < 0.88 ? 'basalt_cluster' : 'bridge';
+      if (c.fluid === 2) type = r < 0.30 ? 'bridge' : r < 0.66 ? 'lavaspire' : 'obsidian_spire';
+      else type = r < 0.28 ? 'lavaspire' : r < 0.54 ? 'nether_fortress_arch' : r < 0.76 ? 'obsidian_spire' : r < 0.92 ? 'basalt_cluster' : 'bridge';
       break;
     case 'shore':
       if (c.fluid === 1) type = c.h < world.water - 2 ? (r < 0.34 ? 'sailboat' : r < 0.54 ? 'buoy' : r < 0.76 ? 'sea_stack' : r < 0.90 ? 'reef' : 'shipwreck') : (r < 0.5 ? 'sea_stack' : 'buoy');
