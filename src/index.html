@@ -237,7 +237,7 @@ html:not(.racing) #fpsBox{top:12px}
 #touch{position:fixed;inset:0;pointer-events:none;touch-action:none}
 #steerZone{position:absolute;left:0;top:18%;bottom:0;width:46%;pointer-events:auto;touch-action:none}
 #steerTrack{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));width:min(230px,calc(var(--aw,100vw) * 0.3));height:58px;
-  background:rgba(0,0,0,.42);border:3px solid #000;box-shadow:inset 2px 2px 0 rgba(255,255,255,.25),inset -2px -2px 0 rgba(0,0,0,.5)}
+  background:rgba(16,16,20,.65);border:3px solid #000;box-shadow:inset 2px 2px 0 rgba(255,255,255,.22),inset -2px -2px 0 rgba(0,0,0,.55)}
 #steerTrack::before{content:'';position:absolute;left:50%;top:6px;bottom:6px;width:2px;background:rgba(255,255,255,.35)}
 #steerKnob{position:absolute;top:5px;left:50%;width:44px;height:42px;margin-left:-22px;background:var(--btn-bg) center/48px, #8b8b8b;border:2px solid #000;
   box-shadow:inset 2px 2px 0 rgba(255,255,255,.5),inset -2px -2px 0 rgba(0,0,0,.45);image-rendering:pixelated}
@@ -258,22 +258,23 @@ html:not(.racing) #fpsBox{top:12px}
 @keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 #fsBtn{position:fixed;left:8px;top:8px;font-size:16px;height:36px;min-width:0}
 
-#pause{background:rgba(0,0,0,.6);justify-content:center;gap:10px;z-index:5}
-#pause h2{font-size:29px;font-weight:500;margin-bottom:10px}
+#pause{background:rgba(0,0,0,.64);justify-content:center;gap:10px;z-index:5}
+#pause h2{font-size:29px;font-weight:400;margin-bottom:8px}
 #pause .mcb{width:min(400px,calc(var(--aw,100vw) * 0.88))}
 
 @media (max-width:760px){
   #mapItem{width:118px;height:118px;padding:5px}
-  #tower{width:190px} #cur{font-size:22px} #tower .row{font-size:15px}
-  .hslot{min-width:60px;height:50px}.hslot .v{font-size:26px}.hslot.wide{min-width:84px}
+  #fpsBox{top:140px;font-size:14px}
+  #tower{width:200px} #cur{font-size:23px} #tower .row{font-size:15px}
+  .hslot{min-width:56px;height:52px}.hslot .v{font-size:26px}.hslot.wide{min-width:82px}.hslot.gearSlot{min-width:52px}#gearLvl{font-size:34px}
   #garage{padding:0;justify-content:center;align-items:flex-end}
-  #toast{top:160px}
+  #toast{top:175px}
   .optgrid{grid-template-columns:1fr}
+  .optgrid .mcb.full{grid-column:1/2}
   .mcScreen .hdr{padding:10px 0 8px;font-size:22px}
   .wrow canvas{width:56px;height:56px}
   #trackList{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
   .wrow.card .n{font-size:13px}.wrow.card .d,.wrow.card .b{font-size:11px}
-  .wrow .n{font-size:20px}.wrow .d,.wrow .b{font-size:15px}
 }
 /* phones and tablets */
 .touch #camName{display:none}
