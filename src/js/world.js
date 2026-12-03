@@ -2775,31 +2775,41 @@ export class World {
           geo.bottom(x0, z0, x1, z1, cy, rt, 0.72, wx, wz);
         }
       }
-      for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
+      const tKeep = S >= 16 ? 0.055 : S >= 8 ? 0.16 : 1.0;
+      const tStep = S >= 16 ? 2 : 1;
+      for (let cz = c0z; cz <= c1z; cz += tStep) for (let cx = c0x; cx <= c1x; cx += tStep) {
+        // Decimate far-LOD cells BEFORE calling treeAtCell() (skips 84-95% of column queries on S=8/S=16!)
+        if (S >= 8 && hash2(cx, cz, 404) > tKeep) continue;
         const t = this.treeAtCell(cx, cz);
         if (!t) continue;
-        if (S >= 8 && (t.type === 'bush' || t.type === 'cactus' || t.type === 'glow' || t.type === 'deadbush')) continue;
-        if (S >= 8 && hash2(cx, cz, 404) > (S >= 16 ? 0.1 : 0.3)) continue;
-        const grow = S >= 16 ? 1.8 : S >= 8 ? 1.45 : 1;
+        if (S >= 8 && (t.type === 'bush' || t.type === 'cbush' || t.type === 'cactus' || t.type === 'glow' || t.type === 'deadbush')) continue;
+        const grow = S >= 16 ? 2.1 : S >= 8 ? 1.55 : 1;
         const lx = t.x - ox, lz = t.z - oz;
         if (lx < 0 || lz < 0 || lx >= size || lz >= size) continue;
         const p = this.treeProxy(t);
         if (!p) continue;
-        if (p.trunk && p.y0 > 0) geo.box(lx + 0.5 - 0.5, t.y, lz, lx + 1, t.y + p.y0, lz + 1, p.trunk, 0.9, ox, oz);
         if (!p.solid) p.rad *= grow;
-        if (p.cone) {
-          const steps = 3, hgt = p.y1 - p.y0;
-          for (let s = 0; s < steps; s++) {
-            const rad = p.rad * (1 - s / steps) + 0.5;
-            geo.box(lx + 0.5 - rad, t.y + p.y0 + hgt * s / steps, lz + 0.5 - rad, lx + 0.5 + rad, t.y + p.y0 + hgt * (s + 1) / steps, lz + 0.5 + rad, p.tile, 0.85, ox, oz);
-          }
-        } else geo.box(lx + 0.5 - p.rad, t.y + p.y0, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, 0.85, ox, oz);
+        if (S >= 8) {
+          // Ultra-lean single-box crown (no unseen bottom face, no separate thin trunk) -> 3x fewer far-LOD tris!
+          geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0 * 0.5, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, 0.88, ox, oz);
+        } else {
+          if (p.trunk && p.y0 > 0) geo.boxNoBottom(lx + 0.5 - 0.5, t.y, lz, lx + 1, t.y + p.y0, lz + 1, p.trunk, 0.9, ox, oz);
+          if (p.cone) {
+            const steps = 2, hgt = p.y1 - p.y0;
+            for (let s = 0; s < steps; s++) {
+              const rad = p.rad * (1 - s / steps) + 0.5;
+              geo.boxNoBottom(lx + 0.5 - rad, t.y + p.y0 + hgt * s / steps, lz + 0.5 - rad, lx + 0.5 + rad, t.y + p.y0 + hgt * (s + 1) / steps, lz + 0.5 + rad, p.tile, 0.88, ox, oz);
+            }
+          } else geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, 0.88, ox, oz);
+        }
       }
     }
     if (S <= this.structMaxS) {
       const ao4s = (s1, s2, c) => AO[s1 && s2 ? 3 : s1 + s2 + c];
+      const fastStructAO = S >= 4;
       for (const st of this.structsNear(ox, oz, ox + size, oz + size)) {
         if (st.x < ox || st.x >= ox + size || st.z < oz || st.z >= oz + size) continue;
+        if (S >= 8 && !isMajorStructure(st.type)) continue;
         const svox = st.vox;
         const socc = (qx, qy, qz) => {
           const nt = svox.get(vkey(qx, qy, qz));
@@ -2819,6 +2829,10 @@ export class World {
             if (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== A.water && tile !== A.vine) continue;
             if (nt !== undefined && tile === A.vine && nt === A.vine) continue;
             const fsh = FACE_SHADE[f];
+            if (fastStructAO) {
+              geo.cubeAO(f, lx, y, lz, tile, fsh, fsh, fsh, fsh, ox, oz);
+              continue;
+            }
             let a0, a1, a2, a3;
             if (f === 0) {
               const ym = socc(nx, dy - 1, dz), yp = socc(nx, dy + 1, dz), zm = socc(nx, dy, dz - 1), zp = socc(nx, dy, dz + 1);
