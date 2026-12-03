@@ -3484,14 +3484,15 @@ export class World {
     if (S <= this.voxTreeMaxS) {
       const vox = this._voxMap;
       vox.clear();
-      const put = (x, y, z, tile, leaf = false, snowCap = false) => {
+      const put = (x, y, z, tile, leaf = false, snowCap = false, noShadow = false) => {
         const lx = x - ox, lz = z - oz;
         if (lx < -1 || lz < -1 || lx > size || lz > size || y < 0 || y > 255) return;
         const key = (y << 16) | ((lz + 1) << 8) | (lx + 1);
         const prev = vox.get(key);
         if (prev !== undefined && !(prev & 256) && leaf) return;
-        vox.set(key, tile | (leaf ? 256 : 0) | (snowCap ? 512 : 0));
+        vox.set(key, tile | (leaf ? 256 : 0) | (snowCap ? 512 : 0) | (noShadow ? 1024 : 0));
       };
+      const ceilPut = (x, y, z, tile, leaf = false) => put(x, y, z, tile, leaf, false, true);
       const putFoliage = (x, y, z, tile, leaf = false, snowCap = false) => {
         const lx = x - ox, lz = z - oz;
         if (lx < -1 || lz < -1 || lx > size || lz > size || y < 0 || y > 255) return;
@@ -3523,7 +3524,7 @@ export class World {
         return hg[j * W + i];
       };
       if (this.st === 'shore') this.buildStreet(ox, oz, size, put);
-      if (this.isCave) this.buildCaveVault(ox, oz, size, put);
+      if (this.isCave) this.buildCaveVault(ox, oz, size, put, ceilPut, putCross, S);
       if (this.track.cross) this.buildBridge(ox, oz, size, put);
       const opaqueOf = { [A.leaves]: A.leaves_o, [A.jungleleaves]: A.jungleleaves_o, [A.pine_needles]: A.pine_needles_o, [A.aspen_leaves]: A.aspen_leaves_o, [A.acacia_leaves]: A.acacia_leaves_o, [A.cherry_leaves]: A.cherry_leaves_o, [A.darkoak_leaves]: A.darkoak_leaves_o };
       // 3D occupancy check for baked per-vertex Minecraft AO (includes terrain contact AO)
@@ -3540,6 +3541,7 @@ export class World {
         if (lx < 0 || lz < 0 || lx >= size || lz >= size) continue;
         if (y < hAt(lx, lz) - 0.01) continue;
         let tile = v & 255; const leaf = !!(v & 256);
+        const dst = (v & 1024) ? ceilGeo : geo;
         if (leaf && S > 1) tile = opaqueOf[tile] ?? tile;
         const tbl = leaf ? AO_LEAF : AO;
         for (let f = 0; f < 6; f++) {
@@ -3555,7 +3557,7 @@ export class World {
           const fsh = leaf ? ((f === 5 ? 0.78 : f === 4 ? 1.0 : 0.94) * (0.94 + 0.10 * hash2(ox + lx + y * 3, oz + lz - y * 5, 97))) : FACE_SHADE[f];
           // On S>=2 (64m+ tiles), skip 8-tap per-face Map AO probes (~2.5x faster worker meshing on dense caves/forests!)
           if (S >= 2) {
-            geo.cubeAO(f, lx, y, lz, ft, fsh, fsh, fsh, fsh, ox, oz);
+            dst.cubeAO(f, lx, y, lz, ft, fsh, fsh, fsh, fsh, ox, oz);
             continue;
           }
           let a0, a1, a2, a3;
@@ -3596,7 +3598,7 @@ export class World {
             a2 = fsh * ao4(xp, zp, occ(lx + 1, ny, lz + 1), tbl); // (x1,z1)
             a3 = fsh * ao4(xm, zp, occ(lx - 1, ny, lz + 1), tbl); // (x0,z1)
           }
-          geo.cubeAO(f, lx, y, lz, ft, a0, a1, a2, a3, ox, oz);
+          dst.cubeAO(f, lx, y, lz, ft, a0, a1, a2, a3, ox, oz);
         }
       }
     } else {
@@ -3607,30 +3609,34 @@ export class World {
             if (!t || t.type !== 'rock') continue;
             const lx = t.x - ox, lz = t.z - oz;
             if (lx < 0 || lz < 0 || lx >= size || lz >= size) continue;
-            geo.box(lx + 0.5 - t.rad, t.y, lz + 0.5 - t.rad, lx + 0.5 + t.rad, t.y + t.rad + 0.6, lz + 0.5 + t.rad, this.st === 'arctic' ? A.snow : this.st === 'desert' ? A.desert_stone : this.st === 'nether' ? A.netherrack : this.st === 'deepdark' ? A.basalt : this.st === 'plains' ? A.dry_grass : this.st === 'badlands' ? A.tc_orange : this.st === 'ocean' ? A.stone : this.st === 'shore' || this.st === 'peaks' ? A.stone : A.mossycobble, 0.85, ox, oz);
+            geo.box(lx + 0.5 - t.rad, t.y, lz + 0.5 - t.rad, lx + 0.5 + t.rad, t.y + t.rad + 0.6, lz + 0.5 + t.rad, this.st === 'arctic' ? A.snow : this.st === 'desert' ? A.desert_stone : this.st === 'nether' ? A.netherrack : this.st === 'deepdark' ? (A.tuff ?? A.basalt) : this.st === 'plains' ? A.dry_grass : this.st === 'badlands' ? A.tc_orange : this.st === 'ocean' ? A.stone : this.st === 'shore' || this.st === 'peaks' ? A.stone : A.mossycobble, 0.85, ox, oz);
           }
       }
-      // Lightweight far-LOD cave roof over the track so long Jeddah straights stay richly enclosed in the distance
+      // Lightweight non-shadow-casting far-LOD organic cave roof so long Jeddah straights stay richly vaulted
       if (this.isCave && S <= 8) {
-        const roofSpan = this.hw + 30;
         const deepT = A.deepslate ?? A.basalt;
+        const tuffT = A.tuff ?? A.stone;
         const dripT = A.dripstone ?? A.tc_brown;
         const sculkT = A.sculk ?? A.dark_prismarine;
-        const gbT = A.glow_berries ?? A.shroomlight;
+        const calT = A.calcite ?? A.tc_white;
         for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
           const k = j * W + i;
-          if (dd[k] > roofSpan) continue;
+          if (dd[k] > 52) continue;
           const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
           const wx = ox + x0, wz = oz + z0;
-          const u = clamp(dd[k] / roofSpan, 0, 1);
-          const cy = hg[k] + 32 - 14 * u * u;
           const q = this.track.near(wx + S * 0.5, wz + S * 0.5, false);
-          const zone = this.caveZone(q.s);
+          const prof = this.caveProfile(q.s);
+          if (dd[k] > prof.halfW + 4) continue;
+          const u = clamp(dd[k] / prof.halfW, 0, 1);
+          const cy = q.h + prof.ceilH - 16 * u * u;
+          const sub = prof.sub;
           const rr = hash2(wx, wz, 87);
-          const rt = zone === 'deepdark' ? (rr < 0.25 ? sculkT : deepT)
-            : zone === 'dripstone' ? (rr < 0.58 ? dripT : deepT)
-            : (rr < 0.14 ? gbT : rr < 0.65 ? A.moss : deepT);
-          ceilGeo.bottom(x0, z0, x1, z1, cy, rt, 0.76, wx, wz);
+          let rt;
+          if (sub === 'ancient_city' || sub === 'ancient_viaducts') rt = rr < 0.22 ? sculkT : deepT;
+          else if (sub === 'dripstone_cathedral' || sub === 'lava_dripstone') rt = rr < 0.56 ? dripT : rr < 0.80 ? tuffT : deepT;
+          else if (sub === 'amethyst_geode') rt = rr < 0.16 ? calT : rr < 0.55 ? deepT : tuffT;
+          else rt = rr < 0.42 ? A.moss : rr < 0.72 ? tuffT : deepT;
+          ceilGeo.bottom(x0, z0, x1, z1, cy, rt, 0.78, wx, wz);
         }
       }
       const tKeep = S >= 16 ? 0.075 : S >= 8 ? 0.22 : 1.0;
