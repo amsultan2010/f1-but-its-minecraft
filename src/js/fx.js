@@ -1057,10 +1057,10 @@ export class EnvProbe {
 
 // ---------------------------------------------------------------- VFX quality presets
 export const VFX_QUALITY = {
-  low:    { key: 'low',    sparks: 0.35, smoke: 0.35, skids: 0.4,  weather: 0.25 },
-  medium: { key: 'medium', sparks: 0.6,  smoke: 0.6,  skids: 0.65, weather: 0.5  },
-  high:   { key: 'high',   sparks: 0.85, smoke: 0.85, skids: 0.85, weather: 0.78 },
-  ultra:  { key: 'ultra',  sparks: 1.0,  smoke: 1.0,  skids: 1.0,  weather: 1.0  },
+  low:    { key: 'low',    sparks: 0.35, smoke: 0.35, skids: 0.4,  weather: 0.22 },
+  medium: { key: 'medium', sparks: 0.6,  smoke: 0.6,  skids: 0.65, weather: 0.42 },
+  high:   { key: 'high',   sparks: 0.85, smoke: 0.85, skids: 0.85, weather: 0.58 },
+  ultra:  { key: 'ultra',  sparks: 1.0,  smoke: 1.0,  skids: 1.0,  weather: 0.82 },
 };
 const _QUALITY_BY_INDEX = [VFX_QUALITY.low, VFX_QUALITY.medium, VFX_QUALITY.high, VFX_QUALITY.ultra];
 
@@ -1670,6 +1670,10 @@ const BIOME_TO_WEATHER = {
   jeddah: 'sculk', deepdark: 'sculk', cave: 'sculk',
 };
 
+// Precomputed 64-entry sine LUT avoids thousands of Math.sin/Math.cos calls per frame in BiomeWeather
+const _SIN_LUT = new Float32Array(64);
+for (let _i = 0; _i < 64; _i++) _SIN_LUT[_i] = Math.sin((_i / 64) * Math.PI * 2);
+
 export class BiomeWeather {
   constructor(opts = {}) {
     const max = this.max = opts.max ?? 2000;
@@ -1827,16 +1831,20 @@ export class BiomeWeather {
     const p = this.preset;
     const bud = this.budget, R = this.radius, R2 = R * 2, H = this.height;
     const pos = this.pos, vel = this.vel;
-    const fall = p.fall, wx = p.windX, wz = p.windZ, sway = p.sway;
-    const t = this.time;
+    const fallDt = p.fall * cdt;
+    const wxDt = p.windX * cdt;
+    const wzDt = p.windZ * cdt;
+    const swayDt = p.sway * cdt;
+    const txBase = (this.time * 14.26) | 0;
+    const tzBase = ((this.time * 11.20) | 0) + 16;
     const minY = cy - 6, maxY = cy + H - 6;
 
     for (let i = 0; i < bud; i++) {
       const i3 = i * 3;
       const v = vel[i];
-      let x = pos[i3]     + (wx * v + Math.sin(t * 1.4 + i * 0.37) * sway) * cdt;
-      let y = pos[i3 + 1] - fall * v * cdt;
-      let z = pos[i3 + 2] + (wz * v + Math.cos(t * 1.1 + i * 0.53) * sway) * cdt;
+      let x = pos[i3]     + wxDt * v + _SIN_LUT[(txBase + (i * 4)) & 63] * swayDt;
+      let y = pos[i3 + 1] - fallDt * v;
+      let z = pos[i3 + 2] + wzDt * v + _SIN_LUT[(tzBase + (i * 5)) & 63] * swayDt;
 
       const rx = x - cx, rz = z - cz;
       if (rx > R) x -= R2; else if (rx < -R) x += R2;
