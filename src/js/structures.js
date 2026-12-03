@@ -52,15 +52,17 @@ export function pickStructure(world, gx, gz) {
       else type = r < 0.34 ? 'lighthouse' : r < 0.72 ? 'rock_spire' : 'boulder';
       break;
     case 'ocean':
-      type = r < 0.48 ? 'reef' : r < 0.68 ? 'ruins' : r < 0.82 ? 'shipwreck' : r < 0.92 ? 'monument' : 'boulder';
+      type = r < 0.34 ? 'reef' : r < 0.58 ? 'prismarine_arch' : r < 0.74 ? 'ruins' : r < 0.88 ? 'shipwreck' : 'monument';
       break;
     case 'darkforest':
-      type = c.fluid ? null : r < 0.45 ? 'shroom_grove' : r < 0.75 ? 'mossy_arch' : 'boulder';
+      type = c.fluid ? null : r < 0.42 ? 'shroom_grove' : r < 0.68 ? 'stone_ruin' : r < 0.88 ? 'mossy_arch' : 'boulder';
       break;
     case 'cherry':
-      type = c.fluid ? null : r < 0.42 ? 'cherry_pond' : r < 0.72 ? 'mossy_arch' : 'boulder';
+      type = c.fluid ? null : r < 0.38 ? 'torii_shrine' : r < 0.72 ? 'cherry_pond' : r < 0.90 ? 'mossy_arch' : 'boulder';
       break;
     case 'meadow':
+      type = c.fluid ? null : r < 0.32 ? 'windmill' : r < 0.60 ? 'stone_ruin' : r < 0.82 ? 'mossy_arch' : 'boulder';
+      break;
     case 'plains':
       type = c.fluid ? null : r < 0.35 ? 'mossy_arch' : r < 0.65 ? 'fallen_giant' : 'boulder';
       break;
