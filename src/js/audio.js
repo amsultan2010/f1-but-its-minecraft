@@ -109,7 +109,26 @@ class Eng {
       this.lastAmp = a;
       x += a*(1-frac); this.carry = a*frac;
       // overrun: unburnt fuel popping in the exhaust after lifting at high rpm
-      if (load < 0.06 && rn > 0.45 && this.rnd() < 0.02) this.pop = 0.5 + this.rnd()*0.8;
+      if (load < 0.08 && rn > 0.44 && this.rnd() < 0.025) this.pop = Math.max(this.pop, 0.55 + this.rnd()*0.8);
+    }
+    // ---- phase-locked multi-harmonic oscillator bank (band-limited below Nyquist)
+    this.hph += inc; if (this.hph >= 1) this.hph -= 1;
+    const hm = e.harm, nyq = sr * 0.42;
+    const ph1 = this.hph * 6.2831853;
+    let ho = Math.sin(ph1 * 0.5) * hm[0];
+    if (fireHz < nyq)       ho += Math.sin(ph1) * hm[1];
+    if (fireHz * 2 < nyq)   ho += Math.sin(ph1 * 2) * hm[2];
+    if (fireHz * 3 < nyq)   ho += Math.sin(ph1 * 3) * hm[3];
+    if (fireHz * 1.25 < nyq && hm[4] > 0) ho += Math.sin(ph1 * 1.25) * hm[4];
+    x += ho * (0.22 + 0.78 * load) * cutMul * 0.36;
+    // ---- scheduled downshift / overrun crackle bursts
+    if (this.crackleN > 0) {
+      this.crackleWait--;
+      if (this.crackleWait <= 0) {
+        this.pop = Math.max(this.pop, 0.5 + this.rnd() * 0.75);
+        this.crackleN--;
+        this.crackleWait = Math.round(sr * (0.025 + this.rnd() * 0.055));
+      }
     }
     // ---- exhaust: formant bank + pipe comb
     let y = 0;
@@ -117,12 +136,18 @@ class Eng {
     // sharp edge of each pulse (the metallic crack of an open exhaust)
     const cr = x - this.crx; this.crx = x; y += cr*e.crack*(0.4+0.6*load);
     const ci=this.ci, d=this.comb[ci]; this.comb[ci] = y + d*e.combFb; this.ci = (ci+1) % this.comb.length;
-    y = y*0.75 + d*0.45;
+    y = y*0.76 + d*0.44;
     // intake roar: noise breathing with the firing pulses
     this.ni += 0.5*((this.rnd()*2-1) - this.ni);
     this.env += 0.02*(Math.abs(x)*40 - this.env);
     y += this.ni*Math.min(1,this.env)*e.rasp*(0.3+0.7*load)*(0.4+0.6*rn);
-    if (this.pop > 0.001) { y += this.pop*(this.rnd()*2-1)*0.8; this.pop *= 0.996; }
+    // crisp resonant exhaust pop/crackle
+    if (this.pop > 0.001) {
+      const pn = (this.rnd()*2-1);
+      this.popF += 0.35 * (pn - this.popF);
+      y += (pn * 0.55 + this.popF * 0.9) * this.pop * 0.85;
+      this.pop *= 0.9935;
+    }
     // ---- saturation and tone: brighter and harder with load and rpm
     const dr = e.sat*(0.6 + 0.6*load);
     y = Math.tanh(y*2.2*dr)/Math.tanh(dr);
