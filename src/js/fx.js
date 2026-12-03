@@ -7,12 +7,24 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-// ---------------------------------------------------------------- fog (sun-tinted aerial perspective)
+// ---------------------------------------------------------------- fog + RTX vibrant voxel lighting
 export const fogU = {
   uFogSun: { value: new THREE.Vector3(0, 1, 0) },
   uFogSunCol: { value: new THREE.Color(0xffffff) },
   uFogBase: { value: 60 },
   uCaus: { value: 0 }, uCausT: { value: 0 }, uCausTop: { value: 0 },
+  // RTX Vibrant Shaders atmosphere, lighting contrast, emissive glow & cave-pool caustics
+  uFogHazeCol: { value: new THREE.Color(0xd8eaff) },
+  uFogHazeAmt: { value: 0.36 },
+  uCaveCaus: { value: 0 },
+  uCaveWaterY: { value: 60 },
+  uRtxTime: { value: 0 },
+  uRtxActive: { value: 1 },
+  uRtxSunWarm: { value: new THREE.Color(1.12, 1.03, 0.91) },
+  uRtxSkyBounce: { value: new THREE.Color(0.76, 0.91, 1.18) },
+  uRtxGroundBounce: { value: new THREE.Color(0.08, 0.07, 0.05) },
+  uRtxEmissive: { value: 1.28 },
+  uRtxSpecBoost: { value: 0.68 },
 };
 const SC = THREE.ShaderChunk;
 SC.fog_pars_vertex = '#ifdef USE_FOG\nvarying float vFogDepth;\nvarying vec3 vFogW;\n#endif';
