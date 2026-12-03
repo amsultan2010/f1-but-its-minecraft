@@ -1289,61 +1289,63 @@ export class World {
       const co = this._nearestTrackCoarse(x, z);
       d = co.d; s = co.s;
     }
-    const sub = this.caveSubZone(s);
-    const n1 = this.noise.fbm(x / 160, z / 160, 2);
-    const n2 = this.noise2.fbm(x / 64 + 7.3, z / 64 - 4.1, 2);
-    const n3 = this.noise3.n2(x / 28, z / 28);
-    const corridor = 1 - smoothstep(20, 120, d);
-    const outerFade = smoothstep(75, 420, d);
-    // Smooth terraced cavern contour elevation (no spiky pixel static!)
-    const wall = smoothstep(22, 95, d) * (24 + 10 * n1);
-    const h = this.B.base + 3.5 * n1 + Math.floor(wall / 6) * 6;
+    const n1 = this.noise.fbm(x / 220, z / 220, 2);
+    const n2 = this.noise2.fbm(x / 125 + 7.3, z / 125 - 4.1, 2);
+    const n3 = this.noise3.n2(x / 52, z / 52);
+    // Organic geological warp on biome zone boundaries away from the track (eliminates straight Voronoi seams!)
+    const sWarp = s + smoothstep(28, 190, d) * 185 * n1;
+    const sub = this.caveSubZone(sWarp);
+    const corridor = 1 - smoothstep(20, 130, d);
+    const outerFade = smoothstep(85, 520, d);
+    // Smooth terraced cavern contour elevation (painterly Minecraft map contours — zero pixel static!)
+    const wall = smoothstep(22, 110, d) * (24 + 12 * n1);
+    const h = this.B.base + 4.0 * n1 + Math.floor(wall / 6) * 6;
     let r, g, b, fluid = 0;
     const kind = d < this.hw ? 1 : d < this.hw + 3.5 ? 2 : 0;
     if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
-      // Deep Dark Ancient City: dark indigo-slate with glowing cyan-teal sculk veins
-      const sculk = smoothstep(0.08, 0.36, n2 + corridor * 0.14);
-      r = lerp(30, 14, sculk); g = lerp(38, 122, sculk); b = lerp(52, 138, sculk);
-      if (n3 > 0.58 && sculk > 0.45) { r = 42; g = 188; b = 196; }
+      // Deep Dark Ancient City: deep indigo-slate with smooth glowing cyan-teal sculk veins
+      const sculk = smoothstep(0.06, 0.38, n2 + corridor * 0.16);
+      r = lerp(26, 12, sculk); g = lerp(35, 118, sculk); b = lerp(48, 136, sculk);
+      if (n3 > 0.54 && sculk > 0.48) { r = 34; g = 186; b = 198; }
     } else if (sub === 'dripstone_cathedral') {
       // Grand Dripstone Cathedral: warm terracotta-ochre shelves, tuff stone & shallow turquoise pools
-      if (d > this.hw + 8 && d < 88 && n2 < -0.26) {
-        r = 26; g = 138; b = 158; fluid = 1;
+      if (d > this.hw + 8 && d < 96 && n2 < -0.24) {
+        r = 26; g = 144; b = 166; fluid = 1;
       } else {
-        const ochre = smoothstep(-0.22, 0.25, n2);
-        r = lerp(76, 156, ochre); g = lerp(74, 114, ochre); b = lerp(72, 82, ochre);
+        const ochre = smoothstep(-0.26, 0.24, n2 + 0.12 * n3);
+        r = lerp(74, 158, ochre); g = lerp(72, 116, ochre); b = lerp(68, 82, ochre);
       }
     } else if (sub === 'lava_dripstone') {
-      // Volcanic Dripstone Lava Gorge: dark volcanic basalt/ochre slashed by glowing amber-orange lava rivers
-      if (d > this.hw + 9 && d < 105 && n2 < -0.18) {
+      // Volcanic Dripstone Lava Gorge: warm volcanic dripstone/basalt slashed by glowing amber-orange lava rivers
+      if (d > this.hw + 9 && d < 115 && n2 < -0.16) {
         r = 236; g = 104; b = 22; fluid = 2;
       } else {
-        const ochre = smoothstep(-0.18, 0.32, n2);
-        r = lerp(52, 134, ochre); g = lerp(46, 86, ochre); b = lerp(48, 66, ochre);
+        const ochre = smoothstep(-0.22, 0.28, n2 + 0.12 * n3);
+        r = lerp(52, 138, ochre); g = lerp(44, 86, ochre); b = lerp(46, 62, ochre);
       }
     } else if (sub === 'lush_river' || sub === 'lush_waterfall') {
-      // Lush Caves: rich emerald moss ledges & shimmering turquoise underground rivers
-      if (d > this.hw + 7 && d < 96 && n2 < -0.14) {
-        r = 24; g = 166; b = 176; fluid = 1;
+      // Lush Caves: verdant moss ledges & shimmering turquoise underground rivers
+      if (d > this.hw + 7 && d < 105 && n2 < -0.14) {
+        r = 22; g = 172; b = 182; fluid = 1;
       } else {
-        const moss = smoothstep(-0.30, 0.22, n2 + corridor * 0.18);
-        r = lerp(62, 76, moss); g = lerp(68, 142, moss); b = lerp(66, 52, moss);
-        if (n3 > 0.56 && moss > 0.4) { r = 172; g = 168; b = 68; } // warm glow-berry pockets
+        const moss = smoothstep(-0.32, 0.20, n2 + corridor * 0.18);
+        r = lerp(58, 72, moss); g = lerp(66, 146, moss); b = lerp(60, 48, moss);
+        if (n3 > 0.56 && moss > 0.45) { r = 166; g = 172; b = 64; }
       }
     } else {
-      // Calcite & Amethyst Geode Sanctuary: dark slate ringed with crisp calcite & glowing violet crystal clusters
-      if (d > this.hw + 9 && d < 84 && n2 < -0.34) {
-        r = 32; g = 132; b = 154; fluid = 1;
+      // Calcite & Amethyst Geode Sanctuary: dark slate ringed with crisp calcite & glowing violet crystal chambers
+      if (d > this.hw + 9 && d < 90 && n2 < -0.32) {
+        r = 30; g = 136; b = 160; fluid = 1;
       } else if (n2 > 0.24) {
-        r = 156; g = 74; b = 222;
-      } else if (n2 > 0.10) {
-        r = 188; g = 192; b = 200;
+        r = 152; g = 74; b = 218;
+      } else if (n2 > 0.12) {
+        r = 178; g = 182; b = 192;
       } else {
-        r = 46; g = 46; b = 62;
+        r = 44; g = 44; b = 62;
       }
     }
     // Gently illuminate the underground cavern corridor around the circuit while fading deep bedrock cleanly
-    const lit = lerp(1.08, 0.46, outerFade) * (0.94 + 0.08 * n1);
+    const lit = lerp(1.10, 0.48, outerFade) * (0.94 + 0.08 * n1);
     if (fluid === 0) { r *= lit; g *= lit; b *= lit; }
     else { r *= lerp(1.0, 0.65, outerFade); g *= lerp(1.0, 0.65, outerFade); b *= lerp(1.0, 0.65, outerFade); }
     return {
