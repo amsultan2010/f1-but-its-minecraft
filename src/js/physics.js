@@ -308,17 +308,45 @@ export class Vehicle {
 
     // ---- auto gearbox
     if (this.gear > 0 && this.shiftT <= 0 && this.sinceShift > 0.12) {
-      const rpmNow = Math.abs(this.wr * this.ratios[this.gear - 1] * 60 / (2 * Math.PI));
+      const rpmNow = Math.abs(this.wr * this.ratios[this.gear - 1] * RAD_TO_RPM);
       if (this.gear < this.nG && rpmNow > P.rpmMax * 0.985 && thr > 0.2 && locked) this.shift(1);
       else if (this.gear > 1) {
-        const rpmLow = Math.abs(this.u / this.Rr * this.ratios[this.gear - 2] * 60 / (2 * Math.PI));
+        const rpmLow = Math.abs(this.u / this.Rr * this.ratios[this.gear - 2] * RAD_TO_RPM);
         const wantRpm = brk > 0.1 ? P.rpmMax * 0.9 : P.rpmMax * 0.72;
         if (rpmLow < wantRpm && rpmNow < P.rpmMax * 0.8) this.shift(-1);
       }
     }
+
+    // ---- read-only telemetry
+    const slopeRate = dt > 0 ? clamp((slope - this._prevSlope) / dt, -5, 5) : 0;
+    this._prevSlope = slope;
+    let bot = 0;
+    if (!airborne && !offTrack && uAbs > 44) {
+      const aeroLoad = down / (m * G);
+      const baseBot = clamp((aeroLoad - 1.05) * 0.65, 0, 0.7);
+      const compBot = clamp(Math.max(0, slopeRate) * 0.45 + (onKerb ? kerbScale * (0.3 + 0.3 * Math.abs(kerbWave)) : 0), 0, 0.65);
+      bot = clamp(baseBot + (aeroLoad > 0.75 ? compBot : 0), 0, 1);
+    }
+    this.bottoming += (bot - this.bottoming) * Math.min(1, dt * 22);
+    this.speedKmh = Math.hypot(this.u, this.v) * 3.6;
+    this.slipRatio = maxSF > maxSR ? maxSF : maxSR;
+    this.onKerb = onKerb;
+    this.kerbIntensity = onKerb ? kerbScale * (0.5 + 0.5 * Math.abs(kerbWave)) : 0;
+    this.offTrack = offTrack;
+    this.airborne = airborne;
+    this.justShifted = this.sinceShift < 0.05 && this._lastShiftDir !== 0;
+    this.shiftDir = this.justShifted ? this._lastShiftDir : 0;
+    this.latG = this.ay / G;
+    this.longG = this.ax / G;
+    this.surface = airborne ? 'air' : offTrack ? 'offtrack' : onKerb ? 'kerb' : 'asphalt';
+    this.throttle = clamp(thrEff, 0, 1);
+    this.brake = clamp(brk, 0, 1);
+    this.steer = P.steerLock > 0 ? clamp(this.delta / P.steerLock, -1, 1) : 0;
+    this.rpmNorm = clamp((this.rpm - P.rpmIdle) / Math.max(1, P.rpmMax - P.rpmIdle), 0, 1.05);
   }
   shift(dir) {
     this.gear += dir; this.shiftT = this.P.shiftTime; this.sinceShift = 0;
+    this._lastShiftDir = dir;
     this.events.push(dir > 0 ? 'up' : 'down');
   }
 }
