@@ -2327,6 +2327,11 @@ export class World {
     }
     return pending;
   }
+  getStats() {
+    const lods = { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 };
+    for (const t of this.tiles.values()) lods[t.S] = (lods[t.S] || 0) + 1;
+    return { tiles: this.tiles.size, inflight: this.inflight.size, uploadQueue: this._uploadQueue.length, lods };
+  }
   disposeTile(t) { for (const m of t.meshes) { this.group.remove(m); m.geometry.dispose(); } }
   // Drain queued worker tile payloads into Three.js meshes within a per-frame time/count budget
   _drainUploads(budgetMs = this.uploadBudgetMs, maxCount = this.maxUploadsPerFrame) {
@@ -2358,18 +2363,28 @@ export class World {
   }
   // Pre-queue & build priority tiles along the starting straight and upcoming corners so the
   // track is immediately ready with zero pop-in. Returns a Promise<{ done, total, ms }>.
-  preloadTrackTiles(progressCb = null, opts = {}) {
+  // Accepts (progressCb, opts), (opts), or positional (x, z, range, detail).
+  preloadTrackTiles(progressCb = null, opts = {}, extraRange, extraDetail) {
     const t0 = performance.now();
+    const cb = typeof progressCb === 'function' ? progressCb : null;
+    let cfg = (opts && typeof opts === 'object') ? opts : {};
+    let cxOverride = null, czOverride = null;
+    if (typeof progressCb === 'number' && typeof opts === 'number') {
+      cxOverride = progressCb; czOverride = opts;
+      cfg = { range: extraRange, detail: extraDetail };
+    } else if (progressCb && typeof progressCb === 'object') {
+      cfg = progressCb;
+    }
     const t = this.track, N = t.N;
-    const range = opts.range ?? 420;
-    const detail = opts.detail ?? 1;
-    const lookDist = opts.lookDist ?? 540;
-    const timeoutMs = opts.timeoutMs ?? 2400;
-    const startS = opts.startS ?? (N - 30);
+    const range = cfg.range ?? 720;
+    const detail = cfg.detail ?? 1;
+    const lookDist = cfg.lookDist ?? 680;
+    const timeoutMs = cfg.timeoutMs ?? 2000;
+    const startS = cfg.startS ?? (N - 30);
     const s0 = ((Math.round(startS) % N) + N) % N;
-    const cx = t.X[s0], cz = t.Z[s0];
+    const cx = cxOverride ?? t.X[s0], cz = czOverride ?? t.Z[s0];
     const ahead = [];
-    for (let d = 32; d <= lookDist; d += 36) {
+    for (let d = 32; d <= lookDist; d += 44) {
       const idx = (s0 + d) % N;
       ahead.push([t.X[idx], t.Z[idx]]);
     }
