@@ -45,21 +45,22 @@ SC.fog_pars_fragment = `#ifdef USE_FOG
   uniform vec3 uFogHazeCol; uniform float uFogHazeAmt;
   uniform float uCaus, uCausT, uCausTop;
   uniform float uCaveCaus, uCaveWaterY;
-  // Fast shimmering dual-wave underwater caustics net
+  // Fast shimmering dual-wave underwater caustics net (zero pow / nested trig)
   float causNet(vec2 p) {
-    vec2 q = p;
-    float s1 = sin(q.x * 1.15 + sin(q.y * 1.25 + uCausT * 0.95));
-    float s2 = cos(q.y * 1.10 + cos(q.x * 1.20 - uCausT * 0.80));
-    float s3 = sin((q.x + q.y) * 0.85 - uCausT * 0.65);
-    float v = abs(s1 * s2) * 0.65 + abs(s3) * 0.35;
-    return pow(clamp(1.0 - v, 0.0, 1.0), 4.2);
+    float t = uCausT * 0.90;
+    float s1 = sin(p.x * 1.18 + p.y * 0.42 + t);
+    float s2 = cos(p.y * 1.14 - p.x * 0.48 - t * 0.85);
+    float s3 = sin((p.x - p.y) * 0.92 + t * 0.65);
+    float c = clamp(1.0 - (abs(s1 * s2) * 0.68 + abs(s3) * 0.32), 0.0, 1.0);
+    float c2 = c * c;
+    return c2 * c2;
   }
 #endif`;
 SC.fog_fragment = `#ifdef USE_FOG
   if (uCaus > 0.001) {
     float cd = clamp((uCausTop - vFogW.y) / 62.0, 0.0, 1.0);
-    float cNet = causNet(vFogW.xz * 0.24) * 2.1 + causNet(vFogW.xz * 0.54 + 3.1) * 0.85;
-    vec3 cTint = mix(vec3(0.45, 0.96, 1.05), vec3(0.92, 1.0, 0.82), clamp(cNet * 0.45, 0.0, 1.0));
+    float cNet = causNet(vFogW.xz * 0.24) * 2.1 + causNet(vFogW.xz * 0.52 + 3.1) * 0.80;
+    vec3 cTint = mix(vec3(0.42, 0.96, 1.06), vec3(0.92, 1.0, 0.82), clamp(cNet * 0.45, 0.0, 1.0));
     gl_FragColor.rgb *= 1.0 + uCaus * (1.0 - cd * 0.58) * cNet * cTint;
   }
   if (uCaveCaus > 0.001) {
@@ -69,23 +70,26 @@ SC.fog_fragment = `#ifdef USE_FOG
         ? (1.0 - smoothstep(0.0, 9.0, -relY))
         : (1.0 - smoothstep(0.0, 4.5, relY)) * 0.55;
       float cn = causNet(vFogW.xz * 0.36 + vec2(0.0, uCausT * 0.12));
-      gl_FragColor.rgb += vec3(0.10, 0.56, 0.50) * cn * band * uCaveCaus * 0.32;
+      gl_FragColor.rgb += vec3(0.10, 0.58, 0.52) * cn * band * uCaveCaus * 0.34;
     }
   }
   vec3 fv = vFogW - cameraPosition; float fd = length(fv); vec3 fdir = fv / max(fd, 1e-3);
   #ifdef FOG_EXP2
-    float fogF = 1.0 - exp(-pow(max(fd * fogDensity, 0.0), 1.45));
+    float df = max(fd * fogDensity, 0.0);
+    float fogF = 1.0 - exp(-df * sqrt(df));
   #else
     float fogF = smoothstep(fogNear, fogFar, fd);
   #endif
-  // Preserve distant mountain & ridge silhouettes while smoothly blending lower horizon haze
+  // Preserve distant mountain & ridge silhouettes while smoothly blending warm lower horizon haze
   float hgt = clamp((vFogW.y - uFogBase) / 115.0, 0.0, 1.0);
-  fogF *= mix(1.0, 0.42, hgt);
-  vec3 sunN = normalize(uFogSun + vec3(0.0, 1e-4, 0.0));
-  float sunDot = max(dot(fdir, sunN), 0.0);
-  float mie = pow(sunDot, 5.0) * 0.48 + pow(sunDot, 22.0) * 0.24;
-  float horBand = exp(-max(fdir.y, 0.0) * 6.5);
-  vec3 baseFog = mix(fogColor, uFogHazeCol, clamp(horBand * uFogHazeAmt, 0.0, 0.72));
+  fogF *= mix(1.0, 0.40, hgt);
+  float sunDot = max(dot(fdir, uFogSun), 0.0);
+  float s2 = sunDot * sunDot;
+  float s4 = s2 * s2;
+  float s16 = s4 * s4;
+  float mie = s4 * sunDot * 0.52 + s16 * s4 * 0.28;
+  float horBand = exp(-max(fdir.y, 0.0) * 6.2);
+  vec3 baseFog = mix(fogColor, uFogHazeCol, clamp(horBand * uFogHazeAmt, 0.0, 0.74));
   vec3 fc = baseFog + uFogSunCol * mie;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, clamp(fogF, 0.0, 0.96));
 #endif`;
@@ -174,12 +178,14 @@ export function fogPatch(mat, extra) {
   const prev = mat.onBeforeCompile;
   const isPbr = !!(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial);
   const isLit = isPbr || !!mat.isMeshLambertMaterial;
+  const isRoadMat = isPbr && !!mat.map;
   mat.onBeforeCompile = (sh, r) => {
     if (extra) extra(sh, r);
     else if (prev) prev.call(mat, sh, r);
     bindFogUniforms(sh);
     if (isLit && sh.fragmentShader.includes('#include <aomap_fragment>')) {
       const hasWN = sh.fragmentShader.includes('vWN');
+      const isRoad = isRoadMat && !hasWN;
       sh.fragmentShader = sh.fragmentShader.replace(
         '#include <common>',
         `#include <common>
@@ -189,21 +195,44 @@ export function fogPatch(mat, extra) {
         uniform vec3 uShadowCenter;
         uniform float uShadowRadius, uShadowFarAmt;`
       );
-      const rtxChunk = isPbr ? `#include <aomap_fragment>
-        if (uRtxActive > 0.5) {
-          // Warm sunlight punch vs cool-azure sky-bounce contrast (Minecraft RTX / BSL look)
+      const roadSheenChunk = isRoad ? `
+          // Subtle motorsport wet-asphalt Fresnel sheen & grazing sun specular along road surface
+          #ifdef USE_FOG
+            float tarmacVar = 0.80 + 0.20 * sin(vFogW.x * 0.19 + vFogW.z * 0.13) * cos(vFogW.x * 0.11 - vFogW.z * 0.21);
+            vec3 rViewW = normalize(cameraPosition - vFogW);
+            vec3 rReflW = reflect(-rViewW, vec3(0.0, 1.0, 0.0));
+            float rSun = max(dot(rReflW, uFogSun), 0.0);
+            float rs2 = rSun * rSun;
+            float rs4 = rs2 * rs2;
+            float rs16 = rs4 * rs4;
+            float roadGlint = (rs16 * rs4 * 0.55 + rs4 * 0.08) * tarmacVar * uRtxRoadSheen;
+            reflectedLight.directSpecular += uRtxSunWarm * roadGlint * (0.28 + 0.72 * fres);
+            reflectedLight.indirectSpecular += uRtxSkyBounce * (0.095 * fres * tarmacVar * uRtxRoadSheen);
+          #endif` : '';
+      const faceShadeChunk = hasWN ? `
+          // Crisp BSL/Complementary Minecraft directional face shading: warm sunlit top vs sapphire-cool vertical sides
+          float topFace = clamp(vWN.y, 0.0, 1.0);
+          float sideFace = clamp(1.0 - abs(vWN.y), 0.0, 1.0);
+          float gndMask = clamp(-vWN.y * 0.5 + 0.5, 0.0, 1.0);
+          float skyMask = clamp(vWN.y * 0.5 + 0.5, 0.0, 1.0);
+          reflectedLight.directDiffuse *= uRtxSunWarm * (1.0 + 0.05 * topFace);
+          reflectedLight.indirectDiffuse *= mix(vec3(1.0), uRtxSkyBounce, 0.40 + 0.48 * skyMask)
+                                          * mix(vec3(1.0), vec3(0.90, 0.96, 1.08), sideFace * 0.44);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * uRtxGroundBounce * (0.36 + 0.64 * gndMask);` : `
           reflectedLight.directDiffuse *= uRtxSunWarm;
-          float skyMask = ${hasWN ? 'clamp(vWN.y * 0.5 + 0.5, 0.0, 1.0)' : '0.65'};
-          float gndMask = ${hasWN ? 'clamp(-vWN.y * 0.5 + 0.5, 0.0, 1.0)' : '0.25'};
-          reflectedLight.indirectDiffuse *= mix(vec3(1.0), uRtxSkyBounce, 0.35 + 0.45 * skyMask);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * uRtxGroundBounce * (0.35 + 0.65 * gndMask);
-          // Crisp micro-bump specular glints on glossy/ice/crystal/wet/polished surfaces
+          reflectedLight.indirectDiffuse *= mix(vec3(1.0), uRtxSkyBounce, 0.62);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * uRtxGroundBounce * 0.48;`;
+      const rtxChunk = isPbr ? `#include <aomap_fragment>
+        if (uRtxActive > 0.5) {${faceShadeChunk}
+          // Fast squaring-chain Fresnel + crisp micro-bump specular glints on ice/crystal/wet/polished blocks
           float gloss = clamp(1.0 - roughnessFactor, 0.0, 1.0);
           float gloss2 = gloss * gloss;
           vec3 Vdir = normalize(vViewPosition);
-          float fres = pow(1.0 - max(dot(normal, Vdir), 0.0), 4.0);
-          reflectedLight.directSpecular *= (1.0 + uRtxSpecBoost * (0.45 + 0.95 * gloss2));
-          reflectedLight.indirectSpecular += uRtxSkyBounce * (0.045 * fres * gloss2 * uRtxSpecBoost);
+          float f1 = 1.0 - max(dot(normal, Vdir), 0.0);
+          float f2 = f1 * f1;
+          float fres = f2 * f2;
+          reflectedLight.directSpecular *= (1.0 + uRtxSpecBoost * (0.48 + 1.02 * gloss2));
+          reflectedLight.indirectSpecular += uRtxSkyBounce * (0.052 * fres * gloss2 * uRtxSpecBoost);${roadSheenChunk}
           // Vivid breathing glow on sculk, glow berries, amethyst, lava, sea/soul lanterns
           float emLum = dot(totalEmissiveRadiance, vec3(0.3, 0.6, 0.1));
           if (emLum > 0.005) {
@@ -216,8 +245,8 @@ export function fogPatch(mat, extra) {
           }
         }` : `#include <aomap_fragment>
         if (uRtxActive > 0.5) {
-          reflectedLight.directDiffuse *= mix(vec3(1.0), uRtxSunWarm, 0.65);
-          reflectedLight.indirectDiffuse *= mix(vec3(1.0), uRtxSkyBounce, 0.35);
+          reflectedLight.directDiffuse *= mix(vec3(1.0), uRtxSunWarm, 0.68);
+          reflectedLight.indirectDiffuse *= mix(vec3(1.0), uRtxSkyBounce, 0.40);
           float emLum = dot(totalEmissiveRadiance, vec3(0.3, 0.6, 0.1));
           if (emLum > 0.005) totalEmissiveRadiance *= uRtxEmissive;
         }`;
@@ -225,7 +254,7 @@ export function fogPatch(mat, extra) {
     }
   };
   const prevKey = mat.customProgramCacheKey;
-  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '|rtxfog3';
+  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + (isRoadMat ? '|rtxfog4r' : '|rtxfog4');
   return mat;
 }
 
