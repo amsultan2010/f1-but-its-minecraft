@@ -9,8 +9,8 @@ if [ ! -x "$ESBUILD" ]; then
   ESBUILD="npx --yes esbuild"
 fi
 
-$ESBUILD src/js/main.js --bundle --format=esm --minify --external:three --external:'three/addons/*' --loader:.json=json --outfile=docs/main.js --log-level=warning
-$ESBUILD src/js/tileworker.js --bundle --format=iife --minify --loader:.json=json --outfile=docs/tileworker.js --log-level=warning
+$ESBUILD src/js/main.js --bundle --format=esm --minify --define:process.env.NODE_ENV='"production"' --external:three --external:'three/addons/*' --loader:.json=json --outfile=docs/main.js --log-level=warning
+$ESBUILD src/js/tileworker.js --bundle --format=iife --minify --define:process.env.NODE_ENV='"production"' --loader:.json=json --outfile=docs/tileworker.js --log-level=warning
 cp src/atlas.png src/thumbs.png src/favicon.svg src/favicon.png src/apple-touch-icon.png src/og-image.png docs/
 
 # Content-hash query strings bust any stale browser/CDN caches (including prior immutable .js caches)
