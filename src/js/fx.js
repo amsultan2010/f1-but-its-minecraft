@@ -202,24 +202,30 @@ const GradeShader = {
 };
 
 const BIOME_GRADE_MOODS = {
-  default:    { sh: [0.92, 0.96, 1.07], hi: [1.07, 1.01, 0.92], sat: 1.13, bloom: 1.0 },
-  cherry:     { sh: [0.95, 0.94, 1.06], hi: [1.08, 0.99, 0.98], sat: 1.15, bloom: 1.08 },
-  desert:     { sh: [0.94, 0.95, 1.04], hi: [1.10, 1.02, 0.88], sat: 1.14, bloom: 1.05 },
-  badlands:   { sh: [0.95, 0.93, 1.03], hi: [1.11, 1.00, 0.88], sat: 1.16, bloom: 1.05 },
-  arctic:     { sh: [0.88, 0.95, 1.10], hi: [1.04, 1.02, 1.00], sat: 1.08, bloom: 0.95 },
-  ocean:      { sh: [0.84, 0.98, 1.08], hi: [0.96, 1.05, 1.06], sat: 1.14, bloom: 1.15 },
-  nether:     { sh: [1.06, 0.88, 0.86], hi: [1.14, 0.96, 0.84], sat: 1.18, bloom: 1.25 },
-  deepdark:   { sh: [0.78, 0.96, 1.08], hi: [0.92, 1.08, 1.12], sat: 1.18, bloom: 1.45 },
+  default:    { sh: [0.92, 0.96, 1.07], hi: [1.06, 1.01, 0.93], sat: 1.12, bloom: 0.95, thresh: 1.14, contrast: 1.16 },
+  cherry:     { sh: [0.95, 0.94, 1.06], hi: [1.07, 0.99, 0.97], sat: 1.14, bloom: 1.02, thresh: 1.12, contrast: 1.15 },
+  desert:     { sh: [0.94, 0.95, 1.04], hi: [1.09, 1.02, 0.89], sat: 1.13, bloom: 0.98, thresh: 1.16, contrast: 1.18 },
+  badlands:   { sh: [0.95, 0.93, 1.03], hi: [1.10, 1.00, 0.89], sat: 1.15, bloom: 0.98, thresh: 1.16, contrast: 1.18 },
+  arctic:     { sh: [0.89, 0.95, 1.09], hi: [1.03, 1.02, 1.00], sat: 1.08, bloom: 0.88, thresh: 1.22, contrast: 1.14 },
+  ocean:      { sh: [0.85, 0.98, 1.08], hi: [0.97, 1.04, 1.05], sat: 1.13, bloom: 1.08, thresh: 1.10, contrast: 1.16 },
+  nether:     { sh: [1.05, 0.89, 0.87], hi: [1.12, 0.96, 0.86], sat: 1.16, bloom: 1.18, thresh: 1.02, contrast: 1.20 },
+  deepdark:   { sh: [0.82, 0.96, 1.07], hi: [0.94, 1.07, 1.11], sat: 1.15, bloom: 1.30, thresh: 1.00, contrast: 1.14 },
 };
 
 export class Post {
   constructor(renderer, scene, camera) {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
-    this.enabled = true; this.composer = null; this.q = -1;
+    this.enabled = true; this.composer = null; this.q = -1; this._samples = -1;
+    this._rt = null;
+    this.bloom = null;
+    this.grade = null;
+    this._output = null;
+    this._qualityKey = 'high';
     this._mood = BIOME_GRADE_MOODS.default;
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this._sz = new THREE.Vector2();
+    this._bloomSz = new THREE.Vector2();
   }
   setBiomeMood(style) {
     const k = typeof style === 'string' ? style.toLowerCase() : 'default';
