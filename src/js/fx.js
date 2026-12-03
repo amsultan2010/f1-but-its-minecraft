@@ -267,14 +267,16 @@ export class Post {
     this._disposeComposer();
     if (q === 0) { this.enabled = false; return; }
     this.enabled = true;
-    const r = this.renderer;
     const size = r.getDrawingBufferSize(this._sz);
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: this.msaa ?? 4 });
-    rt.depthTexture = new THREE.DepthTexture(size.x, size.y);
-    rt.depthTexture.type = THREE.UnsignedIntType;
+    const w = Math.max(1, size.x | 0);
+    const h = Math.max(1, size.y | 0);
+    // NEVER attach a DepthTexture to a multisampled RT or share one across ping-pong targets
+    // (doing so triggers WebGL2/Metal framebuffer feedback -> black flickering rectangles).
+    const rt = this._rt = new THREE.WebGLRenderTarget(w, h, {
+      type: THREE.HalfFloatType,
+      samples,
+    });
     const c = this.composer = new EffectComposer(r, rt);
-    // share one depth texture between both ping-pong targets so the grade pass can always read it
-    c.renderTarget2.depthTexture = rt.depthTexture;
     c.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.52, 0.92);
     c.addPass(this.bloom);
