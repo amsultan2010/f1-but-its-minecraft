@@ -209,7 +209,7 @@ function makeShaderSky() {
 
 // Drifting blocky Minecraft cloud layer (single-draw-call InstancedMesh, zero per-frame allocations)
 const cloudLayer = (() => {
-  const N = 110, SPAN = 920, HALF = SPAN * 0.5;
+  const N = 135, SPAN = 1560, HALF = SPAN * 0.5;
   const geo = new THREE.BoxGeometry(1, 1, 1);
   const uniforms = {
     uTop: { value: new THREE.Color(0xffffff) },
@@ -234,7 +234,7 @@ const cloudLayer = (() => {
       void main(){
         vec3 col = vN.y > 0.5 ? uTop : (vN.y < -0.5 ? uBot : mix(uSide, uTop, max(dot(vN, normalize(uSunDir)), 0.0) * 0.45));
         float d = length(vW.xz - uCam.xz);
-        float fade = 1.0 - smoothstep(230.0, 450.0, d);
+        float fade = 1.0 - smoothstep(420.0, 760.0, d);
         col = mix(uFogCol, col, 0.35 + 0.65 * fade);
         gl_FragColor = vec4(col, uAlpha * fade);
       }`,
@@ -301,7 +301,7 @@ const cloudLayer = (() => {
 })();
 scene.add(cloudLayer.mesh);
 // the underside of the sea surface (only on the sea-floor track): rippling light, brightest overhead
-const seaTop = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 1, 1), new THREE.ShaderMaterial({
+const seaTop = new THREE.Mesh(new THREE.PlaneGeometry(3400, 3400, 1, 1), new THREE.ShaderMaterial({
   uniforms: { t: { value: 0 }, fogC: { value: new THREE.Color() }, dens: { value: 0.005 } },
   transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
   vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -324,6 +324,8 @@ const sunDir = new THREE.Vector3();
 const sunCol = new THREE.Color();
 let curBiome = null;
 
+const DAY_SKY_TINT = new THREE.Color(0xa6d0ff);
+const DAY_GND_TINT = new THREE.Color(0x6e8268);
 const isDeepDark = (B) => !!(B && (B.style === 'deepdark' || B.key === 'jeddah' || B.cave));
 
 function applyBiomeLook(B) {
@@ -349,9 +351,13 @@ function applyBiomeLook(B) {
   fogU.uFogBase.value = B.base;
   if (deepDark) {
     hemi.color.setHex(B.hemi?.[0] ?? 0x1b7c8a);
-    hemi.groundColor.setHex(B.hemi?.[1] ?? 0x07131a);
-  } else {
+    hemi.groundColor.setHex(B.hemi?.[1] ?? 0x0a1a22);
+  } else if (B.night || B.underwater) {
     hemi.color.setHex(B.hemi[0]); hemi.groundColor.setHex(B.hemi[1]);
+  } else {
+    // Luminous BSL/Complementary sky bounce: cool azure fill lifts shadowed hills & cliffs without washing out contrast
+    hemi.color.setHex(B.hemi[0]).lerp(DAY_SKY_TINT, 0.22);
+    hemi.groundColor.setHex(B.hemi[1]).lerp(DAY_GND_TINT, 0.14);
   }
   sun.color.copy(sunCol);
   applyFogDensity();
