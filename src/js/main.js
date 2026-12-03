@@ -1223,15 +1223,16 @@ function renderGarage() {
   const t = teamOf(), P = PHYS[sel.era];
   const hp = Math.round((P.powerICE + P.powerERS) / 745.7);
   const topKmh = P.gearsKmh[P.gearsKmh.length - 1];
-  const bar = (label, valTxt, frac) => `<div class="stat"><div class="statLbl"><span>${label}</span><b>${valTxt}</b></div><div class="bar"><i style="width:${Math.round(clamp(frac, 0.08, 1) * 100)}%"></i></div></div>`;
+  const bar = (label, valTxt, frac) => `<div class="stat"><div class="statLbl"><span>${label}</span><b>${valTxt}</b></div><div class="bar"><i style="width:${Math.round(clamp(frac, 0.1, 1) * 100)}%"></i></div></div>`;
+  const aeroTag = P.mode === 'active' ? 'Active Aero' : 'Fixed Aero';
   $('tip').innerHTML = `<div class="tnRow"><span class="tn">${t.name} #${t.num}</span><span class="tb">${ERA_TAB_LABELS[sel.era] || sel.era}</span></div>
     <div class="statGrid">
       ${bar('Power', hp + ' HP', hp / 1080)}
       ${bar('Downforce', P.claZ.toFixed(1) + ' Cl', P.claZ / 4.8)}
       ${bar('Top Speed', topKmh + ' km/h', (topKmh - 270) / 95)}
-      ${bar('Weight', P.mass + ' kg', (920 - P.mass) / 360)}
+      ${bar('Grip', P.mu.toFixed(2) + ' μ', (P.mu - 1.35) / 0.72)}
     </div>
-    <div class="tg">${P.gearsKmh.length}-speed F1 gearbox · ${ERAS[sel.era].engine}</div>`;
+    <div class="tg">${P.mass} kg · ${P.gearsKmh.length}-speed · ${aeroTag}</div>`;
 }
 
 function optBtn(label, get, cycle) {
