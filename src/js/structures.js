@@ -29,6 +29,7 @@ const MAJOR_STRUCTS = new Set([
   'lush_waterfall', 'dripstone_cluster', 'amethyst_geode', 'shroom_grove',
   'coral_arch', 'prismarine_arch', 'sandstone_arch', 'ice_arch', 'ice_spire_cluster',
   'rock_spire', 'sea_stack', 'sailboat', 'bridge',
+  'plains_cottage',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
 
@@ -167,6 +168,13 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     case 'bridge':
       box(-2.5, 4, -36, 2.5, 7, 36, A.nether_brick);
       return true;
+    case 'plains_cottage': {
+      const wall = A.planks;
+      const roof = A.darkoak;
+      box(-5, -2, -4, 5, 5, 4, wall);
+      box(-5.5, 5, -4.5, 5.5, 8, 4.5, roof);
+      return true;
+    }
   }
   return false;
 }
@@ -215,10 +223,10 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.36 ? 'torii_shrine' : r < 0.64 ? 'cherry_pond' : r < 0.84 ? 'waterfall_cliff' : 'mossy_arch';
       break;
     case 'meadow':
-      type = c.fluid ? null : r < 0.34 ? 'windmill' : r < 0.58 ? 'waterfall_cliff' : r < 0.80 ? 'stone_ruin' : 'mossy_arch';
+      type = c.fluid ? null : r < 0.32 ? 'windmill' : r < 0.58 ? 'plains_cottage' : r < 0.80 ? 'waterfall_cliff' : 'stone_ruin';
       break;
     case 'plains':
-      type = c.fluid ? null : r < 0.40 ? 'windmill' : r < 0.68 ? 'stone_ruin' : r < 0.88 ? 'fallen_giant' : 'boulder';
+      type = c.fluid ? null : r < 0.38 ? 'plains_cottage' : r < 0.68 ? 'windmill' : r < 0.88 ? 'stone_ruin' : 'fallen_giant';
       break;
     case 'peaks':
       type = c.fluid ? null : r < 0.32 ? 'glacial_ridge' : r < 0.58 ? 'ice_spire_cluster' : r < 0.78 ? 'waterfall_cliff' : r < 0.92 ? 'ice_arch' : 'rock_spire';
@@ -240,7 +248,7 @@ export function pickStructure(world, gx, gz) {
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall') && c.d < 36) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage') && c.d < 36) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
@@ -1095,6 +1103,38 @@ export function buildStructure(world, st) {
         }
       }
       put(0, 1, 0, A.packed_ice); put(0, 2, 0, A.glowstone); put(0, 3, 0, A.blue_ice);
+      break;
+    }
+    case 'plains_cottage': {
+      // Iconic Minecraft Plains Village oak & cobble house with pitched roof, glowing windows & hay bale yard!
+      box(-5, -4, -4, 5, 0, 4, (x, y, z) => (h(x, z, y) < 0.45 ? A.cobble : A.stone_brick));
+      for (let y = 1; y <= 4; y++) {
+        for (let a = -4; a <= 4; a++) for (let b = -3; b <= 3; b++) {
+          const edge = Math.abs(a) === 4 || Math.abs(b) === 3;
+          if (!edge) continue;
+          const corner = Math.abs(a) === 4 && Math.abs(b) === 3;
+          const win = (y === 2 || y === 3) && ((Math.abs(a) === 2 && Math.abs(b) === 3) || (Math.abs(b) === 1 && Math.abs(a) === 4));
+          const [px, pz] = rot(a, b);
+          put(px, y, pz, corner ? A.tree : win ? A.glass : A.planks);
+        }
+      }
+      // Interior warm light + pitched gabled spruce-plank roof
+      put(0, 2, 0, A.glowstone); put(0, 3, 0, A.glowstone);
+      for (let r = 0; r <= 4; r++) {
+        for (let a = -5; a <= 5; a++) {
+          for (let b = -4 + r; b <= 4 - r; b++) {
+            if (r > 0 && Math.abs(a) < 5 && Math.abs(b) < 4 - r) continue;
+            const [px, pz] = rot(a, b);
+            put(px, 5 + r, pz, Math.abs(a) === 5 ? A.tree : A.pine_planks);
+          }
+        }
+      }
+      // Hay bale stack beside the cottage
+      for (let hx = 5; hx <= 7; hx++) for (let hz = -2; hz <= 0; hz++) {
+        const [px, pz] = rot(hx, hz);
+        put(px, 1, pz, A.dry_grass);
+        if (hx === 6 && hz === -1) put(px, 2, pz, A.dry_grass);
+      }
       break;
     }
   }
