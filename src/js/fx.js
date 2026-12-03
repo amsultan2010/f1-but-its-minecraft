@@ -1633,8 +1633,6 @@ export class SkidMarks {
     this._lastRight[w2] = rx; this._lastRight[w2 + 1] = rz;
     this._lastAlpha[w] = a;
     this.dirty = true;
-    this.aPos.needsUpdate = true;
-    this.aAlpha.needsUpdate = true;
   }
 
   update() {
