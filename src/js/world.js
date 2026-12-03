@@ -1524,30 +1524,50 @@ export class World {
         c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.permafrost; c.deep = A.stone;
         break;
       case 'deepdark': {
-        const ancient = this.isAncientSector(c.s);
-        const sculk = this.noise2.fbm(x / 20, z / 20, 2);
+        const zone = this.caveZone(c.s);
+        const sculkN = this.noise2.fbm(x / 18, z / 18, 2);
+        const patch2 = this.noise3.n2(x / 9 + 7, z / 9 - 5);
         const r = hash2(x, z, 69);
-        if (ancient) {
-          // Deep Dark Ancient City: rich dark deepslate bricks/basalt with crisp creeping cyan sculk veins
-          const shoulderSculk = c.d < this.hw + 6 && sculk > 0.26;
-          if (shoulderSculk || sculk > 0.32) {
-            c.top = (sculk > 0.48 || (shoulderSculk && r < 0.24)) ? A.warped_nylium : r < 0.32 ? A.prismarine : A.dark_prismarine;
-            c.sideTop = A.dark_prismarine; c.sub = A.basalt; c.deep = A.obsidian;
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const catT = A.sculk_catalyst ?? A.prismarine;
+        const deepT = A.deepslate ?? A.basalt;
+        const brickT = A.deepslate_bricks ?? A.stone_brick;
+        const dripT = A.dripstone ?? A.tc_brown;
+        const ameT = A.amethyst ?? A.coral_purple;
+        const calT = A.calcite ?? A.tc_white;
+        if (zone === 'deepdark') {
+          // Deep Dark Ancient City: pitch-navy sculk with cyan specks, bone-rimmed sculk catalysts, deepslate bricks
+          const shoulderSculk = c.d < this.hw + 8 && sculkN > 0.08;
+          if (shoulderSculk || sculkN > 0.14) {
+            c.top = (patch2 > 0.46 || (r < 0.12 && sculkN > 0.28)) ? catT : sculkT;
+            c.sideTop = sculkT; c.sub = deepT; c.deep = A.obsidian;
           } else {
-            c.top = r < 0.22 ? A.obsidian : r < 0.48 ? A.dark_prismarine : r < 0.74 ? A.basalt_top : A.stone_brick;
-            c.sideTop = A.basalt; c.sub = A.basalt; c.deep = A.obsidian;
+            c.top = r < 0.42 ? brickT : r < 0.78 ? deepT : A.obsidian;
+            c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
+          }
+        } else if (zone === 'dripstone') {
+          // Dripstone Caves: warm terracotta-tan dripstone shelves, deepslate & stone terraces, occasional ore glints
+          if (sculkN > -0.05) {
+            c.top = r < 0.74 ? dripT : r < 0.90 ? A.tc_brown : A.stone;
+            c.sideTop = dripT; c.sub = deepT; c.deep = deepT;
+          } else {
+            c.top = r < 0.03 ? A.coral_yellow : r < 0.055 ? A.coral_blue : r < 0.45 ? deepT : r < 0.75 ? A.stone : A.cobble;
+            c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
           }
         } else {
-          // Lush / Dripstone + Magma Cave: rich mossy shelves, warm dripstone tan, glowing ore veins
-          if (sculk > 0.16) {
-            c.top = r < 0.68 ? A.moss : A.mossycobble;
-            c.sideTop = A.mossycobble; c.sub = A.stone; c.deep = A.basalt;
-          } else if (sculk < -0.18) {
-            c.top = r < 0.55 ? A.tc_brown : A.desert_stone;
-            c.sideTop = A.tc_brown; c.sub = A.stone; c.deep = A.basalt;
+          // Lush Caves + Amethyst Geode floor: vibrant emerald moss terraces, clay pool rims, sparkling amethyst outcrops
+          if (H <= this.water + 1) {
+            c.top = r < 0.55 ? A.clay : A.moss;
+            c.sideTop = A.clay; c.sub = A.stone; c.deep = deepT;
+          } else if (patch2 > 0.62 && sculkN < -0.08) {
+            c.top = patch2 > 0.74 ? ameT : calT;
+            c.sideTop = calT; c.sub = deepT; c.deep = deepT;
+          } else if (sculkN > -0.22) {
+            c.top = r < 0.76 ? A.moss : A.mossycobble;
+            c.sideTop = A.moss; c.sub = A.dirt; c.deep = deepT;
           } else {
-            c.top = r < 0.03 ? A.coral_blue : r < 0.06 ? A.coral_yellow : r < 0.085 ? A.coral_pink : r < 0.105 ? A.coral_purple : r < 0.38 ? A.cobble : A.stone;
-            c.sideTop = A.stone; c.sub = A.stone; c.deep = A.basalt;
+            c.top = r < 0.45 ? dripT : r < 0.75 ? A.mossycobble : deepT;
+            c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
           }
         }
         break;
