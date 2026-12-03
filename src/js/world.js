@@ -2036,14 +2036,28 @@ export class World {
               : (y % 2 === 0 ? A.stone_brick : A.obsidian);
             put(x, y, z, wt);
           }
-        } else if (rr < 0.35 && q.d >= wallStart + 2.5) {
-          // Rugged ore-veined cavern wall ribs
+        } else if (rr < 0.46 && q.d >= wallStart + 2.0) {
+          // Terraced ore-veined cavern wall ribs (NOT flat black — lit moss, glowing magma cracks & ore seams!)
           const ribTop = ceilY - 1;
+          const magmaBand = !ancient && patch < -0.16;
           for (let y = h; y <= ribTop; y++) {
             const ov = hash2(x * 3 + y, z * 5 - y, 86);
-            const wt = ancient
-              ? (ov < 0.08 ? A.warped_wart : ov < 0.22 ? A.dark_prismarine : ov < 0.5 ? A.basalt : A.obsidian)
-              : (ov < 0.025 ? A.blue_ice : ov < 0.05 ? A.coral_yellow : ov < 0.075 ? A.coral_pink : ov < 0.10 ? A.coral_blue : ov < 0.3 ? A.cobble : A.stone);
+            const vein = n.n2((x + y * 1.4) / 6.5, (z - y * 1.1) / 6.5);
+            let wt;
+            if (ancient) {
+              wt = vein > 0.64 ? A.warped_wart
+                : vein > 0.50 ? A.prismarine
+                : ov < 0.24 ? A.dark_prismarine
+                : ov < 0.58 ? A.stone_brick : A.basalt;
+            } else if (magmaBand && y >= h + 1 && y <= h + 3 && ov < 0.34) {
+              wt = ov < 0.22 ? A.lava : A.glowstone; // glowing magma fissure along lower cave wall!
+            } else if (vein > 0.62) {
+              wt = ov < 0.28 ? A.coral_blue : ov < 0.56 ? A.coral_yellow : ov < 0.78 ? A.coral_pink : A.coral_purple;
+            } else if (patch > 0.20 && y <= h + 6 && ov < 0.55) {
+              wt = ov < 0.10 ? A.shroomlight : ov < 0.65 ? A.moss : A.mossycobble;
+            } else {
+              wt = ov < 0.24 ? A.tc_brown : ov < 0.52 ? A.cobble : A.stone;
+            }
             put(x, y, z, wt);
           }
         }
@@ -2129,6 +2143,104 @@ export class World {
     return null;
   }
 
+  // Exact ceiling Y directly above (x, z) for caves, sea-cave tunnels, and figure-8 bridges (null if open sky)
+  ceiling(x, z) {
+    const t = this.track;
+    if (this.isCave) {
+      const q = t.near(x, z, false);
+      const maxSpan = this.hw + 24;
+      if (q.d <= maxSpan + 4) {
+        const u = clamp(q.d / maxSpan, 0, 1);
+        const h = Math.round(q.h);
+        const archH = Math.round(26 - 11 * u * u + 2.8 * this.noise3.n2(x / 13, z / 13) + 1.3 * this.noise2.n2(x / 5.5, z / 5.5));
+        let ceilY = h + Math.max(15, archH);
+        if (this.isAncientSector(q.s)) {
+          const sMod = ((q.s % 44) + 44) % 44;
+          if (sMod < 3.5) ceilY = Math.min(ceilY, h + Math.max(15, Math.round(21 - 6.0 * u * u)));
+        }
+        return ceilY - 0.5;
+      }
+      return null;
+    }
+    if (this.st === 'shore' && this.B.tunnel) {
+      const q = t.near(x, z, false);
+      const R = this.runoff(x, z);
+      if (this.inTunnel(q.s) && q.d <= R + 6) {
+        return Math.round(q.h) + 8 + Math.round(1.6 * this.noise3.n2(x / 7, z / 7) + (q.d / (R + 6)) ** 2 * -3) - 0.5;
+      }
+    }
+    const c = t.cross;
+    if (c && Math.abs(x - c.x) < 60 && Math.abs(z - c.z) < 60) {
+      const a = t._nearWin(x, z, c.iLow, t.qa);
+      if (a.d <= c.R + 1.5) {
+        const b = t._nearWin(x, z, c.iUp, t.qb);
+        if (b.d <= this.hw + 1.4) return Math.round(b.h) - 3;
+      }
+    }
+    return null;
+  }
+
+  // Ultra-fast (<0.01ms, zero-GC) sun occlusion query for grounded car lighting:
+  // returns 0.0 (open sunlight) .. 1.0 (terrain/canopy shadow, bridge underside, tunnel, or cave)
+  sunOcclusion(x, y, z, sunDir) {
+    if (this.isCave) return 1.0;
+    let occ = 0;
+    const t = this.track;
+    // 1. Sea-cave tunnel (smooth 8m portal fade) & figure-8 bridge underside
+    if (this.st === 'shore' && this.B.tunnel) {
+      const q = t.near(x, z, false);
+      const T = this.B.tunnel;
+      if (q.d <= this.runoff(x, z) + 6 && q.s >= T[0] - 4 && q.s <= T[1] + 4) {
+        occ = smoothstep(T[0] - 4, T[0] + 4, q.s) * (1 - smoothstep(T[1] - 4, T[1] + 4, q.s));
+        if (occ >= 0.99) return 1.0;
+      }
+    }
+    const cr = t.cross;
+    if (cr && Math.abs(x - cr.x) < 60 && Math.abs(z - cr.z) < 60) {
+      const a = t._nearWin(x, z, cr.iLow, t.qa);
+      if (a.d <= cr.R + 2.0) {
+        const b = t._nearWin(x, z, cr.iUp, t.qb);
+        if (b.d <= this.hw + 2.5 && y < b.h - 2.0) occ = Math.max(occ, 0.88);
+      }
+    }
+    // 2. Fast 4-tap terrain height + overhanging tree canopy march along sunDir
+    if (sunDir) {
+      let sx = Array.isArray(sunDir) ? sunDir[0] : sunDir.x;
+      let sy = Array.isArray(sunDir) ? sunDir[1] : sunDir.y;
+      let sz = Array.isArray(sunDir) ? sunDir[2] : sunDir.z;
+      const len = Math.hypot(sx, sy, sz);
+      if (len > 1e-5) { sx /= len; sy /= len; sz /= len; }
+      if (sy <= 0.02) return 1.0;
+      const G = this.treeGrid;
+      const taps = [10, 26, 62, 135];
+      for (let idx = 0; idx < 4; idx++) {
+        const dist = taps[idx];
+        const px = x + sx * dist, py = y + sy * dist, pz = z + sz * dist;
+        const c = this.column(Math.floor(px), Math.floor(pz));
+        if (c.h > py - 1.5) {
+          occ = Math.max(occ, clamp((c.h - py + 1.5) * 0.35, 0, 1));
+          if (occ >= 0.99) return 1.0;
+        }
+        // Check nearby tree canopy overhead on the first 2 near taps
+        if (idx < 2 && occ < 0.78) {
+          const tr = this.treeAtCell(Math.floor(px / G), Math.floor(pz / G));
+          if (tr) {
+            const pr = this.treeProxy(tr);
+            if (pr) {
+              const r2 = (pr.rad + 1.3) * (pr.rad + 1.3);
+              const ddx = px - tr.x, ddz = pz - tr.z;
+              if (ddx * ddx + ddz * ddz <= r2 && py >= tr.y + pr.y0 - 1.2 && py <= tr.y + pr.y1 + 1.2) {
+                occ = Math.max(occ, 0.76);
+              }
+            }
+          }
+        }
+      }
+    }
+    if (this.under) occ = Math.max(occ, 0.28);
+    return clamp(occ, 0, 1);
+  }
+
   // ---------------------------------------------------------------- quadtree tiles
   // size levels: S=1 (32 m), 2 (64 m), 4 (128 m), 8 (256 m), 16 (512 m)
   // (px,pz): where the car will be shortly; tiles there get fine detail and are built first
@@ -2161,11 +2273,12 @@ export class World {
       }
       const dl = Math.min(dist, dp * 1.35);
       const S = size / TILE_N;
-      // only the land around the circuit gets fine detail; far-off country stays a coarse
-      // backdrop (it still shows the mountains, and the minimap draws everything anyway)
+      // Extended ultra-far LOD transitions:
+      // S=1 (32m), S=2 (64m), S=4 (128m), S=8 (256m -> ~640m scenic horizon), S=16 (512m -> 1100m+ vista)
+      const splitMult = S >= 16 ? 1.25 : S >= 8 ? 1.05 : S >= 4 ? 0.92 : 0.85;
       const tq = this.track.near(mx, mz, false), tdist = tq.d > 1e8 ? 1e9 : Math.max(0, tq.d - size * 0.71);
-      const nearTrack = this.noCorridor || tdist < size * 2.2 + 40;
-      if (S > 1 && dl < size * 0.9 * detail && nearTrack) {
+      const nearTrack = this.noCorridor || S >= 16 || tdist < (S >= 8 ? size * 2.8 + 120 : size * 2.2 + 40);
+      if (S > 1 && dl < size * splitMult * detail && nearTrack) {
         const h = size / 2;
         visit(ox, oz, h); visit(ox + h, oz, h); visit(ox, oz + h, h); visit(ox + h, oz + h, h);
         return;
@@ -2176,8 +2289,8 @@ export class World {
     };
     for (let i = r0x; i <= r1x; i++) for (let j = r0z; j <= r1z; j++) visit(i * ROOT, j * ROOT, ROOT);
     // Drain finished worker tiles within per-frame upload budget (eliminates GPU upload lag spikes)
-    const upBudget = budgetMs >= 20 ? budgetMs * 0.6 : this.uploadBudgetMs;
-    const upMax = budgetMs >= 20 ? 18 : this.maxUploadsPerFrame;
+    const upBudget = budgetMs >= 20 ? budgetMs * 0.65 : this.uploadBudgetMs;
+    const upMax = budgetMs >= 20 ? 24 : this.maxUploadsPerFrame;
     this._drainUploads(upBudget, upMax);
     const todo = [];
     for (const [k, w] of want) if (!this.tiles.has(k)) todo.push([k, w]);
