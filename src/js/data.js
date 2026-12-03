@@ -156,12 +156,12 @@ export const BIOMES = {
   },
   miami: {
     name: 'Ocean', track: 'Miami-shaped', circuit: 'Miami', seed: 167, icon: 'coral_blue', style: 'ocean',
-    turns: 19, badge: 'SUBSEA CORAL REEF', accent: '#06b6d4', thumbIdx: 9,
-    sunElev: 60, sunAz: 150, sunColor: 0xcff4ff, sun: 2.8,
-    zenith: 0x0a4d6a, horizon: 0x167894, fogDensity: 0.0036, fogColor: 0x106684, clouds: 0, exposure: 1.04,
-    hemi: [0x88def8, 0x245e66, 1.75],
+    turns: 19, badge: 'CORAL REEF · RUINS · KELP · MONUMENT', accent: '#06b6d4', thumbIdx: 9,
+    sunElev: 64, sunAz: 150, sunColor: 0xdaf8ff, sun: 3.1,
+    zenith: 0x0e6a9c, horizon: 0x269ed0, fogDensity: 0.0022, fogColor: 0x1a84b6, clouds: 0, exposure: 1.08,
+    hemi: [0x98ecff, 0x3c8498, 1.85],
     base: 40, water: 72, grass: 'sand', underwater: true,
-    path: ['gravel', 'stone', 'gravel', 'cobble', 'gravel'],
+    path: ['sandstone_block', 'sand', 'prismarine_bricks', 'stone_brick', 'gravel'],
     offGrip: 0.55, offDrag: 0.7, particle: [0.8, 0.78, 0.62],
   },
   badlands: {

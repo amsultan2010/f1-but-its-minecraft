@@ -282,9 +282,19 @@ export function pickStructure(world, gx, gz) {
         type = r < 0.48 ? 'coastal_villa' : r < 0.76 ? 'waterfall_cliff' : 'rock_spire';
       }
       break;
-    case 'ocean':
-      type = r < 0.28 ? 'coral_arch' : r < 0.52 ? 'reef' : r < 0.72 ? 'prismarine_arch' : r < 0.84 ? 'ruins' : r < 0.92 ? 'shipwreck' : 'monument';
+    case 'ocean': {
+      const oz = typeof world.oceanZone === 'function' ? world.oceanZone(c.s) : 'coral_reef';
+      if (oz === 'coral_reef') {
+        type = r < 0.36 ? 'coral_arch' : r < 0.72 ? 'reef' : r < 0.88 ? 'ruins' : 'prismarine_arch';
+      } else if (oz === 'ruins') {
+        type = r < 0.48 ? 'ruins' : r < 0.74 ? 'coral_arch' : r < 0.90 ? 'reef' : 'prismarine_arch';
+      } else if (oz === 'kelp_shipwreck') {
+        type = r < 0.46 ? 'shipwreck' : r < 0.74 ? 'reef' : r < 0.90 ? 'ruins' : 'coral_arch';
+      } else {
+        type = r < 0.42 ? 'monument' : r < 0.76 ? 'prismarine_arch' : 'ruins';
+      }
       break;
+    }
     case 'darkforest':
       type = c.fluid ? null : r < 0.38 ? 'shroom_grove' : r < 0.66 ? 'woodland_tower' : r < 0.86 ? 'mossy_arch' : 'fallen_giant';
       break;
@@ -382,42 +392,94 @@ export function buildStructure(world, st) {
       break;
     }
     case 'shipwreck': {
-      const L = 9 + Math.floor(st.r * 5);
+      // Dramatic tilted wooden sunken shipwreck with tall broken mast, tattered sail, cabin & treasure chest!
+      const L = 10 + Math.floor(st.r * 5);
+      const chestT = A.chest_front ?? A.planks;
       for (let a = -L; a <= L; a++) {
-        const w = a > L - 4 ? Math.max(0, 2 - (a - (L - 4))) : 2;
-        if (h(a, 0, 1) < 0.12) continue;
+        const w = a > L - 4 ? Math.max(0, 3 - (a - (L - 4))) : 3;
+        if (h(a, 0, 1) < 0.08) continue;
+        const tilt = Math.round((a + L) * 0.14); // dramatic sunken tilt rising at the bow!
         for (let b = -w; b <= w; b++) {
           const [px, pz] = rot(a, b), wall = Math.abs(b) === w;
-          put(px, 0, pz, A.planks);
-          if (wall || a === -L) { put(px, 1, pz, A.planks); if (a < L - 6 && h(a, b, 2) > 0.35) put(px, 2, pz, A.pine_planks); }
+          put(px, tilt, pz, A.planks);
+          if (wall || a === -L) {
+            put(px, tilt + 1, pz, A.planks);
+            put(px, tilt + 2, pz, h(a, b, 2) > 0.32 ? A.pine_planks : A.darkoak);
+            if (a < -L + 5) put(px, tilt + 3, pz, A.pine_planks);
+          }
         }
       }
-      for (let y = 1; y < 6; y++) { const [px, pz] = rot(-2, 0); put(px, y, pz, A.tree); }
-      { const [px, pz] = rot(-L + 2, 0); box(px - 1, 1, pz - 1, px + 1, 2, pz + 1, A.pine_planks); }
+      // Tall broken mast + tattered white/red sail planks
+      const [mx, mz] = rot(-1, 0);
+      for (let y = 1; y <= 14; y++) put(mx, y, mz, A.tree);
+      for (let y = 6; y <= 12; y++) for (let s = -3; s <= 3; s++) {
+        if (h(s, y, 5) < 0.28) continue;
+        const [sx, sz] = rot(-1, s);
+        put(sx, y, sz, (y === 9) ? A.wool_red : A.wool_white);
+      }
+      // Stern captain's cabin & glowing treasure chest!
+      {
+        const [cx, cz] = rot(-L + 3, 0);
+        box(cx - 1, 1, cz - 1, cx + 1, 3, cz + 1, A.pine_planks);
+        const [tx, tz] = rot(-L + 6, 0);
+        put(tx, 2, tz, chestT);
+        put(tx, 3, tz, A.sea_lantern ?? A.glowstone);
+      }
       break;
     }
     case 'ruins': {
-      const R = 3 + Math.floor(st.r * 2);
+      // Iconic Minecraft Underwater Sandstone & Stone-Brick Ocean Ruins with doorway, treasure chests, barrels & vibrant coral! (Screenshot #5!)
+      const R = 5 + Math.floor(st.r * 2);
+      const slT = A.sea_lantern ?? A.glowstone;
+      const chestT = A.chest_front ?? A.planks;
+      const cs = [A.coral_pink, A.coral_blue, A.coral_yellow, A.coral_purple, A.coral_red ?? A.coral_pink];
       for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
-        put(x, 0, z, h(x, z, 3) < 0.5 ? A.prismarine : A.stone_brick);
-        if (Math.abs(x) === R || Math.abs(z) === R) {
-          const top = 1 + Math.floor(h(x, z, 4) * 4);
-          for (let y = 1; y <= top; y++) put(x, y, z, h(x, y, z) < 0.35 ? A.mossycobble : A.stone_brick);
+        const edge = Math.abs(x) === R || Math.abs(z) === R;
+        const door = z === R && Math.abs(x) <= 1;
+        put(x, 0, z, h(x, z, 3) < 0.55 ? A.sandstone_block : A.stone_brick);
+        if (edge && !door) {
+          const corner = Math.abs(x) === R && Math.abs(z) === R;
+          const top = (corner ? 6 : 3) + Math.floor(h(x, z, 4) * 3);
+          for (let y = 1; y <= top; y++) {
+            const tile = (y === 1 && h(x, y, z) < 0.25) ? A.mossycobble
+              : (y === top && h(x, z, 8) < 0.35) ? cs[Math.floor(h(x, y, z) * 5)]
+              : h(x, y, z) < 0.52 ? A.sandstone_block : A.stone_brick;
+            put(x, y, z, tile);
+          }
         }
+      }
+      // Partial weathered roof lintels + treasure chests & barrel inside the ruins courtyard!
+      for (let x = -R + 1; x <= R - 1; x++) { put(x, 5, -R, A.sandstone); put(x, 4, R, Math.abs(x) <= 1 ? A.sandstone_block : A.stone_brick); }
+      put(-2, 1, 0, chestT);
+      put(2, 1, -1, chestT);
+      put(0, 1, -2, A.planks);
+      put(0, 1, 0, slT);
+      // Vibrant coral clusters encrusting the outer ruin corners
+      for (const [cx, cz] of [[-R - 1, R - 1], [R + 1, -R + 1], [R + 1, R - 1]]) {
+        const ct = cs[Math.floor(h(cx, cz, 9) * 5)];
+        put(cx, 0, cz, ct); put(cx, 1, cz, ct); put(cx, 2, cz, ct);
       }
       break;
     }
     case 'monument': {
-      const H = 9;
+      // Iconic Minecraft Prismarine Ocean Monument with carved prismarine bricks, glowing aqua sea lanterns & colonnade wings!
+      const pbT = A.prismarine_bricks ?? A.prismarine;
+      const slT = A.sea_lantern ?? A.glowstone;
+      const H = 11;
       for (let l = 0; l <= H; l++) {
-        const sz = 14 - l;
+        const sz = 16 - l;
         for (let x = -sz; x <= sz; x++) for (let z = -sz; z <= sz; z++) {
           if (l > 0 && Math.max(Math.abs(x), Math.abs(z)) < sz - 1) continue;
-          put(x, l, z, l % 3 === 2 ? A.dark_prismarine : A.prismarine);
+          const lantern = (l === 3 || l === 7) && (Math.abs(x) === sz || Math.abs(z) === sz) && ((Math.abs(x) + Math.abs(z)) % 4 === 0);
+          put(x, l, z, lantern ? slT : l % 3 === 2 ? A.dark_prismarine : (l & 1) ? pbT : A.prismarine);
         }
       }
-      for (const [a, b] of [[-13, -13], [13, -13], [-13, 13], [13, 13]]) box(a - 1, 0, b - 1, a + 1, 12, b + 1, (x, y) => (y > 10 ? A.glowstone : A.dark_prismarine));
-      box(-3, H, -3, 3, H + 4, 3, (x, y, z) => (Math.abs(x) === 3 || Math.abs(z) === 3 ? A.prismarine : A.glowstone));
+      // Corner guardian towers crowned with bright aqua sea lanterns
+      for (const [a, b] of [[-15, -15], [15, -15], [-15, 15], [15, 15]]) {
+        box(a - 1, -2, b - 1, a + 1, 14, b + 1, (x, y) => (y > 11 ? slT : (y % 3 === 0 ? A.dark_prismarine : pbT)));
+      }
+      // Grand temple crown & glowing Sea Lantern core
+      box(-4, H, -4, 4, H + 5, 4, (x, y, z) => ((Math.abs(x) === 4 || Math.abs(z) === 4) ? ((y & 1) ? pbT : A.dark_prismarine) : slT));
       break;
     }
     case 'boulder': {
@@ -592,15 +654,24 @@ export function buildStructure(world, st) {
       break;
     }
     case 'reef': {
-      const cs = [A.coral_pink, A.coral_yellow, A.coral_blue, A.coral_purple];
-      for (let m = 0; m < 6; m++) {
-        const mx = Math.round((h(m, 1, 9) - 0.5) * 16), mz = Math.round((h(m, 2, 9) - 0.5) * 16), R = 2 + h(m, 3, 9) * 2.5, ct = cs[Math.floor(h(m, 4, 9) * 4)];
+      // Sprawling multi-color branching voxel coral garden (all 5 Minecraft coral colors + glowing sea lanterns!)
+      const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
+      for (let m = 0; m < 8; m++) {
+        const mx = Math.round((h(m, 1, 9) - 0.5) * 20), mz = Math.round((h(m, 2, 9) - 0.5) * 20), R = 2.2 + h(m, 3, 9) * 2.8, ct = cs[Math.floor(h(m, 4, 9) * 5)];
+        const ct2 = cs[(Math.floor(h(m, 4, 9) * 5) + 2) % 5];
         for (let y = -1; y <= R; y++) for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) {
           if (x * x + z * z + (y * 1.4) ** 2 > R * R + h(x + mx, z + mz, y) * 2.5) continue;
-          put(mx + x, y, mz + z, h(x, y, z + m) < 0.2 ? cs[(m + 1) & 3] : ct);
+          put(mx + x, y, mz + z, h(x, y, z + m) < 0.24 ? ct2 : ct);
         }
-        for (let k = 0; k < 3; k++) { const bx = mx + Math.round((h(m, k, 11) - 0.5) * 4), bz = mz + Math.round((h(k, m, 12) - 0.5) * 4), len = 2 + Math.floor(h(m, k, 13) * 4); for (let y = 0; y < len; y++) put(bx, Math.floor(R) + y, bz, ct); }
+        for (let k = 0; k < 4; k++) {
+          const bx = mx + Math.round((h(m, k, 11) - 0.5) * 5), bz = mz + Math.round((h(k, m, 12) - 0.5) * 5), len = 3 + Math.floor(h(m, k, 13) * 6);
+          for (let y = 0; y < len; y++) {
+            const ox = y >= len - 2 ? ((k & 1) ? 1 : -1) : 0;
+            put(bx + ox, Math.floor(R) + y, bz, (k & 1) ? ct2 : ct);
+          }
+        }
       }
+      put(0, 1, 0, A.sea_lantern ?? A.glowstone);
       break;
     }
     case 'igloo': {
@@ -1152,8 +1223,10 @@ export function buildStructure(world, st) {
       break;
     }
     case 'prismarine_arch': {
-      // Glowing underwater ocean prismarine arch with sea lanterns & coral
-      const span = 6 + Math.floor(st.r * 3), H = 9 + Math.floor(st.r * 4);
+      // Glowing underwater ocean prismarine arch with aqua sea lanterns & carved prismarine bricks
+      const pbT = A.prismarine_bricks ?? A.prismarine;
+      const slT = A.sea_lantern ?? A.glowstone;
+      const span = 6 + Math.floor(st.r * 3), H = 10 + Math.floor(st.r * 4);
       for (let a = -span; a <= span; a++) {
         const archY = Math.round(H * Math.cos((a / (span + 1)) * (Math.PI * 0.5)));
         const pillar = Math.abs(a) >= span - 1;
@@ -1162,7 +1235,7 @@ export function buildStructure(world, st) {
           for (let b = -1; b <= 1; b++) {
             const [px, pz] = rot(a, b);
             const lantern = (b === 0 && y === archY && Math.abs(a) % 3 === 0);
-            put(px, y, pz, lantern ? A.glowstone : ((a + y) & 1) ? A.prismarine : A.dark_prismarine);
+            put(px, y, pz, lantern ? slT : ((a + y) & 1) ? pbT : A.dark_prismarine);
           }
         }
       }
@@ -1369,9 +1442,10 @@ export function buildStructure(world, st) {
       break;
     }
     case 'coral_arch': {
-      // Towering colorful subsea coral reef arch with glowing sea lanterns
-      const span = 7 + Math.floor(st.r * 3), H = 10 + Math.floor(st.r * 4);
-      const cs = [A.coral_pink, A.coral_yellow, A.coral_blue, A.coral_purple];
+      // Towering colorful subsea coral reef arch in all 5 coral colors with glowing aqua sea lanterns
+      const slT = A.sea_lantern ?? A.glowstone;
+      const span = 7 + Math.floor(st.r * 3), H = 11 + Math.floor(st.r * 4);
+      const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
       for (let a = -span; a <= span; a++) {
         const archY = Math.round(H * Math.cos((a / (span + 1)) * (Math.PI * 0.5)));
         const pillar = Math.abs(a) >= span - 1;
@@ -1380,8 +1454,8 @@ export function buildStructure(world, st) {
           for (let b = -1; b <= 1; b++) {
             const [px, pz] = rot(a, b);
             const lantern = b === 0 && y === archY && (Math.abs(a) % 3 === 0);
-            const ct = cs[((Math.floor((a + y + 20) / 2)) & 3)];
-            put(px, y, pz, lantern ? A.glowstone : ct);
+            const ct = cs[(((Math.floor((a + y + 20) / 2)) % 5) + 5) % 5];
+            put(px, y, pz, lantern ? slT : ct);
           }
         }
       }
