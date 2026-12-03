@@ -132,14 +132,14 @@ export function buildStructure(world, st) {
         for (let y = 0; y < len; y++) put(a, 5 - y, b, A.vine);
       }
       box(-1, y0, -1, 1, y0 + 1, 1, A.mossycobble);
+      put(0, y0 + 2, 0, A.shroomlight);
       break;
     }
     case 'shipwreck': {
-      // broken, tilted wooden hull half buried in the sand, mast snapped off
       const L = 9 + Math.floor(st.r * 5);
       for (let a = -L; a <= L; a++) {
         const w = a > L - 4 ? Math.max(0, 2 - (a - (L - 4))) : 2;
-        if (h(a, 0, 1) < 0.12) continue;   // gaps in the hull
+        if (h(a, 0, 1) < 0.12) continue;
         for (let b = -w; b <= w; b++) {
           const [px, pz] = rot(a, b), wall = Math.abs(b) === w;
           put(px, 0, pz, A.planks);
@@ -151,7 +151,6 @@ export function buildStructure(world, st) {
       break;
     }
     case 'ruins': {
-      // ocean ruins: a broken stone-brick room with mossy walls and a prismarine floor
       const R = 3 + Math.floor(st.r * 2);
       for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
         put(x, 0, z, h(x, z, 3) < 0.5 ? A.prismarine : A.stone_brick);
