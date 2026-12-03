@@ -10,19 +10,28 @@ import { Vehicle } from './physics.js';
 // Gauss-Seidel) on a coarse-to-fine grid so long corners converge (32 m -> 16 -> 8 -> 4 m).
 function solveOffsets(cx, cz, nx, nz, lim, o, sweeps) {
   const M = cx.length;
-  const R = [0, 0];
   for (let it = 0; it < sweeps; it++) {
     for (let j = 0; j < M; j++) {
-      // second-difference residuals at j-1, j, j+1 without o_j's own contribution
-      let num = 0;
-      for (const [c, al] of [[-1, 1], [0, -2], [1, 1]]) {
-        const i = (j + c + M) % M, im = (i - 1 + M) % M, ip = (i + 1) % M;
-        R[0] = cx[im] - 2 * cx[i] + cx[ip] + nx[im] * o[im] - 2 * nx[i] * o[i] + nx[ip] * o[ip];
-        R[1] = cz[im] - 2 * cz[i] + cz[ip] + nz[im] * o[im] - 2 * nz[i] * o[i] + nz[ip] * o[ip];
-        R[0] -= al * nx[j] * o[j]; R[1] -= al * nz[j] * o[j];
-        num += al * (R[0] * nx[j] + R[1] * nz[j]);
-      }
-      let v = -num / 6;
+      // second-difference residuals at j-1, j, j+1 without o_j's own contribution (unrolled, zero-GC)
+      const jm2 = j >= 2 ? j - 2 : j - 2 + M;
+      const jm1 = j >= 1 ? j - 1 : M - 1;
+      const jp1 = j + 1 < M ? j + 1 : 0;
+      const jp2 = j + 2 < M ? j + 2 : j + 2 - M;
+      const nxj = nx[j], nzj = nz[j];
+      const cxj = cx[j], czj = cz[j];
+      const om2 = o[jm2], om1 = o[jm1], op1 = o[jp1], op2 = o[jp2];
+
+      const r0m = cx[jm2] - 2 * cx[jm1] + cxj + nx[jm2] * om2 - 2 * nx[jm1] * om1;
+      const r1m = cz[jm2] - 2 * cz[jm1] + czj + nz[jm2] * om2 - 2 * nz[jm1] * om1;
+
+      const r0c = cx[jm1] - 2 * cxj + cx[jp1] + nx[jm1] * om1 + nx[jp1] * op1;
+      const r1c = cz[jm1] - 2 * czj + cz[jp1] + nz[jm1] * om1 + nz[jp1] * op1;
+
+      const r0p = cxj - 2 * cx[jp1] + cx[jp2] - 2 * nx[jp1] * op1 + nx[jp2] * op2;
+      const r1p = czj - 2 * cz[jp1] + cz[jp2] - 2 * nz[jp1] * op1 + nz[jp2] * op2;
+
+      const num = (r0m - 2 * r0c + r0p) * nxj + (r1m - 2 * r1c + r1p) * nzj;
+      const v = -num / 6;
       o[j] = v > lim ? lim : v < -lim ? -lim : v;
     }
   }
@@ -44,6 +53,7 @@ export function computeRacingLine(track, halfW, margin = 1.35) {
   const o = prev, M = prevM;
   // dense 1 m line (Catmull-Rom through the 4 m offsets)
   const X = new Float32Array(N), Z = new Float32Array(N), Y = new Float32Array(N), OFF = new Float32Array(N);
+  const offTmp = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const f = i * M / N, j = Math.floor(f), t = f - j;
     const o0 = o[(j - 1 + M) % M], o1 = o[j % M], o2 = o[(j + 1) % M], o3 = o[(j + 2) % M];
