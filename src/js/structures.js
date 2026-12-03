@@ -6,34 +6,36 @@ export const vkey = (dx, dy, dz) => ((dy + 64) << 16) | ((dz + 128) << 8) | (dx 
 export const vdec = (k) => [(k & 255) - 128, (k >> 16) - 64, ((k >> 8) & 255) - 128];
 
 const SPAWN_CHANCE = {
-  desert: 0.62,
-  jungle: 0.65,
-  taiga: 0.58,
-  nether: 0.72,
-  arctic: 0.68,
-  shore: 0.68,
-  plains: 0.45,
-  darkforest: 0.58,
-  cherry: 0.58,
-  peaks: 0.62,
-  ocean: 0.72,
-  badlands: 0.58,
-  meadow: 0.48,
+  desert: 0.72,
+  jungle: 0.75,
+  taiga: 0.68,
+  nether: 0.80,
+  arctic: 0.76,
+  shore: 0.78,
+  plains: 0.58,
+  darkforest: 0.68,
+  cherry: 0.72,
+  peaks: 0.72,
+  ocean: 0.82,
+  badlands: 0.72,
+  meadow: 0.62,
+  deepdark: 0.82,
 };
 
 export function pickStructure(world, gx, gz) {
   const B = world.B, A = world.A, G = world.structGrid, seed = B.seed + 77;
-  if (hash2(gx, gz, seed) > (SPAWN_CHANCE[world.st] ?? 0.5)) return null;
+  if (hash2(gx, gz, seed) > (SPAWN_CHANCE[world.st] ?? 0.55)) return null;
   const x = Math.floor(gx * G + G * 0.15 + hash2(gx, gz, seed + 1) * G * 0.7);
   const z = Math.floor(gz * G + G * 0.15 + hash2(gx, gz, seed + 2) * G * 0.7);
   const c = world.column(x, z);
-  if (c.d < 38 || c.smooth) return null;
+  const minD = world.st === 'deepdark' ? 30 : 36;
+  if (c.d < minD || c.smooth) return null;
   const r = hash2(gx, gz, seed + 3), dir = hash2(gx, gz, seed + 4) < 0.5 ? 0 : 1;
   let type = null;
   switch (world.st) {
     case 'desert':
-      if (c.band) type = r < 0.5 ? 'boulder' : null;
-      else type = r < 0.24 ? 'pyramid' : r < 0.44 ? 'well' : r < 0.72 ? 'fossil' : 'boulder';
+      if (c.band) type = r < 0.5 ? 'sandstone_arch' : 'boulder';
+      else type = r < 0.24 ? 'pyramid' : r < 0.44 ? 'desert_oasis' : r < 0.62 ? 'sandstone_arch' : r < 0.76 ? 'well' : r < 0.9 ? 'fossil' : 'boulder';
       break;
     case 'jungle':
       type = c.fluid ? null : r < 0.28 ? 'temple' : r < 0.62 ? 'mossy_arch' : 'boulder';
