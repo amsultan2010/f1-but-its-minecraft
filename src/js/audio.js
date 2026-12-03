@@ -323,16 +323,22 @@ export class Audio {
     if (!this.ready) return;
     const isDown = dir === 'down' || dir === -1;
     this._shiftMsg.shift = isDown ? -1 : 1;
-    this._shiftMsg.shiftInt = intensity;
+    this._shiftMsg.shiftInt = Number.isFinite(intensity) ? intensity : 1;
     this.post(this._shiftMsg);
-    this.click((isDown ? 0.18 : 0.14) * intensity, isDown ? 1450 : 2150);
+    this.click((isDown ? 0.18 : 0.14) * this._shiftMsg.shiftInt, isDown ? 1450 : 2150);
   }
   update(st) {
-    if (!this.ready) return;
+    if (!this.ready || !st) return;
     const t = this.ctx.currentTime;
     const m = this._engMsg;
-    m.rpm = st.rpm; m.load = st.load; m.boost = st.boost; m.lim = st.lim ? 1 : 0;
-    m.gwF = st.gwF; m.gwA = st.gwA; m.vol = st.vol; m.lp = st.lp;
+    m.rpm = Number.isFinite(st.rpm) ? st.rpm : 4000;
+    m.load = Number.isFinite(st.load) ? st.load : 0;
+    m.boost = Number.isFinite(st.boost) ? st.boost : 0;
+    m.lim = st.lim ? 1 : 0;
+    m.gwF = Number.isFinite(st.gwF) ? st.gwF : 0;
+    m.gwA = Number.isFinite(st.gwA) ? st.gwA : 0;
+    m.vol = Number.isFinite(st.vol) ? st.vol : 0;
+    m.lp = Number.isFinite(st.lp) ? st.lp : 1;
     this.post(m);
     this.engEQ.gain.setTargetAtTime(st.lp > 0.9 ? 6 : 3, t, 0.2);
 
