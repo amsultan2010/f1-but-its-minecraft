@@ -349,8 +349,6 @@ function applyBiomeLook(B) {
   scene.fog.color.setHex(deepDark ? (B.fogColor ?? 0x07151c) : (B.fogColor ?? B.horizon));
   seaTop.visible = !!B.underwater; seaTop.position.y = B.water; seaTop.material.uniforms.fogC.value.copy(scene.fog.color); seaTop.material.uniforms.dens.value = B.fogDensity;
   fogU.uCaus.value = B.underwater ? 0.42 : 0; fogU.uCausTop.value = B.water;
-  post.noFlare = !!(B.underwater || deepDark || B.night);
-  post.setBiomeMood?.(deepDark ? 'deepdark' : (B.style || B.key));
   fogU.uFogSun.value.copy(sunDir);
   fogU.uFogSunCol.value.copy(sunCol).multiplyScalar(deepDark ? 0.35 : (B.night ? 0 : 0.72));
   fogU.uFogBase.value = B.base;
@@ -377,6 +375,7 @@ function applyBiomeLook(B) {
     w.deep.value.setHex({ jungle: 0x0f3b2c, desert: 0x0e5a5a, shore: 0x08788c, plains: 0x2a4a44, darkforest: 0x1f3a30, cherry: 0x2a5a6a, peaks: 0x14506e, badlands: 0x3a5a5a, meadow: 0x1e4a5a, deepdark: 0x041e28 }[B.style || B.key] ?? 0x0b3550);
     w.cover.value = deepDark ? 0 : B.clouds;
   }
+  rtx.applyBiome(B, getQualityCfg(), mats);
 }
 function applyFogDensity() {
   if (!curBiome) return;
@@ -590,7 +589,9 @@ async function ensureMats() {
   };
   const src = QUALITY[settings.q].pbr ? matsP : matsL;
   mats = { solid: src.solid, plant: src.plant, lava: src.lava, water: makeWaterMaterial() };
+  rtx.upgradeWater?.(mats.water);
   buildSkyEnv(); applyLightLevels();
+  if (curBiome) rtx.applyBiome(curBiome, getQualityCfg(), mats);
   return mats;
 }
 
