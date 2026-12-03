@@ -31,19 +31,19 @@ const isPhone = isTouch && Math.min(window.screen.width, window.screen.height) <
 const DPR = window.devicePixelRatio || 1;
 const QUALITY = [
   // Low: ultra-fast direct render, no post-processing, lightweight shadows
-  { key: 'low', name: 'Low', pr: isTouch ? Math.min(DPR, 1.1) : 1, range: 420, detail: 0.72, shadow: 1, clouds: false, particles: false, dist: 0, resScale: 1, budget: 3, probe: false, pbr: false, ao: false, vox: 1, msaa: 0, postQ: 0, fx: null },
+  { key: 'low', name: 'Low', pr: isTouch ? Math.min(DPR, 1.0) : 1, range: 420, detail: 0.72, shadow: 1, clouds: false, particles: false, dist: 0, resScale: 1, budget: 3, probe: false, pbr: false, ao: false, vox: 1, msaa: 0, postQ: 0, fx: null },
   // Medium: Vibrant BSL/Complementary Minecraft Shaders direct render (60-120fps)
-  { key: 'medium', name: 'Medium', pr: isTouch ? Math.min(DPR, 1.5) : Math.min(DPR, 1.25), range: 620, detail: 0.86, shadow: 2, clouds: true, particles: true, dist: 1, resScale: 2, budget: 4, probe: false, pbr: true, ao: false, vox: 1, msaa: 0, postQ: 0, fx: { bloom: 0, rays: 0, sharp: 0, aoAmt: 0, bump: 0.65, env: 0.50 } },
-  // High: full Luminous RTX Shaders + bloom + sun god rays + crisp 2048 shadows + 850m horizon
-  { key: 'high', name: 'High', pr: isTouch ? Math.min(DPR, 1.75) : DPR >= 1.75 ? 1.5 : 1, range: 850, detail: 0.94, shadow: 3, clouds: true, particles: true, dist: 2, resScale: 2, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: 2, postQ: 1, fx: { bloom: 0.22, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.75, env: 0.54 } },
+  { key: 'medium', name: 'Medium', pr: Math.min(DPR, 1.25), range: 620, detail: 0.86, shadow: 2, clouds: true, particles: true, dist: 1, resScale: 2, budget: 4, probe: false, pbr: true, ao: false, vox: 1, msaa: 0, postQ: 0, fx: { bloom: 0, rays: 0, sharp: 0, aoAmt: 0, bump: 0.65, env: 0.50 } },
+  // High: full Luminous RTX Shaders + bloom + sun god rays + crisp 2048 shadows + 850m horizon (DPR capped <= 1.5 for crisp Retina perf)
+  { key: 'high', name: 'High', pr: Math.min(DPR, 1.5), range: 850, detail: 0.94, shadow: 3, clouds: true, particles: true, dist: 2, resScale: 2, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: 2, postQ: 1, fx: { bloom: 0.22, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.75, env: 0.54 } },
   // Ultra: massive 1100m vista draw distance + full shaders + high-detail voxel flora
-  { key: 'ultra', name: 'Ultra', pr: isTouch ? Math.min(DPR, 2) : DPR >= 1.75 ? 1.75 : 1.25, range: 1100, detail: 1.0, shadow: 3, clouds: true, particles: true, dist: 3, resScale: 3, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: 4, postQ: 2, fx: { bloom: 0.26, rays: 0.42, sharp: 0.34, aoAmt: 0.85, bump: 0.85, env: 0.58 } },
+  { key: 'ultra', name: 'Ultra', pr: Math.min(DPR, 1.75), range: 1100, detail: 1.0, shadow: 3, clouds: true, particles: true, dist: 3, resScale: 3, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: 4, postQ: 2, fx: { bloom: 0.26, rays: 0.42, sharp: 0.34, aoAmt: 0.85, bump: 0.85, env: 0.58 } },
 ];
 const SHADOW_SIZES = [0, 512, 1024, 2048];
 const SHADOW_LABELS = ['Off', 'Low', 'Medium', 'High'];
 const DIST_RANGES = [420, 620, 850, 1100];
 const DIST_LABELS = ['420m · Near', '620m · Normal', '850m · Far', '1100m · Ultra'];
-const RES_SCALES = [0.5, 0.75, 1.0, Math.min(DPR, 2)];
+const RES_SCALES = [0.5, 0.75, 1.0, Math.min(DPR, 1.75)];
 const RES_LABELS = ['50%', '75%', '100%', 'Native'];
 
 const defaultQ = isTouch ? 0 : 2;
@@ -72,12 +72,20 @@ function applyPreset(idx) {
 function getBaseDPR() {
   const Q = QUALITY[settings.q];
   return settings.resScale === 3
-    ? Math.min(DPR, 2)
-    : Math.max(0.5, Math.min(Q.pr, 2) * RES_SCALES[settings.resScale]);
+    ? Math.min(DPR, 1.75)
+    : Math.max(0.5, Math.min(Q.pr, 1.75) * RES_SCALES[settings.resScale]);
 }
+// Reusable quality config object (zero per-frame GC allocations in frame())
+const _qCfg = {};
 function getQualityCfg() {
   const Q = QUALITY[settings.q];
-  return { ...Q, shadow: settings.shadows, shadows: SHADOW_SIZES[settings.shadows] || 0 };
+  _qCfg.key = Q.key; _qCfg.name = Q.name; _qCfg.pr = Q.pr; _qCfg.range = Q.range;
+  _qCfg.detail = Q.detail; _qCfg.shadow = settings.shadows; _qCfg.shadows = SHADOW_SIZES[settings.shadows] || 0;
+  _qCfg.clouds = settings.clouds; _qCfg.particles = settings.particles; _qCfg.dist = settings.dist;
+  _qCfg.resScale = settings.resScale; _qCfg.budget = Q.budget; _qCfg.probe = Q.probe;
+  _qCfg.pbr = Q.pbr; _qCfg.ao = Q.ao; _qCfg.vox = Q.vox; _qCfg.msaa = Q.msaa;
+  _qCfg.postQ = Q.postQ; _qCfg.fx = Q.fx; _qCfg.baseDpr = getBaseDPR(); _qCfg.minResScale = 0.92;
+  return _qCfg;
 }
 function getRenderRange() { return DIST_RANGES[settings.dist] || QUALITY[settings.q].range; }
 
@@ -264,7 +272,7 @@ const cloudLayer = (() => {
     sy[i] = 4.5 + Math.floor(rnd() * 2) * 2.0;
   }
   const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), quat = new THREE.Quaternion();
-  let alt = 155, activeCount = N;
+  let alt = 155, activeCount = N, lastUpd = -99, lastCamX = 1e9, lastCamZ = 1e9;
   return {
     mesh,
     uniforms,
@@ -291,6 +299,9 @@ const cloudLayer = (() => {
     update(t, camX, camZ) {
       if (!mesh.visible) return;
       uniforms.uCam.value.set(camX, alt, camZ);
+      // Clouds drift slowly (2.4 m/s across 1560m): throttle instance matrix rebuilds to ~20 Hz
+      if (t - lastUpd < 0.05 && Math.abs(camX - lastCamX) < 12 && Math.abs(camZ - lastCamZ) < 12) return;
+      lastUpd = t; lastCamX = camX; lastCamZ = camZ;
       const driftX = t * 2.4, driftZ = t * 0.7;
       for (let i = 0; i < activeCount; i++) {
         let x = cx[i] + driftX - camX;
@@ -466,8 +477,9 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
   carLightU.uCarSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunScale);
   carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.28 + 0.38 * shadowFactor));
   carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.52);
-  car?.setWorldLighting?.({ envMul, shadowFactor, ambientTint, lightScale, groundBounce });
+  car?.setWorldLighting?.((_worldLightOpts.envMul = envMul, _worldLightOpts.shadowFactor = shadowFactor, _worldLightOpts.ambientTint = ambientTint, _worldLightOpts.lightScale = lightScale, _worldLightOpts.groundBounce = groundBounce, _worldLightOpts));
 }
+const _worldLightOpts = { envMul: 0.14, shadowFactor: 1, ambientTint: null, lightScale: 0.76, groundBounce: 0.22 };
 
 function updateGroundedCarLighting(dt, inTunnel = false) {
   if (!car || !curBiome) return;
@@ -548,7 +560,10 @@ function buildStartLine() {
   startLine.rotation.order = 'YXZ';
   startLine.rotation.set(-Math.PI / 2, Math.atan2(t.TX[0], t.TZ[0]), 0);
   startLine.position.set(t.X[0], t.H[0] + 0.04, t.Z[0]);
+  startLine.castShadow = false;
   startLine.receiveShadow = true;
+  startLine.matrixAutoUpdate = false;
+  startLine.updateMatrix();
   scene.add(startLine);
 }
 let rLine = null, rlGeom = null, rlKey = null, rlProfile = null;
@@ -781,12 +796,16 @@ function drawLogo() {
 }
 
 function cssTiles() {
-  const dirt = tileCanvas(A.dirt, 4, 0.55).toDataURL();
-  document.documentElement.style.setProperty('--dirt-bg', `url(${dirt})`);
+  const st = document.documentElement.style;
+  st.setProperty('--dirt-bg', `url(${tileCanvas(A.dirt, 4, 0.55).toDataURL()})`);
+  st.setProperty('--stone-bg', `url(${tileCanvas(A.stone_brick ?? A.stone, 3, 0.58).toDataURL()})`);
+  st.setProperty('--cobble-bg', `url(${tileCanvas(A.cobble ?? A.stone, 3, 0.45).toDataURL()})`);
+  st.setProperty('--deep-bg', `url(${tileCanvas(A.deepslate_bricks ?? A.deepslate ?? A.cobble, 3, 0.55).toDataURL()})`);
   const c = document.createElement('canvas'); c.width = c.height = 16;
   const g = c.getContext('2d');
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const v = 108 + Math.floor(Math.random() * 22); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 1, 1); }
-  document.documentElement.style.setProperty('--btn-bg', `url(${c.toDataURL()})`);
+  st.setProperty('--btn-bg', `url(${c.toDataURL()})`);
+  computeTileColors();
 }
 
 function showScreen(name) {
@@ -804,10 +823,6 @@ function showScreen(name) {
   if (name === 'options') renderOptions();
   if (name !== 'title') menuT = 0;
 }
-const LEGACY_THUMB_IDX = {
-  coast: 0, badlands: 1, plains: 2, arctic: 3, suzuka: 4, vegas: 5,
-  spa: 6, desert: 7, monza: 8, miami: 9, jungle: 10, mexico: 11, forest: 12, jeddah: -1,
-};
 const BIOME_ACCENTS = {
   jeddah: '#38f0f0', coast: '#34c8f0', badlands: '#ff8438', plains: '#7ee046',
   arctic: '#9cd8ff', suzuka: '#ff96c8', vegas: '#ff5524', spa: '#6cc882',
@@ -840,12 +855,17 @@ function updateTitleSel() {
   if ($('qtName')) $('qtName').textContent = B.circuit;
   if ($('qtBiome')) {
     const bEl = $('qtBiome');
-    bEl.textContent = biomeDisplayName(sel.biome, B).toUpperCase();
+    bEl.textContent = biomeCardName(sel.biome, B).toUpperCase();
     bEl.style.color = acc;
-    bEl.style.borderColor = acc + '66';
-    bEl.style.background = acc + '1f';
+    bEl.style.borderColor = '#000';
+    bEl.style.background = 'rgba(10,12,18,0.88)';
   }
   if ($('qtAccent')) $('qtAccent').style.background = acc;
+  if ($('qtThumb')) {
+    const th = $('qtThumb');
+    th.innerHTML = '';
+    th.appendChild(makeTrackThumb(sel.biome, B, 64));
+  }
   if ($('qtDist')) $('qtDist').textContent = `${circuitKm(sel.biome)} km · ${circuitTurns(sel.biome)} turns`;
   if ($('qtSub')) $('qtSub').textContent = isDeepDark(B) ? 'FEATURED' : 'CIRCUITS';
 }
@@ -908,65 +928,370 @@ const TRACK_FILTERS = [
   { id: 'desert', label: 'Deserts & Mesa', match: (k, B) => ['badlands', 'desert'].includes(B.style || k) },
 ];
 
-function drawDeepDarkBadge() {
-  const c = document.createElement('canvas'); c.width = c.height = 32;
-  const g = c.getContext('2d');
-  g.fillStyle = '#0b1118'; g.fillRect(0, 0, 32, 32);
-  // Deepslate bricks + warm dripstone top-right + lush moss bottom-left
-  g.fillStyle = '#18222e';
-  for (let y = 0; y < 32; y += 8) for (let x = 0; x < 32; x += 8) {
-    g.fillRect(x + ((y / 8) % 2 ? 2 : 0), y + 1, 6, 6);
-  }
-  // Dripstone warm terracotta stalactite hints
-  g.fillStyle = '#8b634b'; g.fillRect(20, 0, 4, 8); g.fillRect(21, 8, 2, 4);
-  g.fillStyle = '#a4795d'; g.fillRect(26, 0, 3, 6);
-  // Lush moss + glow-berry corner
-  g.fillStyle = '#4e7a2b'; g.fillRect(0, 22, 10, 10);
-  g.fillStyle = '#6da638'; g.fillRect(2, 24, 6, 4);
-  g.fillStyle = '#ffb838'; g.fillRect(6, 18, 2, 3);
-  // Glowing cyan sculk crystal flecks
-  const pts = [[5, 6], [6, 7], [12, 14], [14, 15], [15, 16], [16, 15], [17, 14], [24, 22], [25, 21], [26, 23]];
-  for (const [x, y] of pts) {
-    g.fillStyle = (x + y) % 2 ? '#38f0f0' : '#0f8c96';
-    g.fillRect(x, y, 2, 2);
-  }
-  // Amethyst sparkle
-  g.fillStyle = '#c06eff'; g.fillRect(22, 14, 3, 3);
-  g.fillStyle = '#f0c8ff'; g.fillRect(23, 15, 1, 1);
-  return c;
-}
-
-function makeTrackThumb(k, B) {
-  const featured = k === 'jeddah';
-  const tIdx = B.thumbIdx !== undefined ? B.thumbIdx : (LEGACY_THUMB_IDX[k] ?? -1);
-  let ic;
-  if (featured && tIdx < 0) {
-    ic = drawDeepDarkBadge();
-  } else if (tIdx >= 0 && thumbsOk && thumbsImg.width >= (tIdx + 1) * THUMB) {
-    ic = document.createElement('canvas'); ic.width = ic.height = THUMB;
-    ic.getContext('2d').drawImage(thumbsImg, tIdx * THUMB, 0, THUMB, THUMB, 0, 0, THUMB, THUMB);
-  } else {
-    ic = tileCanvas(A[B.icon] ?? A.stone, 3);
-  }
-  ic.className = 'px';
-  return ic;
-}
-
+// ---- Unified Biome-Textured Minimap Renderer (Title preview, Tracks thumbs, Showcase, & Jeddah cave fallback)
 const SECTOR_COLS = ['#55ffff', '#ffff55', '#e879f9'];
-const showcaseAnim = { key: null, base: null, pts: null, phase: 0 };
+const trackThumbCache = new Map();
+const showcaseMapCache = new Map();
+
+function mHash2(ix, iz, seed) {
+  let h = Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+function mValNoise(x, z, seed) {
+  const ix = Math.floor(x), iz = Math.floor(z);
+  const fx = x - ix, fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+  const a = mHash2(ix, iz, seed), b = mHash2(ix + 1, iz, seed);
+  const c = mHash2(ix, iz + 1, seed), d = mHash2(ix + 1, iz + 1, seed);
+  return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uz;
+}
+function mFbm(x, z, seed) {
+  return mValNoise(x, z, seed) * 0.58 + mValNoise(x * 2.03 + 11.3, z * 2.03 - 7.1, seed + 19) * 0.29 + mValNoise(x * 4.1 - 5.7, z * 4.1 + 13.4, seed + 47) * 0.13;
+}
+function rgbOf(tileName, fallback) {
+  const idx = A[tileName];
+  if (tileRGB && idx !== undefined && tileRGB[idx]) return tileRGB[idx];
+  return fallback;
+}
+function blendRgb(a, b, t) {
+  const u = 1 - t;
+  return [a[0] * u + b[0] * t, a[1] * u + b[1] * t, a[2] * u + b[2] * t];
+}
+
+// Fast coarse track-point lookup for biome-zoned minimap rendering (O(96) per coarse map cell)
+function makeCoarseTrack(pts) {
+  const n = pts.length;
+  const step = Math.max(1, Math.floor(n / 96));
+  const sx = [], sz = [], sf = [];
+  for (let i = 0; i < n; i += step) {
+    sx.push(pts[i][0]); sz.push(pts[i][1]); sf.push(i / n);
+  }
+  return { x: sx, z: sz, f: sf, len: sx.length };
+}
+function nearestCoarse(ct, wx, wz) {
+  let bestD2 = Infinity, bestF = 0;
+  const xs = ct.x, zs = ct.z, fs = ct.f, len = ct.len;
+  for (let i = 0; i < len; i++) {
+    const dx = wx - xs[i], dz = wz - zs[i];
+    const d2 = dx * dx + dz * dz;
+    if (d2 < bestD2) { bestD2 = d2; bestF = fs[i]; }
+  }
+  return { d: Math.sqrt(bestD2), frac: bestF };
+}
+
+// Jeddah 7-zone cave-biome floor palette (matches deepdark / dripstone / lush / amethyst families, ZERO ceiling static)
+function sampleJeddahCaveRGB(wx, wz, dTrack, frac, seed) {
+  const n1 = mFbm(wx * 0.0055, wz * 0.0055, seed + 3);
+  const n2 = mFbm(wx * 0.014, wz * 0.014, seed + 29);
+  const n3 = mValNoise(wx * 0.032, wz * 0.032, seed + 71);
+  // Smooth zone progression matching Jeddah's 7 landmark cavern zones (wrapped seamlessly around start/finish)
+  const f = (frac + (n1 - 0.5) * 0.055 + 1) % 1;
+  let zone = 'deepdark';
+  if (f < 0.14 || f > 0.88) zone = 'deepdark';
+  else if (f < 0.30) zone = 'dripstone';
+  else if (f < 0.44) zone = 'lush';
+  else if (f < 0.55) zone = 'amethyst';
+  else if (f < 0.72) zone = 'lava_dripstone';
+  else zone = 'lush';
+
+  const deepSlate = [16, 24, 36];
+  const slateWall = [26, 36, 52];
+  const sculkDark = [11, 50, 62];
+  const sculkGlow = [32, 206, 214];
+  const dripBase = [92, 62, 46];
+  const dripWarm = [132, 92, 66];
+  const lavaOrange = [235, 108, 28];
+  const mossDark = [38, 76, 34];
+  const mossBright = [76, 134, 48];
+  const caveWater = [24, 152, 168];
+  const ameDark = [78, 42, 128];
+  const ameBright = [178, 106, 242];
+
+  let col;
+  if (zone === 'deepdark') {
+    col = blendRgb(deepSlate, slateWall, clamp(n1 * 1.15, 0, 1));
+    if (n2 > 0.53) col = blendRgb(col, sculkDark, clamp((n2 - 0.53) * 3.2, 0, 0.9));
+    if (n2 > 0.66 && n3 > 0.56) col = blendRgb(col, sculkGlow, 0.72);
+  } else if (zone === 'dripstone' || zone === 'lava_dripstone') {
+    col = blendRgb(deepSlate, dripBase, 0.45 + 0.55 * n1);
+    if (n2 > 0.48) col = blendRgb(col, dripWarm, clamp((n2 - 0.48) * 2.2, 0, 0.85));
+    const lavaThresh = zone === 'lava_dripstone' ? 0.63 : 0.74;
+    if (n2 > lavaThresh && dTrack > 32) col = blendRgb(col, lavaOrange, clamp((n2 - lavaThresh) * 5.2, 0.25, 0.92));
+  } else if (zone === 'amethyst') {
+    col = blendRgb(deepSlate, ameDark, 0.35 + 0.55 * n1);
+    if (n2 > 0.52) col = blendRgb(col, ameBright, clamp((n2 - 0.52) * 3.0, 0, 0.88));
+    if (n3 > 0.74 && n2 > 0.45) col = blendRgb(col, [215, 185, 245], 0.45);
+  } else {
+    col = blendRgb(mossDark, mossBright, clamp(n1 * 1.25, 0, 1));
+    if (n2 < 0.36 && dTrack > 26) col = blendRgb(col, caveWater, clamp((0.36 - n2) * 4.5, 0.2, 0.9));
+    else if (n2 > 0.73) col = blendRgb(col, ameBright, 0.65);
+    else if (n3 > 0.78) col = blendRgb(col, [238, 178, 62], 0.55); // glow-berries
+  }
+  // Subtle carved cavern canyon corridor shading so the gorge reads cleanly around the 27 turns
+  const wallFade = clamp((dTrack - 18) / 140, 0, 1);
+  const ridge = n1 * 0.7 + n2 * 0.3;
+  const shade = lerp(0.96, 0.66 + ridge * 0.44, wallFade);
+  return { r: clamp(col[0] * shade, 6, 250), g: clamp(col[1] * shade, 8, 250), b: clamp(col[2] * shade, 12, 250), h: ridge * 18 + wallFade * 16 };
+}
+
+function sampleBiomeMapRGB(k, B, wx, wz, dTrack, frac, ct) {
+  const st = B.style || k;
+  const seed = B.seed || 37;
+  if (st === 'deepdark' || k === 'jeddah') return sampleJeddahCaveRGB(wx, wz, dTrack, frac, seed);
+
+  const n1 = mFbm(wx * 0.0042, wz * 0.0042, seed);
+  const n2 = mFbm(wx * 0.013, wz * 0.013, seed + 31);
+  const n3 = mValNoise(wx * 0.030, wz * 0.030, seed + 67);
+  const elev = n1 * 24 + n2 * 8;
+  let col;
+  let isFluid = false;
+
+  if (st === 'shore') {
+    // Monaco: sea on east/south-east side (+x / +z), rocky Riviera hills inland
+    const seaMask = (wx - 220) * 0.0022 + (wz - 320) * 0.0008 + (n1 - 0.5) * 0.85;
+    if (seaMask > 0.32 && dTrack > 26) {
+      isFluid = true;
+      col = seaMask > 0.62 ? [24, 96, 152] : [36, 148, 178];
+      if (n3 > 0.74 && seaMask < 0.55) col = blendRgb(col, rgbOf('coral_pink', [214, 118, 156]), 0.45);
+    } else if (n1 > 0.62) {
+      col = rgbOf('stone', [126, 128, 130]);
+    } else {
+      col = blendRgb(rgbOf('grass', [98, 154, 62]), rgbOf('leaves', [64, 118, 42]), n2 > 0.56 ? 0.65 : 0.15);
+    }
+  } else if (st === 'ocean') {
+    isFluid = true;
+    const sand = rgbOf('sand', [208, 198, 148]);
+    col = blendRgb([16, 86, 114], [32, 136, 156], n1);
+    if (n2 > 0.52) col = blendRgb(col, [sand[0] * 0.45 + 18, sand[1] * 0.55 + 56, sand[2] * 0.55 + 78], 0.55);
+    if (n2 > 0.64 && n3 > 0.52) {
+      const reefs = [rgbOf('coral_pink', [224, 108, 158]), rgbOf('coral_yellow', [228, 202, 74]), rgbOf('coral_blue', [64, 144, 232]), rgbOf('coral_purple', [176, 88, 212])];
+      col = blendRgb(col, reefs[Math.floor(n3 * 16) % 4], 0.62);
+    }
+  } else if (st === 'nether') {
+    const nr = rgbOf('netherrack', [118, 42, 38]);
+    const cr = rgbOf('crimson_nylium', [146, 36, 46]);
+    const wp = rgbOf('warped_nylium', [34, 124, 116]);
+    const bs = rgbOf('basalt', [72, 72, 82]);
+    if (n1 < 0.34 && dTrack > 28) { isFluid = true; col = blendRgb([224, 84, 18], [252, 158, 42], n2); }
+    else if (n2 > 0.66) col = wp;
+    else if (n1 > 0.64) col = cr;
+    else if (n2 < 0.38) col = bs;
+    else col = nr;
+  } else if (st === 'badlands') {
+    const band = Math.floor((n1 * 10 + n2 * 2) % 5);
+    const pal = [rgbOf('red_sand', [194, 104, 52]), rgbOf('tc_orange', [168, 92, 50]), rgbOf('tc_red', [144, 62, 46]), rgbOf('tc_yellow', [192, 142, 64]), rgbOf('tc_brown', [112, 68, 48])];
+    col = pal[band];
+  } else if (st === 'desert') {
+    if (n1 < 0.25 && dTrack > 32) { isFluid = true; col = [40, 146, 170]; }
+    else if (n1 < 0.30 && dTrack > 26) col = rgbOf('grass', [98, 154, 62]);
+    else col = blendRgb(rgbOf('desert_sand', [218, 192, 134]), rgbOf('desert_sandstone', [192, 154, 98]), n2 > 0.56 ? 0.65 : 0.15);
+  } else if (st === 'arctic') {
+    if (n1 < 0.35 && dTrack > 24) { isFluid = true; col = blendRgb(rgbOf('ice', [144, 186, 232]), rgbOf('packed_ice', [126, 170, 224]), n2); }
+    else if (n2 > 0.68) col = rgbOf('packed_ice', [132, 178, 228]);
+    else if (n1 > 0.72) col = rgbOf('stone', [124, 128, 136]);
+    else col = blendRgb(rgbOf('snow', [228, 236, 244]), [204, 218, 232], n2 * 0.45);
+  } else if (st === 'peaks') {
+    if (n1 > 0.62) col = rgbOf('snow', [232, 238, 246]);
+    else if (n1 > 0.45) col = blendRgb(rgbOf('stone', [126, 130, 136]), rgbOf('gravel', [136, 134, 130]), n2);
+    else col = blendRgb(rgbOf('grass', [92, 146, 62]), rgbOf('pine_needles', [54, 94, 48]), n2 > 0.52 ? 0.6 : 0.1);
+  } else if (st === 'cherry') {
+    col = rgbOf('grass', [104, 164, 68]);
+    if (n1 < 0.28 && dTrack > 28) { isFluid = true; col = [48, 142, 184]; }
+    else if (n2 > 0.46) col = blendRgb(col, rgbOf('cherry_leaves', [238, 158, 198]), clamp((n2 - 0.46) * 2.4, 0.25, 0.92));
+    else if (n1 > 0.72) col = rgbOf('stone', [130, 132, 136]);
+  } else if (st === 'darkforest') {
+    col = blendRgb(rgbOf('grass', [86, 134, 52]), rgbOf('darkoak_leaves_o', [44, 78, 32]), clamp(n2 * 1.15, 0.2, 0.9));
+    if (n1 > 0.66) col = blendRgb(col, rgbOf('coniferous_litter', [112, 86, 52]), 0.6);
+  } else if (st === 'jungle') {
+    if (n1 < 0.28 && dTrack > 28) { isFluid = true; col = [36, 128, 132]; }
+    else col = blendRgb(rgbOf('jungleleaves', [56, 128, 36]), rgbOf('grass', [92, 152, 48]), n2 > 0.55 ? 0.25 : 0.7);
+    if (n3 > 0.78 && n2 > 0.5) col = rgbOf('mossycobble', [98, 114, 86]);
+  } else if (st === 'taiga') {
+    col = blendRgb(rgbOf('grass', [88, 132, 64]), rgbOf('pine_needles', [48, 86, 52]), n2 > 0.44 ? 0.78 : 0.2);
+    if (n1 > 0.64) col = blendRgb(col, rgbOf('coniferous_litter', [118, 92, 58]), 0.65);
+    else if (n1 < 0.24 && dTrack > 30) { isFluid = true; col = [46, 124, 168]; }
+  } else {
+    // plains / meadow
+    if (n1 < 0.24 && dTrack > 32) { isFluid = true; col = [52, 138, 184]; }
+    else col = blendRgb(rgbOf('grass', [106, 164, 62]), rgbOf('leaves', [64, 122, 44]), n2 > 0.6 ? 0.65 : 0.12);
+    if (n3 > 0.82 && !isFluid) col = blendRgb(col, [236, 212, 74], 0.45); // meadow wildflowers
+  }
+
+  return { r: col[0], g: col[1], b: col[2], h: elev, fluid: isFluid ? 1 : 0 };
+}
+
+function paintBiomeTerrainBg(g, W, H, k, B, pts, cx, cz, sc, ox, oy, cellPx) {
+  if (!tileRGB && atlasImg.complete && atlasImg.naturalWidth > 0) computeTileColors();
+  const cols = Math.ceil(W / cellPx), rows = Math.ceil(H / cellPx);
+  const ct = makeCoarseTrack(pts);
+  const prevH = new Float32Array(cols);
+  const useWorldSample = !!(world && worldKey === k && typeof world.minimapSample === 'function' && (B.style === 'deepdark' || k === 'jeddah'));
+
+  for (let ry = -1; ry < rows; ry++) {
+    const py = ry * cellPx;
+    const wz = cz + (py + cellPx * 0.5 - oy) / sc;
+    for (let rx = 0; rx < cols; rx++) {
+      const px = rx * cellPx;
+      const wx = cx + (px + cellPx * 0.5 - ox) / sc;
+      let s;
+      if (useWorldSample) {
+        const ms = world.minimapSample(Math.floor(wx), Math.floor(wz));
+        if (ms) s = ms;
+      }
+      if (!s) {
+        const near = nearestCoarse(ct, wx, wz);
+        s = sampleBiomeMapRGB(k, B, wx, wz, near.d, near.frac, ct);
+      }
+      if (ry < 0) { prevH[rx] = s.h; continue; }
+      const dh = s.h - prevH[rx];
+      prevH[rx] = s.h;
+      let shade = s.fluid
+        ? 0.90 + 0.06 * ((rx + ry) & 1)
+        : (dh > 0.65 ? 1.08 : dh < -0.65 ? 0.76 : 0.92);
+      const r = clamp(Math.round(s.r * shade), 0, 255);
+      const gg = clamp(Math.round(s.g * shade), 0, 255);
+      const b = clamp(Math.round(s.b * shade), 0, 255);
+      g.fillStyle = `rgb(${r},${gg},${b})`;
+      g.fillRect(px, py, cellPx, cellPx);
+    }
+  }
+  // Subtle Minecraft map edge vignette so glowing F1 circuit line pops cleanly
+  const vg = g.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.25, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+  vg.addColorStop(0, 'rgba(0,0,0,0.04)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.34)');
+  g.fillStyle = vg;
+  g.fillRect(0, 0, W, H);
+}
+
+function drawCircuitOverlay(g, mapped, opts) {
+  const M = mapped.length;
+  if (M < 4) return;
+  const s1Idx = Math.floor(M / 3), s2Idx = Math.floor((2 * M) / 3);
+  const { outerW, midW, coreW, glowW, markers, W, H, showChevron } = opts;
+
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // Bold dark casing so circuit is 100% unmistakable against ANY biome texture
+  g.beginPath();
+  for (let i = 0; i < M; i++) { if (i === 0) g.moveTo(mapped[i][0], mapped[i][1]); else g.lineTo(mapped[i][0], mapped[i][1]); }
+  g.closePath();
+  g.strokeStyle = 'rgba(0,0,0,0.96)'; g.lineWidth = outerW; g.stroke();
+  g.strokeStyle = '#1b1e26'; g.lineWidth = midW; g.stroke();
+
+  // High-contrast glowing S1 (cyan), S2 (yellow), S3 (magenta) sector lines
+  const ranges = [[0, s1Idx, SECTOR_COLS[0]], [s1Idx, s2Idx, SECTOR_COLS[1]], [s2Idx, M, SECTOR_COLS[2]]];
+  if (glowW > 0) {
+    g.save();
+    g.globalAlpha = 0.30;
+    for (const [a, b, col] of ranges) {
+      g.beginPath();
+      for (let i = a; i <= b; i++) {
+        const pt = mapped[i % M];
+        if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]);
+      }
+      g.strokeStyle = col; g.lineWidth = glowW; g.stroke();
+    }
+    g.restore();
+  }
+  for (const [a, b, col] of ranges) {
+    g.beginPath();
+    for (let i = a; i <= b; i++) {
+      const pt = mapped[i % M];
+      if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]);
+    }
+    g.strokeStyle = col; g.lineWidth = coreW; g.stroke();
+  }
+
+  if (markers) {
+    const drawMarker = (idx, label, col) => {
+      const p = mapped[idx % M];
+      g.fillStyle = '#000'; g.fillRect(Math.round(p[0]) - 5, Math.round(p[1]) - 5, 10, 10);
+      g.fillStyle = col; g.fillRect(Math.round(p[0]) - 3, Math.round(p[1]) - 3, 6, 6);
+      g.font = '13px Tiny5, monospace';
+      const lx = p[0] > W * 0.76 ? Math.round(p[0]) - 24 : Math.round(p[0]) + 8;
+      const ly = p[1] < 24 ? Math.round(p[1]) + 14 : Math.round(p[1]) - 6;
+      g.fillStyle = '#000'; g.fillText(label, lx + 1, ly + 1); g.fillText(label, lx - 1, ly);
+      g.fillStyle = col; g.fillText(label, lx, ly);
+    };
+    drawMarker(s1Idx, 'S2', SECTOR_COLS[1]);
+    drawMarker(s2Idx, 'S3', SECTOR_COLS[2]);
+  }
+
+  // Crisp checkered Start / Finish line perpendicular to track tangent
+  const p0 = mapped[0], p1 = mapped[Math.min(2, M - 1)];
+  const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dl = Math.hypot(dx, dy) || 1;
+  const sq = markers ? 3 : 2;
+  g.save();
+  g.translate(p0[0], p0[1]);
+  g.rotate(Math.atan2(dy / dl, dx / dl));
+  g.fillStyle = '#000';
+  g.fillRect(-sq - 1, -sq * 2 - 1, sq * 2 + 2, sq * 4 + 2);
+  for (let r = -2; r < 2; r++) for (let col = 0; col < 2; col++) {
+    g.fillStyle = (r + col) & 1 ? '#111' : '#fff';
+    g.fillRect(col * sq - sq, r * sq, sq, sq);
+  }
+  g.restore();
+
+  if (showChevron) {
+    const aIdx = Math.min(Math.max(4, Math.floor(M * 0.045)), M - 2);
+    const pa = mapped[aIdx], pb = mapped[aIdx + 1];
+    g.save();
+    g.translate(pa[0], pa[1]);
+    g.rotate(Math.atan2(pb[1] - pa[1], pb[0] - pa[0]));
+    g.beginPath(); g.moveTo(7, 0); g.lineTo(-4, -5); g.lineTo(-1.5, 0); g.lineTo(-4, 5); g.closePath();
+    g.fillStyle = '#ffffff'; g.fill();
+    g.lineWidth = 1.5; g.strokeStyle = '#000'; g.stroke();
+    g.restore();
+  }
+}
+
+function makeTrackThumb(k, B, size = 84) {
+  const key = k + '|' + size;
+  let src = trackThumbCache.get(key);
+  if (!src) {
+    src = document.createElement('canvas'); src.width = src.height = size;
+    const g = src.getContext('2d'); g.imageSmoothingEnabled = false;
+    const pts = TRACKS[k];
+    if (pts && pts.length >= 4) {
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const x = pts[i][0], z = pts[i][1];
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      const pad = Math.round(size * 0.13);
+      const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
+      const sc = Math.min((size - pad * 2) / spanX, (size - pad * 2) / spanZ);
+      const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
+      const ox = size * 0.5, oy = size * 0.5;
+      paintBiomeTerrainBg(g, size, size, k, B, pts, cx, cz, sc, ox, oy, size >= 80 ? 3 : 2);
+      const mapped = [];
+      const step = Math.max(1, Math.floor(pts.length / 160));
+      for (let i = 0; i < pts.length; i += step) mapped.push([ox + (pts[i][0] - cx) * sc, oy + (pts[i][1] - cz) * sc]);
+      drawCircuitOverlay(g, mapped, { outerW: 6.2, midW: 4.4, coreW: 2.3, glowW: 4.8, markers: false, W: size, H: size, showChevron: false });
+    } else {
+      g.drawImage(tileCanvas(A[B.icon] ?? A.stone, 3), 0, 0, size, size);
+    }
+    trackThumbCache.set(key, src);
+  }
+  const out = document.createElement('canvas'); out.width = out.height = size;
+  out.className = 'px';
+  const og = out.getContext('2d'); og.imageSmoothingEnabled = false;
+  og.drawImage(src, 0, 0);
+  return out;
+}
+
+const showcaseAnim = { key: null, base: null, pts: null, phase: 0, acc: 0 };
 
 function buildShowcaseMap(k) {
+  if (showcaseMapCache.has(k)) return showcaseMapCache.get(k);
   const pts = TRACKS[k];
-  const W = 400, H = 208;
+  const B = BIOMES[k] || {};
+  const W = 480, H = 228;
   const base = document.createElement('canvas'); base.width = W; base.height = H;
   const g = base.getContext('2d');
   g.imageSmoothingEnabled = false;
   if (!pts || pts.length < 4) return { base, pts: [] };
-
-  // Subtle Minecraft blueprint grid
-  g.strokeStyle = 'rgba(255,255,255,0.045)'; g.lineWidth = 1;
-  for (let x = 16; x < W; x += 24) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); g.stroke(); }
-  for (let y = 16; y < H; y += 24) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); g.stroke(); }
 
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (let i = 0; i < pts.length; i++) {
@@ -974,86 +1299,43 @@ function buildShowcaseMap(k) {
     if (x < minX) minX = x; if (x > maxX) maxX = x;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
   }
-  const padX = 34, padY = 26;
+  const padX = 44, padY = 26;
   const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
   const sc = Math.min((W - padX * 2) / spanX, (H - padY * 2) / spanZ);
   const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
-  const ox = W * 0.5, oy = H * 0.5 - 4;
+  const ox = W * 0.5, oy = H * 0.5;
+
+  // Authentic Minecraft biome terrain background underneath the F1 circuit layout
+  paintBiomeTerrainBg(g, W, H, k, B, pts, cx, cz, sc, ox, oy, 4);
+
+  // Subtle Minecraft map chunk grid overlay
+  g.strokeStyle = 'rgba(255,255,255,0.055)'; g.lineWidth = 1;
+  for (let x = 24; x < W; x += 32) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); g.stroke(); }
+  for (let y = 24; y < H; y += 32) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); g.stroke(); }
+
   const mapped = [];
   const step = pts.length > 480 ? 2 : 1;
   for (let i = 0; i < pts.length; i += step) {
     mapped.push([ox + (pts[i][0] - cx) * sc, oy + (pts[i][1] - cz) * sc]);
   }
-  const M = mapped.length;
-  const s1Idx = Math.floor(M / 3), s2Idx = Math.floor((2 * M) / 3);
+  drawCircuitOverlay(g, mapped, { outerW: 11.5, midW: 8.2, coreW: 3.8, glowW: 7.5, markers: true, W, H, showChevron: true });
 
-  // Dark outer casing
-  g.lineJoin = 'round'; g.lineCap = 'round';
-  g.beginPath();
-  for (let i = 0; i < M; i++) { if (i === 0) g.moveTo(mapped[i][0], mapped[i][1]); else g.lineTo(mapped[i][0], mapped[i][1]); }
-  g.closePath();
-  g.strokeStyle = '#000000'; g.lineWidth = 9; g.stroke();
-  g.strokeStyle = '#2a2a36'; g.lineWidth = 6.5; g.stroke();
-
-  // Sector-colored track segments (S1 cyan, S2 yellow, S3 magenta)
-  const ranges = [[0, s1Idx, SECTOR_COLS[0]], [s1Idx, s2Idx, SECTOR_COLS[1]], [s2Idx, M, SECTOR_COLS[2]]];
-  for (const [a, b, col] of ranges) {
-    g.beginPath();
-    for (let i = a; i <= b; i++) {
-      const pt = mapped[i % M];
-      if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]);
-    }
-    g.strokeStyle = col; g.lineWidth = 3.2; g.stroke();
-  }
-
-  // Sector 1 & 2 boundary pips
-  const drawMarker = (idx, label, col) => {
-    const p = mapped[idx % M];
-    g.fillStyle = '#000'; g.fillRect(Math.round(p[0]) - 4, Math.round(p[1]) - 4, 8, 8);
-    g.fillStyle = col; g.fillRect(Math.round(p[0]) - 3, Math.round(p[1]) - 3, 6, 6);
-    g.font = '12px Tiny5, monospace';
-    const lx = p[0] > W * 0.72 ? Math.round(p[0]) - 22 : Math.round(p[0]) + 7;
-    const ly = p[1] < 24 ? Math.round(p[1]) + 13 : Math.round(p[1]) - 5;
-    g.fillStyle = '#000'; g.fillText(label, lx + 1, ly + 1);
-    g.fillStyle = col; g.fillText(label, lx, ly);
-  };
-  drawMarker(s1Idx, 'S2', SECTOR_COLS[1]);
-  drawMarker(s2Idx, 'S3', SECTOR_COLS[2]);
-
-  // Start / Finish chequered tick perpendicular to start tangent
-  const p0 = mapped[0], p1 = mapped[Math.min(2, M - 1)];
-  const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dl = Math.hypot(dx, dy) || 1;
-  g.save();
-  g.translate(p0[0], p0[1]);
-  g.rotate(Math.atan2(dy / dl, dx / dl));
-  for (let r = -2; r < 2; r++) for (let col = 0; col < 2; col++) {
-    g.fillStyle = (r + col) & 1 ? '#111' : '#fff';
-    g.fillRect(col * 3 - 3, r * 3, 3, 3);
-  }
-  g.restore();
-
-  // Direction chevron ahead of start
-  const aIdx = Math.min(Math.max(4, Math.floor(M * 0.04)), M - 2);
-  const pa = mapped[aIdx], pb = mapped[aIdx + 1];
-  g.save();
-  g.translate(pa[0], pa[1]);
-  g.rotate(Math.atan2(pb[1] - pa[1], pb[0] - pa[0]));
-  g.beginPath(); g.moveTo(6, 0); g.lineTo(-4, -4); g.lineTo(-1.5, 0); g.lineTo(-4, 4); g.closePath();
-  g.fillStyle = '#ffffff'; g.fill();
-  g.lineWidth = 1; g.strokeStyle = '#000'; g.stroke();
-  g.restore();
-
-  return { base, pts: mapped };
+  const built = { base, pts: mapped };
+  showcaseMapCache.set(k, built);
+  return built;
 }
 
 function tickTrackShowcase(dt) {
   if (screen !== 'tracks') return;
   const cv = $('trackMapCv');
   if (!cv || !showcaseAnim.base || !showcaseAnim.pts || showcaseAnim.pts.length < 4) return;
+  showcaseAnim.phase = (showcaseAnim.phase + dt * 0.14) % 1;
+  showcaseAnim.acc += dt;
+  if (dt > 0 && showcaseAnim.acc < 0.04) return;
+  showcaseAnim.acc = 0;
   const g = cv.getContext('2d');
   g.clearRect(0, 0, cv.width, cv.height);
   g.drawImage(showcaseAnim.base, 0, 0);
-  showcaseAnim.phase = (showcaseAnim.phase + dt * 0.14) % 1;
   const pts = showcaseAnim.pts, M = pts.length;
   const f = showcaseAnim.phase * M;
   const i0 = Math.floor(f) % M, i1 = (i0 + 1) % M, t = f - Math.floor(f);
@@ -1061,7 +1343,7 @@ function tickTrackShowcase(dt) {
   const y = pts[i0][1] + (pts[i1][1] - pts[i0][1]) * t;
   const secIdx = showcaseAnim.phase < 1 / 3 ? 0 : showcaseAnim.phase < 2 / 3 ? 1 : 2;
   g.fillStyle = '#000';
-  g.fillRect(Math.round(x) - 5, Math.round(y) - 5, 10, 10);
+  g.fillRect(Math.round(x) - 6, Math.round(y) - 6, 12, 12);
   g.fillStyle = SECTOR_COLS[secIdx];
   g.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 8);
   g.fillStyle = '#fff';
@@ -1097,7 +1379,7 @@ function renderTrackShowcase(k) {
       </div>
     </div>
     <div class="scMapWrap">
-      <canvas id="trackMapCv" width="400" height="208"></canvas>
+      <canvas id="trackMapCv" width="480" height="228"></canvas>
       <div class="scLegend">
         <span><i style="background:${SECTOR_COLS[0]}"></i>S1</span>
         <span><i style="background:${SECTOR_COLS[1]}"></i>S2</span>
@@ -1237,10 +1519,37 @@ function renderGarage() {
 
 function optBtn(label, get, cycle) {
   const b = document.createElement('button'); b.className = 'mcb';
-  const upd = () => (b.textContent = label + ': ' + get());
-  b.onclick = () => { cycle(); upd(); };
+  const lbl = document.createElement('span'); lbl.className = 'optLbl'; lbl.textContent = label;
+  const val = document.createElement('b'); val.className = 'optVal';
+  b.append(lbl, val);
+  const upd = () => {
+    const v = String(get());
+    val.textContent = v;
+    val.className = 'optVal' + (v === 'On' ? ' on' : v === 'Off' ? ' off' : '');
+  };
+  b.onclick = () => { cycle(); upd(); syncOptionsSummary(); };
   upd();
   return b;
+}
+function syncOptionsSummary() {
+  const Q = QUALITY[settings.q];
+  const badge = $('optPresetBadge');
+  if (badge) badge.textContent = `RTX ${Q.name.toUpperCase()}`;
+  const rtxTag = $('optRtxTag');
+  if (rtxTag) rtxTag.textContent = Q.pbr ? (Q.postQ > 0 ? 'VIBRANT RTX + BLOOM' : 'VIBRANT SHADERS') : 'FAST VOXEL';
+  const assistTag = $('optAssistTag');
+  if (assistTag) {
+    const nAssists = (settings.tc > 0 ? 1 : 0) + (settings.abs ? 1 : 0) + (settings.steer ? 1 : 0);
+    assistTag.textContent = nAssists === 0 ? 'PRO · NO ASSISTS' : nAssists === 3 ? 'FULL ASSISTS' : `${nAssists}/3 ASSISTS`;
+  }
+  const sum = $('optGfxSummary');
+  if (sum) {
+    const sh = SHADOW_SIZES[settings.shadows] || 0;
+    const dpr = getBaseDPR().toFixed(2);
+    sum.innerHTML = `<div class="optStat"><span>SHADOW MAP</span><b>${sh ? sh + 'px' : 'Off'}</b></div>
+      <div class="optStat"><span>HORIZON</span><b>${getRenderRange()}m</b></div>
+      <div class="optStat"><span>RENDER DPR</span><b>${dpr}x</b></div>`;
+  }
 }
 const CAMS = ['Pro Chase', 'TV Pod', 'Cockpit', 'Nose', 'Far Chase'];
 const isChaseCam = (cm) => cm === 0 || cm === 4;
@@ -1253,19 +1562,17 @@ function renderOptions() {
       resize(); applyQuality(); renderOptions();
     });
     presetBtn.classList.add('full');
+    const adaptBtn = optBtn('Adaptive 60 FPS', () => (settings.adaptiveFps ? 'On' : 'Off'), () => {
+      settings.adaptiveFps = !settings.adaptiveFps;
+      store.set('adaptiveFps', settings.adaptiveFps);
+      if (!settings.adaptiveFps) resize();
+    });
+    adaptBtn.classList.add('full');
     gfx.append(
       presetBtn,
       optBtn('Shadows', () => SHADOW_LABELS[settings.shadows], () => {
         settings.shadows = (settings.shadows + 1) % SHADOW_SIZES.length;
         store.set('shadows', settings.shadows); applyQuality();
-      }),
-      optBtn('Clouds', () => (settings.clouds ? 'On' : 'Off'), () => {
-        settings.clouds = !settings.clouds;
-        store.set('clouds', settings.clouds); applyQuality();
-      }),
-      optBtn('Particles', () => (settings.particles ? 'On' : 'Off'), () => {
-        settings.particles = !settings.particles;
-        store.set('particles', settings.particles); applyQuality();
       }),
       optBtn('Render Distance', () => DIST_LABELS[settings.dist], () => {
         settings.dist = (settings.dist + 1) % DIST_RANGES.length;
@@ -1275,29 +1582,37 @@ function renderOptions() {
         settings.resScale = (settings.resScale + 1) % RES_SCALES.length;
         store.set('resScale', settings.resScale); resize();
       }),
+      optBtn('Clouds', () => (settings.clouds ? 'On' : 'Off'), () => {
+        settings.clouds = !settings.clouds;
+        store.set('clouds', settings.clouds); applyQuality();
+      }),
+      optBtn('Particles', () => (settings.particles ? 'On' : 'Off'), () => {
+        settings.particles = !settings.particles;
+        store.set('particles', settings.particles); applyQuality();
+      }),
       optBtn('FPS / RTX HUD', () => (settings.fps ? 'On' : 'Off'), () => {
         settings.fps = !settings.fps;
         store.set('fps', settings.fps); applyQuality();
       }),
-      optBtn('Adaptive 60 FPS', () => (settings.adaptiveFps ? 'On' : 'Off'), () => {
-        settings.adaptiveFps = !settings.adaptiveFps;
-        store.set('adaptiveFps', settings.adaptiveFps);
-        if (!settings.adaptiveFps) resize();
-      }),
+      adaptBtn,
     );
   }
   const g = $('optGrid'); g.innerHTML = '';
+  const soundBtn = optBtn('Sound', () => (settings.sound ? 'On' : 'Off'), () => setSound(!settings.sound));
+  soundBtn.classList.add('full');
   g.append(
-    optBtn('Camera', () => CAMS[settings.cam], () => cycleCam()),
-    optBtn('Ghost Car', () => (settings.ghost ? 'On' : 'Off'), () => setGhostEnabled(!settings.ghost)),
     optBtn('Traction Control', () => ['Off', 'Medium', 'High'][settings.tc], () => { settings.tc = (settings.tc + 1) % 3; store.set('tc', settings.tc); syncAssists(); }),
     optBtn('ABS', () => (settings.abs ? 'On' : 'Off'), () => { settings.abs = !settings.abs; store.set('abs', settings.abs); syncAssists(); }),
     optBtn('Steering Assist', () => (settings.steer ? 'On' : 'Off'), () => { settings.steer = !settings.steer; store.set('steer', settings.steer); syncAssists(); }),
-    optBtn('Sound', () => (settings.sound ? 'On' : 'Off'), () => setSound(!settings.sound)),
     optBtn('Racing Line', () => (settings.line ? 'On' : 'Off'), () => { settings.line = !settings.line; store.set('line', settings.line); }),
+    optBtn('Ghost Car', () => (settings.ghost ? 'On' : 'Off'), () => setGhostEnabled(!settings.ghost)),
     optBtn('Track Walls', () => (settings.walls ? 'On' : 'Off'), () => { settings.walls = !settings.walls; store.set('walls', settings.walls); }),
+    optBtn('Camera', () => CAMS[settings.cam], () => cycleCam()),
     optBtn('Speed Units', () => (settings.units === 'kmh' ? 'km/h' : 'mph'), () => { settings.units = settings.units === 'kmh' ? 'mph' : 'kmh'; store.set('units', settings.units); }),
+    soundBtn,
   );
+  syncOptionsSummary();
+  drawVol();
 }
 function syncAssists() { if (veh) veh.assist = { tc: settings.tc, abs: settings.abs, steer: settings.steer }; }
 function cycleCam() {
@@ -1365,28 +1680,40 @@ function setSound(on) {
 }
 function drawVol() {
   const v = settings.vol;
-  $('volFill').style.width = (v * 100) + '%';
-  $('volKnob').style.left = (v * 100) + '%';
+  const pct = (v * 100) + '%';
+  $('volFill').style.width = pct;
+  $('volKnob').style.left = pct;
   $('volTxt').textContent = settings.sound ? 'Volume: ' + Math.round(v * 100) + '%' : 'Muted';
   $('vol').classList.toggle('muted', !settings.sound);
+  const ovFill = $('optVolFill'), ovKnob = $('optVolKnob'), ovVal = $('optVolVal');
+  if (ovFill) ovFill.style.width = pct;
+  if (ovKnob) ovKnob.style.left = pct;
+  if (ovVal) {
+    ovVal.textContent = settings.sound ? Math.round(v * 100) + '%' : 'MUTED';
+    ovVal.style.color = settings.sound ? '#80ff20' : '#ff7878';
+  }
 }
 {
-  const bar = $('volBar');
-  let id = null;
-  const setFrom = (e) => {
-    const r = bar.getBoundingClientRect();
-    // the app may be turned sideways on phones: measure along the bar's own axis
-    const f = view.rot ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
-    settings.vol = Math.round(clamp(f, 0, 1) * 100) / 100;
-    store.set('vol', settings.vol);
-    if (!settings.sound && settings.vol > 0) setSound(true);
-    audio.init().then(() => { audio.setVolume(settings.vol); audio.resume(); });
-    drawVol();
+  const bindVolSlider = (bar) => {
+    if (!bar) return;
+    let id = null;
+    const setFrom = (e) => {
+      const r = bar.getBoundingClientRect();
+      // the app may be turned sideways on phones: measure along the bar's own axis
+      const f = view.rot ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
+      settings.vol = Math.round(clamp(f, 0, 1) * 100) / 100;
+      store.set('vol', settings.vol);
+      if (!settings.sound && settings.vol > 0) setSound(true);
+      audio.init().then(() => { audio.setVolume(settings.vol); audio.resume(); });
+      drawVol();
+    };
+    bar.addEventListener('pointerdown', (e) => { id = e.pointerId; bar.setPointerCapture(id); setFrom(e); e.preventDefault(); e.stopPropagation(); });
+    bar.addEventListener('pointermove', (e) => { if (e.pointerId === id) setFrom(e); });
+    const end = (e) => { if (e.pointerId === id) id = null; };
+    bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
   };
-  bar.addEventListener('pointerdown', (e) => { id = e.pointerId; bar.setPointerCapture(id); setFrom(e); e.preventDefault(); e.stopPropagation(); });
-  bar.addEventListener('pointermove', (e) => { if (e.pointerId === id) setFrom(e); });
-  const end = (e) => { if (e.pointerId === id) id = null; };
-  bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+  bindVolSlider($('volBar'));
+  bindVolSlider($('optVolBar'));
   $('volIco').onclick = (e) => { setSound(!settings.sound); e.currentTarget.blur(); };
   drawVol();
 }
@@ -1418,7 +1745,46 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys.add(e.code); if (e.key) keys.add('K:' + e.key.toLowerCase());
   audio.resume();
-  if (screen !== 'race') { if (e.code === 'Escape' && screen !== 'title' && screen !== 'loading') showScreen('title'); return; }
+  if (screen !== 'race') {
+    if (e.code === 'Escape' && screen !== 'title' && screen !== 'loading') { showScreen('title'); return; }
+    if (screen === 'title' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+      stepBiome(e.code === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    if (screen === 'tracks' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) {
+      const list = orderedBiomes();
+      const activeF = TRACK_FILTERS.find((f) => f.id === trackFilter) || TRACK_FILTERS[0];
+      const vis = activeF.match ? list.filter((k) => activeF.match(k, BIOMES[k])) : list;
+      if (vis.length > 1) {
+        const idx = Math.max(0, vis.indexOf(sel.biome));
+        const delta = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowDown' ? 2 : -2;
+        const next = vis[(idx + delta + vis.length) % vis.length];
+        if (next !== sel.biome) {
+          sel.biome = next; store.set('biome', next); renderTracks(); switchWorld();
+          document.querySelector('#trackList .tcard.sel')?.scrollIntoView({ block: 'nearest' });
+        }
+      }
+      return;
+    }
+    if (screen === 'garage' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) {
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        const teams = ERAS[sel.era].teams;
+        sel.team = (sel.team + (e.code === 'ArrowRight' ? 1 : -1) + teams.length) % teams.length;
+        store.set('team', sel.team);
+        renderGarage();
+        ensureCar().then(() => placeCarAt(world.track.N - 30));
+      } else {
+        const ei = ERA_ORDER.indexOf(sel.era);
+        sel.era = ERA_ORDER[(ei + (e.code === 'ArrowDown' ? 1 : -1) + ERA_ORDER.length) % ERA_ORDER.length];
+        sel.team = 0;
+        store.set('era', sel.era); store.set('team', 0);
+        renderGarage();
+        ensureCar().then(() => placeCarAt(world.track.N - 30));
+      }
+      return;
+    }
+    return;
+  }
   // in race: Esc opens the menu; inside the menu it steps back (options -> menu -> race)
   if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); if (overlay === 'options') closeOptions(); else togglePause(); return; }
   if (paused) return;
@@ -1536,7 +1902,7 @@ const skid = (() => {
     vertexShader: 'attribute float a; varying float vA; void main(){ vA=a; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
     fragmentShader: 'varying float vA; void main(){ gl_FragColor=vec4(0.03,0.03,0.035,vA*0.45); }',
   });
-  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false;
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
   let n = 0;
   const lastX = new Float32Array(4), lastY = new Float32Array(4), lastZ = new Float32Array(4), lastOk = new Uint8Array(4);
   return {
@@ -2087,55 +2453,148 @@ function computeTileColors() {
     for (let i = t * 256 * 4; i < (t + 1) * 256 * 4; i += 4) if (d[i + 3] > 128) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; k++; }
     tileRGB.push(k ? [r / k, gg / k, b / k] : [0, 0, 0]);
   }
+  trackThumbCache.clear();
+  showcaseMapCache.clear();
 }
-// Minecraft "map item" rendering: one pixel per sample, block colours, north-slope shading,
-// tree canopies, water/lava, the pathway, the start line and landmarks.
+// Minecraft "map item" rendering: authentic biome block colours, smooth slope shading,
+// tree canopies, water/lava, Jeddah underground cave-biome floor (zero ceiling static!), and glowing F1 circuit line.
 function drawMapBase() {
   const m = paintMap(world, mapCv.width, true);
   mapBase = m.canvas; mapXf = m.xf;
+  mapDirty = true;
 }
 // also used for the track-menu thumbnails (full = false: no sector ticks or landmarks)
 function paintMap(world, W, full) {
   if (!tileRGB) computeTileColors();
   const t = world.track, b = t.bounds;
-  const pad = full ? 10 : 6, span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 60;
+  const pad = full ? 12 : 8, span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 60;
   const sc = (W - 2 * pad) / span;
   const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
   const mapXf = (x, z) => [W / 2 + (x - cx) * sc, W / 2 + (z - cz) * sc];
   const c = document.createElement('canvas'); c.width = c.height = W;
   const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
   const img = g.createImageData(W, W), D = img.data;
   const prev = new Float32Array(W);
-  const G = world.treeGrid;
-  const leafOf = { oak: A.leaves, bigoak: A.leaves, birch: A.aspen_leaves, spruce: A.pine_needles, giant: A.jungleleaves, jungle: A.jungleleaves, bush: A.jungleleaves, acacia: A.acacia_leaves, palm: A.leaves, cactus: A.cactus, crimson: A.wart, warped: A.warped_wart, pillar: A.basalt, spire: A.netherrack, glow: A.glowstone, spike: A.packed_ice };
-  for (let py = -1; py < W; py++) for (let px = 0; px < W; px++) {
-    const wx = cx + (px - W / 2) / sc, wz = cz + (py - W / 2) / sc;
-    const c0 = world.column(Math.floor(wx), Math.floor(wz));
-    const col = { fluid: c0.fluid, h: c0.h, top: c0.top, kind: c0.kind, smooth: c0.smooth };
-    const h = col.fluid === 1 ? world.water : col.fluid === 2 ? world.lava : col.h;
-    if (py < 0) { prev[px] = h; continue; }
-    let tile = col.top;
-    if (col.fluid === 1) tile = A.water; else if (col.fluid === 2) tile = A.lava;
-    else if (!col.smooth) {
-      const tr = world.treeAtCell(Math.floor(wx / G), Math.floor(wz / G));
-      if (tr && Math.abs(tr.x - wx) < 3 / Math.max(1, sc) + 2 && Math.abs(tr.z - wz) < 3 / Math.max(1, sc) + 2 && leafOf[tr.type] !== undefined) tile = leafOf[tr.type];
+  const isCave = world.st === 'deepdark' || !!world.isCave;
+  const hasMinimapSample = typeof world.minimapSample === 'function';
+
+  if (isCave) {
+    // Jeddah underground cave-biome floor map: sample at 2x2 Minecraft map cells for crisp topography & zero TV static
+    const step = W >= 200 ? 2 : 1;
+    const cols = Math.ceil(W / step);
+    const prevC = new Float32Array(cols);
+    const trackPts = [];
+    const tStep = Math.max(1, Math.floor(t.N / 96));
+    for (let i = 0; i < t.N; i += tStep) trackPts.push([t.X[i], t.Z[i]]);
+    const ct = makeCoarseTrack(trackPts);
+    const seed = world.B?.seed || 211;
+
+    for (let ry = -1; ry * step < W; ry++) {
+      const py0 = ry * step;
+      const wz = cz + (py0 + step * 0.5 - W / 2) / sc;
+      for (let rx = 0; rx < cols; rx++) {
+        const px0 = rx * step;
+        const wx = cx + (px0 + step * 0.5 - W / 2) / sc;
+        let ms = hasMinimapSample ? world.minimapSample(Math.floor(wx), Math.floor(wz)) : null;
+        if (!ms) {
+          const near = nearestCoarse(ct, wx, wz);
+          ms = sampleJeddahCaveRGB(wx, wz, near.d, near.frac, seed);
+        }
+        const h = ms.h ?? 64;
+        if (ry < 0) { prevC[rx] = h; continue; }
+        const dh = clamp(h - prevC[rx], -3, 3);
+        prevC[rx] = h;
+        const shade = ms.fluid
+          ? (0.90 + 0.06 * ((rx + ry) & 1))
+          : clamp(0.90 + dh * 0.065, 0.68, 1.14);
+        const r = clamp(Math.round(ms.r * shade), 0, 255);
+        const gg = clamp(Math.round(ms.g * shade), 0, 255);
+        const bb = clamp(Math.round(ms.b * shade), 0, 255);
+        for (let dy = 0; dy < step && py0 + dy < W; dy++) {
+          for (let dx = 0; dx < step && px0 + dx < W; dx++) {
+            const idx = ((py0 + dy) * W + (px0 + dx)) * 4;
+            D[idx] = r; D[idx + 1] = gg; D[idx + 2] = bb; D[idx + 3] = 255;
+          }
+        }
+      }
     }
-    let rgb = tileRGB[tile] || [128, 128, 128];
-    if (world.under) rgb = [rgb[0] * 0.55 + 18, rgb[1] * 0.55 + 60, rgb[2] * 0.55 + 85];   // seen through the sea
-    let shade;
-    if (col.fluid) shade = 0.86 + 0.06 * ((px + py) & 1);
-    else { const dh = h - prev[px]; shade = dh > 0.3 ? 1.0 : dh < -0.3 ? 0.71 : 0.86; if (dh < -3) shade = 0.6; }
-    if (col.kind === 1) shade = Math.max(shade, 0.95);
-    prev[px] = h;
-    const i = (py * W + px) * 4;
-    D[i] = rgb[0] * shade; D[i + 1] = rgb[1] * shade; D[i + 2] = rgb[2] * shade; D[i + 3] = 255;
+    g.putImageData(img, 0, 0);
+  } else {
+    const G = world.treeGrid;
+    const leafOf = { oak: A.leaves, bigoak: A.leaves, birch: A.aspen_leaves, spruce: A.pine_needles, giant: A.jungleleaves, jungle: A.jungleleaves, bush: A.jungleleaves, acacia: A.acacia_leaves, palm: A.leaves, cactus: A.cactus, crimson: A.wart, warped: A.warped_wart, pillar: A.basalt, spire: A.netherrack, glow: A.glowstone, spike: A.packed_ice, cherry: A.cherry_leaves, darkoak: A.darkoak_leaves };
+    for (let py = -1; py < W; py++) for (let px = 0; px < W; px++) {
+      const wx = cx + (px - W / 2) / sc, wz = cz + (py - W / 2) / sc;
+      const c0 = world.column(Math.floor(wx), Math.floor(wz));
+      const col = { fluid: c0.fluid, h: c0.h, top: c0.top, kind: c0.kind, smooth: c0.smooth };
+      const h = col.fluid === 1 ? world.water : col.fluid === 2 ? world.lava : col.h;
+      if (py < 0) { prev[px] = h; continue; }
+      let tile = col.top;
+      if (col.fluid === 1) tile = A.water; else if (col.fluid === 2) tile = A.lava;
+      else if (!col.smooth) {
+        const tr = world.treeAtCell(Math.floor(wx / G), Math.floor(wz / G));
+        if (tr && Math.abs(tr.x - wx) < 3 / Math.max(1, sc) + 2 && Math.abs(tr.z - wz) < 3 / Math.max(1, sc) + 2 && leafOf[tr.type] !== undefined) tile = leafOf[tr.type];
+      }
+      let rgb = tileRGB[tile] || [128, 128, 128];
+      if (world.under) rgb = [rgb[0] * 0.55 + 18, rgb[1] * 0.55 + 60, rgb[2] * 0.55 + 85];   // seen through the sea
+      let shade;
+      if (col.fluid) shade = 0.86 + 0.06 * ((px + py) & 1);
+      else { const dh = h - prev[px]; shade = dh > 0.3 ? 1.0 : dh < -0.3 ? 0.71 : 0.86; if (dh < -3) shade = 0.6; }
+      if (col.kind === 1) shade = Math.max(shade, 0.95);
+      prev[px] = h;
+      const i = (py * W + px) * 4;
+      D[i] = rgb[0] * shade; D[i + 1] = rgb[1] * shade; D[i + 2] = rgb[2] * shade; D[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
   }
-  g.putImageData(img, 0, 0);
-  // crisp outline of the pathway edges
+
+  // Build mapped circuit polyline for high-contrast track layout overlay
+  const mapped = [];
+  const stride = Math.max(2, Math.floor(t.N / 260));
+  for (let i = 0; i < t.N; i += stride) mapped.push(mapXf(t.X[i], t.Z[i]));
+  const M = mapped.length;
+  const s1Idx = Math.floor(M / 3), s2Idx = Math.floor((2 * M) / 3);
+  const darkMap = isCave || world.st === 'nether' || !!world.under;
+
   g.lineJoin = 'round'; g.lineCap = 'round';
-  const path = () => { g.beginPath(); for (let i = 0; i <= t.N; i += 3) { const [x, y] = mapXf(t.X[i % t.N], t.Z[i % t.N]); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); };
-  path(); g.strokeStyle = 'rgba(40,28,16,0.9)'; g.lineWidth = Math.max(4, 26 * sc); g.stroke();
-  path(); g.strokeStyle = 'rgba(232,220,190,0.95)'; g.lineWidth = Math.max(2, 18 * sc); g.stroke();
+  const traceAll = () => {
+    g.beginPath();
+    for (let i = 0; i < M; i++) { if (i === 0) g.moveTo(mapped[i][0], mapped[i][1]); else g.lineTo(mapped[i][0], mapped[i][1]); }
+    g.closePath();
+  };
+  // Heavy dark outer casing + inner asphalt road + bright glowing S1/S2/S3 sector core
+  traceAll();
+  g.strokeStyle = darkMap ? 'rgba(0,0,0,0.96)' : 'rgba(24,18,12,0.92)';
+  g.lineWidth = Math.max(darkMap ? 9 : 6.5, 28 * sc);
+  g.stroke();
+  traceAll();
+  g.strokeStyle = darkMap ? '#181e28' : '#2a2622';
+  g.lineWidth = Math.max(darkMap ? 6.5 : 4.5, 20 * sc);
+  g.stroke();
+
+  if (darkMap) {
+    // Glowing S1/S2/S3 sector core makes Jeddah's 27-turn layout 100% unmistakable!
+    const ranges = [[0, s1Idx, SECTOR_COLS[0]], [s1Idx, s2Idx, SECTOR_COLS[1]], [s2Idx, M, SECTOR_COLS[2]]];
+    g.save();
+    g.globalAlpha = 0.28;
+    for (const [a, b2, col] of ranges) {
+      g.beginPath();
+      for (let i = a; i <= b2; i++) { const pt = mapped[i % M]; if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); }
+      g.strokeStyle = col; g.lineWidth = Math.max(6.5, 16 * sc); g.stroke();
+    }
+    g.restore();
+    for (const [a, b2, col] of ranges) {
+      g.beginPath();
+      for (let i = a; i <= b2; i++) { const pt = mapped[i % M]; if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); }
+      g.strokeStyle = col; g.lineWidth = Math.max(3.2, 10 * sc); g.stroke();
+    }
+  } else {
+    traceAll();
+    g.strokeStyle = 'rgba(244,236,214,0.96)';
+    g.lineWidth = Math.max(3.2, 16 * sc);
+    g.stroke();
+  }
+
   if (!full) {
     const [sx, sy] = mapXf(t.X[0], t.Z[0]);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - 4 + i * 2, Math.round(sy) - 4 + j * 2, 2, 2); }
@@ -2144,21 +2603,45 @@ function paintMap(world, W, full) {
   // F1 sector ticks at 33% (S2 start) and 66% (S3 start)
   for (let k = 1; k <= 2; k++) {
     const i = Math.floor(t.N * k / 3); const [x, y] = mapXf(t.X[i], t.Z[i]);
-    g.fillStyle = '#000'; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
-    g.fillStyle = SECTOR_COLS[k]; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
-    g.fillStyle = '#000'; g.font = '10px Tiny5, monospace'; g.fillText('S' + (k + 1), Math.round(x) + 4, Math.round(y) - 3);
+    g.fillStyle = '#000'; g.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 8);
+    g.fillStyle = SECTOR_COLS[k]; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
+    g.font = '11px Tiny5, monospace';
+    const lx = x > W * 0.78 ? Math.round(x) - 20 : Math.round(x) + 6;
+    const ly = y < 18 ? Math.round(y) + 12 : Math.round(y) - 4;
+    g.fillStyle = '#000'; g.fillText('S' + (k + 1), lx + 1, ly + 1);
+    g.fillStyle = darkMap ? SECTOR_COLS[k] : '#fff'; g.fillText('S' + (k + 1), lx, ly);
   }
-  // landmarks
-  const st = world.structsNear(b.minX - 200, b.minZ - 200, b.maxX + 200, b.maxZ + 200);
-  for (const s2 of st) {
-    const [x, y] = mapXf(s2.x, s2.z);
-    if (x < 4 || y < 4 || x > W - 4 || y > W - 4) continue;
-    g.fillStyle = '#000'; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
-    g.fillStyle = { pyramid: '#e0b060', well: '#e0d0a0', temple: '#5a8a3a', boulder: '#999', cabin: '#a0703a', igloo: '#fff', iceberg: '#9cc8ff', bridge: '#6a1a1a', lavaspire: '#ff7020' }[s2.type] || '#fff';
-    g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
+  // Curated surface landmarks only (never spam white squares for cave columns/stalactites on Jeddah!)
+  const landmarkColors = {
+    pyramid: '#e0b060', well: '#e0d0a0', temple: '#5a8a3a', boulder: '#999',
+    cabin: '#a0703a', igloo: '#e8f4ff', iceberg: '#9cc8ff', bridge: '#8a2222', lavaspire: '#ff7020',
+  };
+  if (!isCave) {
+    const st = world.structsNear(b.minX - 200, b.minZ - 200, b.maxX + 200, b.maxZ + 200);
+    for (const s2 of st) {
+      const col = landmarkColors[s2.type];
+      if (!col) continue;
+      const [x, y] = mapXf(s2.x, s2.z);
+      if (x < 4 || y < 4 || x > W - 4 || y > W - 4) continue;
+      g.fillStyle = '#000'; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
+      g.fillStyle = col; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
+    }
   }
+  // Checkered start/finish block + forward direction chevron
   const [sx, sy] = mapXf(t.X[0], t.Z[0]);
+  g.fillStyle = '#000'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 5, 10, 10);
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - 4 + i * 2, Math.round(sy) - 4 + j * 2, 2, 2); }
+  const dIdx = Math.min(Math.max(3, Math.floor(M * 0.045)), M - 2);
+  const pa = mapped[dIdx], pb = mapped[dIdx + 1];
+  if (pa && pb) {
+    g.save();
+    g.translate(pa[0], pa[1]);
+    g.rotate(Math.atan2(pb[1] - pa[1], pb[0] - pa[0]));
+    g.beginPath(); g.moveTo(6, 0); g.lineTo(-3.5, -4); g.lineTo(-1, 0); g.lineTo(-3.5, 4); g.closePath();
+    g.fillStyle = '#fff'; g.fill();
+    g.lineWidth = 1.2; g.strokeStyle = '#000'; g.stroke();
+    g.restore();
+  }
   return { canvas: c, xf: mapXf };
 }
 // build-time helper: one minimap thumbnail per track (saved as thumbs.png next to the game)
@@ -2173,28 +2656,36 @@ async function makeThumbs(size = 160) {
   }
   return out.toDataURL('image/png');
 }
-const THUMB = 160, thumbsImg = new Image();
-let thumbsOk = false;
-thumbsImg.onload = () => { thumbsOk = true; if (screen === 'tracks') renderTracks(); };
-thumbsImg.src = 'thumbs.png';
+let mapDirty = true, mapLastKey = '';
 function drawMap() {
+  if (!mapBase || !mapXf || !veh) return;
+  const pt = mapXf(veh.x, veh.z);
+  const px = Math.round(pt[0]), py = Math.round(pt[1]);
+  const pyaw = Math.round(veh.yaw * 28);
+  const ga = ghostSys.pose.active ? 1 : 0;
+  let gx = 0, gy = 0, gyaw = 0;
+  if (ga) {
+    const gp = mapXf(ghostSys.pose.x, ghostSys.pose.z);
+    gx = Math.round(gp[0]); gy = Math.round(gp[1]); gyaw = Math.round(ghostSys.pose.yaw * 20);
+  }
+  const key = `${px},${py},${pyaw},${ga},${gx},${gy},${gyaw}`;
+  if (!mapDirty && key === mapLastKey) return;
+  mapDirty = false; mapLastKey = key;
   mapCtx.clearRect(0, 0, mapCv.width, mapCv.height);
   mapCtx.drawImage(mapBase, 0, 0);
-  if (ghostSys.pose.active) {
-    const [gx, gy] = mapXf(ghostSys.pose.x, ghostSys.pose.z);
-    mapCtx.save(); mapCtx.translate(Math.round(gx), Math.round(gy)); mapCtx.rotate(-ghostSys.pose.yaw + Math.PI);
+  if (ga) {
+    mapCtx.save(); mapCtx.translate(gx, gy); mapCtx.rotate(-ghostSys.pose.yaw + Math.PI);
     mapCtx.beginPath(); mapCtx.moveTo(0, -7); mapCtx.lineTo(5, 5); mapCtx.lineTo(0, 2); mapCtx.lineTo(-5, 5); mapCtx.closePath();
     mapCtx.fillStyle = 'rgba(85, 255, 255, 0.85)'; mapCtx.fill(); mapCtx.lineWidth = 1.5; mapCtx.strokeStyle = '#002228'; mapCtx.stroke();
     mapCtx.restore();
   }
-  const [x, y] = mapXf(veh.x, veh.z);
-  mapCtx.save(); mapCtx.translate(Math.round(x), Math.round(y)); mapCtx.rotate(-veh.yaw + Math.PI);
+  mapCtx.save(); mapCtx.translate(px, py); mapCtx.rotate(-veh.yaw + Math.PI);
   mapCtx.beginPath(); mapCtx.moveTo(0, -9); mapCtx.lineTo(6, 7); mapCtx.lineTo(0, 3); mapCtx.lineTo(-6, 7); mapCtx.closePath();
   const tm = teamOf();
   mapCtx.fillStyle = tm.base; mapCtx.fill(); mapCtx.lineWidth = 2; mapCtx.strokeStyle = '#fff'; mapCtx.stroke();
   mapCtx.restore();
 }
-let hudAcc = 0, mapAcc = 0, vmax = 0;
+let hudAcc = 0, mapAcc = 0, curClockAcc = 0, vmax = 0;
 const hudPrev = {};
 let hudDom = null, chipModeEl = null, chipTcEl = null;
 function initHudRefs() {
@@ -2204,6 +2695,7 @@ function initHudRefs() {
       gear: $('gearLvl'), rpm: $('rpm'), thr: $('thr').firstElementChild, brk: $('brk').firstElementChild,
       xp: $('xp'), modes: $('modes'), lapN: $('lapN'), cur: $('cur'), last: $('last'), best: $('best'),
       delta: $('delta'), msg: $('msg'), toast: $('toast'), gDot: $('gDot'), gVal: $('gVal'),
+      sectorPop: $('sectorPop'),
     };
   }
   hudDom.modes.innerHTML = '';
@@ -2211,21 +2703,32 @@ function initHudRefs() {
   chipTcEl = document.createElement('span'); chipTcEl.className = 'chip';
   hudDom.modes.append(chipModeEl, chipTcEl);
   for (const k in hudPrev) delete hudPrev[k];
-  mapAcc = 1;
+  mapAcc = 1; curClockAcc = 1; mapDirty = true;
 }
 function setText(key, el, val) { if (hudPrev[key] !== val) { hudPrev[key] = val; el.textContent = val; } }
 function updateHud(dt) {
   if (!hudDom) initHudRefs();
-  hudAcc += dt; mapAcc += dt;
-  vmax = Math.max(vmax, Math.abs(veh.u));
+  hudAcc += dt; mapAcc += dt; curClockAcc += dt;
+  const absU = Math.abs(veh.u);
+  if (absU > vmax) vmax = absU;
   const isKmh = settings.units === 'kmh', mul = isKmh ? 3.6 : 2.237;
-  setText('vmax', hudDom.vmax, Math.round(vmax * mul) + (isKmh ? ' km/h' : ' mph'));
+  const vmaxInt = Math.round(vmax * mul);
+  const vmaxKey = vmaxInt * 2 + (isKmh ? 1 : 0);
+  if (hudPrev.vmaxKey !== vmaxKey) {
+    hudPrev.vmaxKey = vmaxKey;
+    hudDom.vmax.textContent = vmaxInt + (isKmh ? ' km/h' : ' mph');
+  }
   const P = veh.P;
-  setText('spd', hudDom.spd, String(Math.round(Math.abs(veh.u) * mul)));
+  const spdInt = Math.round(absU * mul);
+  if (hudPrev.spdInt !== spdInt) { hudPrev.spdInt = spdInt; hudDom.spd.textContent = String(spdInt); }
   if (hudDom.spdUnit) setText('unit', hudDom.spdUnit, isKmh ? 'KM/H' : 'MPH');
-  const gearStr = veh.gear === -1 ? 'R' : (Math.abs(veh.u) < 0.5 && inp.thr < 0.05 && inp.brk < 0.05 ? 'N' : String(veh.gear));
-  setText('gear', hudDom.gear, gearStr);
-  setText('rpm', hudDom.rpm, String(Math.round(veh.rpm / 10) * 10));
+  const gearCode = veh.gear === -1 ? -1 : (absU < 0.5 && inp.thr < 0.05 && inp.brk < 0.05 ? 0 : veh.gear);
+  if (hudPrev.gearCode !== gearCode) {
+    hudPrev.gearCode = gearCode;
+    hudDom.gear.textContent = gearCode === -1 ? 'R' : gearCode === 0 ? 'N' : String(gearCode);
+  }
+  const rpm10 = Math.round(veh.rpm / 10) * 10;
+  if (hudPrev.rpm10 !== rpm10) { hudPrev.rpm10 = rpm10; hudDom.rpm.textContent = String(rpm10); }
   const thrPct = Math.round(inp.thr * 100), brkPct = Math.round(inp.brk * 100);
   if (hudPrev.thr !== thrPct) { hudPrev.thr = thrPct; hudDom.thr.style.height = thrPct + '%'; }
   if (hudPrev.brk !== brkPct) { hudPrev.brk = brkPct; hudDom.brk.style.height = brkPct + '%'; }
@@ -2240,20 +2743,30 @@ function updateHud(dt) {
   let mTxt = 'V8', mCls = 'chip on';
   if (P.mode === 'active') { mTxt = veh.aeroMode > 0.5 ? 'X-MODE' : 'Z-MODE'; mCls = veh.aeroMode > 0.5 ? 'chip on' : 'chip'; }
   else if (P.mode === 'drs') { mTxt = 'DRS'; mCls = veh.drs ? 'chip on' : veh.drsReq ? 'chip warn' : 'chip'; }
-  else if (P.mode === 'turbo') { mTxt = 'BOOST ' + Math.round(veh.boost * 100); mCls = veh.boost > 0.7 ? 'chip on' : 'chip'; }
+  else if (P.mode === 'turbo') {
+    const bp = Math.round(veh.boost * 100);
+    if (hudPrev.boostPct !== bp) { hudPrev.boostPct = bp; hudPrev.boostTxt = 'BOOST ' + bp; }
+    mTxt = hudPrev.boostTxt || 'BOOST 0';
+    mCls = veh.boost > 0.7 ? 'chip on' : 'chip';
+  }
   setText('mTxt', chipModeEl, mTxt);
   if (hudPrev.mCls !== mCls) { hudPrev.mCls = mCls; chipModeEl.className = mCls; }
-  const tcTxt = 'TC ' + (settings.tc ? (settings.tc === 1 ? 'MED' : 'HI') : 'OFF');
+  const tcTxt = settings.tc === 0 ? 'TC OFF' : settings.tc === 1 ? 'TC MED' : 'TC HI';
   const tcCls = veh.tcCut > 0.05 ? 'chip warn' : 'chip';
   setText('tcTxt', chipTcEl, tcTxt);
   if (hudPrev.tcCls !== tcCls) { hudPrev.tcCls = tcCls; chipTcEl.className = tcCls; }
-  setText('lapN', hudDom.lapN, lap.n ? String(lap.n) : '–');
+  if (hudPrev.lapNum !== lap.n) { hudPrev.lapNum = lap.n; hudDom.lapN.textContent = lap.n ? String(lap.n) : '–'; curClockAcc = 1; }
   const cur = lap.n ? raceTime - lap.start : 0;
-  setText('cur', hudDom.cur, fmt(lap.n ? cur : 0));
+  // Throttle live millisecond clock DOM writes to ~30 Hz (silky smooth, half the DOM churn)
+  if (curClockAcc >= 0.033) {
+    curClockAcc = 0;
+    setText('cur', hudDom.cur, fmt(lap.n ? cur : 0));
+  }
   const curCol = lap.valid ? '#fff' : '#ff6b6b';
   if (hudPrev.curCol !== curCol) { hudPrev.curCol = curCol; hudDom.cur.style.color = curCol; }
-  setText('last', hudDom.last, fmt(lap.last));
-  setText('best', hudDom.best, fmt(bestTimes[bestKey()]));
+  if (hudPrev.lastVal !== lap.last) { hudPrev.lastVal = lap.last; hudDom.last.textContent = fmt(lap.last); }
+  const bestVal = bestTimes[bestKey()];
+  if (hudPrev.bestVal !== bestVal) { hudPrev.bestVal = bestVal; hudDom.best.textContent = fmt(bestVal); }
   if (lap.n && lap.bestSplits && hudAcc >= 0.08) {
     hudAcc = 0;
     const fIdx = lap.curS / 10;
@@ -2276,19 +2789,21 @@ function updateHud(dt) {
     const latG = veh.latG != null ? veh.latG : clamp((veh.ay || 0) / 9.81, -6, 6);
     const longG = veh.longG != null ? veh.longG : clamp((veh.ax || 0) / 9.81, -6, 6);
     const gMag = Math.hypot(latG, longG);
-    const gx = clamp(-latG / 5.5, -1, 1) * 18;
-    const gy = clamp(longG / 5.5, -1, 1) * 18;
-    const gKey = Math.round(gx) + ',' + Math.round(gy);
+    const gx = Math.round(clamp(-latG / 5.5, -1, 1) * 18);
+    const gy = Math.round(clamp(longG / 5.5, -1, 1) * 18);
+    const gKey = gx * 64 + gy;
     if (hudPrev.gKey !== gKey) {
       hudPrev.gKey = gKey;
-      hudDom.gDot.style.transform = `translate(${gx.toFixed(1)}px, ${gy.toFixed(1)}px)`;
+      hudDom.gDot.style.transform = `translate(${gx}px, ${gy}px)`;
     }
-    setText('gVal', hudDom.gVal, gMag.toFixed(1) + 'G');
+    const gMag10 = Math.round(gMag * 10);
+    if (hudPrev.gMag10 !== gMag10) { hudPrev.gMag10 = gMag10; hudDom.gVal.textContent = (gMag10 / 10).toFixed(1) + 'G'; }
   }
-  if (mapAcc >= 0.04) { mapAcc = 0; drawMap(); }
+  // Throttle minimap canvas redraws to ~16.7 Hz (0.06s) instead of 60 Hz
+  if (mapAcc >= 0.06) { mapAcc = 0; drawMap(); }
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) hudDom.msg.classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) hudDom.toast.classList.remove('show'); }
-  if (sectorPopT > 0) { sectorPopT -= dt; if (sectorPopT <= 0) $('sectorPop')?.classList.add('hidden'); }
+  if (sectorPopT > 0) { sectorPopT -= dt; if (sectorPopT <= 0) hudDom.sectorPop?.classList.add('hidden'); }
 }
 
 // ---------------------------------------------------------------- simulation
@@ -2403,6 +2918,7 @@ function simulate(dt) {
   }
   veh.events.length = 0;
 }
+const _audioOpts = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0.9, lp: 0.7, speed: 0, windMul: 0.6, slip: 0, onPath: true, offroad: false, kerb: 0, onKerb: false, inTunnel: false };
 function pushAudio(I) {
   if (!audio.ready) return;
   const spd = Math.abs(veh.u);
@@ -2411,12 +2927,23 @@ function pushAudio(I) {
   const onboard = settings.cam >= 1 && settings.cam <= 3;
   const tun = curBiome?.tunnel;
   const inTunnel = !!(tun && lap.curS >= tun[0] && lap.curS <= tun[1]);
-  audio.update({
-    rpm: veh.rpm, load: clamp(I.thr * (1 - veh.tcCut) * (veh.shiftT > 0 ? 0.3 : 1), 0, 1), boost: veh.boost, lim: veh.limiter,
-    gwF: Math.abs(veh.wr) / (2 * Math.PI) * gR * 28, gwA: (sel.era === '2026' ? 0.012 : 0.016) * Math.min(1, spd / 15),
-    vol: 0.9, lp: onboard ? 1.0 : 0.7, speed: spd, windMul: onboard ? 1 : 0.6, slip: veh.slipRatio ?? Math.max(veh.slipF, veh.slipR),
-    onPath: sC.path !== false, offroad, kerb: veh.kerbIntensity || 0, onKerb: !!veh.onKerb, inTunnel,
-  });
+  _audioOpts.rpm = veh.rpm;
+  _audioOpts.load = clamp(I.thr * (1 - veh.tcCut) * (veh.shiftT > 0 ? 0.3 : 1), 0, 1);
+  _audioOpts.boost = veh.boost;
+  _audioOpts.lim = veh.limiter;
+  _audioOpts.gwF = Math.abs(veh.wr) / (2 * Math.PI) * gR * 28;
+  _audioOpts.gwA = (sel.era === '2026' ? 0.012 : 0.016) * Math.min(1, spd / 15);
+  _audioOpts.vol = 0.9;
+  _audioOpts.lp = onboard ? 1.0 : 0.7;
+  _audioOpts.speed = spd;
+  _audioOpts.windMul = onboard ? 1 : 0.6;
+  _audioOpts.slip = veh.slipRatio ?? Math.max(veh.slipF, veh.slipR);
+  _audioOpts.onPath = sC.path !== false;
+  _audioOpts.offroad = offroad;
+  _audioOpts.kerb = veh.kerbIntensity || 0;
+  _audioOpts.onKerb = !!veh.onKerb;
+  _audioOpts.inTunnel = inTunnel;
+  audio.update(_audioOpts);
 }
 // points along the track ahead of the car: the next ~4 s of driving (160-360 m)
 const aheadArr = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]];
@@ -2455,10 +2982,16 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
     carTailLight.intensity = 0;
   }
   if (deepDark) {
-    // Overhead cavern bounce reflects Jeddah's Deep Dark (cyan), Dripstone (amber), and Lush (glow-berry/moss) ceiling lights
+    // Overhead cavern bounce reflects Jeddah's Deep Dark (cyan), Dripstone (amber), Lush (emerald-gold), & Amethyst (lavender)
     const curS = world?.track?.hint ?? lap.curS ?? 0;
-    const frac = world?.track?.N ? (((curS % world.track.N) + world.track.N) % world.track.N) / world.track.N : 0;
-    const cHex = frac < 0.34 ? 0x80dce8 : (frac < 0.68 ? 0xf2bc86 : 0xc6ea96);
+    let cHex = 0x80dce8;
+    if (typeof world?.caveZone === 'function') {
+      const z = world.caveZone(curS);
+      cHex = z === 'dripstone' ? 0xf2bc86 : z === 'lush' ? 0xc6ea96 : z === 'amethyst' ? 0xd4a4ff : 0x80dce8;
+    } else {
+      const frac = world?.track?.N ? (((curS % world.track.N) + world.track.N) % world.track.N) / world.track.N : 0;
+      cHex = frac < 0.34 ? 0x80dce8 : (frac < 0.68 ? 0xf2bc86 : 0xc6ea96);
+    }
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
     carCaveBounce.position.set(p.x - sy * 1.1, p.y + 3.5, p.z - cy * 1.1);
     carCaveBounce.intensity = 11.5;
@@ -2467,6 +3000,8 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   }
 }
 
+const _wheelOpts = { wf: 0, wr: 0, steer: 0, speed: 0, dt: 0 };
+const _carLightsOpts = { braking: false, ers: false, throttle: 0, night: false, time: 0 };
 function syncCarTransform(dt) {
   const sy = Math.sin(veh.yaw), cy = Math.cos(veh.yaw), rx = -cy, rz = sy;
   const cg = car.halfWB - veh.a;
@@ -2512,7 +3047,8 @@ function syncCarTransform(dt) {
     const rearAng = (veh.wheelAngle && typeof veh.wheelAngle === 'object') ? veh.wheelAngle.rear : veh.wheelAngle;
 
     if (typeof car.updateWheels === 'function') {
-      car.updateWheels({ wf, wr, steer: steerAng, speed: spd, dt });
+      _wheelOpts.wf = wf; _wheelOpts.wr = wr; _wheelOpts.steer = steerAng; _wheelOpts.speed = spd; _wheelOpts.dt = dt;
+      car.updateWheels(_wheelOpts);
     } else if (typeof car.setWheelSpin === 'function') {
       car.setWheelSpin(wf, wr, steerAng, dt);
     } else {
@@ -2548,20 +3084,20 @@ function syncCarTransform(dt) {
     const ersHarvest = (P.mode === 'active' || P.powerERS > 0) && brkAmt > 0.15;
     const rainFlash = ersHarvest && ((performance.now() & 128) === 0);
     car.setBrakeGlow?.(synthBrakeHeat, dt);
-    car.setCarLights?.({
-      braking: brkAmt > 0.1,
-      ers: ersHarvest,
-      throttle: clamp(thrAmt + (shiftFlashT > 0 ? 0.35 : 0), 0, 1),
-      night: darkScene,
-      time: performance.now() / 1000,
-    });
+    _carLightsOpts.braking = brkAmt > 0.1;
+    _carLightsOpts.ers = ersHarvest;
+    _carLightsOpts.throttle = clamp(thrAmt + (shiftFlashT > 0 ? 0.35 : 0), 0, 1);
+    _carLightsOpts.night = darkScene;
+    _carLightsOpts.time = performance.now() / 1000;
+    car.setCarLights?.(_carLightsOpts);
     updateDynamicCarLights(darkScene, deepDark, brkAmt, rainFlash);
   } else {
     synthBrakeHeat = 0; shiftFlashT = 0;
     updateGroundedCarLighting(0, false);
     car.chassis.position.y = 0; car.chassis.rotation.set(0, 0, 0);
     if (typeof car.updateWheels === 'function') {
-      car.updateWheels({ wf: 0, wr: 0, steer: 0, speed: 0, dt: 0 });
+      _wheelOpts.wf = 0; _wheelOpts.wr = 0; _wheelOpts.steer = 0; _wheelOpts.speed = 0; _wheelOpts.dt = 0;
+      car.updateWheels(_wheelOpts);
     } else {
       for (const w of car.wheels) { w.spin.rotation.x = 0; w.steer.rotation.y = 0; }
     }
@@ -2674,14 +3210,14 @@ const camState = {
   yaw: 0, yawVel: 0, look: new THREE.Vector3(),
   fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0, shake: 0, shakeT: 0,
 };
-// Onboard mount points relative to car chassis: [TV Pod (T-Cam), Cockpit / Halo, Nose]
+// Onboard mount points relative to car chassis: [TV Pod (T-Cam), Cockpit / Halo, Nose] (reused tuple — zero GC per frame)
+const _onboardPts = [[0, 1.44, 0], [0, 0.88, 0], [0, 0.62, 0]];
 function onboardPos(c) {
   const cz = c.frontAxleZ - (sel.era === '2026' ? 1.46 : 1.32);
-  return [
-    [0, Math.max(1.44, c.height + 0.16), cz - 0.22], // 1: TV Pod (iconic F1 broadcast T-Cam above airbox/halo)
-    [0, 0.88, cz + 0.08],                            // 2: Cockpit / Halo eye-level
-    [0, 0.62, c.frontAxleZ + 0.36],                  // 3: Nose cam
-  ];
+  _onboardPts[0][1] = Math.max(1.44, c.height + 0.16); _onboardPts[0][2] = cz - 0.22;
+  _onboardPts[1][2] = cz + 0.08;
+  _onboardPts[2][2] = c.frontAxleZ + 0.36;
+  return _onboardPts;
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 const camUpTmp = new THREE.Vector3();
@@ -2845,18 +3381,18 @@ function menuCamera(dt) {
     if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
     camera.position.set(cx, cy, cz);
     // Aim slightly below car center so the entire F1 car floats cleanly above the bottom paddock dock
-    camera.lookAt(p.x, p.y - 0.34, p.z);
+    camera.lookAt(p.x, p.y - 0.42, p.z);
     camera.fov = 39;
   } else {
-    // Classic Minecraft title panorama: car sits cleanly in lower half below logo & stone buttons
+    // Classic Minecraft title panorama: car sits cleanly in lower viewport below enlarged logo & track selector
     const a = Math.atan2(sunDir.x * 0.6 + fx, sunDir.z * 0.6 + fz) + Math.sin(menuT * 0.07) * 0.65;
-    const r = 8.4, h = 2.0 + Math.sin(menuT * 0.18) * 0.2;
+    const r = 9.0, h = 2.15 + Math.sin(menuT * 0.18) * 0.2;
     const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
     const gy = world.surface(cx, cz, sW).y;
     let cy = Math.max(p.y + h, gy + 1.0);
     if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
     camera.position.set(cx, cy, cz);
-    camera.lookAt(p.x, p.y + 2.7, p.z);
+    camera.lookAt(p.x, p.y + 3.05, p.z);
     camera.fov = 54;
   }
   camera.updateProjectionMatrix();
@@ -2865,7 +3401,9 @@ function menuCamera(dt) {
   const darkScene = deepDark || !!curBiome?.night;
   const pulse = 0.5 + 0.5 * Math.sin(menuT * 2.4);
   updateGroundedCarLighting(dt, false);
-  car.setCarLights?.({ braking: false, ers: true, throttle: 0.08, night: darkScene, time: menuT });
+  _carLightsOpts.braking = false; _carLightsOpts.ers = true; _carLightsOpts.throttle = 0.08;
+  _carLightsOpts.night = darkScene; _carLightsOpts.time = menuT;
+  car.setCarLights?.(_carLightsOpts);
   car.setBrakeGlow?.(0);
   updateDynamicCarLights(darkScene, deepDark, 0, pulse > 0.55);
 }
@@ -2903,6 +3441,8 @@ function tickFps(rawDt) {
     el.style.color = f >= 50 ? '#80ff20' : f >= 30 ? '#ffff55' : '#ff5555';
   }
 }
+const _rtxCarVel = { x: 0, z: 0 };
+const _rtxOpts = { carPos: null, carVel: null, sunDir, biome: null, shadowFactor: 1, elapsed: 0, qualityCfg: null, mats: null };
 function frame(now) {
   requestAnimationFrame(frame);
   const rawDt = (now - last) / 1000;
@@ -2912,6 +3452,12 @@ function frame(now) {
   watchPerf(clampedRaw);
   if (settings.adaptiveFps && !window.__noPerf && screen !== 'loading' && !paused) {
     rtx.stepAdaptiveFPS(clampedRaw, qCfg);
+    // Safeguard: never let adaptive scaling drop canvas DPR into blurry driving pixelation (< 92% base)
+    const minPr = qCfg.baseDpr * 0.92;
+    if (renderer.getPixelRatio() < minPr - 0.005) {
+      renderer.setPixelRatio(minPr);
+      rtx.resize(view.w, view.h, minPr);
+    }
   }
   tickFps(clampedRaw);
   const t = now / 1000;
@@ -2946,16 +3492,15 @@ function frame(now) {
   if (window.__camHook) window.__camHook(camera, car);
   // the loading screen covers the view: skip drawing so all the time goes into building terrain
   if (screen === 'loading') return;
-  rtx.update(dt, {
-    carPos: focus,
-    carVel: veh ? { x: veh.vx, z: veh.vz } : undefined,
-    sunDir,
-    biome: curBiome,
-    shadowFactor: deepDark ? 0.62 : (1 - carOccSmooth),
-    elapsed: t,
-    qualityCfg: qCfg,
-    mats,
-  });
+  if (veh) { _rtxCarVel.x = veh.vx; _rtxCarVel.z = veh.vz; _rtxOpts.carVel = _rtxCarVel; }
+  else _rtxOpts.carVel = undefined;
+  _rtxOpts.carPos = focus;
+  _rtxOpts.biome = curBiome;
+  _rtxOpts.shadowFactor = deepDark ? 0.62 : (1 - carOccSmooth);
+  _rtxOpts.elapsed = t;
+  _rtxOpts.qualityCfg = qCfg;
+  _rtxOpts.mats = mats;
+  rtx.update(dt, _rtxOpts);
   rtx.render(scene, camera);
 }
 
