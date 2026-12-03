@@ -1068,6 +1068,72 @@ function tickTrackShowcase(dt) {
   g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
 }
 
+function renderTrackShowcase(k) {
+  const scEl = $('trackShowcase');
+  if (!scEl) return;
+  const B = BIOMES[k];
+  if (!B) return;
+  const acc = biomeAccent(k);
+  const pb = getTrackBest(k);
+  const featured = k === 'jeddah';
+  scEl.style.setProperty('--sc-accent', acc);
+
+  if (showcaseAnim.key !== k) {
+    const built = buildShowcaseMap(k);
+    showcaseAnim.key = k;
+    showcaseAnim.base = built.base;
+    showcaseAnim.pts = built.pts;
+    showcaseAnim.phase = 0;
+  }
+
+  scEl.innerHTML = `<div class="scHdr">
+      <div class="scIcon" id="scIconBox"></div>
+      <div class="scTitleBox">
+        <div class="scName">${B.circuit}</div>
+        <div class="scBadgeRow">
+          <span class="scBadge">${biomeDisplayName(k, B).toUpperCase()}</span>
+          ${featured ? '<span class="tcard-tag">FEATURED</span>' : ''}
+        </div>
+      </div>
+    </div>
+    <div class="scMapWrap">
+      <canvas id="trackMapCv" width="400" height="208"></canvas>
+      <div class="scLegend">
+        <span><i style="background:${SECTOR_COLS[0]}"></i>S1</span>
+        <span><i style="background:${SECTOR_COLS[1]}"></i>S2</span>
+        <span><i style="background:${SECTOR_COLS[2]}"></i>S3</span>
+      </div>
+    </div>
+    <div class="scStats">
+      <div class="scStat"><span>LENGTH</span><b>${circuitKm(k)} km</b></div>
+      <div class="scStat"><span>TURNS</span><b>${circuitTurns(k)}</b></div>
+      <div class="scStat"><span>TYPE</span><b>${biomeSurfaceTag(k, B)}</b></div>
+    </div>
+    <div class="scPb">
+      <div class="scPbTop">
+        <div>
+          <div class="scPbLbl">PERSONAL BEST${pb.era ? ' · ' + pb.era : ''}</div>
+          <div class="scPbTime${pb.time != null ? '' : ' empty'}">${pb.time != null ? fmt(pb.time) : 'NO LAP RECORDED'}</div>
+        </div>
+        ${pb.hasGhost ? '<span class="scGhostTag">GHOST READY</span>' : ''}
+      </div>
+      <div class="scSecs">
+        <div class="scSec"><span>S1</span><b>${fmtSec(pb.bestSectors[0])}</b></div>
+        <div class="scSec"><span>S2</span><b>${fmtSec(pb.bestSectors[1])}</b></div>
+        <div class="scSec"><span>S3</span><b>${fmtSec(pb.bestSectors[2])}</b></div>
+      </div>
+    </div>
+    <div class="scActions">
+      <button class="mcb primary" id="scRaceBtn">Race ${B.circuit}<span class="kerb"></span></button>
+    </div>`;
+
+  const iconBox = $('scIconBox');
+  if (iconBox) iconBox.appendChild(makeTrackThumb(k, B));
+  const raceBtn = $('scRaceBtn');
+  if (raceBtn) raceBtn.onclick = () => startRace();
+  tickTrackShowcase(0);
+}
+
 function drawCircuitOutline(k, accent, isFeatured) {
   const pts = TRACKS[k];
   const W = isFeatured ? 520 : 280, H = isFeatured ? 184 : 156;
