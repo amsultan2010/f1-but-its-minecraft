@@ -2927,7 +2927,19 @@ export class World {
           geo.side(dIdx, x0, z0, x1, z1, y0, y1, tile, b0, wx, wz, b0, t0, t1, b1);
         };
         if (S >= 4) {
-          emitWall(hn, hh, hh - hn <= 1.5 ? sideTop[k] : band[k] ? A.tc_orange : sub[k]);
+          if (band[k] && hh - hn >= 4) {
+            emitWall(Math.max(hn, hh - 1.5), hh, sideTop[k]);
+            const step = Math.max(2, Math.floor((hh - hn) / 3));
+            for (let y = Math.floor(hh - 1.5); y > hn; y -= step) {
+              const y0 = Math.max(hn, y - step);
+              emitWall(y0, y, TC_BANDS[((Math.floor(y / 2) % 8) + 8) % 8]);
+            }
+          } else if (hh - hn >= 3 && sideTop[k] !== sub[k]) {
+            emitWall(Math.max(hn, hh - 1.5), hh, sideTop[k]);
+            emitWall(hn, Math.max(hn, hh - 1.5), sub[k]);
+          } else {
+            emitWall(hn, hh, hh - hn <= 1.5 ? sideTop[k] : band[k] ? A.tc_orange : sub[k]);
+          }
         } else if (band[k]) {
           emitWall(Math.max(hn, hh - 1), hh, sideTop[k]);
           for (let y = Math.floor(hh) - 1; y >= Math.floor(hn); y -= 1) {
