@@ -522,7 +522,8 @@ export function buildStructure(world, st) {
       break;
     }
     case 'magma_fissure': {
-      // Dramatic subterranean lava chasm with cascading magma spout, ore ribs & mossy ledges
+      // Subterranean lava chasm with cascading magma spout, deepslate & dripstone ledges
+      const dripT = A.dripstone ?? A.tc_brown, deepT = A.deepslate ?? A.basalt;
       const L = 7;
       for (let a = -L; a <= L; a++) {
         for (let b = -3; b <= 3; b++) {
@@ -534,16 +535,15 @@ export function buildStructure(world, st) {
             const ledge = 1 + Math.floor(h(a, b, 31) * 4);
             for (let y = -1; y <= ledge; y++) {
               const v = h(a, y, b);
-              const t = v < 0.06 ? A.coral_yellow : v < 0.11 ? A.coral_blue : v < 0.16 ? A.glowstone : v < 0.35 ? A.mossycobble : v < 0.65 ? A.basalt : A.stone;
+              const t = v < 0.10 ? A.glowstone : v < 0.45 ? dripT : v < 0.82 ? deepT : A.stone;
               put(px, y, pz, t);
             }
           }
         }
       }
-      // Tall volcanic lava spout pillar pouring into the fissure
       const [sx, sz] = rot(0, -3);
       for (let y = 0; y <= 14; y++) {
-        put(sx, y, sz, y % 4 === 0 ? A.glowstone : A.basalt);
+        put(sx, y, sz, y % 5 === 0 ? A.glowstone : deepT);
         const [fx, fz] = rot(0, -2);
         if (y <= 12) put(fx, y, fz, A.lava);
       }
