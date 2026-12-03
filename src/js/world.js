@@ -497,19 +497,19 @@ export class World {
     this.under = !!biome.underwater;   // the whole circuit lies on the sea floor
     this.isCave = !!biome.cave || this.st === 'deepdark';
     const minH = this.under ? -999 : Math.max(this.water, this.lava) + (biome.lava ? 7 : 2.5);
-    this.track.setHeights((x, z) => this.terrainRaw(x, z, 0), minH, { taiga: 0.115, arctic: 0.06, plains: 0.03, shore: 0.1, darkforest: 0.03, cherry: 0.09, peaks: 0.05, ocean: 0.06, badlands: 0.1, meadow: 0.115 }[this.st] ?? 0.1);
+    this.track.setHeights((x, z) => this.terrainRaw(x, z, 0), minH, { taiga: 0.115, arctic: 0.06, plains: 0.03, shore: 0.1, darkforest: 0.03, cherry: 0.09, peaks: 0.05, ocean: 0.06, badlands: 0.1, meadow: 0.115, deepdark: 0.045 }[this.st] ?? 0.1);
     if (biome.bridge) this._bridgeSetup(minH);
     this.group = new THREE.Group();
     this.tiles = new Map();
     this.col = { h: 0, top: 0, smooth: 0, d: 0, s: 0, kind: 0, sideTop: 0, sub: 0, deep: 0, fluid: 0, raw: 0, band: 0 };
     this.pathTiles = biome.path.map((n) => A[n]);
-    this.treeGrid = { desert: 8, jungle: 4, taiga: 5, nether: 7, arctic: 6, shore: 7, plains: 7, darkforest: 5, cherry: 6, peaks: 6, ocean: 5, badlands: 9, meadow: 8 }[this.st];
+    this.treeGrid = { desert: 7, jungle: 4, taiga: 5, nether: 6, arctic: 6, shore: 6, plains: 7, darkforest: 4, cherry: 5, peaks: 6, ocean: 5, badlands: 8, meadow: 7, deepdark: 7 }[this.st] ?? 7;
     const t = this.track;
     this.start = { x: t.X[0], z: t.Z[0], tx: t.TX[0], tz: t.TZ[0] };
-    this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone }[this.st];
+    this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone, deepdark: A.basalt }[this.st] ?? A.stone;
     this.treeCache = new Map();
     this.decorCache = new Map();
-    this.structGrid = { desert: 200, jungle: 185, taiga: 210, nether: 170, arctic: 180, shore: 95, plains: 220, darkforest: 185, cherry: 190, peaks: 200, ocean: 115, badlands: 185, meadow: 220 }[this.st];
+    this.structGrid = { desert: 170, jungle: 165, taiga: 180, nether: 150, arctic: 165, shore: 88, plains: 185, darkforest: 165, cherry: 160, peaks: 175, ocean: 105, badlands: 165, meadow: 185, deepdark: 145 }[this.st] ?? 180;
     this.structCache = new Map();
     this.inflight = new Set();
     this.voxTreeMaxS = 2;   // real voxel trees out to the 64 m tiles, so trees never visibly swap
@@ -518,6 +518,11 @@ export class World {
     this.structMaxS = 8;
     this.want = null;
     this.pool = null;
+    this._uploadQueue = [];
+    this.uploadBudgetMs = 2.5;
+    this.maxUploadsPerFrame = 4;
+    this._preloadCb = null;
+    if (mats && mats.solid) sharedUniforms.uDeepDark.value = this.st === 'deepdark' ? 1 : 0;
     // preallocated scratch buffers reused across buildTileData calls (zero per-tile GC)
     const W = TILE_N + 2, CW = TILE_N + 1;
     this._tileBufs = {
@@ -527,9 +532,18 @@ export class World {
       ch: new Float32Array(CW * CW), fmask: new Uint8Array(TILE_N * TILE_N),
     };
     this._voxMap = new Map();
+    const cool = this.st !== 'nether';
+    this._geoSolid = new GeoBuilder(8192, cool);
+    this._geoPlant = new GeoBuilder(512, cool);
+    this._geoWater = new GeoBuilder(256, false);
+    this._geoLava = new GeoBuilder(256, false);
     this._roadMeshes = [];
     this._roadDisposables = [];
-    if (mats && mats.solid && typeof document !== 'undefined') this._buildRoadMeshes();
+    this.backdropMesh = null;
+    if (mats && mats.solid && typeof document !== 'undefined') {
+      this._buildRoadMeshes();
+      this._buildBackdropMesh();
+    }
   }
   // ---- Procedural F1 Road: pixel-crisp asphalt, rubbered-in racing line, white edge lines,
   //      3D alternating red/white (or biome-accented) corner kerbs, and chequered start/grid boxes.
@@ -543,6 +557,7 @@ export class World {
     // biome-harmonised tarmac base RGB
     let br = 46, bg = 48, bb = 54;
     if (st === 'nether') { br = 38; bg = 32; bb = 36; }
+    else if (st === 'deepdark') { br = 30; bg = 37; bb = 45; }
     else if (st === 'desert' || st === 'badlands') { br = 56; bg = 52; bb = 47; }
     else if (st === 'ocean' || st === 'shore') { br = 42; bg = 47; bb = 54; }
     else if (st === 'arctic') { br = 48; bg = 52; bb = 60; }
