@@ -6,20 +6,22 @@
 <title>F1 but it's Minecraft</title>
 <meta name="description" content="Drive real Formula 1 cars across iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
 <meta name="theme-color" content="#18181b">
-<link rel="icon" type="image/svg+xml" href="./favicon.svg?v=6883560b">
-<link rel="icon" type="image/png" sizes="64x64" href="./favicon.png">
-<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<link rel="canonical" href="https://f1butitsminecraft.vercel.app/">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg?v=84a3cd8c">
+<link rel="icon" type="image/png" sizes="64x64" href="./favicon.png?v=84a3cd8c">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=84a3cd8c">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://f1butitsminecraft.vercel.app/">
 <meta property="og:title" content="F1 but it's Minecraft">
 <meta property="og:description" content="Drive real Formula 1 cars across iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
-<meta property="og:image" content="./og-image.png?v=6883560b">
+<meta property="og:image" content="https://f1butitsminecraft.vercel.app/og-image.png?v=8d34fd75">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="F1 car racing on a Minecraft voxel Grand Prix circuit">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="F1 but it's Minecraft">
 <meta name="twitter:description" content="Drive real Formula 1 cars across iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
-<meta name="twitter:image" content="./og-image.png?v=6883560b">
+<meta name="twitter:image" content="https://f1butitsminecraft.vercel.app/og-image.png?v=8d34fd75">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=swap" rel="stylesheet">
@@ -152,7 +154,7 @@ img,canvas.px{image-rendering:pixelated}
   border-bottom:2px solid #000;background:rgba(0,0,0,.32);
 }
 .hdrTitleGroup{display:flex;align-items:center;gap:10px}
-.hdrBar{display:none}
+.hdrBar{display:block;width:5px;height:24px;background:repeating-linear-gradient(180deg,var(--f1-red) 0 6px,#f4f4f4 6px 12px);border:1px solid #000;flex:none}
 .hdrTitle{font-size:25px;color:#fff;text-shadow:2px 2px 0 #262626}
 .hdrCount{
   font-size:15px;padding:2px 8px;background:rgba(0,0,0,.55);border:2px solid #000;color:var(--mc-gray);
@@ -167,7 +169,7 @@ img,canvas.px{image-rendering:pixelated}
 }
 .ftrActions{display:flex;gap:10px;align-items:center;margin-left:auto}
 
-/* ---------- Minecraft "Select World" Tracks Screen ---------- */
+/* ---------- Minecraft "Select World" + F1 Advancement Tracks Screen ---------- */
 #trackFilters{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .fchip{
   height:32px;padding:0 10px;cursor:pointer;font-size:15px;color:#e0e0e0;text-shadow:2px 2px 0 #262626;
@@ -181,79 +183,134 @@ img,canvas.px{image-rendering:pixelated}
 #trackSelInfo strong{font-weight:400;color:var(--mc-yellow)}
 #trackSelInfo .pxt{color:var(--mc-gray);font-size:15px}
 
+#trackLayout{
+  width:min(1220px,100%);display:grid;
+  grid-template-columns:minmax(0,1.25fr) minmax(320px,410px);
+  gap:14px;align-items:start;padding-bottom:8px;
+}
 #trackList{
-  width:min(1160px,100%);display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(236px,1fr));
-  gap:10px;align-content:start;padding-bottom:8px;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(252px,1fr));
+  gap:8px;align-content:start;
 }
 .tcard{
-  position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;height:auto;
-  padding:0;overflow:hidden;text-align:left;color:#fff;cursor:pointer;
-  background:#19191e;border:2px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.14),inset -2px -2px 0 rgba(0,0,0,.7);
+  position:relative;display:flex;align-items:center;gap:8px;padding:7px 8px 7px 11px;
+  text-align:left;color:#fff;cursor:pointer;overflow:hidden;
+  background:#19191f;border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.14),inset -2px -2px 0 rgba(0,0,0,.72);
 }
-.tcard:hover,.tcard:focus-visible{background:#23232c;border-color:#b8b8c8;outline:none}
+.tcard::before{
+  content:'';position:absolute;left:0;top:0;bottom:0;width:4px;
+  background:var(--card-accent,#80ff20);
+}
+.tcard:hover,.tcard:focus-visible{background:#24242e;border-color:#c6c6d6;outline:none}
 .tcard.sel{
-  border-color:#fff;background:#262632;
-  box-shadow:0 0 0 2px #000,inset 2px 2px 0 rgba(255,255,85,.32),inset -2px -2px 0 rgba(0,0,0,.7);
+  background:#272736;border-color:var(--mc-yellow);
+  box-shadow:0 0 0 2px #000,inset 2px 2px 0 rgba(255,255,85,.28),inset -2px -2px 0 rgba(0,0,0,.75);
 }
-.tcard.featured{
-  grid-column:span 2;
-  background:#132026;border-color:#2c8a96;
-}
-.tcard.featured.sel{border-color:var(--mc-yellow)}
+.tcard.featured{background:#122026;border-color:#2c96a4}
+.tcard.featured.sel{background:#162a32;border-color:var(--mc-yellow)}
 
-.tcard-visual{
-  position:relative;flex:none;flex-shrink:0;height:132px;min-height:132px;width:100%;
-  display:flex;align-items:center;justify-content:center;
-  background:#0e0e12;border-bottom:2px solid #000;overflow:hidden;
-}
-.tcard.featured .tcard-visual{height:148px;min-height:148px;background:#0a1418}
-.tcard-map{width:100%;height:100%;display:block;object-fit:contain;image-rendering:pixelated}
 .tcard-thumb{
-  position:absolute;left:8px;bottom:8px;width:48px;height:48px;
-  border:2px solid #000;background:#111;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.2);
+  position:relative;width:48px;height:48px;flex:none;
+  border:2px solid #000;background:#101014;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.22),inset -2px -2px 0 rgba(0,0,0,.6);
 }
 .tcard-thumb canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
-.tcard.featured .tcard-thumb{width:56px;height:56px}
-
-.tcard-badge{
-  position:absolute;top:6px;left:6px;font-size:13px;padding:2px 6px;
-  background:rgba(0,0,0,.82);border:2px solid #000;color:#d8d8d8;text-shadow:1px 1px 0 #000;
+.tcard-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tcard-top{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.tcard-name{font-size:18px;color:#fff;text-shadow:2px 2px 0 #000;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcard-tag{
+  font-size:11px;padding:1px 4px;border:1px solid #000;flex:none;line-height:1.1;
+  background:#12383e;color:var(--mc-yellow);text-shadow:1px 1px 0 #000;
 }
-.tcard-badge.new{background:#12383e;color:var(--mc-yellow);border-color:#000}
-.tcard-selected-tag{
-  position:absolute;top:6px;right:6px;font-size:13px;padding:2px 6px;
-  background:#9e2a25;color:#ffffa0;border:2px solid #000;text-shadow:1px 1px 0 #000;
-}
-.tcard-info{padding:8px 10px 9px;display:flex;flex-direction:column;gap:4px;flex:1 0 auto}
-.tcard-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.tcard-name{font-size:20px;color:#fff;text-shadow:2px 2px 0 #000;line-height:1.1}
-.tcard-km{font-size:15px;color:var(--mc-gray);flex:none}
-.tcard-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:14px;color:var(--mc-gray)}
-.tcard-biome{display:inline-flex;align-items:center;gap:5px;color:#dcdcdc}
-.tcard-biome i{width:8px;height:8px;border:1px solid #000;display:inline-block;background:var(--card-accent,#80ff20)}
-.tcard-best{color:var(--mc-yellow);font-size:14px;text-shadow:1px 1px 0 #000}
-.tcard-best.empty{color:#7a7a7a;text-shadow:none}
+.tcard-tag.selTag{background:#9e2a25;color:#fff}
+.tcard-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;color:var(--mc-gray)}
+.tcard-biome{display:inline-flex;align-items:center;gap:5px;color:#dcdcdc;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tcard-biome i{width:8px;height:8px;flex:none;border:1px solid #000;display:inline-block;background:var(--card-accent,#80ff20)}
+.tcard-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;color:var(--mc-gray);font-variant-numeric:tabular-nums}
+.tcard-best{color:var(--f1-purple);text-shadow:1px 1px 0 #000}
+.tcard-best.empty{color:#787878;text-shadow:none}
 
-/* ---------- Classic Minecraft Inventory Garage (#c6c6c6 GUI + #100010 Purple Tooltip) ---------- */
+/* Sticky Right Showcase Panel */
+#trackShowcase{
+  position:sticky;top:0;display:flex;flex-direction:column;gap:10px;
+  background:#16161c;border:3px solid #000;padding:12px;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),inset -2px -2px 0 rgba(0,0,0,.78);
+}
+#trackShowcase::before{
+  content:'';position:absolute;left:0;right:0;top:0;height:5px;
+  background:repeating-linear-gradient(90deg,var(--f1-red) 0 14px,#f4f4f4 14px 28px);
+  border-bottom:2px solid #000;
+}
+.scHdr{display:flex;align-items:center;gap:10px;padding-top:4px}
+.scIcon{
+  width:52px;height:52px;flex:none;border:2px solid #000;background:#0e0e12;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.22);
+}
+.scIcon canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+.scTitleBox{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.scName{font-size:26px;line-height:1;color:#fff;text-shadow:2px 2px 0 #000}
+.scBadgeRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.scBadge{
+  font-size:13px;padding:2px 7px;border:2px solid #000;background:rgba(0,0,0,.7);
+  color:var(--sc-accent,#80ff20);text-shadow:1px 1px 0 #000;
+}
+.scMapWrap{
+  position:relative;height:208px;width:100%;background:#0a0c11;border:2px solid #000;overflow:hidden;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.85),inset -2px -2px 0 rgba(255,255,255,.08);
+}
+#trackMapCv{width:100%;height:100%;display:block;image-rendering:pixelated}
+.scLegend{
+  position:absolute;left:7px;bottom:6px;display:flex;gap:8px;align-items:center;
+  padding:2px 6px;background:rgba(10,12,17,.84);border:1px solid #000;font-size:12px;color:#d6d6d6;
+}
+.scLegend span{display:inline-flex;align-items:center;gap:4px}
+.scLegend i{width:8px;height:4px;display:inline-block;border:1px solid #000}
+.scStats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.scStat{
+  background:#1f1f27;border:2px solid #000;padding:6px 8px;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.1),inset -2px -2px 0 rgba(0,0,0,.6);
+}
+.scStat span{display:block;font-size:12px;color:var(--mc-gray)}
+.scStat b{display:block;font-size:18px;font-weight:400;color:#fff;text-shadow:2px 2px 0 #000;margin-top:1px}
+.scPb{
+  background:rgba(16,0,16,.94);border:2px solid #2c0863;outline:2px solid #000;
+  padding:8px 10px;display:flex;flex-direction:column;gap:6px;font-variant-numeric:tabular-nums;
+}
+.scPbTop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.scPbLbl{font-size:13px;color:var(--mc-gray)}
+.scPbTime{font-size:21px;color:var(--f1-purple);text-shadow:2px 2px 0 #000}
+.scPbTime.empty{font-size:16px;color:#7a7a7a;text-shadow:none}
+.scGhostTag{
+  font-size:12px;padding:1px 6px;background:#0c2d34;border:1px solid var(--f1-cyan);color:var(--f1-cyan);
+}
+.scSecs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.scSec{
+  background:rgba(255,255,255,.05);border:1px solid #3c1878;padding:4px 6px;
+  display:flex;justify-content:space-between;align-items:baseline;font-size:14px;
+}
+.scSec span{color:var(--mc-gray);font-size:12px}
+.scSec b{font-weight:400;color:#e6e6e6}
+.scActions{display:flex;gap:8px}
+.scActions .mcb{flex:1}
+
+/* ---------- Classic Minecraft Inventory Paddock Garage (#c6c6c6 GUI + #100010 Purple Tooltip) ---------- */
 #garage{
-  justify-content:flex-end;align-items:center;padding:12px 16px 18px;pointer-events:none;
+  justify-content:flex-end;align-items:center;padding:10px 14px 14px;pointer-events:none;
 }
 #garageDock{
   pointer-events:auto;position:relative;
-  width:min(760px,calc(var(--aw,100vw) - 24px));
+  width:min(860px,calc(var(--aw,100vw) - 24px));
   background:var(--panel);border:3px solid #000;color:#2e2e2e;
-  box-shadow:inset 3px 3px 0 #fff,inset -3px -3px 0 #555;
-  padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px;
+  box-shadow:inset 3px 3px 0 #fff,inset -3px -3px 0 #555,0 6px 0 rgba(0,0,0,.45);
+  padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;
 }
-.garageHdr{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.garageTop{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:2px solid #8b8b8b;padding-bottom:6px}
 .tabs{
   position:absolute;left:-3px;top:-34px;display:flex;gap:3px;
 }
 .tab{
-  height:34px;padding:0 14px;cursor:pointer;font-size:17px;color:#404040;
+  height:34px;padding:0 14px;cursor:pointer;font-size:17px;color:#3d3d3d;
   background:#8b8b8b;border:3px solid #000;border-bottom:0;
   box-shadow:inset 2px 2px 0 #b8b8b8,inset -2px 0 0 #555;
 }
@@ -262,44 +319,65 @@ img,canvas.px{image-rendering:pixelated}
   background:var(--panel);color:#111;height:37px;margin-top:-3px;
   box-shadow:inset 3px 3px 0 #fff,inset -2px 0 0 #555;
 }
-#chassisName{font-size:18px;font-weight:400;color:#3a3a3a}
+#chassisName{font-size:17px;font-weight:400;color:#2b2b2b}
+.garageKerb{
+  width:72px;height:6px;flex:none;border:1px solid #000;
+  background:repeating-linear-gradient(90deg,var(--f1-red) 0 10px,#f4f4f4 10px 20px);
+}
 
-.garageBody{display:grid;grid-template-columns:1.15fr 1fr;gap:12px;align-items:stretch}
-.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:4px;align-content:start}
+.garageBody{display:grid;grid-template-columns:1.22fr 1fr;gap:10px;align-items:stretch}
+.garageLeft{display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+.slots{display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,1fr));gap:5px;align-content:start}
 .slot{
-  position:relative;min-height:74px;background:var(--slot);border:2px solid #373737;cursor:pointer;
-  padding:6px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;color:#fff;
+  position:relative;height:82px;background:var(--slot);border:2px solid #000;cursor:pointer;
+  padding:3px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;color:#fff;
   box-shadow:inset 2px 2px 0 #373737,inset -2px -2px 0 #fff;
 }
-.slot:hover{filter:brightness(1.12);border-color:#fff}
+.slot:hover{background:#9f9f9f;border-color:#fff}
 .slot.sel{
-  outline:3px solid var(--mc-yellow);outline-offset:-3px;
+  background:#a6a694;outline:3px solid var(--mc-yellow);outline-offset:-3px;
+}
+.slot.sel::after{
+  content:'';position:absolute;left:3px;right:3px;bottom:3px;height:3px;background:var(--f1-red);
+}
+.slotSw{
+  position:relative;flex:1;width:100%;border:2px solid #000;overflow:hidden;
+  display:flex;align-items:flex-start;justify-content:flex-end;padding:2px 3px;
 }
 .slot .snum{
-  position:relative;z-index:1;align-self:flex-end;font-size:20px;line-height:1;
-  text-shadow:2px 2px 0 #000;
+  font-size:15px;line-height:1;color:#fff;background:rgba(0,0,0,.78);
+  padding:1px 4px;border:1px solid #000;text-shadow:1px 1px 0 #000;
 }
-.slot .sname{
-  position:relative;z-index:1;font-size:15px;text-shadow:2px 2px 0 #000;
-  background:rgba(0,0,0,.55);padding:1px 4px;align-self:flex-start;
+.slotLbl{
+  display:flex;align-items:center;justify-content:space-between;gap:2px;
+  padding:2px 3px 1px;background:rgba(16,16,20,.88);margin-top:2px;
 }
+.slot .sname{font-size:14px;color:#fff;text-shadow:1px 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .scode{font-size:11px;color:var(--mc-gray);flex:none}
+.garageFoot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#garageEngine{font-size:14px;color:#3d3d3d}
 
 .garageSpecs{display:flex;flex-direction:column;justify-content:space-between;gap:8px}
 /* Iconic Minecraft dark purple-bordered Item Tooltip! */
 .tooltip{
-  background:rgba(16,0,16,.94);border:2px solid #2c0863;outline:2px solid #100010;
-  padding:9px 11px;display:flex;flex-direction:column;gap:6px;color:#fff;
+  flex:1;background:rgba(16,0,16,.95);border:2px solid #2c0863;outline:2px solid #100010;
+  padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;color:#fff;
 }
-.tooltip .tnRow{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.tooltip .tnRow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(180,120,255,.22);padding-bottom:4px}
 .tooltip .tn{font-size:20px;color:#fff;text-shadow:2px 2px 0 #000}
-.tooltip .tb{font-size:15px;color:var(--mc-yellow)}
-.tooltip .tg{font-size:14px;color:var(--mc-gray)}
-.statGrid{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px}
+.tooltip .tb{font-size:14px;color:var(--mc-yellow)}
+.tooltip .tg{font-size:13px;color:var(--mc-gray)}
+.statGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
 .stat{display:flex;flex-direction:column;gap:2px}
-.statLbl{display:flex;justify-content:space-between;font-size:13px;color:var(--mc-gray)}
+.statLbl{display:flex;justify-content:space-between;font-size:13px;color:var(--mc-gray);font-variant-numeric:tabular-nums}
 .statLbl b{color:#fff;font-weight:400}
-.stat .bar{height:8px;background:#1a2216;border:2px solid #000}
-.stat .bar i{display:block;height:100%;background:linear-gradient(#80ff20,#3ea80e)}
+.stat .bar{
+  position:relative;height:9px;background:#161e14;border:2px solid #000;overflow:hidden;
+}
+.stat .bar i{
+  display:block;height:100%;
+  background:repeating-linear-gradient(90deg,#80ff20 0 8px,#3ea80e 8px 10px,#161e14 10px 11px);
+}
 .garageBtns{display:flex;gap:8px;justify-content:flex-end}
 .garageBtns .mcb{height:38px;font-size:18px}
 
@@ -393,13 +471,41 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
 #tower .row span{color:var(--mc-gray)}
 #tower .row b{font-weight:400}
 #cur{font-size:28px;line-height:1.05;color:#fff}
-#delta{min-height:18px;font-size:18px}
+#delta{min-height:18px;font-size:17px;font-variant-numeric:tabular-nums}
+#sectors{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:4px 0 2px}
+.secBox{
+  background:rgba(16,16,22,.88);border:2px solid #000;border-top:3px solid #484856;
+  padding:2px 3px;text-align:center;font-variant-numeric:tabular-nums;
+}
+.secBox span{display:block;font-size:11px;line-height:1;color:var(--mc-gray)}
+.secBox b{display:block;font-size:13px;line-height:1.15;font-weight:400;color:#d6d6d6}
+.secBox.active{border-top-color:#fff;background:rgba(36,38,52,.92)}
+.secBox.purple{border-top-color:var(--f1-purple);background:rgba(92,24,132,.8)}
+.secBox.purple b,.secBox.purple span{color:#f5d8ff}
+.secBox.green{border-top-color:var(--mc-green);background:rgba(22,86,24,.8)}
+.secBox.green b,.secBox.green span{color:#d8ffbe}
+.secBox.yellow{border-top-color:var(--mc-yellow);background:rgba(116,94,14,.82)}
+.secBox.yellow b,.secBox.yellow span{color:#fff7b8}
 #last{color:#e8e8e8}
 #best{color:var(--f1-purple)}
 #vmax{color:var(--f1-cyan)}
 #tower .sep{height:2px;background:rgba(255,255,255,.14);margin:3px 0}
 #teamRow{display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.35);border-top:2px solid #000;padding:3px 7px;font-size:15px;color:#e4e4e4}
 #teamRow i{width:12px;height:12px;border:2px solid #000;display:block;flex:none}
+#ghostHudTag{margin-left:auto;font-size:12px;color:var(--f1-cyan);padding:0 4px;border:1px solid #000;background:#0a2a32}
+
+/* Sector Split Popup Banner */
+#sectorPop{
+  position:absolute;left:50%;top:56px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:10px;padding:5px 12px 5px 0;
+  background:rgba(16,16,22,.92);border:2px solid #000;color:#fff;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.14),inset -2px -2px 0 rgba(0,0,0,.7),3px 3px 0 rgba(0,0,0,.45);
+  font-variant-numeric:tabular-nums;text-shadow:2px 2px 0 #000;
+}
+#spBar{width:7px;align-self:stretch;background:var(--f1-purple);border-right:2px solid #000}
+#spTag{font-size:17px;color:var(--mc-yellow)}
+#spTime{font-size:21px;font-weight:400;color:#fff}
+#spDelta{font-size:16px;color:var(--mc-green)}
 
 /* Top-Right: Authentic Minecraft Filled Map Item */
 #mapItem{
@@ -539,10 +645,14 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
 #pause .mcb{width:100%}
 
 /* ---------- Responsive ---------- */
+@media (max-width:860px){
+  #trackLayout{grid-template-columns:1fr}
+  #trackShowcase{position:static;order:-1}
+  .scMapWrap{height:164px}
+}
 @media (max-width:760px){
   #logo{width:min(400px,calc(var(--aw,100vw) * 0.84))}
-  .tcard.featured{grid-column:span 1}
-  #trackList{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+  #trackList{grid-template-columns:1fr;gap:7px}
   .garageBody{grid-template-columns:1fr}
   #mapItem{width:118px;height:118px;padding:5px}
   #fpsBox{top:138px;font-size:14px}
@@ -627,17 +737,22 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
   <div id="carShimmer" class="hidden">Loading car...</div>
 </div>
 
-<!-- TRACKS: Classic Minecraft Select World -->
+<!-- TRACKS: Minecraft World-Select + F1 Advancement Showcase -->
 <div id="tracks" class="screen mcScreen dirt hidden">
   <div class="hdr">
     <div class="hdrTitleGroup">
       <span class="hdrBar"></span>
       <span class="hdrTitle">Select Track</span>
-      <span class="hdrCount" id="trackCount">14 Tracks</span>
+      <span class="hdrCount" id="trackCount">14 CIRCUITS</span>
     </div>
     <div id="trackFilters"></div>
   </div>
-  <div class="body"><div id="trackList"></div></div>
+  <div class="body">
+    <div id="trackLayout">
+      <div id="trackList"></div>
+      <div id="trackShowcase"></div>
+    </div>
+  </div>
   <div class="ftr">
     <div id="trackSelInfo"></div>
     <div class="ftrActions">
@@ -647,21 +762,27 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
   </div>
 </div>
 
-<!-- GARAGE: Classic Minecraft Inventory Panel -->
+<!-- GARAGE: Minecraft Inventory Paddock Panel -->
 <div id="garage" class="screen hidden">
   <div id="garageDock">
     <div class="tabs" id="eraTabs"></div>
-    <div class="garageHdr">
+    <div class="garageTop">
       <h3 id="chassisName">Garage</h3>
+      <span class="garageKerb"></span>
     </div>
     <div class="garageBody">
-      <div class="slots" id="teamSlots"></div>
+      <div class="garageLeft">
+        <div class="slots" id="teamSlots"></div>
+        <div class="garageFoot">
+          <span id="garageEngine"></span>
+          <div class="garageBtns">
+            <button class="mcb primary" id="gRace" style="min-width:136px">Race<span class="kerb"></span></button>
+            <button class="mcb" id="gBack" style="min-width:104px">Done</button>
+          </div>
+        </div>
+      </div>
       <div class="garageSpecs">
         <div class="tooltip" id="tip"></div>
-        <div class="garageBtns">
-          <button class="mcb primary" id="gRace" style="min-width:140px">Race<span class="kerb"></span></button>
-          <button class="mcb" id="gBack" style="min-width:110px">Done</button>
-        </div>
       </div>
     </div>
   </div>
@@ -732,14 +853,20 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
       <div class="sbT"><span id="posBadge">P1</span><span class="lapTag">LAP <b id="lapN">–</b></span><span id="trkName"></span></div>
       <div class="sbB">
         <div class="row"><b id="cur">0:00.000</b><b id="delta">&nbsp;</b></div>
+        <div id="sectors">
+          <div class="secBox" id="sec0"><span>S1</span><b>–.––</b></div>
+          <div class="secBox" id="sec1"><span>S2</span><b>–.––</b></div>
+          <div class="secBox" id="sec2"><span>S3</span><b>–.––</b></div>
+        </div>
         <div class="sep"></div>
         <div class="row"><span>LAST</span><b id="last">–:––.–––</b></div>
         <div class="row"><span>BEST</span><b id="best">–:––.–––</b></div>
         <div class="row"><span>VMAX</span><b id="vmax">0</b></div>
       </div>
-      <div id="teamRow"><i id="teamSw"></i><span id="teamLbl"></span></div>
+      <div id="teamRow"><i id="teamSw"></i><span id="teamLbl"></span><span id="ghostHudTag" class="hidden">GHOST</span></div>
     </div>
   </div>
+  <div id="sectorPop" class="hidden"><span id="spBar"></span><span id="spTag">S1</span><b id="spTime">0.000</b><span id="spDelta"></span></div>
   <div id="mapItem"><canvas id="map" width="256" height="256"></canvas></div>
   <div id="hotbarWrap">
     <div id="hotbar">
@@ -777,6 +904,7 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
     <h2 class="mct">Game Menu</h2>
     <button class="mcb primary" id="pResume">Back to Game<span class="kerb"></span></button>
     <button class="mcb" id="pRestart">Restart Grid</button>
+    <button class="mcb" id="pGhost">Ghost Car: On</button>
     <button class="mcb" id="pOptions">Options...</button>
     <button class="mcb" id="pMenu">Save and Quit to Title</button>
   </div>
@@ -788,6 +916,6 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
 </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
-<script type="module" src="./main.js?v=6883560b"></script>
+<script type="module" src="./main.js?v=fe353d75"></script>
 </body>
 </html>
