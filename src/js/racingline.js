@@ -213,11 +213,21 @@ export function sampleRacingLine(rl, prof, s, lateralOffset = 0, out = {}) {
 
 export function racingLineMesh(rl, ph, fogPatch) {
   const { X, Z, Y, N } = rl, W = 0.38;
-  const pos = new Float32Array(N * 2 * 3), col = new Float32Array(N * 2 * 3), idx = [];
+  const pos = new Float32Array(N * 2 * 3), col = new Float32Array(N * 2 * 3);
+  let nSeg = 0;
+  for (let i = 0; i < N; i++) if (i % 5 !== 4) nSeg++;
+  const idx = new Uint32Array(nSeg * 6);
   const cols = [new THREE.Color('#2ad12a'), new THREE.Color('#ffd21a'), new THREE.Color('#ee2a1c')];
+  let ip = 0;
   for (let i = 0; i < N; i++) {
-    const a = (i - 1 + N) % N, b = (i + 1) % N;
-    let tx = X[b] - X[a], tz = Z[b] - Z[a]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+    let tx, tz;
+    if (rl.TX && rl.TZ) {
+      tx = rl.TX[i]; tz = rl.TZ[i];
+    } else {
+      const a = (i - 1 + N) % N, b = (i + 1) % N;
+      tx = X[b] - X[a]; tz = Z[b] - Z[a];
+      const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+    }
     const y = Y[i] + 0.06;
     pos.set([X[i] - tz * W, y, Z[i] + tx * W, X[i] + tz * W, y, Z[i] - tx * W], i * 6);
     const c = cols[ph[i]];
