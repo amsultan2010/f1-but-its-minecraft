@@ -1835,12 +1835,12 @@ export class World {
     else if (k === 'darkforest') type = rr < 0.3 ? 'rock' : rr < 0.55 ? 'log' : 'shrub';
     else if (k === 'cherry') type = rr < 0.30 ? 'rock' : rr < 0.48 ? 'log' : rr < 0.76 ? 'shrub' : 'stone_lantern';
     else if (k === 'peaks') type = c.top === A.snow ? 'drift' : 'rock';
-    else if (k === 'ocean') type = 'rock';
+    else if (k === 'ocean') type = rr < 0.72 ? 'rock' : 'sea_lantern';
     else if (k === 'badlands') type = rr < 0.8 ? 'rock' : 'bones';
     else if (k === 'meadow') type = rr < 0.45 ? 'rock' : rr < 0.6 ? 'log' : 'shrub';
     else if (k === 'plains') type = rr < 0.3 ? 'rock' : rr < 0.8 ? 'shrub' : 'log';
-    else if (k === 'deepdark') type = this.isAncientSector(q.s) ? (rr < 0.55 ? 'sculk_sensor' : 'rock') : (rr < 0.55 ? 'rock' : 'lava_seep');
-    else type = rr < 0.6 ? 'rock' : 'magma';
+    else if (k === 'deepdark') type = this.isAncientSector(q.s) ? (rr < 0.62 ? 'sculk_sensor' : 'rock') : (rr < 0.48 ? 'rock' : 'lava_seep');
+    else type = rr < 0.52 ? 'rock' : 'magma';
     const len = 4 + Math.floor(r * 4), dir = hash2(cx, cz, seed + 5) < 0.5 ? 0 : 1, h0 = c.h;
     if (type === 'log') {
       // logs only lie on level ground
@@ -1905,9 +1905,19 @@ export class World {
       case 'bones': for (let i = 0; i < 3; i++) put(x + (t.dir ? i : 0), y, z + (t.dir ? 0 : i), A.silver_sand); break;
       case 'drift': for (let dx = -1; dx <= 1; dx++) for (let dz = -2; dz <= 2; dz++) if (Math.abs(dx) + Math.abs(dz) < 3) put(x + dx, y, z + dz, A.snow); break;
       case 'magma': put(x, y, z, A.glowstone); put(x + 1, y, z, A.basalt); put(x, y, z + 1, A.basalt_top); break;
+      case 'stone_lantern':
+        put(x, y, z, A.mossycobble); put(x, y + 1, z, A.cobble); put(x, y + 2, z, A.shroomlight); put(x, y + 3, z, A.stone_brick);
+        break;
+      case 'frost_lantern':
+        put(x, y, z, A.packed_ice); put(x, y + 1, z, A.blue_ice); put(x, y + 2, z, A.glowstone); put(x, y + 3, z, A.snow);
+        break;
+      case 'sea_lantern':
+        put(x, y, z, A.prismarine); put(x, y + 1, z, A.glowstone);
+        put(x + 1, y, z, A.coral_pink); put(x, y, z + 1, A.coral_yellow);
+        break;
       case 'sculk_sensor':
         put(x, y, z, A.dark_prismarine); put(x, y + 1, z, A.prismarine);
-        if (r < 0.5) put(x, y + 2, z, A.warped_wart);
+        if (r < 0.6) put(x, y + 2, z, A.warped_wart);
         put(x + 1, y, z, A.warped_nylium); put(x, y, z + 1, A.dark_prismarine);
         break;
       case 'lava_seep':
@@ -1917,14 +1927,14 @@ export class World {
   }
 
   // Jeddah Deep Dark + Cave: cathedral-scale vaulted cavern ceiling (20-27m clearance for chase cameras),
-  // alternating between Lush/Dripstone Caves (stalactites, glowing ore veins, glow lichen, lava falls)
-  // and Deep Dark Ancient City sectors (deepslate pillars, towering arches, glowing cyan sculk, soul-fire lanterns).
+  // alternating between Lush/Dripstone/Magma Caves (tapered stalactites, glowing diamond/gold/redstone/emerald
+  // ore clusters, mossy shelves, glow-berry vines, magma fissures & lavafalls) and Deep Dark Ancient City
+  // sectors (reinforced deepslate arches, towering pillars, pulsing cyan sculk, hanging soul-fire chandeliers).
   buildCaveVault(ox, oz, size, put) {
     const A = this.A, n = this.noise3, n2 = this.noise2, hw = this.hw;
-    const maxSpan = hw + 22;
-    const wallStart = hw + 11;
-    // Track-aligned soul-fire lanterns & Ancient City arches / pillars (computed once per tile from nearby track indices)
-    const t = this.track, N = t.N;
+    const maxSpan = hw + 24;
+    const wallStart = hw + 10;
+    const t = this.track;
     for (let z = oz - 1; z <= oz + size; z++) for (let x = ox - 1; x <= ox + size; x++) {
       const q = t.near(x + 0.5, z + 0.5, false);
       if (q.d > maxSpan + 4) continue;
