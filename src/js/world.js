@@ -1798,6 +1798,7 @@ export class World {
     else if (k === 'badlands') type = rr < 0.8 ? 'rock' : 'bones';
     else if (k === 'meadow') type = rr < 0.45 ? 'rock' : rr < 0.6 ? 'log' : 'shrub';
     else if (k === 'plains') type = rr < 0.3 ? 'rock' : rr < 0.8 ? 'shrub' : 'log';
+    else if (k === 'deepdark') type = this.isAncientSector(q.s) ? (rr < 0.55 ? 'sculk_sensor' : 'rock') : (rr < 0.55 ? 'rock' : 'lava_seep');
     else type = rr < 0.6 ? 'rock' : 'magma';
     const len = 4 + Math.floor(r * 4), dir = hash2(cx, cz, seed + 5) < 0.5 ? 0 : 1, h0 = c.h;
     if (type === 'log') {
@@ -1828,6 +1829,7 @@ export class World {
   buildDecor(t, put) {
     const A = this.A, { x, y, z, r } = t, k = this.st;
     const rockTiles = k === 'desert' ? [A.desert_stone, A.desert_stone, A.desert_sandstone] : k === 'nether' ? [A.netherrack, A.basalt, A.netherrack]
+      : k === 'deepdark' ? [A.basalt, A.obsidian, A.dark_prismarine]
       : k === 'ocean' ? [A.stone, A.gravel, A.mossycobble] : k === 'badlands' ? [A.tc_orange, A.tc_red, A.tc_yellow] : k === 'shore' || k === 'peaks' ? [A.stone, A.cobble, A.gravel]
       : k === 'arctic' ? [A.stone, A.cobble, A.stone] : k === 'jungle' ? [A.mossycobble, A.mossycobble, A.stone] : [A.stone, A.mossycobble, A.cobble];
     switch (t.type) {
@@ -1862,6 +1864,127 @@ export class World {
       case 'bones': for (let i = 0; i < 3; i++) put(x + (t.dir ? i : 0), y, z + (t.dir ? 0 : i), A.silver_sand); break;
       case 'drift': for (let dx = -1; dx <= 1; dx++) for (let dz = -2; dz <= 2; dz++) if (Math.abs(dx) + Math.abs(dz) < 3) put(x + dx, y, z + dz, A.snow); break;
       case 'magma': put(x, y, z, A.glowstone); put(x + 1, y, z, A.basalt); put(x, y, z + 1, A.basalt_top); break;
+      case 'sculk_sensor':
+        put(x, y, z, A.dark_prismarine); put(x, y + 1, z, A.prismarine);
+        if (r < 0.5) put(x, y + 2, z, A.warped_wart);
+        put(x + 1, y, z, A.warped_nylium); put(x, y, z + 1, A.dark_prismarine);
+        break;
+      case 'lava_seep':
+        put(x, y, z, A.lava); put(x + 1, y, z, A.basalt); put(x - 1, y, z, A.obsidian); put(x, y, z + 1, A.tc_brown);
+        break;
+    }
+  }
+
+  // Jeddah Deep Dark + Cave: cathedral-scale vaulted cavern ceiling (20-27m clearance for chase cameras),
+  // alternating between Lush/Dripstone Caves (stalactites, glowing ore veins, glow lichen, lava falls)
+  // and Deep Dark Ancient City sectors (deepslate pillars, towering arches, glowing cyan sculk, soul-fire lanterns).
+  buildCaveVault(ox, oz, size, put) {
+    const A = this.A, n = this.noise3, n2 = this.noise2, hw = this.hw;
+    const maxSpan = hw + 22;
+    const wallStart = hw + 11;
+    // Track-aligned soul-fire lanterns & Ancient City arches / pillars (computed once per tile from nearby track indices)
+    const t = this.track, N = t.N;
+    for (let z = oz - 1; z <= oz + size; z++) for (let x = ox - 1; x <= ox + size; x++) {
+      const q = t.near(x + 0.5, z + 0.5, false);
+      if (q.d > maxSpan + 4) continue;
+      const h = Math.round(q.h);
+      const ancient = this.isAncientSector(q.s);
+      const u = clamp(q.d / maxSpan, 0, 1);
+      // High cathedral arch: 25m at track centerline, smoothly curving down to ~15m at cavern walls (zero camera clipping!)
+      const archH = Math.round(25 - 10 * u * u + 2.6 * n.n2(x / 13, z / 13) + 1.2 * n2.n2(x / 5.5, z / 5.5));
+      const ceilY = h + Math.max(15, archH);
+      const rr = hash2(x, z, 83);
+
+      // 1. Vaulted cavern roof (2 blocks thick so no sky peeks through)
+      const sculkRoof = n2.n2(x / 19, z / 19);
+      let roofTile;
+      if (ancient) {
+        roofTile = sculkRoof > 0.34 ? (rr < 0.35 ? A.warped_wart : A.dark_prismarine)
+          : sculkRoof > 0.16 ? A.prismarine
+          : rr < 0.25 ? A.obsidian : A.basalt;
+      } else {
+        // Lush / Dripstone ceiling with glowing ore veins & glow lichen
+        roofTile = rr < 0.018 ? A.blue_ice
+          : rr < 0.036 ? A.coral_yellow
+          : rr < 0.052 ? A.coral_pink
+          : rr < 0.068 ? A.coral_blue
+          : rr < 0.095 ? A.glowstone
+          : sculkRoof > 0.32 ? A.moss
+          : rr < 0.3 ? A.cobble : A.stone;
+      }
+      put(x, ceilY, z, roofTile);
+      put(x, ceilY + 1, z, ancient ? A.obsidian : A.basalt);
+
+      // 2. Hanging ceiling features (strictly above h + 13 so chase/far-chase cameras NEVER clip!)
+      if (!ancient) {
+        // Pointed dripstone stalactites & lush cave vines hanging from the vault
+        if (rr < 0.042 && q.d > 3.5) {
+          const maxLen = Math.min(7, Math.max(2, ceilY - (h + 14)));
+          const len = 2 + Math.floor(hash2(x, z, 84) * maxLen);
+          for (let k = 1; k <= len; k++) {
+            put(x, ceilY - k, z, k === len ? A.desert_stone : A.tc_brown);
+          }
+        } else if (sculkRoof > 0.36 && rr > 0.88 && q.d > hw - 1) {
+          const vlen = 2 + Math.floor(hash2(x, z, 85) * 4);
+          for (let k = 1; k <= vlen; k++) put(x, ceilY - k, z, k === vlen ? A.shroomlight : A.vine, true);
+        }
+      } else {
+        // Ancient City: towering overhead deepslate arches every ~56 m
+        const sMod = ((q.s % 56) + 56) % 56;
+        if (sMod < 2.2) {
+          const archBottom = h + Math.max(16, Math.round(21 - 5.5 * u * u));
+          for (let y = archBottom; y < ceilY; y++) {
+            put(x, y, z, y === archBottom ? A.dark_prismarine : ((x + y + z) & 1) ? A.obsidian : A.stone_brick);
+          }
+          // Glowing blue soul lantern hanging at arch shoulders
+          if (Math.abs(q.d - (hw + 2.5)) < 0.7 && sMod < 1.1) {
+            put(x, archBottom - 1, z, A.basalt);
+            put(x, archBottom - 2, z, A.blue_ice);
+          }
+        }
+      }
+
+      // 3. Track-side glowing blue soul-fire lanterns (Ancient City) & cave torches (Dripstone)
+      if (q.d >= hw + 2.8 && q.d <= hw + 4.1) {
+        const sLantern = ((q.s % 26) + 26) % 26;
+        if (sLantern < 1.05) {
+          if (ancient) {
+            put(x, h, z, A.obsidian);
+            put(x, h + 1, z, A.basalt);
+            put(x, h + 2, z, A.basalt);
+            put(x, h + 3, z, A.blue_ice); // glowing soul-fire lantern!
+            put(x, h + 4, z, A.dark_prismarine);
+          } else {
+            put(x, h, z, A.cobble);
+            put(x, h + 1, z, A.tc_brown);
+            put(x, h + 2, z, A.shroomlight);
+            put(x, h + 3, z, A.moss);
+          }
+        }
+      }
+
+      // 4. Rugged cavern side walls & lava waterfalls outside the shoulders
+      if (q.d >= wallStart && q.d <= wallStart + 6) {
+        const isLavaFall = !ancient && ((Math.floor(q.s / 95) * 95 + 40) <= q.s && q.s <= (Math.floor(q.s / 95) * 95 + 42.2)) && q.d <= wallStart + 1.8;
+        if (isLavaFall) {
+          for (let y = h - 1; y <= ceilY - 1; y++) put(x, y, z, A.lava);
+        } else if (ancient && (((q.s % 28) + 28) % 28) < 2.2 && q.d <= wallStart + 2.5) {
+          // Massive Ancient City deepslate brick pillars supporting the cavern vault
+          for (let y = h - 1; y <= ceilY; y++) {
+            put(x, y, z, y % 5 === 0 ? A.dark_prismarine : (y % 2 === 0 ? A.stone_brick : A.obsidian));
+          }
+        } else if (rr < 0.35 && q.d >= wallStart + 2.5) {
+          // Rugged ore-veined cavern wall ribs
+          const ribTop = ceilY - 1;
+          for (let y = h; y <= ribTop; y++) {
+            const ov = hash2(x * 3 + y, z * 5 - y, 86);
+            const wt = ancient
+              ? (ov < 0.08 ? A.warped_wart : ov < 0.22 ? A.dark_prismarine : ov < 0.5 ? A.basalt : A.obsidian)
+              : (ov < 0.025 ? A.blue_ice : ov < 0.05 ? A.coral_yellow : ov < 0.075 ? A.coral_pink : ov < 0.10 ? A.coral_blue : ov < 0.3 ? A.cobble : A.stone);
+            put(x, y, z, wt);
+          }
+        }
+      }
     }
   }
 
@@ -1949,6 +2072,11 @@ export class World {
   // ahead: points along the track the car is about to drive ([[x,z], ...]); land near them gets
   // full detail early, so blocks and trees are built before the car gets there
   update(cx, cz, budgetMs, range, detail = 1, ahead = null) {
+    if (this.backdropMesh) {
+      this.backdropMesh.position.x = cx;
+      this.backdropMesh.position.z = cz;
+      this.backdropMesh.updateMatrix();
+    }
     const want = new Map();
     const path = [[cx, cz], ...(ahead || [])];
     this.want = want;
@@ -1968,7 +2096,7 @@ export class World {
         const ex = Math.max(0, Math.abs(ax + sx * tt - mx) - size / 2), ez = Math.max(0, Math.abs(az + sz * tt - mz) - size / 2);
         dp = Math.min(dp, Math.hypot(ex, ez));
       }
-      const dl = Math.min(dist, dp * 1.5);
+      const dl = Math.min(dist, dp * 1.35);
       const S = size / TILE_N;
       // only the land around the circuit gets fine detail; far-off country stays a coarse
       // backdrop (it still shows the mountains, and the minimap draws everything anyway)
@@ -1979,13 +2107,17 @@ export class World {
         visit(ox, oz, h); visit(ox + h, oz, h); visit(ox, oz + h, h); visit(ox + h, oz + h, h);
         return;
       }
-      want.set(ox + ',' + oz + ',' + S, { ox, oz, S, dist: Math.min(dist, dp) + S * 6 });
+      // Forward-looking priority: tiles directly ahead along the track get built first (zero corner pop-in)
+      const prio = Math.min(dist, dp * 0.65) + S * 5;
+      want.set(ox + ',' + oz + ',' + S, { ox, oz, S, dist: prio });
     };
     for (let i = r0x; i <= r1x; i++) for (let j = r0z; j <= r1z; j++) visit(i * ROOT, j * ROOT, ROOT);
+    // Drain finished worker tiles within per-frame upload budget (eliminates GPU upload lag spikes)
+    const upBudget = budgetMs >= 20 ? budgetMs * 0.6 : this.uploadBudgetMs;
+    const upMax = budgetMs >= 20 ? 18 : this.maxUploadsPerFrame;
+    this._drainUploads(upBudget, upMax);
     const todo = [];
     for (const [k, w] of want) if (!this.tiles.has(k)) todo.push([k, w]);
-    // Keep old tiles until the area is covered by new ones: only drop tiles not wanted
-    // once nothing is pending near them (simple approach: drop when todo is empty or far).
     todo.sort((a, b) => a[1].dist - b[1].dist);
     let pending;
     if (this.pool && this.pool.ok) {
