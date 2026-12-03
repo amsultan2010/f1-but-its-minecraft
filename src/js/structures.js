@@ -162,16 +162,15 @@ export function buildStructure(world, st) {
       break;
     }
     case 'monument': {
-      // ocean monument: a stepped prismarine temple with dark corner towers
       const H = 9;
       for (let l = 0; l <= H; l++) {
-        const sz = 15 - l;
+        const sz = 14 - l;
         for (let x = -sz; x <= sz; x++) for (let z = -sz; z <= sz; z++) {
           if (l > 0 && Math.max(Math.abs(x), Math.abs(z)) < sz - 1) continue;
           put(x, l, z, l % 3 === 2 ? A.dark_prismarine : A.prismarine);
         }
       }
-      for (const [a, b] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) box(a - 1, 0, b - 1, a + 1, 13, b + 1, (x, y) => (y > 11 ? A.glowstone : A.dark_prismarine));
+      for (const [a, b] of [[-13, -13], [13, -13], [-13, 13], [13, 13]]) box(a - 1, 0, b - 1, a + 1, 12, b + 1, (x, y) => (y > 10 ? A.glowstone : A.dark_prismarine));
       box(-3, H, -3, 3, H + 4, 3, (x, y, z) => (Math.abs(x) === 3 || Math.abs(z) === 3 ? A.prismarine : A.glowstone));
       break;
     }
