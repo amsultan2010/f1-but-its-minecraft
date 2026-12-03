@@ -228,13 +228,19 @@ export class Vehicle {
     // stability under braking: move bias forward while steering hard so the rear stays planted
     if (brk > 0) { const sh = Math.min(1, Math.abs(d0) / 0.1) * 0.25; bWheel[2] *= 1 - sh; bWheel[3] *= 1 - sh; }
     // rear tyres already working hard sideways get less brake (friction circle), so they keep grip
-    if (brk > 0 && this.assist.abs) for (const i of [2, 3]) { const k = clamp(1 - ((W[i].sy || 0) - 0.75) * 1.6, 0.25, 1); if (k < 1) { bWheel[i] *= k; this.absOn = true; } }
+    if (brk > 0 && this.assist.abs) for (let i = 2; i < 4; i++) {
+      const k = clamp(1 - ((W[i].sy || 0) - 0.75) * 1.6, 0.25, 1);
+      if (k < 1) { bWheel[i] *= k; this.absOn = true; }
+    }
 
-    // ---- differential: open split + clutch LSD locking torque
-    const lsdLock = 250 + 0.35 * Math.abs(Tdrive);
+    // ---- differential: asymmetric power/coast clutch LSD (freer turn-in on coast, stronger exit traction on power)
+    const lsdLock = Tdrive > 0 ? 280 + 0.40 * Tdrive : 150 + 0.22 * Math.abs(Tdrive);
     const lsd = clamp((W[2].w - W[3].w) * 400, -lsdLock, lsdLock);
-    const Tin = [0, 0, Tdrive / 2 - lsd, Tdrive / 2 + lsd];
-    const Iw = [1.1, 1.1, 1.1 + (locked ? 0.045 * gearR * gearR : 0), 1.1 + (locked ? 0.045 * gearR * gearR : 0)];
+    const Tin = this._Tin;
+    Tin[0] = 0; Tin[1] = 0; Tin[2] = Tdrive * 0.5 - lsd; Tin[3] = Tdrive * 0.5 + lsd;
+    const Iw = this._Iw;
+    const rearIw = 1.1 + (locked ? 0.045 * gearR * gearR : 0);
+    Iw[0] = 1.1; Iw[1] = 1.1; Iw[2] = rearIw; Iw[3] = rearIw;
 
     // ---- tyres
     const cd = Math.cos(d), sdn = Math.sin(d);
