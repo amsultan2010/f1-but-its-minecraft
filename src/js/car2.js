@@ -452,22 +452,23 @@ function polishMaterial(mat, isWheel) {
     }
     baseEnv = 0.22;
   } else if (isWheel) {
-    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.68);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.24);
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(Math.max(curRough, 0.62), 0.62, 0.84);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.32);
     if (mat.isMeshPhysicalMaterial) {
       mat.clearcoat = 0;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.22, 0.22);
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.26, 0.26);
     }
-    baseEnv = 0.09;
+    baseEnv = 0.12;
   } else {
     // Decals & interior trims
-    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.54);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.06);
+    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.48);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.08);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = 0;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.22, 0.22);
+      mat.clearcoat = 0.08;
+      mat.clearcoatRoughness = 0.36;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.26, 0.26);
     }
-    baseEnv = 0.10;
+    baseEnv = 0.14;
   }
 
   mat.userData._carPrepped = true;
