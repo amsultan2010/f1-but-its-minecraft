@@ -1916,6 +1916,22 @@ export class World {
         }
         break;
       }
+      case 'dripstone_col': {
+        // Colossal floor-to-ceiling hourglass dripstone column connecting cavern floor & roof!
+        const dripT = A.dripstone ?? A.tc_brown;
+        const deepT = A.deepslate ?? A.stone;
+        const h = 24 + Math.floor(r * 10);
+        for (let i = 0; i < h; i++) {
+          const f = Math.abs((i / h) - 0.5) * 2; // 1 at ends, 0 at waist
+          const w = f > 0.68 ? 2 : f > 0.22 ? 1 : 0;
+          for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) {
+            if (Math.abs(a) + Math.abs(b) > w + (f > 0.82 ? 1 : 0)) continue;
+            const hv = hash2(x + a * 3, z + b * 5 + i * 7, 96);
+            put(x + a, y + i, z + b, (i < 2 || i > h - 3) && hv < 0.45 ? deepT : hv < 0.84 ? dripT : A.tc_brown);
+          }
+        }
+        break;
+      }
       case 'sculk_pillar': {
         // Ancient City deepslate brick column with creeping sculk & glowing wrought-iron soul lantern
         const brickT = A.deepslate_bricks ?? A.stone_brick;
@@ -1977,6 +1993,7 @@ export class World {
       case 'crimson': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.wart, trunk: A.crimson_stem };
       case 'warped': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.warped_wart, trunk: A.warped_stem };
       case 'stalagmite': return { y0: 0, y1: 7 + r * r * 16, rad: 1.4, tile: A.dripstone ?? A.tc_brown, cone: true };
+      case 'dripstone_col': return { y0: 0, y1: 24 + r * 10, rad: 1.8, tile: A.dripstone ?? A.tc_brown };
       case 'sculk_pillar': return { y0: 0, y1: 9 + r * 10, rad: 1.0, tile: A.deepslate_bricks ?? A.obsidian };
       case 'glow_cluster': return { y0: 0, y1: 2.4, rad: 1.4, tile: A.warped_wart };
     }
