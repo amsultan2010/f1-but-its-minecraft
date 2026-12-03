@@ -2089,8 +2089,8 @@ export class World {
     else if (k === 'peaks') type = c.top === A.snow ? 'drift' : 'rock';
     else if (k === 'ocean') type = rr < 0.72 ? 'rock' : 'sea_lantern';
     else if (k === 'badlands') type = rr < 0.8 ? 'rock' : 'bones';
-    else if (k === 'meadow') type = rr < 0.45 ? 'rock' : rr < 0.6 ? 'log' : 'shrub';
-    else if (k === 'plains') type = rr < 0.3 ? 'rock' : rr < 0.8 ? 'shrub' : 'log';
+    else if (k === 'meadow') type = rr < 0.35 ? 'rock' : rr < 0.55 ? 'hay' : rr < 0.72 ? 'log' : 'shrub';
+    else if (k === 'plains') type = rr < 0.25 ? 'rock' : rr < 0.55 ? 'hay' : rr < 0.85 ? 'shrub' : 'log';
     else if (k === 'deepdark') {
       const z = this.caveZone(q.s);
       type = z === 'deepdark' ? (rr < 0.65 ? 'sculk_sensor' : 'rock')
