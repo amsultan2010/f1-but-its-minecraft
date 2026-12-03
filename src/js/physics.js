@@ -332,6 +332,18 @@ export class Vehicle {
     this.slipF = maxSF; this.slipR = maxSR; this.kappaF = kapF; this.kappaR = kapR;
     this.wf = (W[0].w + W[1].w) / 2; this.wr = (W[2].w + W[3].w) / 2;
 
+    // Speed-scaled aero yaw stability damping: damps only excess yaw overshoot (oversteer / tail wag)
+    // beyond the physically achievable steered arc, never injecting artificial turn-in torque.
+    if (this.u > 8 && !airborne) {
+      const effG = Math.min(this._gripF, this._gripR);
+      const maxYaw = effG * gripAcc / Math.max(this.u, 8);
+      const rhoIdeal = clamp(this.u * Math.tan(d) / this.L, -maxYaw, maxYaw);
+      if (this.rho * rhoIdeal < 0 || Math.abs(this.rho) > Math.abs(rhoIdeal)) {
+        const stabK = P.izz * (1.1 + 1.8 * venturiRamp) * effG;
+        Mz -= (this.rho - rhoIdeal) * stabK;
+      }
+    }
+
     const speedFactor = uAbs < 12 ? 0.35 + 0.25 * (uAbs / 12) : 0.6 + 0.003 * this.u * this.u;
     const offDrag = (surfF.drag + surfR.drag) * 0.5 * m * speedFactor;
     const resist = (drag + 0.011 * m * G + offDrag) * Math.sign(this.u) * Math.min(1, uAbs / 0.5);
