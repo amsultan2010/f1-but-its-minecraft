@@ -129,6 +129,13 @@ export function fogPatch(mat, extra) {
           float gndMask = ${hasWN ? 'clamp(-vWN.y * 0.5 + 0.5, 0.0, 1.0)' : '0.25'};
           reflectedLight.indirectDiffuse *= mix(vec3(1.0), uRtxSkyBounce, 0.35 + 0.45 * skyMask);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * uRtxGroundBounce * (0.35 + 0.65 * gndMask);
+          // Crisp micro-bump specular glints on glossy/ice/crystal/wet/polished surfaces
+          float gloss = clamp(1.0 - roughnessFactor, 0.0, 1.0);
+          float gloss2 = gloss * gloss;
+          vec3 Vdir = normalize(vViewPosition);
+          float fres = pow(1.0 - max(dot(normal, Vdir), 0.0), 4.0);
+          reflectedLight.directSpecular *= (1.0 + uRtxSpecBoost * (0.45 + 0.95 * gloss2));
+          reflectedLight.indirectSpecular += uRtxSkyBounce * (0.045 * fres * gloss2 * uRtxSpecBoost);
         }` : `#include <aomap_fragment>
         if (uRtxActive > 0.5) {
           reflectedLight.directDiffuse *= mix(vec3(1.0), uRtxSunWarm, 0.65);
