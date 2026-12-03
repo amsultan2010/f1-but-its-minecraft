@@ -2369,25 +2369,6 @@ function watchPerf(rawDt) {
   else if (perf.emaMs > 17.5) perf.tileBudget = Math.max(1, Math.min(2, Q.budget));
   else perf.tileBudget = Q.budget;
 }
-const UP = new THREE.Vector3(0, 1, 0);
-const shFwd = new THREE.Vector3(), shC = new THREE.Vector3(), shR = new THREE.Vector3(), shU = new THREE.Vector3();
-function fitShadow(focus) {
-  if (!sun.castShadow) return;
-  const R = settings.shadows >= 3 ? 58 : settings.shadows === 2 ? 48 : 40;
-  if (SCAM.right !== R) { SCAM.left = -R; SCAM.right = R; SCAM.top = R; SCAM.bottom = -R; SCAM.updateProjectionMatrix(); }
-  shC.copy(focus);
-  if (screen === 'race') { camera.getWorldDirection(shFwd); shFwd.y = 0; if (shFwd.lengthSq() > 1e-4) shFwd.normalize(); shC.addScaledVector(shFwd, R * 0.45); shC.y = focus.y; }
-  // snap light-space centre to whole shadow texels so edges never shimmer
-  const texel = (2 * R) / Math.max(1, sun.shadow.mapSize.x);
-  shR.crossVectors(sunDir, UP);
-  if (shR.lengthSq() < 0.01) shR.set(1, 0, 0); else shR.normalize();
-  shU.crossVectors(shR, sunDir).normalize();
-  const a = Math.round(shC.dot(shR) / texel) * texel, b = Math.round(shC.dot(shU) / texel) * texel, c = shC.dot(sunDir);
-  shC.copy(shR).multiplyScalar(a).addScaledVector(shU, b).addScaledVector(sunDir, c);
-  sun.position.copy(shC).addScaledVector(sunDir, 240);
-  sun.target.position.copy(shC);
-  sun.target.updateMatrixWorld();
-}
 let probeTick = 0;
 const hideForProbe = (h) => { if (car) car.root.visible = !h; smoke.pts.visible = !h; };
 const fpsState = { acc: 0, n: 0, el: null, lastStr: '' };
@@ -2410,8 +2391,13 @@ function frame(now) {
   requestAnimationFrame(frame);
   const rawDt = (now - last) / 1000;
   const dt = Math.min(0.05, rawDt); last = now;
-  watchPerf(Math.min(rawDt, 0.25));
-  tickFps(Math.min(rawDt, 0.25));
+  const clampedRaw = Math.min(rawDt, 0.25);
+  const qCfg = getQualityCfg();
+  watchPerf(clampedRaw);
+  if (settings.adaptiveFps && !window.__noPerf && screen !== 'loading' && !paused) {
+    rtx.stepAdaptiveFPS(clampedRaw, qCfg);
+  }
+  tickFps(clampedRaw);
   const t = now / 1000;
   sharedUniforms.uTime.value = t; skyU.time.value = t;
   if (mats) mats.water.uniforms.uTime.value = t;
@@ -2433,7 +2419,6 @@ function frame(now) {
   else if (settings.particles) weather.update(dt, camera.position.x, camera.position.y, camera.position.z);
   skyU.camPos.value.copy(camera.position);
   const focus = car.root.position;
-  fitShadow(focus);
   sky.position.copy(camera.position);
   const deepDark = isDeepDark(curBiome);
   if (sunShafts) sunShafts.update(camera, sunDir, sunCol, t, !curBiome?.night && !curBiome?.underwater && !deepDark);
@@ -2444,7 +2429,17 @@ function frame(now) {
   if (window.__camHook) window.__camHook(camera, car);
   // the loading screen covers the view: skip drawing so all the time goes into building terrain
   if (screen === 'loading') return;
-  post.render(sunDir, sunCol, curBiome?.night || deepDark);
+  rtx.update(dt, {
+    carPos: focus,
+    carVel: veh ? { x: veh.vx, z: veh.vz } : undefined,
+    sunDir,
+    biome: curBiome,
+    shadowFactor: deepDark ? 0.62 : (1 - carOccSmooth),
+    elapsed: t,
+    qualityCfg: qCfg,
+    mats,
+  });
+  rtx.render(scene, camera);
 }
 
 // ---------------------------------------------------------------- boot
@@ -2475,5 +2470,5 @@ function frame(now) {
   });
   showScreen('title');
   requestAnimationFrame(frame);
-  window.__pp = { makeThumbs, get startLine() { return startLine; }, racingPhases, PHYS, ERAS, ensureCar, placeCarAt, get rl() { return { g: rlGeom, p: rlProfile }; }, dbg, pool, skipLights() { if (lights) lights.t = lights.out; }, get carY() { return carY; }, simulate, get lap() { return lap; }, get veh() { return veh; }, get world() { return world; }, get car() { return car; }, keys, startRace, sel, settings, camera, renderer, scene, showScreen, switchWorld, get screen() { return screen; } };
+  window.__pp = { makeThumbs, get startLine() { return startLine; }, racingPhases, PHYS, ERAS, ensureCar, placeCarAt, get rl() { return { g: rlGeom, p: rlProfile }; }, dbg, pool, skipLights() { if (lights) lights.t = lights.out; }, get carY() { return carY; }, simulate, get lap() { return lap; }, get veh() { return veh; }, get world() { return world; }, get car() { return car; }, rtx, keys, startRace, sel, settings, camera, renderer, scene, showScreen, switchWorld, get screen() { return screen; } };
 })();
