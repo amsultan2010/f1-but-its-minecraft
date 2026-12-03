@@ -3164,8 +3164,8 @@ export class World {
     } else if (k === 'arctic' && top === A.snow) {
       if (r < 0.008) return A.p_dry_shrub;
     } else if (k === 'deepdark') {
-      if (top === A.moss && r < 0.24) return r < 0.14 ? A.p_fern : A.p_grass;
-      if ((top === A.dark_prismarine || top === A.warped_nylium) && r < 0.08) return A.p_mushroom;
+      if (top === A.moss && r < 0.34) return r < 0.16 ? A.p_fern : r < 0.28 ? A.p_grass : A.p_petals;
+      if ((top === A.sculk || top === A.dark_prismarine || top === A.warped_nylium) && r < 0.06) return A.p_mushroom;
     }
     return -1;
   }
