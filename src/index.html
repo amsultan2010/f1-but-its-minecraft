@@ -360,19 +360,24 @@ img,canvas.px{image-rendering:pixelated}
 .garageSpecs{display:flex;flex-direction:column;justify-content:space-between;gap:8px}
 /* Iconic Minecraft dark purple-bordered Item Tooltip! */
 .tooltip{
-  background:rgba(16,0,16,.94);border:2px solid #2c0863;outline:2px solid #100010;
-  padding:9px 11px;display:flex;flex-direction:column;gap:6px;color:#fff;
+  flex:1;background:rgba(16,0,16,.95);border:2px solid #2c0863;outline:2px solid #100010;
+  padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;color:#fff;
 }
-.tooltip .tnRow{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.tooltip .tnRow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(180,120,255,.22);padding-bottom:4px}
 .tooltip .tn{font-size:20px;color:#fff;text-shadow:2px 2px 0 #000}
-.tooltip .tb{font-size:15px;color:var(--mc-yellow)}
-.tooltip .tg{font-size:14px;color:var(--mc-gray)}
-.statGrid{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px}
+.tooltip .tb{font-size:14px;color:var(--mc-yellow)}
+.tooltip .tg{font-size:13px;color:var(--mc-gray)}
+.statGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
 .stat{display:flex;flex-direction:column;gap:2px}
-.statLbl{display:flex;justify-content:space-between;font-size:13px;color:var(--mc-gray)}
+.statLbl{display:flex;justify-content:space-between;font-size:13px;color:var(--mc-gray);font-variant-numeric:tabular-nums}
 .statLbl b{color:#fff;font-weight:400}
-.stat .bar{height:8px;background:#1a2216;border:2px solid #000}
-.stat .bar i{display:block;height:100%;background:linear-gradient(#80ff20,#3ea80e)}
+.stat .bar{
+  position:relative;height:9px;background:#161e14;border:2px solid #000;overflow:hidden;
+}
+.stat .bar i{
+  display:block;height:100%;
+  background:repeating-linear-gradient(90deg,#80ff20 0 8px,#3ea80e 8px 10px,#161e14 10px 11px);
+}
 .garageBtns{display:flex;gap:8px;justify-content:flex-end}
 .garageBtns .mcb{height:38px;font-size:18px}
 
