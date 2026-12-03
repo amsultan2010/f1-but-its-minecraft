@@ -1724,6 +1724,50 @@ const ghostSys = (() => {
   root.visible = false;
   const body = new THREE.Group();
   root.add(body);
+
+  const addBox = (w, h, d, x, y, z, parent = body, wire = false) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    const m = new THREE.Mesh(g, mat);
+    m.position.set(x, y, z);
+    m.renderOrder = 6;
+    parent.add(m);
+    if (wire) {
+      const e = new THREE.Mesh(g, edgeMat);
+      e.position.copy(m.position);
+      e.scale.setScalar(1.015);
+      e.renderOrder = 7;
+      parent.add(e);
+    }
+    return m;
+  };
+
+  // Crisp voxel-proportioned F1 ghost silhouette (+Z forward)
+  addBox(1.62, 0.10, 3.85, 0, 0.16, -0.05, body, true);   // Floor & plank
+  addBox(0.56, 0.34, 1.75, 0, 0.36, 1.45, body, true);    // Nose cone
+  addBox(1.92, 0.09, 0.52, 0, 0.20, 2.38, body, true);    // Front wing mainplane
+  addBox(0.08, 0.28, 0.56, -0.94, 0.28, 2.36);            // Front wing endplate L
+  addBox(0.08, 0.28, 0.56, 0.94, 0.28, 2.36);             // Front wing endplate R
+  addBox(0.76, 0.44, 1.75, 0, 0.44, -0.10, body, true);   // Monocoque & cockpit tub
+  addBox(0.52, 0.44, 1.25, 0, 0.72, -0.62, body, true);   // Airbox & engine cover
+  addBox(0.10, 0.28, 0.95, 0, 0.94, -1.18);               // Shark fin
+  addBox(0.30, 0.26, 0.30, 0, 0.76, 0.06);                // Driver helmet voxel
+  addBox(0.58, 0.07, 0.07, 0, 0.88, 0.36);                // Halo bar
+  addBox(0.46, 0.36, 1.85, -0.58, 0.38, -0.45, body, true); // Sidepod L
+  addBox(0.46, 0.36, 1.85, 0.58, 0.38, -0.45, body, true);  // Sidepod R
+  addBox(1.16, 0.09, 0.42, 0, 0.92, -2.06, body, true);   // Rear wing mainplane
+  addBox(0.08, 0.58, 0.52, -0.58, 0.72, -2.02);           // Rear wing endplate L
+  addBox(0.08, 0.58, 0.52, 0.58, 0.72, -2.02);            // Rear wing endplate R
+
+  const wheels = [];
+  const wGeo = new THREE.BoxGeometry(0.38, 0.68, 0.68);
+  const wheelCoords = [[-0.86, 0.34, 1.48], [0.86, 0.34, 1.48], [-0.90, 0.34, -1.42], [0.90, 0.34, -1.42]];
+  for (const [wx, wy, wz] of wheelCoords) {
+    const wm = new THREE.Mesh(wGeo, mat);
+    wm.position.set(wx, wy, wz);
+    wm.renderOrder = 6;
+    root.add(wm);
+    wheels.push(wm);
+  }
   scene.add(root);
 
   const pose = { active: false, x: 0, y: 0, z: 0, yaw: 0 };
