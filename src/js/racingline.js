@@ -402,22 +402,24 @@ export function racingPhases(rl, P, geo, k = 0.94) {
     const brkCap = Math.max(4, cal.brk(vi) * 0.88);
 
     let h = 0;
-    if (aLong < -0.45) {
-      // Braking zone: smoothly grades from yellow-orange light trail-brake to full red threshold braking
+    if (aLong < -0.55) {
       const brkFrac = Math.min(1, (-aLong) / brkCap);
-      if (brkFrac >= 0.42) {
-        h = 0.68 + 0.32 * Math.min(1, (brkFrac - 0.42) / 0.40);
+      const drop = zoneDrop[i];
+      // True heavy braking zones turn bright red; tiny sweeper speed dips (< 14 km/h) stay crisp yellow-orange
+      const isHeavyZone = drop >= 3.8 || (brkFrac >= 0.65 && drop >= 2.4);
+      if (isHeavyZone && brkFrac >= 0.40) {
+        h = 0.68 + 0.32 * Math.min(1, (brkFrac - 0.40) / 0.38);
       } else {
-        // Trail-braking into apex (yellow -> orange)
-        h = 0.36 + 0.32 * (brkFrac / 0.42);
+        const cap = isHeavyZone ? 0.66 : Math.min(0.54, 0.32 + drop * 0.06);
+        h = Math.min(cap, 0.34 + 0.32 * (brkFrac / 0.40));
       }
-    } else if ((vi >= vmax[i] - 0.45 && vmax[i] < VTOP - 2.0) || (latUtil > 0.78 && aLong < 1.2)) {
+    } else if ((vi >= vmax[i] - 0.45 && vmax[i] < VTOP - 2.0) || (latUtil > 0.80 && aLong < 0.8)) {
       // Grip-limited apex / lift-and-coast zone (yellow)
-      const apexLoad = Math.min(1, Math.max(0, (latUtil - 0.65) / 0.35));
-      h = 0.26 + 0.16 * apexLoad;
-    } else if (aLong < 0.35 && vi < VTOP - 2.5 && latUtil > 0.55) {
-      // Light lift transitioning into or out of a fast sweeper
-      h = 0.18 + 0.16 * Math.min(1, (latUtil - 0.55) / 0.35);
+      const apexLoad = Math.min(1, Math.max(0, (latUtil - 0.68) / 0.32));
+      h = 0.24 + 0.16 * apexLoad;
+    } else if (aLong < 0.25 && vi < VTOP - 2.5 && latUtil > 0.60) {
+      // Light lift transitioning through a high-speed sweeper
+      h = 0.16 + 0.16 * Math.min(1, (latUtil - 0.60) / 0.32);
     }
     rawHeat[i] = h;
   }
