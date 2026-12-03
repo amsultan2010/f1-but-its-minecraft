@@ -150,7 +150,9 @@ const carHeadTarget = new THREE.Object3D();
 carHeadLight.target = carHeadTarget;
 // Subtle localized rear rain/brake light glow strictly behind the diffuser
 const carTailLight = new THREE.PointLight(0xff2414, 0, 7.5, 2.0);
-scene.add(carHeadLight, carHeadTarget, carTailLight);
+// Soft overhead cavern-ceiling bounce light (active only inside Jeddah's lantern/glow-berry caverns)
+const carCaveBounce = new THREE.PointLight(0x98dce8, 0, 19, 1.45);
+scene.add(carHeadLight, carHeadTarget, carTailLight, carCaveBounce);
 
 function makeShaderSky() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1850, 40, 20), new THREE.ShaderMaterial({
@@ -1974,6 +1976,7 @@ function aheadPts(speed) {
   return aheadArr;
 }
 let synthBrakeHeat = 0, shiftFlashT = 0;
+const tmpCaveCol = new THREE.Color();
 function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   if (!car) return;
   const p = car.root.position;
