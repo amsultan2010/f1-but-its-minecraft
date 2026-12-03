@@ -781,12 +781,16 @@ function drawLogo() {
 }
 
 function cssTiles() {
-  const dirt = tileCanvas(A.dirt, 4, 0.55).toDataURL();
-  document.documentElement.style.setProperty('--dirt-bg', `url(${dirt})`);
+  const st = document.documentElement.style;
+  st.setProperty('--dirt-bg', `url(${tileCanvas(A.dirt, 4, 0.55).toDataURL()})`);
+  st.setProperty('--stone-bg', `url(${tileCanvas(A.stone_brick ?? A.stone, 3, 0.58).toDataURL()})`);
+  st.setProperty('--cobble-bg', `url(${tileCanvas(A.cobble ?? A.stone, 3, 0.45).toDataURL()})`);
+  st.setProperty('--deep-bg', `url(${tileCanvas(A.deepslate_bricks ?? A.deepslate ?? A.cobble, 3, 0.55).toDataURL()})`);
   const c = document.createElement('canvas'); c.width = c.height = 16;
   const g = c.getContext('2d');
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const v = 108 + Math.floor(Math.random() * 22); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 1, 1); }
-  document.documentElement.style.setProperty('--btn-bg', `url(${c.toDataURL()})`);
+  st.setProperty('--btn-bg', `url(${c.toDataURL()})`);
+  computeTileColors();
 }
 
 function showScreen(name) {
@@ -804,10 +808,6 @@ function showScreen(name) {
   if (name === 'options') renderOptions();
   if (name !== 'title') menuT = 0;
 }
-const LEGACY_THUMB_IDX = {
-  coast: 0, badlands: 1, plains: 2, arctic: 3, suzuka: 4, vegas: 5,
-  spa: 6, desert: 7, monza: 8, miami: 9, jungle: 10, mexico: 11, forest: 12, jeddah: -1,
-};
 const BIOME_ACCENTS = {
   jeddah: '#38f0f0', coast: '#34c8f0', badlands: '#ff8438', plains: '#7ee046',
   arctic: '#9cd8ff', suzuka: '#ff96c8', vegas: '#ff5524', spa: '#6cc882',
@@ -908,65 +908,370 @@ const TRACK_FILTERS = [
   { id: 'desert', label: 'Deserts & Mesa', match: (k, B) => ['badlands', 'desert'].includes(B.style || k) },
 ];
 
-function drawDeepDarkBadge() {
-  const c = document.createElement('canvas'); c.width = c.height = 32;
-  const g = c.getContext('2d');
-  g.fillStyle = '#0b1118'; g.fillRect(0, 0, 32, 32);
-  // Deepslate bricks + warm dripstone top-right + lush moss bottom-left
-  g.fillStyle = '#18222e';
-  for (let y = 0; y < 32; y += 8) for (let x = 0; x < 32; x += 8) {
-    g.fillRect(x + ((y / 8) % 2 ? 2 : 0), y + 1, 6, 6);
-  }
-  // Dripstone warm terracotta stalactite hints
-  g.fillStyle = '#8b634b'; g.fillRect(20, 0, 4, 8); g.fillRect(21, 8, 2, 4);
-  g.fillStyle = '#a4795d'; g.fillRect(26, 0, 3, 6);
-  // Lush moss + glow-berry corner
-  g.fillStyle = '#4e7a2b'; g.fillRect(0, 22, 10, 10);
-  g.fillStyle = '#6da638'; g.fillRect(2, 24, 6, 4);
-  g.fillStyle = '#ffb838'; g.fillRect(6, 18, 2, 3);
-  // Glowing cyan sculk crystal flecks
-  const pts = [[5, 6], [6, 7], [12, 14], [14, 15], [15, 16], [16, 15], [17, 14], [24, 22], [25, 21], [26, 23]];
-  for (const [x, y] of pts) {
-    g.fillStyle = (x + y) % 2 ? '#38f0f0' : '#0f8c96';
-    g.fillRect(x, y, 2, 2);
-  }
-  // Amethyst sparkle
-  g.fillStyle = '#c06eff'; g.fillRect(22, 14, 3, 3);
-  g.fillStyle = '#f0c8ff'; g.fillRect(23, 15, 1, 1);
-  return c;
-}
-
-function makeTrackThumb(k, B) {
-  const featured = k === 'jeddah';
-  const tIdx = B.thumbIdx !== undefined ? B.thumbIdx : (LEGACY_THUMB_IDX[k] ?? -1);
-  let ic;
-  if (featured && tIdx < 0) {
-    ic = drawDeepDarkBadge();
-  } else if (tIdx >= 0 && thumbsOk && thumbsImg.width >= (tIdx + 1) * THUMB) {
-    ic = document.createElement('canvas'); ic.width = ic.height = THUMB;
-    ic.getContext('2d').drawImage(thumbsImg, tIdx * THUMB, 0, THUMB, THUMB, 0, 0, THUMB, THUMB);
-  } else {
-    ic = tileCanvas(A[B.icon] ?? A.stone, 3);
-  }
-  ic.className = 'px';
-  return ic;
-}
-
+// ---- Unified Biome-Textured Minimap Renderer (Title preview, Tracks thumbs, Showcase, & Jeddah cave fallback)
 const SECTOR_COLS = ['#55ffff', '#ffff55', '#e879f9'];
-const showcaseAnim = { key: null, base: null, pts: null, phase: 0 };
+const trackThumbCache = new Map();
+const showcaseMapCache = new Map();
+
+function mHash2(ix, iz, seed) {
+  let h = Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+function mValNoise(x, z, seed) {
+  const ix = Math.floor(x), iz = Math.floor(z);
+  const fx = x - ix, fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+  const a = mHash2(ix, iz, seed), b = mHash2(ix + 1, iz, seed);
+  const c = mHash2(ix, iz + 1, seed), d = mHash2(ix + 1, iz + 1, seed);
+  return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uz;
+}
+function mFbm(x, z, seed) {
+  return mValNoise(x, z, seed) * 0.58 + mValNoise(x * 2.03 + 11.3, z * 2.03 - 7.1, seed + 19) * 0.29 + mValNoise(x * 4.1 - 5.7, z * 4.1 + 13.4, seed + 47) * 0.13;
+}
+function rgbOf(tileName, fallback) {
+  const idx = A[tileName];
+  if (tileRGB && idx !== undefined && tileRGB[idx]) return tileRGB[idx];
+  return fallback;
+}
+function blendRgb(a, b, t) {
+  const u = 1 - t;
+  return [a[0] * u + b[0] * t, a[1] * u + b[1] * t, a[2] * u + b[2] * t];
+}
+
+// Fast coarse track-point lookup for biome-zoned minimap rendering (O(96) per coarse map cell)
+function makeCoarseTrack(pts) {
+  const n = pts.length;
+  const step = Math.max(1, Math.floor(n / 96));
+  const sx = [], sz = [], sf = [];
+  for (let i = 0; i < n; i += step) {
+    sx.push(pts[i][0]); sz.push(pts[i][1]); sf.push(i / n);
+  }
+  return { x: sx, z: sz, f: sf, len: sx.length };
+}
+function nearestCoarse(ct, wx, wz) {
+  let bestD2 = Infinity, bestF = 0;
+  const xs = ct.x, zs = ct.z, fs = ct.f, len = ct.len;
+  for (let i = 0; i < len; i++) {
+    const dx = wx - xs[i], dz = wz - zs[i];
+    const d2 = dx * dx + dz * dz;
+    if (d2 < bestD2) { bestD2 = d2; bestF = fs[i]; }
+  }
+  return { d: Math.sqrt(bestD2), frac: bestF };
+}
+
+// Jeddah 7-zone cave-biome floor palette (matches deepdark / dripstone / lush / amethyst families, ZERO ceiling static)
+function sampleJeddahCaveRGB(wx, wz, dTrack, frac, seed) {
+  const n1 = mFbm(wx * 0.0055, wz * 0.0055, seed + 3);
+  const n2 = mFbm(wx * 0.014, wz * 0.014, seed + 29);
+  const n3 = mValNoise(wx * 0.032, wz * 0.032, seed + 71);
+  // Smooth zone progression matching Jeddah's 7 landmark cavern zones (wrapped seamlessly around start/finish)
+  const f = (frac + (n1 - 0.5) * 0.055 + 1) % 1;
+  let zone = 'deepdark';
+  if (f < 0.14 || f > 0.88) zone = 'deepdark';
+  else if (f < 0.30) zone = 'dripstone';
+  else if (f < 0.44) zone = 'lush';
+  else if (f < 0.55) zone = 'amethyst';
+  else if (f < 0.72) zone = 'lava_dripstone';
+  else zone = 'lush';
+
+  const deepSlate = [16, 24, 36];
+  const slateWall = [26, 36, 52];
+  const sculkDark = [11, 50, 62];
+  const sculkGlow = [32, 206, 214];
+  const dripBase = [92, 62, 46];
+  const dripWarm = [132, 92, 66];
+  const lavaOrange = [235, 108, 28];
+  const mossDark = [38, 76, 34];
+  const mossBright = [76, 134, 48];
+  const caveWater = [24, 152, 168];
+  const ameDark = [78, 42, 128];
+  const ameBright = [178, 106, 242];
+
+  let col;
+  if (zone === 'deepdark') {
+    col = blendRgb(deepSlate, slateWall, clamp(n1 * 1.15, 0, 1));
+    if (n2 > 0.53) col = blendRgb(col, sculkDark, clamp((n2 - 0.53) * 3.2, 0, 0.9));
+    if (n2 > 0.66 && n3 > 0.56) col = blendRgb(col, sculkGlow, 0.72);
+  } else if (zone === 'dripstone' || zone === 'lava_dripstone') {
+    col = blendRgb(deepSlate, dripBase, 0.45 + 0.55 * n1);
+    if (n2 > 0.48) col = blendRgb(col, dripWarm, clamp((n2 - 0.48) * 2.2, 0, 0.85));
+    const lavaThresh = zone === 'lava_dripstone' ? 0.63 : 0.74;
+    if (n2 > lavaThresh && dTrack > 32) col = blendRgb(col, lavaOrange, clamp((n2 - lavaThresh) * 5.2, 0.25, 0.92));
+  } else if (zone === 'amethyst') {
+    col = blendRgb(deepSlate, ameDark, 0.35 + 0.55 * n1);
+    if (n2 > 0.52) col = blendRgb(col, ameBright, clamp((n2 - 0.52) * 3.0, 0, 0.88));
+    if (n3 > 0.74 && n2 > 0.45) col = blendRgb(col, [215, 185, 245], 0.45);
+  } else {
+    col = blendRgb(mossDark, mossBright, clamp(n1 * 1.25, 0, 1));
+    if (n2 < 0.36 && dTrack > 26) col = blendRgb(col, caveWater, clamp((0.36 - n2) * 4.5, 0.2, 0.9));
+    else if (n2 > 0.73) col = blendRgb(col, ameBright, 0.65);
+    else if (n3 > 0.78) col = blendRgb(col, [238, 178, 62], 0.55); // glow-berries
+  }
+  // Subtle carved cavern canyon corridor shading so the gorge reads cleanly around the 27 turns
+  const wallFade = clamp((dTrack - 18) / 140, 0, 1);
+  const ridge = n1 * 0.7 + n2 * 0.3;
+  const shade = lerp(0.96, 0.66 + ridge * 0.44, wallFade);
+  return { r: clamp(col[0] * shade, 6, 250), g: clamp(col[1] * shade, 8, 250), b: clamp(col[2] * shade, 12, 250), h: ridge * 18 + wallFade * 16 };
+}
+
+function sampleBiomeMapRGB(k, B, wx, wz, dTrack, frac, ct) {
+  const st = B.style || k;
+  const seed = B.seed || 37;
+  if (st === 'deepdark' || k === 'jeddah') return sampleJeddahCaveRGB(wx, wz, dTrack, frac, seed);
+
+  const n1 = mFbm(wx * 0.0042, wz * 0.0042, seed);
+  const n2 = mFbm(wx * 0.013, wz * 0.013, seed + 31);
+  const n3 = mValNoise(wx * 0.030, wz * 0.030, seed + 67);
+  const elev = n1 * 24 + n2 * 8;
+  let col;
+  let isFluid = false;
+
+  if (st === 'shore') {
+    // Monaco: sea on east/south-east side (+x / +z), rocky Riviera hills inland
+    const seaMask = (wx - 220) * 0.0022 + (wz - 320) * 0.0008 + (n1 - 0.5) * 0.85;
+    if (seaMask > 0.32 && dTrack > 26) {
+      isFluid = true;
+      col = seaMask > 0.62 ? [24, 96, 152] : [36, 148, 178];
+      if (n3 > 0.74 && seaMask < 0.55) col = blendRgb(col, rgbOf('coral_pink', [214, 118, 156]), 0.45);
+    } else if (n1 > 0.62) {
+      col = rgbOf('stone', [126, 128, 130]);
+    } else {
+      col = blendRgb(rgbOf('grass', [98, 154, 62]), rgbOf('leaves', [64, 118, 42]), n2 > 0.56 ? 0.65 : 0.15);
+    }
+  } else if (st === 'ocean') {
+    isFluid = true;
+    const sand = rgbOf('sand', [208, 198, 148]);
+    col = blendRgb([16, 86, 114], [32, 136, 156], n1);
+    if (n2 > 0.52) col = blendRgb(col, [sand[0] * 0.45 + 18, sand[1] * 0.55 + 56, sand[2] * 0.55 + 78], 0.55);
+    if (n2 > 0.64 && n3 > 0.52) {
+      const reefs = [rgbOf('coral_pink', [224, 108, 158]), rgbOf('coral_yellow', [228, 202, 74]), rgbOf('coral_blue', [64, 144, 232]), rgbOf('coral_purple', [176, 88, 212])];
+      col = blendRgb(col, reefs[Math.floor(n3 * 16) % 4], 0.62);
+    }
+  } else if (st === 'nether') {
+    const nr = rgbOf('netherrack', [118, 42, 38]);
+    const cr = rgbOf('crimson_nylium', [146, 36, 46]);
+    const wp = rgbOf('warped_nylium', [34, 124, 116]);
+    const bs = rgbOf('basalt', [72, 72, 82]);
+    if (n1 < 0.34 && dTrack > 28) { isFluid = true; col = blendRgb([224, 84, 18], [252, 158, 42], n2); }
+    else if (n2 > 0.66) col = wp;
+    else if (n1 > 0.64) col = cr;
+    else if (n2 < 0.38) col = bs;
+    else col = nr;
+  } else if (st === 'badlands') {
+    const band = Math.floor((n1 * 10 + n2 * 2) % 5);
+    const pal = [rgbOf('red_sand', [194, 104, 52]), rgbOf('tc_orange', [168, 92, 50]), rgbOf('tc_red', [144, 62, 46]), rgbOf('tc_yellow', [192, 142, 64]), rgbOf('tc_brown', [112, 68, 48])];
+    col = pal[band];
+  } else if (st === 'desert') {
+    if (n1 < 0.25 && dTrack > 32) { isFluid = true; col = [40, 146, 170]; }
+    else if (n1 < 0.30 && dTrack > 26) col = rgbOf('grass', [98, 154, 62]);
+    else col = blendRgb(rgbOf('desert_sand', [218, 192, 134]), rgbOf('desert_sandstone', [192, 154, 98]), n2 > 0.56 ? 0.65 : 0.15);
+  } else if (st === 'arctic') {
+    if (n1 < 0.35 && dTrack > 24) { isFluid = true; col = blendRgb(rgbOf('ice', [144, 186, 232]), rgbOf('packed_ice', [126, 170, 224]), n2); }
+    else if (n2 > 0.68) col = rgbOf('packed_ice', [132, 178, 228]);
+    else if (n1 > 0.72) col = rgbOf('stone', [124, 128, 136]);
+    else col = blendRgb(rgbOf('snow', [228, 236, 244]), [204, 218, 232], n2 * 0.45);
+  } else if (st === 'peaks') {
+    if (n1 > 0.62) col = rgbOf('snow', [232, 238, 246]);
+    else if (n1 > 0.45) col = blendRgb(rgbOf('stone', [126, 130, 136]), rgbOf('gravel', [136, 134, 130]), n2);
+    else col = blendRgb(rgbOf('grass', [92, 146, 62]), rgbOf('pine_needles', [54, 94, 48]), n2 > 0.52 ? 0.6 : 0.1);
+  } else if (st === 'cherry') {
+    col = rgbOf('grass', [104, 164, 68]);
+    if (n1 < 0.28 && dTrack > 28) { isFluid = true; col = [48, 142, 184]; }
+    else if (n2 > 0.46) col = blendRgb(col, rgbOf('cherry_leaves', [238, 158, 198]), clamp((n2 - 0.46) * 2.4, 0.25, 0.92));
+    else if (n1 > 0.72) col = rgbOf('stone', [130, 132, 136]);
+  } else if (st === 'darkforest') {
+    col = blendRgb(rgbOf('grass', [86, 134, 52]), rgbOf('darkoak_leaves_o', [44, 78, 32]), clamp(n2 * 1.15, 0.2, 0.9));
+    if (n1 > 0.66) col = blendRgb(col, rgbOf('coniferous_litter', [112, 86, 52]), 0.6);
+  } else if (st === 'jungle') {
+    if (n1 < 0.28 && dTrack > 28) { isFluid = true; col = [36, 128, 132]; }
+    else col = blendRgb(rgbOf('jungleleaves', [56, 128, 36]), rgbOf('grass', [92, 152, 48]), n2 > 0.55 ? 0.25 : 0.7);
+    if (n3 > 0.78 && n2 > 0.5) col = rgbOf('mossycobble', [98, 114, 86]);
+  } else if (st === 'taiga') {
+    col = blendRgb(rgbOf('grass', [88, 132, 64]), rgbOf('pine_needles', [48, 86, 52]), n2 > 0.44 ? 0.78 : 0.2);
+    if (n1 > 0.64) col = blendRgb(col, rgbOf('coniferous_litter', [118, 92, 58]), 0.65);
+    else if (n1 < 0.24 && dTrack > 30) { isFluid = true; col = [46, 124, 168]; }
+  } else {
+    // plains / meadow
+    if (n1 < 0.24 && dTrack > 32) { isFluid = true; col = [52, 138, 184]; }
+    else col = blendRgb(rgbOf('grass', [106, 164, 62]), rgbOf('leaves', [64, 122, 44]), n2 > 0.6 ? 0.65 : 0.12);
+    if (n3 > 0.82 && !isFluid) col = blendRgb(col, [236, 212, 74], 0.45); // meadow wildflowers
+  }
+
+  return { r: col[0], g: col[1], b: col[2], h: elev, fluid: isFluid ? 1 : 0 };
+}
+
+function paintBiomeTerrainBg(g, W, H, k, B, pts, cx, cz, sc, ox, oy, cellPx) {
+  if (!tileRGB && atlasImg.complete && atlasImg.naturalWidth > 0) computeTileColors();
+  const cols = Math.ceil(W / cellPx), rows = Math.ceil(H / cellPx);
+  const ct = makeCoarseTrack(pts);
+  const prevH = new Float32Array(cols);
+  const useWorldSample = !!(world && worldKey === k && typeof world.minimapSample === 'function' && (B.style === 'deepdark' || k === 'jeddah'));
+
+  for (let ry = -1; ry < rows; ry++) {
+    const py = ry * cellPx;
+    const wz = cz + (py + cellPx * 0.5 - oy) / sc;
+    for (let rx = 0; rx < cols; rx++) {
+      const px = rx * cellPx;
+      const wx = cx + (px + cellPx * 0.5 - ox) / sc;
+      let s;
+      if (useWorldSample) {
+        const ms = world.minimapSample(Math.floor(wx), Math.floor(wz));
+        if (ms) s = ms;
+      }
+      if (!s) {
+        const near = nearestCoarse(ct, wx, wz);
+        s = sampleBiomeMapRGB(k, B, wx, wz, near.d, near.frac, ct);
+      }
+      if (ry < 0) { prevH[rx] = s.h; continue; }
+      const dh = s.h - prevH[rx];
+      prevH[rx] = s.h;
+      let shade = s.fluid
+        ? 0.90 + 0.06 * ((rx + ry) & 1)
+        : (dh > 0.65 ? 1.08 : dh < -0.65 ? 0.76 : 0.92);
+      const r = clamp(Math.round(s.r * shade), 0, 255);
+      const gg = clamp(Math.round(s.g * shade), 0, 255);
+      const b = clamp(Math.round(s.b * shade), 0, 255);
+      g.fillStyle = `rgb(${r},${gg},${b})`;
+      g.fillRect(px, py, cellPx, cellPx);
+    }
+  }
+  // Subtle Minecraft map edge vignette so glowing F1 circuit line pops cleanly
+  const vg = g.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.25, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+  vg.addColorStop(0, 'rgba(0,0,0,0.04)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.34)');
+  g.fillStyle = vg;
+  g.fillRect(0, 0, W, H);
+}
+
+function drawCircuitOverlay(g, mapped, opts) {
+  const M = mapped.length;
+  if (M < 4) return;
+  const s1Idx = Math.floor(M / 3), s2Idx = Math.floor((2 * M) / 3);
+  const { outerW, midW, coreW, glowW, markers, W, H, showChevron } = opts;
+
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // Bold dark casing so circuit is 100% unmistakable against ANY biome texture
+  g.beginPath();
+  for (let i = 0; i < M; i++) { if (i === 0) g.moveTo(mapped[i][0], mapped[i][1]); else g.lineTo(mapped[i][0], mapped[i][1]); }
+  g.closePath();
+  g.strokeStyle = 'rgba(0,0,0,0.96)'; g.lineWidth = outerW; g.stroke();
+  g.strokeStyle = '#1b1e26'; g.lineWidth = midW; g.stroke();
+
+  // High-contrast glowing S1 (cyan), S2 (yellow), S3 (magenta) sector lines
+  const ranges = [[0, s1Idx, SECTOR_COLS[0]], [s1Idx, s2Idx, SECTOR_COLS[1]], [s2Idx, M, SECTOR_COLS[2]]];
+  if (glowW > 0) {
+    g.save();
+    g.globalAlpha = 0.30;
+    for (const [a, b, col] of ranges) {
+      g.beginPath();
+      for (let i = a; i <= b; i++) {
+        const pt = mapped[i % M];
+        if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]);
+      }
+      g.strokeStyle = col; g.lineWidth = glowW; g.stroke();
+    }
+    g.restore();
+  }
+  for (const [a, b, col] of ranges) {
+    g.beginPath();
+    for (let i = a; i <= b; i++) {
+      const pt = mapped[i % M];
+      if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]);
+    }
+    g.strokeStyle = col; g.lineWidth = coreW; g.stroke();
+  }
+
+  if (markers) {
+    const drawMarker = (idx, label, col) => {
+      const p = mapped[idx % M];
+      g.fillStyle = '#000'; g.fillRect(Math.round(p[0]) - 5, Math.round(p[1]) - 5, 10, 10);
+      g.fillStyle = col; g.fillRect(Math.round(p[0]) - 3, Math.round(p[1]) - 3, 6, 6);
+      g.font = '13px Tiny5, monospace';
+      const lx = p[0] > W * 0.76 ? Math.round(p[0]) - 24 : Math.round(p[0]) + 8;
+      const ly = p[1] < 24 ? Math.round(p[1]) + 14 : Math.round(p[1]) - 6;
+      g.fillStyle = '#000'; g.fillText(label, lx + 1, ly + 1); g.fillText(label, lx - 1, ly);
+      g.fillStyle = col; g.fillText(label, lx, ly);
+    };
+    drawMarker(s1Idx, 'S2', SECTOR_COLS[1]);
+    drawMarker(s2Idx, 'S3', SECTOR_COLS[2]);
+  }
+
+  // Crisp checkered Start / Finish line perpendicular to track tangent
+  const p0 = mapped[0], p1 = mapped[Math.min(2, M - 1)];
+  const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dl = Math.hypot(dx, dy) || 1;
+  const sq = markers ? 3 : 2;
+  g.save();
+  g.translate(p0[0], p0[1]);
+  g.rotate(Math.atan2(dy / dl, dx / dl));
+  g.fillStyle = '#000';
+  g.fillRect(-sq - 1, -sq * 2 - 1, sq * 2 + 2, sq * 4 + 2);
+  for (let r = -2; r < 2; r++) for (let col = 0; col < 2; col++) {
+    g.fillStyle = (r + col) & 1 ? '#111' : '#fff';
+    g.fillRect(col * sq - sq, r * sq, sq, sq);
+  }
+  g.restore();
+
+  if (showChevron) {
+    const aIdx = Math.min(Math.max(4, Math.floor(M * 0.045)), M - 2);
+    const pa = mapped[aIdx], pb = mapped[aIdx + 1];
+    g.save();
+    g.translate(pa[0], pa[1]);
+    g.rotate(Math.atan2(pb[1] - pa[1], pb[0] - pa[0]));
+    g.beginPath(); g.moveTo(7, 0); g.lineTo(-4, -5); g.lineTo(-1.5, 0); g.lineTo(-4, 5); g.closePath();
+    g.fillStyle = '#ffffff'; g.fill();
+    g.lineWidth = 1.5; g.strokeStyle = '#000'; g.stroke();
+    g.restore();
+  }
+}
+
+function makeTrackThumb(k, B, size = 84) {
+  const key = k + '|' + size;
+  let src = trackThumbCache.get(key);
+  if (!src) {
+    src = document.createElement('canvas'); src.width = src.height = size;
+    const g = src.getContext('2d'); g.imageSmoothingEnabled = false;
+    const pts = TRACKS[k];
+    if (pts && pts.length >= 4) {
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const x = pts[i][0], z = pts[i][1];
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      const pad = Math.round(size * 0.13);
+      const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
+      const sc = Math.min((size - pad * 2) / spanX, (size - pad * 2) / spanZ);
+      const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
+      const ox = size * 0.5, oy = size * 0.5;
+      paintBiomeTerrainBg(g, size, size, k, B, pts, cx, cz, sc, ox, oy, size >= 80 ? 3 : 2);
+      const mapped = [];
+      const step = Math.max(1, Math.floor(pts.length / 160));
+      for (let i = 0; i < pts.length; i += step) mapped.push([ox + (pts[i][0] - cx) * sc, oy + (pts[i][1] - cz) * sc]);
+      drawCircuitOverlay(g, mapped, { outerW: 6.2, midW: 4.4, coreW: 2.3, glowW: 4.8, markers: false, W: size, H: size, showChevron: false });
+    } else {
+      g.drawImage(tileCanvas(A[B.icon] ?? A.stone, 3), 0, 0, size, size);
+    }
+    trackThumbCache.set(key, src);
+  }
+  const out = document.createElement('canvas'); out.width = out.height = size;
+  out.className = 'px';
+  const og = out.getContext('2d'); og.imageSmoothingEnabled = false;
+  og.drawImage(src, 0, 0);
+  return out;
+}
+
+const showcaseAnim = { key: null, base: null, pts: null, phase: 0, acc: 0 };
 
 function buildShowcaseMap(k) {
+  if (showcaseMapCache.has(k)) return showcaseMapCache.get(k);
   const pts = TRACKS[k];
-  const W = 400, H = 208;
+  const B = BIOMES[k] || {};
+  const W = 460, H = 250;
   const base = document.createElement('canvas'); base.width = W; base.height = H;
   const g = base.getContext('2d');
   g.imageSmoothingEnabled = false;
   if (!pts || pts.length < 4) return { base, pts: [] };
-
-  // Subtle Minecraft blueprint grid
-  g.strokeStyle = 'rgba(255,255,255,0.045)'; g.lineWidth = 1;
-  for (let x = 16; x < W; x += 24) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); g.stroke(); }
-  for (let y = 16; y < H; y += 24) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); g.stroke(); }
 
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (let i = 0; i < pts.length; i++) {
@@ -974,86 +1279,43 @@ function buildShowcaseMap(k) {
     if (x < minX) minX = x; if (x > maxX) maxX = x;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
   }
-  const padX = 34, padY = 26;
+  const padX = 38, padY = 30;
   const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
   const sc = Math.min((W - padX * 2) / spanX, (H - padY * 2) / spanZ);
   const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
   const ox = W * 0.5, oy = H * 0.5 - 4;
+
+  // Authentic Minecraft biome terrain background underneath the F1 circuit layout
+  paintBiomeTerrainBg(g, W, H, k, B, pts, cx, cz, sc, ox, oy, 4);
+
+  // Subtle Minecraft map chunk grid overlay
+  g.strokeStyle = 'rgba(255,255,255,0.055)'; g.lineWidth = 1;
+  for (let x = 24; x < W; x += 32) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); g.stroke(); }
+  for (let y = 24; y < H; y += 32) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); g.stroke(); }
+
   const mapped = [];
   const step = pts.length > 480 ? 2 : 1;
   for (let i = 0; i < pts.length; i += step) {
     mapped.push([ox + (pts[i][0] - cx) * sc, oy + (pts[i][1] - cz) * sc]);
   }
-  const M = mapped.length;
-  const s1Idx = Math.floor(M / 3), s2Idx = Math.floor((2 * M) / 3);
+  drawCircuitOverlay(g, mapped, { outerW: 11.5, midW: 8.2, coreW: 3.8, glowW: 7.5, markers: true, W, H, showChevron: true });
 
-  // Dark outer casing
-  g.lineJoin = 'round'; g.lineCap = 'round';
-  g.beginPath();
-  for (let i = 0; i < M; i++) { if (i === 0) g.moveTo(mapped[i][0], mapped[i][1]); else g.lineTo(mapped[i][0], mapped[i][1]); }
-  g.closePath();
-  g.strokeStyle = '#000000'; g.lineWidth = 9; g.stroke();
-  g.strokeStyle = '#2a2a36'; g.lineWidth = 6.5; g.stroke();
-
-  // Sector-colored track segments (S1 cyan, S2 yellow, S3 magenta)
-  const ranges = [[0, s1Idx, SECTOR_COLS[0]], [s1Idx, s2Idx, SECTOR_COLS[1]], [s2Idx, M, SECTOR_COLS[2]]];
-  for (const [a, b, col] of ranges) {
-    g.beginPath();
-    for (let i = a; i <= b; i++) {
-      const pt = mapped[i % M];
-      if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]);
-    }
-    g.strokeStyle = col; g.lineWidth = 3.2; g.stroke();
-  }
-
-  // Sector 1 & 2 boundary pips
-  const drawMarker = (idx, label, col) => {
-    const p = mapped[idx % M];
-    g.fillStyle = '#000'; g.fillRect(Math.round(p[0]) - 4, Math.round(p[1]) - 4, 8, 8);
-    g.fillStyle = col; g.fillRect(Math.round(p[0]) - 3, Math.round(p[1]) - 3, 6, 6);
-    g.font = '12px Tiny5, monospace';
-    const lx = p[0] > W * 0.72 ? Math.round(p[0]) - 22 : Math.round(p[0]) + 7;
-    const ly = p[1] < 24 ? Math.round(p[1]) + 13 : Math.round(p[1]) - 5;
-    g.fillStyle = '#000'; g.fillText(label, lx + 1, ly + 1);
-    g.fillStyle = col; g.fillText(label, lx, ly);
-  };
-  drawMarker(s1Idx, 'S2', SECTOR_COLS[1]);
-  drawMarker(s2Idx, 'S3', SECTOR_COLS[2]);
-
-  // Start / Finish chequered tick perpendicular to start tangent
-  const p0 = mapped[0], p1 = mapped[Math.min(2, M - 1)];
-  const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dl = Math.hypot(dx, dy) || 1;
-  g.save();
-  g.translate(p0[0], p0[1]);
-  g.rotate(Math.atan2(dy / dl, dx / dl));
-  for (let r = -2; r < 2; r++) for (let col = 0; col < 2; col++) {
-    g.fillStyle = (r + col) & 1 ? '#111' : '#fff';
-    g.fillRect(col * 3 - 3, r * 3, 3, 3);
-  }
-  g.restore();
-
-  // Direction chevron ahead of start
-  const aIdx = Math.min(Math.max(4, Math.floor(M * 0.04)), M - 2);
-  const pa = mapped[aIdx], pb = mapped[aIdx + 1];
-  g.save();
-  g.translate(pa[0], pa[1]);
-  g.rotate(Math.atan2(pb[1] - pa[1], pb[0] - pa[0]));
-  g.beginPath(); g.moveTo(6, 0); g.lineTo(-4, -4); g.lineTo(-1.5, 0); g.lineTo(-4, 4); g.closePath();
-  g.fillStyle = '#ffffff'; g.fill();
-  g.lineWidth = 1; g.strokeStyle = '#000'; g.stroke();
-  g.restore();
-
-  return { base, pts: mapped };
+  const built = { base, pts: mapped };
+  showcaseMapCache.set(k, built);
+  return built;
 }
 
 function tickTrackShowcase(dt) {
   if (screen !== 'tracks') return;
   const cv = $('trackMapCv');
   if (!cv || !showcaseAnim.base || !showcaseAnim.pts || showcaseAnim.pts.length < 4) return;
+  showcaseAnim.phase = (showcaseAnim.phase + dt * 0.14) % 1;
+  showcaseAnim.acc += dt;
+  if (dt > 0 && showcaseAnim.acc < 0.04) return;
+  showcaseAnim.acc = 0;
   const g = cv.getContext('2d');
   g.clearRect(0, 0, cv.width, cv.height);
   g.drawImage(showcaseAnim.base, 0, 0);
-  showcaseAnim.phase = (showcaseAnim.phase + dt * 0.14) % 1;
   const pts = showcaseAnim.pts, M = pts.length;
   const f = showcaseAnim.phase * M;
   const i0 = Math.floor(f) % M, i1 = (i0 + 1) % M, t = f - Math.floor(f);
@@ -1061,7 +1323,7 @@ function tickTrackShowcase(dt) {
   const y = pts[i0][1] + (pts[i1][1] - pts[i0][1]) * t;
   const secIdx = showcaseAnim.phase < 1 / 3 ? 0 : showcaseAnim.phase < 2 / 3 ? 1 : 2;
   g.fillStyle = '#000';
-  g.fillRect(Math.round(x) - 5, Math.round(y) - 5, 10, 10);
+  g.fillRect(Math.round(x) - 6, Math.round(y) - 6, 12, 12);
   g.fillStyle = SECTOR_COLS[secIdx];
   g.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 8);
   g.fillStyle = '#fff';
@@ -1097,7 +1359,7 @@ function renderTrackShowcase(k) {
       </div>
     </div>
     <div class="scMapWrap">
-      <canvas id="trackMapCv" width="400" height="208"></canvas>
+      <canvas id="trackMapCv" width="460" height="250"></canvas>
       <div class="scLegend">
         <span><i style="background:${SECTOR_COLS[0]}"></i>S1</span>
         <span><i style="background:${SECTOR_COLS[1]}"></i>S2</span>
@@ -2087,9 +2349,11 @@ function computeTileColors() {
     for (let i = t * 256 * 4; i < (t + 1) * 256 * 4; i += 4) if (d[i + 3] > 128) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; k++; }
     tileRGB.push(k ? [r / k, gg / k, b / k] : [0, 0, 0]);
   }
+  trackThumbCache.clear();
+  showcaseMapCache.clear();
 }
-// Minecraft "map item" rendering: one pixel per sample, block colours, north-slope shading,
-// tree canopies, water/lava, the pathway, the start line and landmarks.
+// Minecraft "map item" rendering: authentic biome block colours, smooth slope shading,
+// tree canopies, water/lava, Jeddah underground cave-biome floor (zero ceiling static!), and glowing F1 circuit line.
 function drawMapBase() {
   const m = paintMap(world, mapCv.width, true);
   mapBase = m.canvas; mapXf = m.xf;
@@ -2098,44 +2362,134 @@ function drawMapBase() {
 function paintMap(world, W, full) {
   if (!tileRGB) computeTileColors();
   const t = world.track, b = t.bounds;
-  const pad = full ? 10 : 6, span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 60;
+  const pad = full ? 12 : 8, span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 60;
   const sc = (W - 2 * pad) / span;
   const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
   const mapXf = (x, z) => [W / 2 + (x - cx) * sc, W / 2 + (z - cz) * sc];
   const c = document.createElement('canvas'); c.width = c.height = W;
   const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
   const img = g.createImageData(W, W), D = img.data;
   const prev = new Float32Array(W);
-  const G = world.treeGrid;
-  const leafOf = { oak: A.leaves, bigoak: A.leaves, birch: A.aspen_leaves, spruce: A.pine_needles, giant: A.jungleleaves, jungle: A.jungleleaves, bush: A.jungleleaves, acacia: A.acacia_leaves, palm: A.leaves, cactus: A.cactus, crimson: A.wart, warped: A.warped_wart, pillar: A.basalt, spire: A.netherrack, glow: A.glowstone, spike: A.packed_ice };
-  for (let py = -1; py < W; py++) for (let px = 0; px < W; px++) {
-    const wx = cx + (px - W / 2) / sc, wz = cz + (py - W / 2) / sc;
-    const c0 = world.column(Math.floor(wx), Math.floor(wz));
-    const col = { fluid: c0.fluid, h: c0.h, top: c0.top, kind: c0.kind, smooth: c0.smooth };
-    const h = col.fluid === 1 ? world.water : col.fluid === 2 ? world.lava : col.h;
-    if (py < 0) { prev[px] = h; continue; }
-    let tile = col.top;
-    if (col.fluid === 1) tile = A.water; else if (col.fluid === 2) tile = A.lava;
-    else if (!col.smooth) {
-      const tr = world.treeAtCell(Math.floor(wx / G), Math.floor(wz / G));
-      if (tr && Math.abs(tr.x - wx) < 3 / Math.max(1, sc) + 2 && Math.abs(tr.z - wz) < 3 / Math.max(1, sc) + 2 && leafOf[tr.type] !== undefined) tile = leafOf[tr.type];
+  const isCave = world.st === 'deepdark' || !!world.isCave;
+  const hasMinimapSample = typeof world.minimapSample === 'function';
+
+  if (isCave) {
+    // Jeddah underground cave-biome floor map: sample at 2x2 Minecraft map cells for crisp topography & zero TV static
+    const step = W >= 200 ? 2 : 1;
+    const cols = Math.ceil(W / step);
+    const prevC = new Float32Array(cols);
+    const trackPts = [];
+    const tStep = Math.max(1, Math.floor(t.N / 96));
+    for (let i = 0; i < t.N; i += tStep) trackPts.push([t.X[i], t.Z[i]]);
+    const ct = makeCoarseTrack(trackPts);
+    const seed = world.B?.seed || 211;
+
+    for (let ry = -1; ry * step < W; ry++) {
+      const py0 = ry * step;
+      const wz = cz + (py0 + step * 0.5 - W / 2) / sc;
+      for (let rx = 0; rx < cols; rx++) {
+        const px0 = rx * step;
+        const wx = cx + (px0 + step * 0.5 - W / 2) / sc;
+        let ms = hasMinimapSample ? world.minimapSample(Math.floor(wx), Math.floor(wz)) : null;
+        if (!ms) {
+          const near = nearestCoarse(ct, wx, wz);
+          ms = sampleJeddahCaveRGB(wx, wz, near.d, near.frac, seed);
+        }
+        const h = ms.h ?? 64;
+        if (ry < 0) { prevC[rx] = h; continue; }
+        const dh = clamp(h - prevC[rx], -3, 3);
+        prevC[rx] = h;
+        const shade = ms.fluid
+          ? (0.90 + 0.06 * ((rx + ry) & 1))
+          : clamp(0.90 + dh * 0.065, 0.68, 1.14);
+        const r = clamp(Math.round(ms.r * shade), 0, 255);
+        const gg = clamp(Math.round(ms.g * shade), 0, 255);
+        const bb = clamp(Math.round(ms.b * shade), 0, 255);
+        for (let dy = 0; dy < step && py0 + dy < W; dy++) {
+          for (let dx = 0; dx < step && px0 + dx < W; dx++) {
+            const idx = ((py0 + dy) * W + (px0 + dx)) * 4;
+            D[idx] = r; D[idx + 1] = gg; D[idx + 2] = bb; D[idx + 3] = 255;
+          }
+        }
+      }
     }
-    let rgb = tileRGB[tile] || [128, 128, 128];
-    if (world.under) rgb = [rgb[0] * 0.55 + 18, rgb[1] * 0.55 + 60, rgb[2] * 0.55 + 85];   // seen through the sea
-    let shade;
-    if (col.fluid) shade = 0.86 + 0.06 * ((px + py) & 1);
-    else { const dh = h - prev[px]; shade = dh > 0.3 ? 1.0 : dh < -0.3 ? 0.71 : 0.86; if (dh < -3) shade = 0.6; }
-    if (col.kind === 1) shade = Math.max(shade, 0.95);
-    prev[px] = h;
-    const i = (py * W + px) * 4;
-    D[i] = rgb[0] * shade; D[i + 1] = rgb[1] * shade; D[i + 2] = rgb[2] * shade; D[i + 3] = 255;
+    g.putImageData(img, 0, 0);
+  } else {
+    const G = world.treeGrid;
+    const leafOf = { oak: A.leaves, bigoak: A.leaves, birch: A.aspen_leaves, spruce: A.pine_needles, giant: A.jungleleaves, jungle: A.jungleleaves, bush: A.jungleleaves, acacia: A.acacia_leaves, palm: A.leaves, cactus: A.cactus, crimson: A.wart, warped: A.warped_wart, pillar: A.basalt, spire: A.netherrack, glow: A.glowstone, spike: A.packed_ice, cherry: A.cherry_leaves, darkoak: A.darkoak_leaves };
+    for (let py = -1; py < W; py++) for (let px = 0; px < W; px++) {
+      const wx = cx + (px - W / 2) / sc, wz = cz + (py - W / 2) / sc;
+      const c0 = world.column(Math.floor(wx), Math.floor(wz));
+      const col = { fluid: c0.fluid, h: c0.h, top: c0.top, kind: c0.kind, smooth: c0.smooth };
+      const h = col.fluid === 1 ? world.water : col.fluid === 2 ? world.lava : col.h;
+      if (py < 0) { prev[px] = h; continue; }
+      let tile = col.top;
+      if (col.fluid === 1) tile = A.water; else if (col.fluid === 2) tile = A.lava;
+      else if (!col.smooth) {
+        const tr = world.treeAtCell(Math.floor(wx / G), Math.floor(wz / G));
+        if (tr && Math.abs(tr.x - wx) < 3 / Math.max(1, sc) + 2 && Math.abs(tr.z - wz) < 3 / Math.max(1, sc) + 2 && leafOf[tr.type] !== undefined) tile = leafOf[tr.type];
+      }
+      let rgb = tileRGB[tile] || [128, 128, 128];
+      if (world.under) rgb = [rgb[0] * 0.55 + 18, rgb[1] * 0.55 + 60, rgb[2] * 0.55 + 85];   // seen through the sea
+      let shade;
+      if (col.fluid) shade = 0.86 + 0.06 * ((px + py) & 1);
+      else { const dh = h - prev[px]; shade = dh > 0.3 ? 1.0 : dh < -0.3 ? 0.71 : 0.86; if (dh < -3) shade = 0.6; }
+      if (col.kind === 1) shade = Math.max(shade, 0.95);
+      prev[px] = h;
+      const i = (py * W + px) * 4;
+      D[i] = rgb[0] * shade; D[i + 1] = rgb[1] * shade; D[i + 2] = rgb[2] * shade; D[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
   }
-  g.putImageData(img, 0, 0);
-  // crisp outline of the pathway edges
+
+  // Build mapped circuit polyline for high-contrast track layout overlay
+  const mapped = [];
+  const stride = Math.max(2, Math.floor(t.N / 260));
+  for (let i = 0; i < t.N; i += stride) mapped.push(mapXf(t.X[i], t.Z[i]));
+  const M = mapped.length;
+  const s1Idx = Math.floor(M / 3), s2Idx = Math.floor((2 * M) / 3);
+  const darkMap = isCave || world.st === 'nether' || !!world.under;
+
   g.lineJoin = 'round'; g.lineCap = 'round';
-  const path = () => { g.beginPath(); for (let i = 0; i <= t.N; i += 3) { const [x, y] = mapXf(t.X[i % t.N], t.Z[i % t.N]); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); };
-  path(); g.strokeStyle = 'rgba(40,28,16,0.9)'; g.lineWidth = Math.max(4, 26 * sc); g.stroke();
-  path(); g.strokeStyle = 'rgba(232,220,190,0.95)'; g.lineWidth = Math.max(2, 18 * sc); g.stroke();
+  const traceAll = () => {
+    g.beginPath();
+    for (let i = 0; i < M; i++) { if (i === 0) g.moveTo(mapped[i][0], mapped[i][1]); else g.lineTo(mapped[i][0], mapped[i][1]); }
+    g.closePath();
+  };
+  // Heavy dark outer casing + inner asphalt road + bright glowing S1/S2/S3 sector core
+  traceAll();
+  g.strokeStyle = darkMap ? 'rgba(0,0,0,0.96)' : 'rgba(24,18,12,0.92)';
+  g.lineWidth = Math.max(darkMap ? 9 : 6.5, 28 * sc);
+  g.stroke();
+  traceAll();
+  g.strokeStyle = darkMap ? '#181e28' : '#2a2622';
+  g.lineWidth = Math.max(darkMap ? 6.5 : 4.5, 20 * sc);
+  g.stroke();
+
+  if (darkMap) {
+    // Glowing S1/S2/S3 sector core makes Jeddah's 27-turn layout 100% unmistakable!
+    const ranges = [[0, s1Idx, SECTOR_COLS[0]], [s1Idx, s2Idx, SECTOR_COLS[1]], [s2Idx, M, SECTOR_COLS[2]]];
+    g.save();
+    g.globalAlpha = 0.28;
+    for (const [a, b2, col] of ranges) {
+      g.beginPath();
+      for (let i = a; i <= b2; i++) { const pt = mapped[i % M]; if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); }
+      g.strokeStyle = col; g.lineWidth = Math.max(6.5, 16 * sc); g.stroke();
+    }
+    g.restore();
+    for (const [a, b2, col] of ranges) {
+      g.beginPath();
+      for (let i = a; i <= b2; i++) { const pt = mapped[i % M]; if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); }
+      g.strokeStyle = col; g.lineWidth = Math.max(3.2, 10 * sc); g.stroke();
+    }
+  } else {
+    traceAll();
+    g.strokeStyle = 'rgba(244,236,214,0.96)';
+    g.lineWidth = Math.max(3.2, 16 * sc);
+    g.stroke();
+  }
+
   if (!full) {
     const [sx, sy] = mapXf(t.X[0], t.Z[0]);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - 4 + i * 2, Math.round(sy) - 4 + j * 2, 2, 2); }
@@ -2144,9 +2498,13 @@ function paintMap(world, W, full) {
   // F1 sector ticks at 33% (S2 start) and 66% (S3 start)
   for (let k = 1; k <= 2; k++) {
     const i = Math.floor(t.N * k / 3); const [x, y] = mapXf(t.X[i], t.Z[i]);
-    g.fillStyle = '#000'; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
-    g.fillStyle = SECTOR_COLS[k]; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
-    g.fillStyle = '#000'; g.font = '10px Tiny5, monospace'; g.fillText('S' + (k + 1), Math.round(x) + 4, Math.round(y) - 3);
+    g.fillStyle = '#000'; g.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 8);
+    g.fillStyle = SECTOR_COLS[k]; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
+    g.font = '11px Tiny5, monospace';
+    const lx = x > W * 0.78 ? Math.round(x) - 20 : Math.round(x) + 6;
+    const ly = y < 18 ? Math.round(y) + 12 : Math.round(y) - 4;
+    g.fillStyle = '#000'; g.fillText('S' + (k + 1), lx + 1, ly + 1);
+    g.fillStyle = darkMap ? SECTOR_COLS[k] : '#fff'; g.fillText('S' + (k + 1), lx, ly);
   }
   // landmarks
   const st = world.structsNear(b.minX - 200, b.minZ - 200, b.maxX + 200, b.maxZ + 200);
@@ -2157,7 +2515,9 @@ function paintMap(world, W, full) {
     g.fillStyle = { pyramid: '#e0b060', well: '#e0d0a0', temple: '#5a8a3a', boulder: '#999', cabin: '#a0703a', igloo: '#fff', iceberg: '#9cc8ff', bridge: '#6a1a1a', lavaspire: '#ff7020' }[s2.type] || '#fff';
     g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
   }
+  // Checkered start/finish block
   const [sx, sy] = mapXf(t.X[0], t.Z[0]);
+  g.fillStyle = '#000'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 5, 10, 10);
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - 4 + i * 2, Math.round(sy) - 4 + j * 2, 2, 2); }
   return { canvas: c, xf: mapXf };
 }
@@ -2173,10 +2533,6 @@ async function makeThumbs(size = 160) {
   }
   return out.toDataURL('image/png');
 }
-const THUMB = 160, thumbsImg = new Image();
-let thumbsOk = false;
-thumbsImg.onload = () => { thumbsOk = true; if (screen === 'tracks') renderTracks(); };
-thumbsImg.src = 'thumbs.png';
 function drawMap() {
   mapCtx.clearRect(0, 0, mapCv.width, mapCv.height);
   mapCtx.drawImage(mapBase, 0, 0);
