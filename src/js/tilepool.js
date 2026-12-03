@@ -3,7 +3,7 @@
 export class TilePool {
   static recommendedWorkers() {
     const hw = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : 4;
-    return Math.max(1, Math.min(6, hw));
+    return Math.max(2, Math.min(8, hw));
   }
   constructor(url, n) {
     this.ok = false; this.workers = []; this.gen = 0; this.world = null; this.jobs = new Map();
