@@ -2583,8 +2583,30 @@ export class World {
     this._prevCx = cx; this._prevCz = cz;
     const fx = this._fwdX, fz = this._fwdZ;
 
+    // Build reusable forward lookahead polyline: caller points + upcoming track spline arc (+40..+380m) + velocity ray
+    const path = this._lookPath;
+    path.length = 0;
+    path.push([cx, cz]);
+    if (ahead && ahead.length) {
+      for (let k = 0; k < ahead.length; k++) path.push(ahead[k]);
+    }
+    const t = this.track;
+    const tNow = t.near(cx, cz, false);
+    if (tNow.d < 90) {
+      const N = t.N, i0 = tNow.i;
+      const dir = (fx * t.TX[i0] + fz * t.TZ[i0]) >= -0.15 ? 1 : -1;
+      const arcSteps = [55, 130, 220, 320, 420];
+      for (let k = 0; k < arcSteps.length; k++) {
+        const si = (((i0 + dir * arcSteps[k]) % N) + N) % N;
+        path.push([t.X[si], t.Z[si]]);
+      }
+    } else if (hasVel) {
+      path.push([cx + fx * 90, cz + fz * 90]);
+      path.push([cx + fx * 210, cz + fz * 210]);
+      path.push([cx + fx * 340, cz + fz * 340]);
+    }
+
     const want = new Map();
-    const path = [[cx, cz], ...(ahead || [])];
     this.want = want;
     const ROOT = 512;
     const r0x = Math.floor((cx - range) / ROOT), r1x = Math.floor((cx + range) / ROOT);
