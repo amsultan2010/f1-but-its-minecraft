@@ -52,11 +52,15 @@ SC.fog_pars_fragment = `#ifdef USE_FOG
   }
 #endif`;
 SC.fog_fragment = `#ifdef USE_FOG
+  vec3 fv = vFogW - cameraPosition; float fd = length(fv); vec3 fdir = fv / max(fd, 1e-3);
   if (uCaus > 0.001) {
-    float cd = clamp((uCausTop - vFogW.y) / 62.0, 0.0, 1.0);
-    float cNet = causNet(vFogW.xz * 0.24) * 2.1 + causNet(vFogW.xz * 0.52 + 3.1) * 0.80;
-    vec3 cTint = mix(vec3(0.42, 0.96, 1.06), vec3(0.92, 1.0, 0.82), clamp(cNet * 0.45, 0.0, 1.0));
-    gl_FragColor.rgb *= 1.0 + uCaus * (1.0 - cd * 0.58) * cNet * cTint;
+    // Vivid sunlit underwater caustic ribbons dancing across sandy seabed, coral reefs & ruins
+    float cd = clamp((uCausTop - vFogW.y) / 68.0, 0.0, 1.0);
+    float cDist = 1.0 - smoothstep(85.0, 195.0, fd);
+    float cNet = causNet(vFogW.xz * 0.22 + vec2(uCausT * 0.04, -uCausT * 0.03)) * 2.25
+               + causNet(vFogW.xz * 0.46 + vec2(3.1 - uCausT * 0.05, 1.7)) * 0.92;
+    vec3 cTint = mix(vec3(0.46, 0.96, 1.08), vec3(0.96, 1.00, 0.90), clamp(cNet * 0.42, 0.0, 1.0));
+    gl_FragColor.rgb *= 1.0 + uCaus * (1.0 - cd * 0.52) * cDist * cNet * cTint * 0.88;
   }
   if (uCaveCaus > 0.001) {
     float relY = vFogW.y - uCaveWaterY;
@@ -68,7 +72,6 @@ SC.fog_fragment = `#ifdef USE_FOG
       gl_FragColor.rgb += vec3(0.10, 0.58, 0.52) * cn * band * uCaveCaus * 0.34;
     }
   }
-  vec3 fv = vFogW - cameraPosition; float fd = length(fv); vec3 fdir = fv / max(fd, 1e-3);
   #ifdef FOG_EXP2
     float df = max(fd * fogDensity, 0.0);
     float fogF = 1.0 - exp(-df * sqrt(df));
@@ -85,6 +88,14 @@ SC.fog_fragment = `#ifdef USE_FOG
   float mie = s4 * sunDot * 0.52 + s16 * s4 * 0.28;
   float horBand = exp(-max(fdir.y, 0.0) * 6.2);
   vec3 baseFog = mix(fogColor, uFogHazeCol, clamp(horBand * uFogHazeAmt, 0.0, 0.74));
+  if (uCaus > 0.001) {
+    // Bright sunlit tropical underwater vertical column gradient (radiant sky-aqua above -> rich sapphire below)
+    float upGrad = smoothstep(-0.22, 0.52, fdir.y);
+    vec3 deepOceanFog = mix(fogColor * vec3(0.76, 0.90, 1.12), uFogHazeCol * 0.72, 0.35);
+    vec3 brightOceanFog = mix(uFogHazeCol, vec3(0.28, 0.80, 1.02), 0.32);
+    baseFog = mix(deepOceanFog, brightOceanFog, upGrad);
+    mie *= 0.85;
+  }
   vec3 fc = baseFog + uFogSunCol * mie;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, clamp(fogF, 0.0, 0.96));
 #endif`;
@@ -191,8 +202,9 @@ export function fogPatch(mat, extra) {
         uniform float uShadowRadius, uShadowFarAmt;`
       );
       const roadSheenChunk = isRoad ? `
-          // Subtle motorsport wet-asphalt Fresnel sheen & grazing sun specular along road surface
+          // Subtle motorsport wet-asphalt Fresnel sheen gated by direct sunlight so car shadows stay deep & grounded
           #ifdef USE_FOG
+            float roadLit = clamp(dot(reflectedLight.directDiffuse, vec3(0.45, 0.45, 0.45)), 0.0, 1.0);
             float tarmacVar = 0.80 + 0.20 * sin(vFogW.x * 0.19 + vFogW.z * 0.13) * cos(vFogW.x * 0.11 - vFogW.z * 0.21);
             vec3 rViewW = normalize(cameraPosition - vFogW);
             vec3 rReflW = reflect(-rViewW, vec3(0.0, 1.0, 0.0));
@@ -200,9 +212,9 @@ export function fogPatch(mat, extra) {
             float rs2 = rSun * rSun;
             float rs4 = rs2 * rs2;
             float rs16 = rs4 * rs4;
-            float roadGlint = (rs16 * rs4 * 0.55 + rs4 * 0.08) * tarmacVar * uRtxRoadSheen;
+            float roadGlint = (rs16 * rs4 * 0.52 + rs4 * 0.07) * tarmacVar * uRtxRoadSheen * roadLit;
             reflectedLight.directSpecular += uRtxSunWarm * roadGlint * (0.28 + 0.72 * fres);
-            reflectedLight.indirectSpecular += uRtxSkyBounce * (0.095 * fres * tarmacVar * uRtxRoadSheen);
+            reflectedLight.indirectSpecular += uRtxSkyBounce * (0.072 * fres * tarmacVar * uRtxRoadSheen * (0.30 + 0.70 * roadLit));
           #endif` : '';
       const faceShadeChunk = hasWN ? `
           // Crisp BSL/Complementary Minecraft directional face shading: warm sunlit top vs sapphire-cool vertical sides
@@ -253,11 +265,13 @@ export function fogPatch(mat, extra) {
   return mat;
 }
 
-// ---------------------------------------------------------------- animated shimmering RTX water
+// ---------------------------------------------------------------- animated BSL/Complementary RTX water
 const RTX_WATER_VERT = `varying vec3 vW;
+varying vec2 vDepthUv;
 ${THREE.ShaderChunk.fog_pars_vertex}
 void main() {
   vec3 transformed = position;
+  vDepthUv = uv;
   vec4 w = modelMatrix * vec4(position, 1.0);
   vW = w.xyz;
   vec4 mvPosition = viewMatrix * w;
@@ -265,40 +279,87 @@ void main() {
 ${THREE.ShaderChunk.fog_vertex}
 }`;
 
-const RTX_WATER_FRAG = `uniform float uTime, cover, uWaterCave, uWaterGlow, uWaterClarity;
-uniform vec3 zen, hor, sunDir, sunCol, deep, uWaterShallow;
+const RTX_WATER_FRAG = `uniform float uTime, cover, uWaterCave, uWaterGlow, uWaterClarity, uWaterFoam;
+uniform vec3 zen, hor, sunDir, sunCol, deep, uWaterMid, uWaterShallow;
 varying vec3 vW;
+varying vec2 vDepthUv;
 ${THREE.ShaderChunk.common}
 ${THREE.ShaderChunk.fog_pars_fragment}
 
-// Fast 3-wave analytical ripples (25% lower fragment ALU, zero per-pixel fbm loops)
-void waterWave(vec2 p, float t, float distFade, out float h, out vec2 grad) {
-  float a1 = p.x * 0.56 + p.y * 0.34 + t * 1.42;
-  float a2 = p.x * -0.46 + p.y * 0.74 - t * 1.12;
-  float a3 = p.x * 1.48 + p.y * -1.12 + t * 2.25;
-  float w1 = 0.098, w2 = 0.074, w3 = 0.044 * distFade;
-  h = sin(a1) * w1 + sin(a2) * w2 + sin(a3) * w3;
+float wHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float wNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x),
+    mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+
+// 5-octave non-collinear analytical Gerstner-like swell + wind chop + capillary ripples
+// with Nyquist distance anti-aliasing so far water stays silky smooth (zero sparkle noise/grid!)
+void waterWave(vec2 p, float t, float dist, float calm, out float h, out vec2 grad) {
+  float swellFade = 1.0 / (1.0 + dist * 0.0022);
+  float midFade = 1.0 / (1.0 + dist * 0.0115);
+  float fineFade = 1.0 / (1.0 + dist * 0.038);
+
+  // Broad Mediterranean swells (non-axis-aligned irrational directions -> zero checkerboard)
+  float a1 = p.x * 0.29 + p.y * 0.21 + t * 0.92;
+  float a2 = p.x * -0.23 + p.y * 0.37 - t * 0.78;
+  // Medium cross-chop wind waves
+  float a3 = p.x * 0.64 + p.y * -0.49 + t * 1.48;
+  float a4 = p.x * -0.82 + p.y * -0.61 - t * 1.26;
+  // Fine capillary surface detail (attenuates cleanly before sub-pixel aliasing)
+  float a5 = p.x * 1.52 + p.y * 1.14 + t * 2.15;
+
+  float w1 = 0.088 * swellFade * calm;
+  float w2 = 0.068 * swellFade * calm;
+  float w3 = 0.044 * midFade * calm;
+  float w4 = 0.032 * midFade * calm;
+  float w5 = 0.020 * fineFade * calm;
+
+  float s1 = sin(a1), s2 = sin(a2), s3 = sin(a3), s4 = sin(a4), s5 = sin(a5);
+  float c1 = cos(a1) * (1.0 + 0.24 * s1);
+  float c2 = cos(a2) * (1.0 + 0.20 * s2);
+  float c3 = cos(a3);
+  float c4 = cos(a4);
+  float c5 = cos(a5);
+
+  h = (s1 + 0.12 * s1 * s1) * w1
+    + (s2 + 0.10 * s2 * s2) * w2
+    + s3 * w3 + s4 * w4 + s5 * w5;
+
   grad = vec2(
-    cos(a1) * 0.56 * w1 + cos(a2) * -0.46 * w2 + cos(a3) * 1.48 * w3,
-    cos(a1) * 0.34 * w1 + cos(a2) * 0.74 * w2 + cos(a3) * -1.12 * w3
+    c1 * 0.29 * w1 + c2 * -0.23 * w2 + c3 * 0.64 * w3 + c4 * -0.82 * w4 + c5 * 1.52 * w5,
+    c1 * 0.21 * w1 + c2 *  0.37 * w2 + c3 * -0.49 * w3 + c4 * -0.61 * w4 + c5 * 1.14 * w5
   );
 }
 
 vec3 skyReflect(vec3 R, vec3 sd) {
   float y = max(R.y, 0.0);
-  vec3 c = mix(hor, zen, sqrt(y));
-  float horGlow = exp(-y * 7.2);
-  c = mix(c, hor * 1.16 + sunCol * 0.14 * (1.0 - uWaterCave), horGlow * 0.58);
+  vec3 c = mix(hor, zen, pow(clamp(y, 0.0, 1.0), 0.42));
+  float horGlow = exp(-y * 7.5);
+  float mu = max(dot(R, sd), 0.0);
+  float m2 = mu * mu;
+  float m4 = m2 * m2;
+  c = mix(c, hor * 1.14 + sunCol * 0.16 * (1.0 - uWaterCave), horGlow * 0.62);
+  c += sunCol * (m4 * mu * 0.28 + m4 * m4 * 0.36) * (1.0 - uWaterCave);
   if (cover > 0.01 && uWaterCave < 0.5) {
-    vec2 cp = R.xz / (y + 0.10) * 0.75 + cameraPosition.xz * 0.00035 + vec2(uTime * 0.005, uTime * 0.002);
-    float cl = sin(cp.x * 2.1 + cp.y * 0.7) * 0.5 + cos(cp.y * 2.4 - cp.x * 0.6) * 0.5;
-    float dens = smoothstep(0.62 - cover * 0.48, 0.92 - cover * 0.35, cl * 0.5 + 0.5) * smoothstep(0.02, 0.22, y);
-    c = mix(c, vec3(1.0, 0.98, 0.95) * 1.12, dens * 0.76);
+    vec2 cp = R.xz / (y + 0.09) * 0.82 + cameraPosition.xz * 0.00038 + vec2(uTime * 0.0055, uTime * 0.002);
+    float cl = wNoise(cp * 1.55) * 0.68 + wNoise(cp * 3.2 + vec2(5.7, 2.3)) * 0.32;
+    float dens = smoothstep(0.92 - cover * 0.62, 1.14 - cover * 0.50, cl) * smoothstep(0.02, 0.22, y);
+    vec3 cloudCol = mix(vec3(0.96, 0.98, 1.02), vec3(1.06, 1.02, 0.96) + sunCol * 0.14, m2);
+    c = mix(c, cloudCol * 1.08, dens * 0.82);
   }
   if (uWaterCave > 0.5) {
-    // Warm dripstone/lantern & cool amethyst/sculk reflections dancing on cave pools
+    // Warm dripstone/lava & cool amethyst/sculk reflections dancing on cave pools
     float glowWave = 0.5 + 0.5 * sin(R.x * 5.8 + uTime * 0.4) * cos(R.z * 5.8 - uTime * 0.3);
-    c += mix(vec3(0.06, 0.38, 0.42), vec3(0.46, 0.26, 0.08), glowWave) * uWaterGlow * 0.52;
+    c += mix(vec3(0.06, 0.40, 0.46), vec3(0.50, 0.26, 0.08), glowWave) * uWaterGlow * 0.54;
   }
   return c;
 }
@@ -307,42 +368,115 @@ void main() {
   vec3 Vvec = cameraPosition - vW;
   float dist = length(Vvec);
   vec3 V = Vvec / max(dist, 1e-3);
-  float distFade = 1.0 / (1.0 + dist * 0.014);
+  vec3 sd = normalize(sunDir);
 
+  // Underwater underside view (Miami sunlit ocean ceiling + Snell's Window!)
+  if (cameraPosition.y < vW.y - 0.12) {
+    float hU; vec2 gU;
+    waterWave(vW.xz, uTime, dist, 1.0, hU, gU);
+    vec3 un = normalize(vec3(gU.x * 1.55, -1.0, gU.y * 1.55));
+    float cosV = max(dot(un, V), 0.0);
+    // Snell's critical angle portal: bright shimmering sunlit sky overhead, total internal reflection outside
+    float snellWin = smoothstep(0.38, 0.72, cosV);
+    float sunLook = max(dot(-V, sd), 0.0);
+    float sl2 = sunLook * sunLook;
+    float sl8 = (sl2 * sl2) * (sl2 * sl2);
+    float sunRipple = clamp(sl8 * 1.65 + smoothstep(0.72, 0.96, sunLook + hU * 0.55) * 0.85, 0.0, 2.2);
+    float skyShimmer = causNet(vW.xz * 0.26 + un.xz * 1.1 + vec2(uTime * 0.07, -uTime * 0.05));
+    vec3 tirCol = mix(deep * 1.38, uWaterMid * 1.16, smoothstep(0.02, 0.44, cosV))
+                + uWaterShallow * skyShimmer * 0.22;
+    vec3 portalCol = mix(vec3(0.16, 0.80, 1.02), vec3(0.76, 0.97, 1.05), snellWin * 0.78)
+                   + sunCol * sunRipple * 0.92 + vec3(0.55, 0.96, 1.0) * skyShimmer * 0.24;
+    vec3 underCol = mix(tirCol, portalCol, snellWin);
+    float underAlpha = mix(0.90, 0.62, snellWin);
+    gl_FragColor = vec4(underCol, underAlpha);
+${THREE.ShaderChunk.fog_fragment}
+    return;
+  }
+
+  // Detect per-vertex depth & shoreline foam encoding from world.js (auto-falls back if unencoded)
+  float hasDepth = step(0.001, vDepthUv.x + vDepthUv.y);
+  float depth01;
+  float shoreEdge;
+  if (hasDepth > 0.5) {
+    depth01 = clamp(vDepthUv.x, 0.0, 1.0);
+    shoreEdge = clamp(vDepthUv.y, 0.0, 1.0);
+  } else {
+    float coastVar = wNoise(vW.xz * 0.028);
+    depth01 = clamp(0.24 + 0.56 * coastVar, 0.0, 1.0);
+    shoreEdge = 0.0;
+  }
+
+  float calm = mix(1.0, 0.48, shoreEdge);
   float h; vec2 grad;
-  waterWave(vW.xz, uTime, distFade, h, grad);
-  vec3 n = normalize(vec3(-grad.x * 1.75, 1.0, -grad.y * 1.75));
+  waterWave(vW.xz, uTime, dist, calm, h, grad);
+  // Smoothly reduce wave slope intensity with distance so distant ocean reflections stay glassy & clean
+  float normalScale = mix(1.95, 0.82, smoothstep(45.0, 320.0, dist));
+  vec3 n = normalize(vec3(-grad.x * normalScale, 1.0, -grad.y * normalScale));
 
   float ndv = max(dot(n, V), 0.0);
   float f1 = 1.0 - ndv;
   float f2 = f1 * f1;
-  float fres = 0.032 + 0.968 * (f2 * f2 * f1);
+  // Physical water Schlick Fresnel (F0 = 0.024): crystal clear when looking down, mirror-like at grazing angles
+  float fres = 0.024 + 0.976 * (f2 * f2 * f1);
   vec3 R = reflect(-V, n);
-  vec3 sd = sunDir;
   vec3 skyc = skyReflect(R, sd);
 
-  // Crystal-clear Fresnel depth gradient + refracted dancing caustics (skip caustics beyond 180m)
-  float caust = dist < 180.0
-    ? causNet(vW.xz * 0.34 + n.xz * 0.8 + vec2(uTime * 0.08, -uTime * 0.06)) * (1.0 - smoothstep(110.0, 180.0, dist))
-    : 0.0;
-  float shallowMix = clamp((1.0 - fres) * uWaterClarity * (0.48 + 0.52 * (0.5 + h * 3.0)), 0.0, 0.88);
-  vec3 waterBody = mix(deep, uWaterShallow, shallowMix);
-  waterBody += mix(uWaterShallow, vec3(0.55, 0.98, 1.0), 0.48) * caust * (0.30 + 0.36 * uWaterClarity) * (1.0 - fres * 0.68);
+  // 3-stop Beer-Lambert optical absorption: luminous turquoise shallows -> vibrant azure mid -> rich cobalt deep
+  vec3 shallowToMid = mix(uWaterShallow, uWaterMid, smoothstep(0.0, 0.44, depth01));
+  vec3 waterBody = mix(shallowToMid, deep, smoothstep(0.30, 0.96, depth01));
 
-  // Crisp RTX diamond sun sparkle (fast squaring chain instead of pow(rds, 320))
+  // Subsurface sun scattering through sunlit wave crests (emerald-turquoise glow toward sun)
+  float sssView = max(dot(-V, sd), 0.0);
+  float sssCrest = clamp(h * 3.8 + 0.35, 0.0, 1.0);
+  float sss = (sssView * sssView * sssView * 0.55 + 0.14) * sssCrest * (1.0 - uWaterCave) * (0.45 + 0.55 * (1.0 - depth01));
+  waterBody += uWaterShallow * sunCol * sss * 0.36;
+
+  // Refracted dancing caustics visible in clear shallow & mid water (skipped beyond 175m)
+  if (dist < 175.0) {
+    float cFade = (1.0 - smoothstep(105.0, 175.0, dist)) * (1.0 - depth01 * 0.72) * (1.0 - fres * 0.65);
+    if (cFade > 0.005) {
+      float caust = causNet(vW.xz * 0.32 + n.xz * 0.95 + vec2(uTime * 0.07, -uTime * 0.05));
+      waterBody += mix(uWaterShallow, vec3(0.72, 1.0, 1.0), 0.45) * caust * cFade * (0.28 + 0.34 * uWaterClarity);
+    }
+  }
+
+  // Distance-stabilized dual-lobe warm solar glint path (silky golden sun ribbon, zero noisy distant flicker)
   float rds = max(dot(R, sd), 0.0);
   float r2 = rds * rds;
   float r4 = r2 * r2;
   float r16 = r4 * r4;
   float r32 = r16 * r16;
   float r128 = r32 * r32 * r32 * r32;
-  float sparkle = r128 * r128 * 16.0 * (0.55 + 0.45 * distFade) + r32 * 0.56;
-  vec3 specCol = sunCol * sparkle * (1.0 - uWaterCave * 0.65);
+  float glintFade = 1.0 / (1.0 + dist * 0.0075);
+  float tightGlint = r128 * r128 * (9.5 * glintFade + 1.8);
+  float broadGlint = r32 * (0.42 + 0.24 * (1.0 - glintFade)) + r16 * 0.10;
+  vec3 specCol = sunCol * (tightGlint + broadGlint) * (1.0 - uWaterCave * 0.72);
 
-  // Subtle translucent foam shimmer on sunlit wave crests
-  float crest = smoothstep(0.11, 0.18, h) * distFade * 0.18;
-  vec3 col = mix(waterBody, skyc, clamp(fres, 0.0, 0.94)) + specCol + vec3(0.86, 0.96, 1.0) * crest;
-  float alpha = mix(mix(0.66, 0.82, 1.0 - uWaterClarity), 0.97, fres);
+  // Subtle organic shoreline foam lapping against cliffs, beaches, piers & rocks
+  float foam = 0.0;
+  if (shoreEdge > 0.015 && uWaterFoam > 0.01 && dist < 240.0) {
+    float fDistFade = 1.0 - smoothstep(160.0, 240.0, dist);
+    float fNoise = wNoise(vW.xz * 0.62 + vec2(uTime * 0.22, -uTime * 0.16)) * 0.62
+                 + wNoise(vW.xz * 1.48 - vec2(uTime * 0.30, uTime * 0.24)) * 0.38;
+    float lap = 0.5 + 0.5 * sin(shoreEdge * 12.0 - uTime * 2.1 + fNoise * 4.2);
+    float innerLip = smoothstep(0.58, 0.92, shoreEdge + (fNoise - 0.45) * 0.35);
+    float laceBand = smoothstep(0.18, 0.78, shoreEdge) * smoothstep(0.46, 0.76, fNoise * 0.75 + lap * 0.35) * 0.55;
+    foam = clamp((innerLip * 0.82 + laceBand) * fDistFade * uWaterFoam, 0.0, 0.86);
+  }
+  // Faint sunlit whitecap whisper on peak open-water wave crests
+  float crest = smoothstep(0.115, 0.19, h) * (1.0 / (1.0 + dist * 0.025)) * 0.12 * (1.0 - shoreEdge);
+
+  // Compose crystal water body + Fresnel sky reflection + warm sun path + organic foam
+  float reflMix = clamp(fres * mix(0.86, 1.0, depth01), 0.0, 0.95);
+  vec3 col = mix(waterBody, skyc, reflMix) + specCol;
+  vec3 foamCol = mix(vec3(0.84, 0.97, 1.0), vec3(0.98, 0.99, 1.0), 0.65) * (0.76 + 0.24 * (1.0 - uWaterCave));
+  col = mix(col, foamCol, clamp(foam + crest, 0.0, 0.90));
+
+  // Beer-Lambert optical translucency: crystal-clear shallow seabed visibility -> deep cobalt opacity
+  float opticalDepth = 0.26 + depth01 * (3.15 - 1.55 * uWaterClarity);
+  float bodyAlpha = 1.0 - exp(-opticalDepth);
+  float alpha = clamp(max(mix(bodyAlpha, 0.97, fres), foam * 0.88), 0.24, 0.98);
   gl_FragColor = vec4(col, alpha);
 
 ${THREE.ShaderChunk.fog_fragment}
@@ -356,17 +490,20 @@ export function upgradeWaterMaterial(wm) {
   if (!u.hor) u.hor = { value: new THREE.Color(0xd0e4f6) };
   if (!u.sunDir) u.sunDir = { value: new THREE.Vector3(0, 1, 0) };
   if (!u.sunCol) u.sunCol = { value: new THREE.Color(0xfff2dc) };
-  if (!u.deep) u.deep = { value: new THREE.Color(0x0b3a5a) };
+  if (!u.deep) u.deep = { value: new THREE.Color(0x052e5c) };
+  if (!u.uWaterMid) u.uWaterMid = { value: new THREE.Color(0x0a8cc4) };
   if (!u.cover) u.cover = { value: 0.4 };
-  if (!u.uWaterShallow) u.uWaterShallow = { value: new THREE.Color(0x16a8a4) };
+  if (!u.uWaterShallow) u.uWaterShallow = { value: new THREE.Color(0x28e4dc) };
   if (!u.uWaterCave) u.uWaterCave = { value: 0 };
   if (!u.uWaterGlow) u.uWaterGlow = { value: 0 };
-  if (!u.uWaterClarity) u.uWaterClarity = { value: 0.65 };
+  if (!u.uWaterClarity) u.uWaterClarity = { value: 0.86 };
+  if (!u.uWaterFoam) u.uWaterFoam = { value: 0.85 };
   Object.assign(u, fogU);
   wm.vertexShader = RTX_WATER_VERT;
   wm.fragmentShader = RTX_WATER_FRAG;
   wm.transparent = true;
   wm.depthWrite = false;
+  wm.side = THREE.DoubleSide;
   wm.fog = true;
   wm.userData = wm.userData || {};
   wm.userData._rtxWater = true;
@@ -378,6 +515,7 @@ export function makeRTXWaterMaterial() {
   const wm = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    side: THREE.DoubleSide,
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 },
@@ -385,12 +523,14 @@ export function makeRTXWaterMaterial() {
       hor: { value: new THREE.Color(0xd0e4f6) },
       sunDir: { value: new THREE.Vector3(0, 1, 0) },
       sunCol: { value: new THREE.Color(0xfff2dc) },
-      deep: { value: new THREE.Color(0x0b3a5a) },
+      deep: { value: new THREE.Color(0x052e5c) },
+      uWaterMid: { value: new THREE.Color(0x0a8cc4) },
       cover: { value: 0.4 },
-      uWaterShallow: { value: new THREE.Color(0x16a8a4) },
+      uWaterShallow: { value: new THREE.Color(0x28e4dc) },
       uWaterCave: { value: 0 },
       uWaterGlow: { value: 0 },
-      uWaterClarity: { value: 0.65 },
+      uWaterClarity: { value: 0.86 },
+      uWaterFoam: { value: 0.85 },
     }]),
     vertexShader: RTX_WATER_VERT,
     fragmentShader: RTX_WATER_FRAG,
@@ -508,7 +648,7 @@ const FINAL_GRADE_FRAG = `
   uniform sampler2D tDiffuse;
   uniform sampler2D tBloom;
   uniform vec2 sunPos, px;
-  uniform float sunVis, sat, sharp, rays, aspect, flare, contrast, bloomStr;
+  uniform float sunVis, sat, sharp, rays, aspect, flare, contrast, bloomStr, underwater, uTime;
   uniform vec3 sunCol, shadowTint, hiTint;
   #include <tonemapping_pars_fragment>
   varying vec2 vUv;
@@ -533,6 +673,21 @@ const FINAL_GRADE_FRAG = `
     // 1/4-res Dual-Kawase selective bloom merged directly (zero extra full-res composite pass!)
     if (bloomStr > 0.001) {
       col += texture2D(tBloom, vUv).rgb * bloomStr;
+    }
+    // Radiant underwater volumetric sun-shafts streaming diagonally down from overhead ocean surface (Miami)
+    if (underwater > 0.5 && rays > 0.008) {
+      vec2 uSrc = vec2(clamp(sunPos.x, 0.14, 0.86), max(sunPos.y, 1.08));
+      vec2 rel = (vUv - uSrc) * vec2(aspect, 1.0);
+      float ang = atan(rel.x, -rel.y);
+      float beam1 = 0.5 + 0.5 * sin(ang * 13.0 + uTime * 0.32);
+      float beam2 = 0.5 + 0.5 * sin(ang * 23.0 - uTime * 0.24 + 1.4);
+      float beam3 = 0.5 + 0.5 * sin(ang * 7.0 + uTime * 0.14 + 2.6);
+      float shaft = (beam1 * 0.52 + beam2 * 0.30 + beam3 * 0.18);
+      shaft = shaft * shaft * shaft;
+      float vFade = smoothstep(0.06, 0.96, vUv.y) * exp(-abs(rel.x) * 0.85);
+      float topGlow = exp(-max(1.0 - vUv.y, 0.0) * 3.8) * exp(-abs(rel.x) * 1.15);
+      vec3 aquaBeam = mix(vec3(0.32, 0.88, 1.04), vec3(0.86, 0.98, 1.06), shaft * 0.65);
+      col += aquaBeam * (shaft * vFade * 0.24 + topGlow * 0.14) * rays;
     }
     // Ultra-light 3-tap color-space volumetric sun shafts & subtle optical flare
     if (sunVis > 0.008 && rays > 0.008) {
@@ -612,10 +767,10 @@ const BIOME_GRADE_MOODS = {
   peaks:      { sh: [0.85, 0.95, 1.13], hi: [1.06, 1.02, 0.96], sat: 1.15, bloom: 0.96, thresh: 1.14, contrast: 1.20 },
   mexico:     { sh: [0.85, 0.95, 1.13], hi: [1.06, 1.02, 0.96], sat: 1.15, bloom: 0.96, thresh: 1.14, contrast: 1.20 },
   arctic:     { sh: [0.85, 0.95, 1.14], hi: [1.08, 1.01, 0.95], sat: 1.14, bloom: 0.94, thresh: 1.14, contrast: 1.19 },
-  ocean:      { sh: [0.82, 0.99, 1.12], hi: [0.98, 1.06, 1.07], sat: 1.20, bloom: 1.16, thresh: 1.02, contrast: 1.20 },
-  miami:      { sh: [0.82, 0.99, 1.12], hi: [0.98, 1.06, 1.07], sat: 1.20, bloom: 1.16, thresh: 1.02, contrast: 1.20 },
-  nether:     { sh: [1.07, 0.87, 0.85], hi: [1.15, 0.96, 0.83], sat: 1.20, bloom: 1.28, thresh: 0.92, contrast: 1.24 },
-  vegas:      { sh: [1.07, 0.87, 0.85], hi: [1.15, 0.96, 0.83], sat: 1.20, bloom: 1.28, thresh: 0.92, contrast: 1.24 },
+  ocean:      { sh: [0.84, 0.98, 1.14], hi: [1.04, 1.06, 1.08], sat: 1.24, bloom: 1.20, thresh: 1.00, contrast: 1.19 },
+  miami:      { sh: [0.84, 0.98, 1.14], hi: [1.04, 1.06, 1.08], sat: 1.24, bloom: 1.20, thresh: 1.00, contrast: 1.19 },
+  nether:     { sh: [1.08, 0.85, 0.88], hi: [1.18, 0.96, 0.82], sat: 1.24, bloom: 1.42, thresh: 0.86, contrast: 1.25 },
+  vegas:      { sh: [1.08, 0.85, 0.88], hi: [1.18, 0.96, 0.82], sat: 1.24, bloom: 1.42, thresh: 0.86, contrast: 1.25 },
   // Jeddah multi-biome cavern (Ancient City cyan, Dripstone lava amber, Lush moss emerald, Amethyst violet)
   deepdark:   { sh: [0.84, 0.94, 1.09], hi: [1.07, 1.02, 1.05], sat: 1.21, bloom: 1.38, thresh: 0.90, contrast: 1.20 },
   jeddah:     { sh: [0.84, 0.94, 1.09], hi: [1.07, 1.02, 1.05], sat: 1.21, bloom: 1.38, thresh: 0.90, contrast: 1.20 },
@@ -642,6 +797,7 @@ export class Post {
     this.grade = null;
     this._qualityKey = 'high';
     this._mood = BIOME_GRADE_MOODS.default;
+    this.underwater = false;
     this._bloomResScale = 1.0;
     this._bloomStrengthMul = 1.0;
     this._raysMul = 1.0;
@@ -809,6 +965,8 @@ export class Post {
       flare: { value: 0.36 },
       contrast: { value: 1.21 },
       bloomStr: { value: 0.24 },
+      underwater: { value: 0.0 },
+      uTime: { value: 0.0 },
       shadowTint: { value: new THREE.Color(0.88, 0.96, 1.11) },
       hiTint: { value: new THREE.Color(1.08, 1.02, 0.91) },
       px: { value: new THREE.Vector2(1 / w, 1 / h) },
@@ -873,6 +1031,8 @@ export class Post {
     g.aspect.value = this.camera.aspect;
     g.px.value.set(1 / dw, 1 / dh);
     g.flare.value = this.noFlare ? 0 : 0.36 * this._raysMul;
+    g.underwater.value = this.underwater ? 1.0 : 0.0;
+    g.uTime.value = fogU.uRtxTime.value;
     g.toneMappingExposure.value = r.toneMappingExposure || 1.0;
 
     let bStr = this.bloom.strength;

@@ -17,13 +17,15 @@ const BIOME_RTX = {
     hazeAmt: 0.42,
     emissive: 1.56,
     specBoost: 1.10,
-    roadSheen: 0.44, // damp cavern asphalt catches cyan sculk & amber lava glow
+    roadSheen: 0.42, // damp cavern asphalt catches cyan sculk & amber lava glow
     sunMul: 1.12,
     hemiMul: 0.98,
     exposureMul: 1.03,
-    waterDeep: 0x042632,
-    waterShallow: 0x16b8a4,
-    waterClarity: 0.85,
+    waterDeep: 0x042432,
+    waterMid: 0x0a6c74,
+    waterShallow: 0x1ad2bc,
+    waterClarity: 0.88,
+    waterFoam: 0.30,
     waterCave: 1,
     waterGlow: 1.08,
     caveCaus: 0.88,
@@ -33,50 +35,54 @@ const BIOME_RTX = {
   },
   nether: {
     mood: 'nether',
-    sunWarm: [1.24, 0.92, 0.76],
-    skyBounce: [1.16, 0.75, 0.62],
-    groundBounce: [0.22, 0.060, 0.022],
-    hazeCol: 0x7c1f0e,
-    hazeAmt: 0.50,
-    emissive: 1.58,
-    specBoost: 0.88,
-    roadSheen: 0.36,
-    sunMul: 1.12,
-    hemiMul: 0.84,
-    exposureMul: 1.01,
+    sunWarm: [1.26, 0.91, 0.78],
+    skyBounce: [1.08, 0.76, 0.80], // crimson cavern ambient while preserving vibrant cyan Warped Forest contrast
+    groundBounce: [0.30, 0.088, 0.026], // warm molten lava underglow onto fortress bridges & crimson fungi
+    hazeCol: 0x621210,
+    hazeAmt: 0.56,
+    emissive: 1.78, // radiant lava curtains, shroomlights, glowstone & soul-fire
+    specBoost: 0.94,
+    roadSheen: 0.44,
+    sunMul: 1.16,
+    hemiMul: 0.90,
+    exposureMul: 1.04,
     waterDeep: 0x4a1004,
-    waterShallow: 0xb03208,
+    waterMid: 0x842208,
+    waterShallow: 0xc23c0a,
     waterClarity: 0.36,
+    waterFoam: 0.15,
     waterCave: 1,
-    waterGlow: 1.24,
+    waterGlow: 1.32,
     caveCaus: 0.0,
     rays: 0.0,
     flare: 0.0,
-    bloomMul: 1.28,
+    bloomMul: 1.42,
   },
   ocean: {
     mood: 'ocean',
-    sunWarm: [0.95, 1.10, 1.14],
-    skyBounce: [0.68, 1.06, 1.20],
-    groundBounce: [0.04, 0.12, 0.13],
-    hazeCol: 0x1482a2,
-    hazeAmt: 0.44,
-    emissive: 1.44,
-    specBoost: 0.96,
-    roadSheen: 0.48,
-    sunMul: 1.18,
-    hemiMul: 1.06,
-    exposureMul: 1.06,
-    waterDeep: 0x064c6c,
-    waterShallow: 0x20d0dc,
-    waterClarity: 0.92,
+    sunWarm: [1.04, 1.08, 1.12], // crisp tropical sunlight preserving vivid pink/magenta/yellow/red/blue coral
+    skyBounce: [0.76, 1.06, 1.24],
+    groundBounce: [0.08, 0.145, 0.16], // bright sunlit sandy seabed bounce
+    hazeCol: 0x24a8f0, // bright sunlit tropical underwater azure-turquoise (never muddy dark green!)
+    hazeAmt: 0.54,
+    emissive: 1.50, // glowing sea lanterns, sea pickles & coral vibrancy
+    specBoost: 1.00,
+    roadSheen: 0.46,
+    sunMul: 1.26,
+    hemiMul: 1.14,
+    exposureMul: 1.09,
+    waterDeep: 0x0a4a86,
+    waterMid: 0x169ce0,
+    waterShallow: 0x38ecff,
+    waterClarity: 0.95,
+    waterFoam: 0.72,
     waterCave: 0,
-    waterGlow: 0.2,
+    waterGlow: 0.25,
     caveCaus: 0.0,
-    oceanCaus: 0.62,
-    rays: 0.20,
+    oceanCaus: 0.84, // vivid sunlit caustic ribbons across sandy seabed & coral reefs
+    rays: 0.64, // radiant volumetric underwater sun-shafts streaming down from overhead surface
     flare: 0.0,
-    bloomMul: 1.15,
+    bloomMul: 1.20,
   },
   shore: {
     mood: 'shore',
@@ -87,13 +93,16 @@ const BIOME_RTX = {
     hazeAmt: 0.38,
     emissive: 1.26,
     specBoost: 0.90,
-    roadSheen: 0.40, // sun-baked Mediterranean coastal asphalt sheen
+    roadSheen: 0.38, // sun-baked Mediterranean coastal asphalt sheen
     sunMul: 1.24,
     hemiMul: 1.14,
     exposureMul: 1.03,
-    waterDeep: 0x065c78,
-    waterShallow: 0x1ed0cc,
-    waterClarity: 0.86,
+    // Monaco crystal Mediterranean turquoise -> vibrant azure -> rich sapphire-cobalt
+    waterDeep: 0x052e5c,
+    waterMid: 0x0a8cc4,
+    waterShallow: 0x28e4dc,
+    waterClarity: 0.92,
+    waterFoam: 0.92,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
@@ -110,13 +119,15 @@ const BIOME_RTX = {
     hazeAmt: 0.40,
     emissive: 1.28,
     specBoost: 0.78,
-    roadSheen: 0.34,
+    roadSheen: 0.32,
     sunMul: 1.22,
     hemiMul: 1.18,
     exposureMul: 1.03,
-    waterDeep: 0x1a566a,
-    waterShallow: 0x42c8c4,
-    waterClarity: 0.78,
+    waterDeep: 0x104462,
+    waterMid: 0x1e8fa8,
+    waterShallow: 0x48dcd4,
+    waterClarity: 0.84,
+    waterFoam: 0.65,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
@@ -133,13 +144,16 @@ const BIOME_RTX = {
     hazeAmt: 0.36,
     emissive: 1.24,
     specBoost: 1.20, // crisp specular glints on ice spikes & snow
-    roadSheen: 0.46, // frosty crisp icy tarmac sheen
+    roadSheen: 0.44, // frosty crisp icy tarmac sheen
     sunMul: 1.20,
     hemiMul: 1.10,
     exposureMul: 1.00,
-    waterDeep: 0x0e4668,
-    waterShallow: 0x52cee8,
-    waterClarity: 0.76,
+    // Tundra dark arctic sea -> cold slate-blue -> crisp icy turquoise shallows
+    waterDeep: 0x0a2e4c,
+    waterMid: 0x186c96,
+    waterShallow: 0x5ad4ea,
+    waterClarity: 0.80,
+    waterFoam: 0.78,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
@@ -156,13 +170,16 @@ const BIOME_RTX = {
     hazeAmt: 0.28, // crisp alpine air preserves distant mountain peaks
     emissive: 1.22,
     specBoost: 1.02,
-    roadSheen: 0.34,
+    roadSheen: 0.32,
     sunMul: 1.24,
     hemiMul: 1.10,
     exposureMul: 1.01,
-    waterDeep: 0x104c6c,
-    waterShallow: 0x34bcd0,
-    waterClarity: 0.82,
+    // Alpine Peaks icy glacial crystal blue
+    waterDeep: 0x0b3f6c,
+    waterMid: 0x168ec4,
+    waterShallow: 0x48dce8,
+    waterClarity: 0.88,
+    waterFoam: 0.74,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
@@ -179,13 +196,15 @@ const BIOME_RTX = {
     hazeAmt: 0.36,
     emissive: 1.26,
     specBoost: 0.70,
-    roadSheen: 0.28,
+    roadSheen: 0.26,
     sunMul: 1.24,
     hemiMul: 1.08,
     exposureMul: 1.02,
-    waterDeep: 0x1e5058,
-    waterShallow: 0x50aca4,
-    waterClarity: 0.68,
+    waterDeep: 0x144652,
+    waterMid: 0x268286,
+    waterShallow: 0x52c4b4,
+    waterClarity: 0.74,
+    waterFoam: 0.60,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
@@ -202,13 +221,16 @@ const BIOME_RTX = {
     hazeAmt: 0.36,
     emissive: 1.26,
     specBoost: 0.76,
-    roadSheen: 0.30,
+    roadSheen: 0.28,
     sunMul: 1.24,
     hemiMul: 1.08,
     exposureMul: 1.02,
-    waterDeep: 0x0a565a,
-    waterShallow: 0x26ccc0,
-    waterClarity: 0.86,
+    // Desert oasis luminous turquoise
+    waterDeep: 0x084e5e,
+    waterMid: 0x0ea4a8,
+    waterShallow: 0x30e8d4,
+    waterClarity: 0.90,
+    waterFoam: 0.68,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
@@ -225,13 +247,15 @@ const BIOME_RTX = {
     hazeAmt: 0.38,
     emissive: 1.28,
     specBoost: 0.80,
-    roadSheen: 0.42, // damp Spa-Ardennes tarmac sheen
+    roadSheen: 0.40, // damp Spa-Ardennes tarmac sheen
     sunMul: 1.24,
     hemiMul: 1.18,
     exposureMul: 1.03,
-    waterDeep: 0x104458,
-    waterShallow: 0x30a0ac,
-    waterClarity: 0.74,
+    waterDeep: 0x0c3e58,
+    waterMid: 0x1a7c96,
+    waterShallow: 0x38bcc4,
+    waterClarity: 0.80,
+    waterFoam: 0.70,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
@@ -248,13 +272,15 @@ const BIOME_RTX = {
     hazeAmt: 0.40,
     emissive: 1.34,
     specBoost: 0.76,
-    roadSheen: 0.38,
+    roadSheen: 0.36,
     sunMul: 1.22,
     hemiMul: 1.20,
     exposureMul: 1.04,
-    waterDeep: 0x14382e,
-    waterShallow: 0x2e9078,
-    waterClarity: 0.68,
+    waterDeep: 0x0e3836,
+    waterMid: 0x1c7872,
+    waterShallow: 0x38b6a2,
+    waterClarity: 0.74,
+    waterFoam: 0.58,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
@@ -271,13 +297,16 @@ const BIOME_RTX = {
     hazeAmt: 0.38,
     emissive: 1.30,
     specBoost: 0.84,
-    roadSheen: 0.44, // humid tropical sheen
+    roadSheen: 0.42, // humid tropical sheen
     sunMul: 1.22,
     hemiMul: 1.18,
     exposureMul: 1.03,
-    waterDeep: 0x0c3e32,
-    waterShallow: 0x26ae92,
-    waterClarity: 0.78,
+    // Jungle / Interlagos rich emerald-teal river & lagoon
+    waterDeep: 0x083e3c,
+    waterMid: 0x108874,
+    waterShallow: 0x2cd4a8,
+    waterClarity: 0.84,
+    waterFoam: 0.72,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
@@ -294,13 +323,15 @@ const BIOME_RTX = {
     hazeAmt: 0.34,
     emissive: 1.26,
     specBoost: 0.80,
-    roadSheen: 0.36,
+    roadSheen: 0.34,
     sunMul: 1.24,
     hemiMul: 1.14,
     exposureMul: 1.03,
-    waterDeep: 0x14485c,
-    waterShallow: 0x32bcc0,
-    waterClarity: 0.80,
+    waterDeep: 0x0c4260,
+    waterMid: 0x188ab0,
+    waterShallow: 0x38d2d2,
+    waterClarity: 0.86,
+    waterFoam: 0.72,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
@@ -317,13 +348,15 @@ const BIOME_RTX = {
     hazeAmt: 0.36,
     emissive: 1.24,
     specBoost: 0.74,
-    roadSheen: 0.34,
+    roadSheen: 0.32,
     sunMul: 1.22,
     hemiMul: 1.14,
     exposureMul: 1.03,
-    waterDeep: 0x1e4848,
-    waterShallow: 0x3aa8a2,
-    waterClarity: 0.74,
+    waterDeep: 0x12445a,
+    waterMid: 0x2088a0,
+    waterShallow: 0x42c8c2,
+    waterClarity: 0.82,
+    waterFoam: 0.68,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
@@ -353,10 +386,11 @@ const TIER_NAMES = ['low', 'medium', 'high', 'ultra'];
 function resolveBiomeKey(B) {
   if (!B) return 'meadow';
   if (B.cave || B.style === 'deepdark' || B.key === 'jeddah') return 'deepdark';
-  const k = String(B.style || B.key || '').toLowerCase();
+  const k = String(B.style || B.key || B.name || '').toLowerCase();
   if (BIOME_RTX[k]) return k;
   if (k === 'coast') return 'shore';
   if (k === 'forest') return 'meadow';
+  if (k === 'tundra') return 'arctic';
   if (k === 'vegas') return 'nether';
   if (k === 'miami') return 'ocean';
   if (k === 'suzuka') return 'cherry';
@@ -482,8 +516,10 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     if (u.sunDir) u.sunDir.value.copy(curSunDir);
     if (u.sunCol) u.sunCol.value.copy(curSunCol);
     if (u.deep) u.deep.value.setHex(p.waterDeep);
+    if (u.uWaterMid) u.uWaterMid.value.setHex(p.waterMid ?? p.waterDeep);
     if (u.uWaterShallow) u.uWaterShallow.value.setHex(p.waterShallow);
     if (u.uWaterClarity) u.uWaterClarity.value = p.waterClarity;
+    if (u.uWaterFoam) u.uWaterFoam.value = p.waterFoam ?? 0.72;
     if (u.uWaterCave) u.uWaterCave.value = p.waterCave;
     if (u.uWaterGlow) u.uWaterGlow.value = p.waterGlow;
     if (u.cover) u.cover.value = isDeepDark ? 0 : (curBiome.clouds ?? 0.35);
@@ -534,6 +570,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       sharp: baseSharp,
     };
     post.noFlare = !!(isNight || isDeepDark || curBiome?.underwater || p.flare <= 0.01);
+    post.underwater = !!curBiome?.underwater;
     post.setBiomeMood(p.mood);
     post.resize(viewW, viewH);
 
@@ -589,9 +626,9 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       sun.color.copy(curSunCol);
       const rawSun = curBiome.sun ?? (isDeepDark ? 2.4 : 4.2);
       sun.intensity = rawSun * p.sunMul * (pbr ? 1.0 : 0.94);
-      // Clean wide-frustum shadow bias to eliminate peter-panning & voxel shadow acne
-      sun.shadow.bias = -0.00028;
-      sun.shadow.normalBias = 0.048;
+      // Clean wide-frustum shadow bias to eliminate peter-panning at car tyre contact & voxel acne
+      sun.shadow.bias = -0.00024;
+      sun.shadow.normalBias = 0.036;
     }
     if (hemi) {
       const hSky = Array.isArray(curBiome.hemi) ? curBiome.hemi[0] : 0xb4d6fa;
@@ -614,7 +651,8 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
 
     // Sync shared fogU & RTX voxel shader uniforms (precomputed on CPU per biome!)
     fogU.uFogSun.value.copy(curSunDir);
-    fogU.uFogSunCol.value.copy(curSunCol).multiplyScalar(isDeepDark ? 0.36 : (isNight ? 0.14 : 0.80));
+    const fogSunMul = isDeepDark ? 0.36 : (curBiome.underwater ? 0.96 : (isNight ? 0.26 : 0.80));
+    fogU.uFogSunCol.value.copy(curSunCol).multiplyScalar(fogSunMul);
     fogU.uFogBase.value = curBiome.base ?? 64;
     fogU.uFogHazeCol.value.setHex(p.hazeCol);
     fogU.uFogHazeAmt.value = p.hazeAmt;
@@ -758,9 +796,9 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       SCAM.far = Math.max(780, R * 4.6);
       SCAM.updateProjectionMatrix();
     }
-    // Scale normalBias cleanly with frustum width to keep zero shadow acne & zero peter-panning
-    sun.shadow.bias = -0.00032;
-    sun.shadow.normalBias = +(0.056 * (R / 155)).toFixed(4);
+    // Scale normalBias cleanly with frustum width to keep zero shadow acne & tight car-to-road contact
+    sun.shadow.bias = -0.00024;
+    sun.shadow.normalBias = +(0.038 * (R / 155)).toFixed(4);
 
     // 45% forward bias along smooth look/velocity vector -> 244-267m crisp real shadows ahead!
     if (smoothFwdInit) {
