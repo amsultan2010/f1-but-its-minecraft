@@ -2380,35 +2380,33 @@ export class GeoBuilder {
       this.side(d, x0, z0, x1, z1, y0, y1, t, sh * 0.88, wx, wz, sh * 0.88, sh, sh, sh * 0.88);
     }
   }
-  _fixA(a) { const n = this.c.length; for (let i = n - 12; i < n; i++) this.c[i] = a; }
   cross(x, y, z, t, r) {
+    if (this.vCount + 8 > this._cap || this.iCount + 12 > this.ix.length) this._grow(this.vCount + 8, this.iCount + 12);
     const s = 0.45, h = 1, ang = r * Math.PI;
     const ca = Math.cos(ang) * s, sa = Math.sin(ang) * s;
-    for (const [dx, dz] of [[ca, sa], [-sa, ca]]) {
-      this._v(x - dx, y, z - dz, 0, 1, 0, 0, 0, t, 0.85);
-      this._v(x - dx, y + h, z - dz, 0, 1, 0, 0, 0.999, t, 1);
-      this._v(x + dx, y + h, z + dz, 0, 1, 0, 0.999, 0.999, t, 1);
-      this._v(x + dx, y, z + dz, 0, 1, 0, 0.999, 0, t, 0.85);
-      this._q(false);
-    }
+    this._v(x - ca, y, z - sa, 0, 1, 0, 0, 0, t, 0.82);
+    this._v(x - ca, y + h, z - sa, 0, 1, 0, 0, 0.999, t, 1);
+    this._v(x + ca, y + h, z + sa, 0, 1, 0, 0.999, 0.999, t, 1);
+    this._v(x + ca, y, z + sa, 0, 1, 0, 0.999, 0, t, 0.82);
+    this._q(false);
+    this._v(x + sa, y, z - ca, 0, 1, 0, 0, 0, t, 0.82);
+    this._v(x + sa, y + h, z - ca, 0, 1, 0, 0, 0.999, t, 1);
+    this._v(x - sa, y + h, z + ca, 0, 1, 0, 0.999, 0.999, t, 1);
+    this._v(x - sa, y, z + ca, 0, 1, 0, 0.999, 0, t, 0.82);
+    this._q(false);
   }
   // plain typed arrays (transferable from a worker)
   arrays() {
-    const nm = new Int8Array(this.nm.length);
-    for (let i = 0; i < nm.length; i++) nm[i] = Math.round(this.nm[i] * 127);
-    const c = new Uint8Array(this.c.length);
-    for (let i = 0; i < c.length; i++) c[i] = Math.round(Math.min(1, this.c[i]) * 255);
-    let mnx = 1e9, mny = 1e9, mnz = 1e9, mxx = -1e9, mxy = -1e9, mxz = -1e9;
-    const p = this.p;
-    for (let i = 0; i < p.length; i += 3) {
-      if (p[i] < mnx) mnx = p[i]; if (p[i] > mxx) mxx = p[i];
-      if (p[i + 1] < mny) mny = p[i + 1]; if (p[i + 1] > mxy) mxy = p[i + 1];
-      if (p[i + 2] < mnz) mnz = p[i + 2]; if (p[i + 2] > mxz) mxz = p[i + 2];
-    }
+    const v = this.vCount, ic = this.iCount;
+    const ix = v > 65535 ? this.ix.slice(0, ic) : new Uint16Array(this.ix.subarray(0, ic));
     return {
-      p: new Float32Array(this.p), nm, uv: new Float32Array(this.uv), tl: new Uint8Array(this.tl), c,
-      ix: this.count * 4 > 65535 ? new Uint32Array(this.ix) : new Uint16Array(this.ix),
-      bs: [(mnx + mxx) / 2, (mny + mxy) / 2, (mnz + mxz) / 2, 0.5 * Math.hypot(mxx - mnx, mxy - mny, mxz - mnz)],
+      p: this.p.slice(0, v * 3),
+      nm: this.nm.slice(0, v * 3),
+      uv: this.uv.slice(0, v * 2),
+      tl: this.tl.slice(0, v),
+      c: this.c.slice(0, v * 3),
+      ix,
+      bs: [(this.mnx + this.mxx) * 0.5, (this.mny + this.mxy) * 0.5, (this.mnz + this.mxz) * 0.5, 0.5 * Math.hypot(this.mxx - this.mnx, this.mxy - this.mny, this.mxz - this.mnz)],
     };
   }
   static toGeometry(a) {
