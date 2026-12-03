@@ -262,14 +262,14 @@ export class Vehicle {
       const over = (-W[i].kappa - this.kappaPk * 1.0) / (this.kappaPk * 0.38);
       if (over > 0) { bWheel[i] *= clamp(1 - over, 0.12, 1); this.absOn = true; }
     }
-    // Dynamic brake migration: keeps trail-braking rotation crisp on turn-in while protecting the rear at heavy threshold braking
+    // Stability under trail-braking: shift brake bias forward while steering hard so the rear stays planted
     if (brkEff > 0.01) {
-      const sh = Math.min(1, Math.abs(d0) / 0.14) * 0.12 * brkEff;
+      const sh = Math.min(1, Math.abs(d0) / 0.11) * 0.24;
       bWheel[2] *= 1 - sh; bWheel[3] *= 1 - sh;
     }
-    // Rear tyres already working near lateral limit bleed brake pressure along the friction circle
+    // Rear tyres already working hard sideways bleed brake pressure along the friction circle
     if (brkEff > 0.01 && this.assist.abs) for (let i = 2; i < 4; i++) {
-      const k = clamp(1 - ((W[i].sy || 0) - 0.68) * 1.45, 0.28, 1);
+      const k = clamp(1 - ((W[i].sy || 0) - 0.72) * 1.55, 0.25, 1);
       if (k < 1) { bWheel[i] *= k; this.absOn = true; }
     }
 
