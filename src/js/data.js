@@ -206,36 +206,28 @@ export const BIOMES = {
   },
   forest: {
     name: 'Meadow', track: 'Red Bull Ring-shaped', circuit: 'Red Bull Ring', seed: 37, icon: 'grass', style: 'meadow',
-    sunElev: 32, sunAz: 230, sunColor: 0xfff0d6, sun: 4.6,
-    zenith: 0x2f6cd0, horizon: 0xc6dcf2, fogDensity: 0.0011, clouds: 0.35, exposure: 1.0,
-    hemi: [0xa8c8f0, 0x5a7a30, 0.8],
+    turns: 10, badge: 'ALPINE MEADOW', accent: '#a3e635', thumbIdx: 12,
+    sunElev: 34, sunAz: 230, sunColor: 0xfff2da, sun: 4.5,
+    zenith: 0x2c6ad2, horizon: 0xcadff5, fogDensity: 0.00072, clouds: 0.35, exposure: 1.02,
+    hemi: [0xb4d2f6, 0x6e9040, 1.0],
     base: 74, water: 54, grass: 'grass',
     path: ['gravel', 'stone', 'cobble', 'stone', 'gravel'],
     offGrip: 0.62, offDrag: 0.5, particle: [0.45, 0.36, 0.25],
   },
   arctic: {
     name: 'Tundra', track: 'Montreal-shaped', circuit: 'Montreal', seed: 71, icon: 'snow',
-    sunElev: 13, sunAz: 245, sunColor: 0xffc8a8, sun: 3.6,
-    zenith: 0x4677c0, horizon: 0xe8dbe6, fogDensity: 0.0014, clouds: 0.35, exposure: 0.95,
-    hemi: [0xb6cdf0, 0xdfe6f2, 0.85],
+    turns: 14, badge: 'ICE SPIKES · GLACIER', accent: '#bae6fd', thumbIdx: 3,
+    sunElev: 16, sunAz: 245, sunColor: 0xffd2b4, sun: 3.7,
+    zenith: 0x4275c2, horizon: 0xeadfe8, fogDensity: 0.00088, clouds: 0.35, exposure: 0.98,
+    hemi: [0xc0d6f6, 0xe4ecf6, 1.02],
     base: 66, water: 63, ice: true, grass: 'snow',
     path: ['stone_block', 'gravel', 'stone', 'stone_block', 'cobble'],
     offGrip: 0.45, offDrag: 0.6, particle: [0.92, 0.95, 1.0],
   },
-  jeddah: {
-    name: 'Deep Dark', track: 'Jeddah-shaped', circuit: 'Jeddah', seed: 211, icon: 'dark_prismarine', style: 'deepdark', cave: true, night: true,
-    sunElev: 52, sunAz: 165, sunColor: 0x56d8e8, sun: 2.3,
-    zenith: 0x030810, horizon: 0x0b1f2c, fogDensity: 0.0022, fogColor: 0x071520, clouds: 0, exposure: 1.38,
-    hemi: [0x2a889e, 0x162230, 1.55],
-    base: 64, water: -999, lava: 46, grass: 'dark_prismarine', width: 20,
-    path: ['basalt_top', 'stone_brick', 'obsidian', 'stone_block'],
-    offGrip: 0.68, offDrag: 0.42, particle: [0.08, 0.82, 0.88],
-  },
 };
 
-// mixed so neighbouring cards in the track menu have different colours
-// jeddah is appended at index 13 so existing 13-slot thumbs.png indices remain aligned
-export const BIOME_ORDER = ['coast', 'badlands', 'plains', 'arctic', 'suzuka', 'vegas', 'spa', 'desert', 'monza', 'miami', 'jungle', 'mexico', 'forest', 'jeddah'];
+// jeddah is featured first (index 0); each biome's thumbIdx preserves original 0..12 thumbs.png mapping
+export const BIOME_ORDER = ['jeddah', 'coast', 'badlands', 'plains', 'arctic', 'suzuka', 'vegas', 'spa', 'desert', 'monza', 'miami', 'jungle', 'mexico', 'forest'];
 export const TRACK_WIDTH = 22;
 
 export const SPLASHES = [
