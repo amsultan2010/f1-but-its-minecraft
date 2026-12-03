@@ -557,7 +557,8 @@ export function racingLineMesh(rl, ph, fogPatch) {
 
     const h = heat ? heat[i] : (ph[i] || 0) * 0.5;
     const c = sampleHeatColor(h, _tmpCol);
-    const er = c.r * 0.68, eg = c.g * 0.68, eb = c.b * 0.68;
+    // Crisp dark outer edge casing boosts legibility on bright snow/sand and dark cave asphalt alike
+    const er = c.r * 0.28, eg = c.g * 0.28, eb = c.b * 0.28;
     const cr = Math.min(1, c.r * 1.15), cg = Math.min(1, c.g * 1.15), cb = Math.min(1, c.b * 1.15);
     col[p]     = er; col[p + 1]  = eg; col[p + 2]  = eb;
     col[p + 3] = cr; col[p + 4]  = cg; col[p + 5]  = cb;
@@ -593,6 +594,10 @@ export function racingLineMesh(rl, ph, fogPatch) {
   });
   const m = fogPatch ? fogPatch(mat) : mat;
   const mesh = new THREE.Mesh(g, m);
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
   mesh.frustumCulled = false;
   mesh.renderOrder = 3;
   return mesh;
