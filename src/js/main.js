@@ -2627,10 +2627,21 @@ function paintMap(world, W, full) {
       g.fillStyle = col; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
     }
   }
-  // Checkered start/finish block
+  // Checkered start/finish block + forward direction chevron
   const [sx, sy] = mapXf(t.X[0], t.Z[0]);
   g.fillStyle = '#000'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 5, 10, 10);
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - 4 + i * 2, Math.round(sy) - 4 + j * 2, 2, 2); }
+  const dIdx = Math.min(Math.max(3, Math.floor(M * 0.045)), M - 2);
+  const pa = mapped[dIdx], pb = mapped[dIdx + 1];
+  if (pa && pb) {
+    g.save();
+    g.translate(pa[0], pa[1]);
+    g.rotate(Math.atan2(pb[1] - pa[1], pb[0] - pa[0]));
+    g.beginPath(); g.moveTo(6, 0); g.lineTo(-3.5, -4); g.lineTo(-1, 0); g.lineTo(-3.5, 4); g.closePath();
+    g.fillStyle = '#fff'; g.fill();
+    g.lineWidth = 1.2; g.strokeStyle = '#000'; g.stroke();
+    g.restore();
+  }
   return { canvas: c, xf: mapXf };
 }
 // build-time helper: one minimap thumbnail per track (saved as thumbs.png next to the game)
