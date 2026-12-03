@@ -1129,13 +1129,13 @@ async function startRace() {
   placeCarAt(world.track.N - 30);
   lap.n = 0; lap.armed = false; lap.prevS = null; lap.last = null; lap.valid = true; lap.splits = []; lap.bestSplits = store.get('splits.' + bestKey(), null);
   raceTime = 0; lap.start = 0;
-  skid.clear();
+  if (vfx) vfx.clear(); else skid.clear();
   camState.init = false;
   const Q = QUALITY[settings.q];
   let total = null;
   await new Promise((resolve) => {
     const tick = () => {
-      const left = world.update(veh.x, veh.z, 45, Q.range, Q.detail, aheadPts(95));
+      const left = world.update(veh.x, veh.z, 45, getRenderRange(), Q.detail, aheadPts(95));
       if (total === null) total = Math.max(1, left);
       $('lfill').style.width = (8 + 92 * (1 - left / total)).toFixed(0) + '%';
       $('lstat').textContent = 'Building terrain… ' + Math.max(0, total - left) + ' / ' + total;
@@ -1204,9 +1204,12 @@ function setupHud() {
   const t = teamOf();
   $('teamSw').style.background = `linear-gradient(${t.base} 60%, ${t.accent} 60%)`;
   $('teamLbl').textContent = `#${t.num} ${t.name} · ${sel.era}`;
-  $('trkName').textContent = '· ' + BIOMES[sel.biome].circuit + ' - ' + BIOMES[sel.biome].name;
+  $('trkName').textContent = BIOMES[sel.biome].circuit;
   vmax = 0;
   $('camName').textContent = CAMS[settings.cam] + ' · C';
+  const accent = $('towerAccent');
+  if (accent) accent.style.background = `linear-gradient(180deg, ${t.base} 0% 65%, ${t.accent} 65% 100%)`;
+  initHudRefs();
   drawMapBase();
 }
 let msgTimer = 0;
@@ -1330,7 +1333,26 @@ function drawMap() {
   mapCtx.fillStyle = tm.base; mapCtx.fill(); mapCtx.lineWidth = 2; mapCtx.strokeStyle = '#fff'; mapCtx.stroke();
   mapCtx.restore();
 }
-let hudAcc = 0, vmax = 0;
+let hudAcc = 0, mapAcc = 0, vmax = 0;
+const hudPrev = {};
+let hudDom = null, chipModeEl = null, chipTcEl = null;
+function initHudRefs() {
+  if (!hudDom) {
+    hudDom = {
+      vmax: $('vmax'), spd: $('spd'), spdUnit: $('spdUnit') || document.querySelector('#bar .u'),
+      gear: $('gearLvl'), rpm: $('rpm'), thr: $('thr').firstElementChild, brk: $('brk').firstElementChild,
+      xp: $('xp'), modes: $('modes'), lapN: $('lapN'), cur: $('cur'), last: $('last'), best: $('best'),
+      delta: $('delta'), msg: $('msg'), toast: $('toast'),
+    };
+  }
+  hudDom.modes.innerHTML = '';
+  chipModeEl = document.createElement('span'); chipModeEl.className = 'chip';
+  chipTcEl = document.createElement('span'); chipTcEl.className = 'chip';
+  hudDom.modes.append(chipModeEl, chipTcEl);
+  for (const k in hudPrev) delete hudPrev[k];
+  mapAcc = 1;
+}
+function setText(key, el, val) { if (hudPrev[key] !== val) { hudPrev[key] = val; el.textContent = val; } }
 function updateHud(dt) {
   hudAcc += dt;
   vmax = Math.max(vmax, Math.abs(veh.u));
