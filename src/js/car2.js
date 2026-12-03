@@ -375,7 +375,7 @@ function polishMaterial(mat, isWheel) {
   if (mat.isMeshPhysicalMaterial) {
     mat.sheen = 0;
     if (mat.specularColor) {
-      const spCap = isGlass || isMetal ? 0.85 : 0.72;
+      const spCap = isGlass || isMetal ? 0.55 : 0.42;
       mat.specularColor.setRGB(
         Math.min(mat.specularColor.r, spCap),
         Math.min(mat.specularColor.g, spCap),
@@ -384,82 +384,80 @@ function polishMaterial(mat, isWheel) {
     }
   }
 
-  let baseEnv = 0.22;
-  const curRough = mat.roughness !== undefined ? mat.roughness : 0.5;
+  let baseEnv = 0.12;
+  const curRough = mat.roughness !== undefined ? mat.roughness : 0.6;
   const curMetal = mat.metalness !== undefined ? mat.metalness : 0;
 
   if (isGlass) {
-    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.14, 0.28);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.15);
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.22, 0.36);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.10);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = THREE.MathUtils.clamp(mat.clearcoat || 0.26, 0.20, 0.32);
-      mat.clearcoatRoughness = 0.16;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.68, 0.68);
+      mat.clearcoat = 0.08;
+      mat.clearcoatRoughness = 0.28;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.42, 0.42);
     }
-    baseEnv = 0.38;
+    baseEnv = 0.22;
   } else if (isTyre) {
-    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.84);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.02);
+    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.90);
+    if (mat.metalness !== undefined) mat.metalness = 0;
     if (mat.isMeshPhysicalMaterial) {
       mat.clearcoat = 0;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.24, 0.24);
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.14, 0.14);
+    }
+    baseEnv = 0.04;
+  } else if (isMetal) {
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.38, 0.56);
+    if (mat.metalness !== undefined) mat.metalness = THREE.MathUtils.clamp(curMetal, 0.35, 0.62);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = 0;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.38, 0.38);
+    }
+    baseEnv = 0.20;
+  } else if (isCarbon) {
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.66, 0.82);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.06);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = 0;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.22, 0.22);
     }
     baseEnv = 0.08;
-  } else if (isMetal) {
-    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.28, 0.46);
-    if (mat.metalness !== undefined) mat.metalness = THREE.MathUtils.clamp(curMetal, 0.45, 0.78);
-    if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = 0;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.60, 0.60);
-    }
-    baseEnv = 0.38;
-  } else if (isCarbon) {
-    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.46, 0.72);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.12);
-    if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = Math.min(mat.clearcoat || 0.10, 0.12);
-      mat.clearcoatRoughness = Math.max(mat.clearcoatRoughness ?? 0.34, 0.32);
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.36, 0.36);
-    }
-    baseEnv = 0.16;
   } else if (isPaint) {
-    // Realistic grounded F1 automotive PBR: crisp direct-sun highlights while shadowed sides go genuinely dark
+    // Grounded satin motorsport PBR that blends seamlessly with voxel terrain AO & directional shadows
     const explicitPaint = RE_PAINT.test(name);
     if (mat.roughness !== undefined) {
       mat.roughness = explicitPaint
-        ? THREE.MathUtils.clamp(curRough, 0.28, 0.38)
-        : THREE.MathUtils.clamp(curRough, 0.30, 0.64);
+        ? THREE.MathUtils.clamp(curRough, 0.48, 0.60)
+        : THREE.MathUtils.clamp(curRough, 0.50, 0.72);
     }
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.22);
-    if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = THREE.MathUtils.clamp(mat.clearcoat || 0.22, 0.18, 0.28);
-      mat.clearcoatRoughness = 0.22;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.48, 0.48);
-    }
-    baseEnv = 0.26;
-  } else if (isWheel) {
-    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.58);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.35);
-    if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = 0;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.32, 0.32);
-    }
-    baseEnv = 0.16;
-  } else {
-    // Decals & interior trims
-    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.36);
     if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.12);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = Math.min(mat.clearcoat || 0.14, 0.18);
-      mat.clearcoatRoughness = 0.24;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.40, 0.40);
+      mat.clearcoat = 0.05;
+      mat.clearcoatRoughness = 0.36;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.28, 0.28);
     }
-    baseEnv = 0.18;
+    baseEnv = 0.14;
+  } else if (isWheel) {
+    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.68);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.24);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = 0;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.22, 0.22);
+    }
+    baseEnv = 0.09;
+  } else {
+    // Decals & interior trims
+    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.54);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.06);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = 0;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.22, 0.22);
+    }
+    baseEnv = 0.10;
   }
 
   mat.userData._carPrepped = true;
   mat.userData._baseEnv = baseEnv;
-  mat.userData._envRatio = Math.min(1.42, baseEnv / 0.26);
+  mat.userData._envRatio = Math.min(1.45, baseEnv / 0.14);
   mat.userData._baseClearcoat = mat.isMeshPhysicalMaterial ? (mat.clearcoat || 0) : 0;
   mat.userData._baseColor = mat.color ? mat.color.clone() : null;
   mat.envMapIntensity = baseEnv;
@@ -752,6 +750,7 @@ export function buildCar(gltf) {
   let lastEnvMul = -1;
   let lastShadowF = -1;
   let tintApplied = false;
+  let lastLightScale = -1;
   const tmpTint = new THREE.Color(1, 1, 1);
   const lastTint = new THREE.Color(-1, -1, -1);
 
@@ -863,13 +862,17 @@ export function buildCar(gltf) {
     }
   }
 
-  function setWorldLighting({ envMul, shadowFactor, ambientTint } = {}) {
+  function setWorldLighting({ envMul, shadowFactor, ambientTint, lightScale } = {}) {
     const sf = shadowFactor !== undefined
       ? THREE.MathUtils.clamp(Number(shadowFactor) || 0, 0, 1)
-      : (envMul !== undefined ? THREE.MathUtils.clamp(((Number(envMul) || 0) - 0.08) / 0.30, 0, 1) : 1);
+      : (envMul !== undefined ? THREE.MathUtils.clamp(((Number(envMul) || 0) - 0.04) / 0.14, 0, 1) : 1);
     const envTarget = envMul !== undefined
-      ? THREE.MathUtils.clamp(Number(envMul) || 0, 0.02, 0.52)
-      : (0.08 + 0.30 * sf);
+      ? THREE.MathUtils.clamp(Number(envMul) || 0, 0.01, 0.22)
+      : (0.03 + 0.14 * sf);
+    // Match the voxel world's baked-AO diffuse exposure so the car never pops out or glows in shade/caves
+    const lsTarget = lightScale !== undefined
+      ? THREE.MathUtils.clamp(Number(lightScale) || 0, 0.20, 0.92)
+      : (0.30 + 0.46 * sf);
 
     let hasTint = false;
     if (ambientTint !== undefined && ambientTint !== null) {
@@ -881,17 +884,19 @@ export function buildCar(gltf) {
 
     const envChanged = Math.abs(envTarget - lastEnvMul) > 0.002;
     const sfChanged = Math.abs(sf - lastShadowF) > 0.004;
+    const lsChanged = Math.abs(lsTarget - lastLightScale) > 0.004;
     const tintChanged = hasTint !== tintApplied || (hasTint && (
       Math.abs(tmpTint.r - lastTint.r) > 0.005 ||
       Math.abs(tmpTint.g - lastTint.g) > 0.005 ||
       Math.abs(tmpTint.b - lastTint.b) > 0.005
     ));
-    if (!envChanged && !sfChanged && !tintChanged) return;
+    if (!envChanged && !sfChanged && !lsChanged && !tintChanged) return;
 
     lastEnvMul = envTarget;
     lastShadowF = sf;
-    const ccScale = 0.28 + 0.72 * sf;
-    const tintBlend = hasTint ? (0.30 + (1 - sf) * 0.32) : 0;
+    lastLightScale = lsTarget;
+    const ccScale = 0.15 + 0.85 * sf;
+    const tintBlend = hasTint ? (0.28 + (1 - sf) * 0.42) : 0;
 
     for (const m of mats) {
       if (envChanged) {
@@ -900,27 +905,27 @@ export function buildCar(gltf) {
       if (sfChanged && m.isMeshPhysicalMaterial && m.userData._baseClearcoat > 0) {
         m.clearcoat = m.userData._baseClearcoat * ccScale;
       }
-      if (tintChanged && m.userData._baseColor && m.color) {
+      if ((lsChanged || tintChanged || sfChanged) && m.userData._baseColor && m.color) {
         const bc = m.userData._baseColor;
         if (hasTint) {
-          const tr = THREE.MathUtils.clamp(tmpTint.r, 0.42, 1.15);
-          const tg = THREE.MathUtils.clamp(tmpTint.g, 0.42, 1.15);
-          const tb = THREE.MathUtils.clamp(tmpTint.b, 0.42, 1.15);
+          const tr = THREE.MathUtils.clamp(tmpTint.r, 0.22, 1.05);
+          const tg = THREE.MathUtils.clamp(tmpTint.g, 0.22, 1.05);
+          const tb = THREE.MathUtils.clamp(tmpTint.b, 0.22, 1.05);
           m.color.setRGB(
-            bc.r * (1 - tintBlend + tr * tintBlend),
-            bc.g * (1 - tintBlend + tg * tintBlend),
-            bc.b * (1 - tintBlend + tb * tintBlend)
+            bc.r * lsTarget * (1 - tintBlend + tr * tintBlend),
+            bc.g * lsTarget * (1 - tintBlend + tg * tintBlend),
+            bc.b * lsTarget * (1 - tintBlend + tb * tintBlend)
           );
         } else {
-          m.color.copy(bc);
+          m.color.setRGB(bc.r * lsTarget, bc.g * lsTarget, bc.b * lsTarget);
         }
       }
     }
 
     if (sfChanged) {
-      shMat.opacity = 0.26 + 0.44 * sf;
+      shMat.opacity = 0.28 + 0.44 * sf;
       const rb = 0.36 + 0.64 * sf;
-      rimBlurMat.color.setRGB(0.78 * rb, 0.83 * rb, 0.90 * rb);
+      rimBlurMat.color.setRGB(0.74 * rb, 0.78 * rb, 0.84 * rb);
     }
     tintApplied = hasTint;
     if (hasTint) lastTint.copy(tmpTint);
