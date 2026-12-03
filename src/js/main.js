@@ -560,7 +560,10 @@ function buildStartLine() {
   startLine.rotation.order = 'YXZ';
   startLine.rotation.set(-Math.PI / 2, Math.atan2(t.TX[0], t.TZ[0]), 0);
   startLine.position.set(t.X[0], t.H[0] + 0.04, t.Z[0]);
+  startLine.castShadow = false;
   startLine.receiveShadow = true;
+  startLine.matrixAutoUpdate = false;
+  startLine.updateMatrix();
   scene.add(startLine);
 }
 let rLine = null, rlGeom = null, rlKey = null, rlProfile = null;
@@ -1899,7 +1902,7 @@ const skid = (() => {
     vertexShader: 'attribute float a; varying float vA; void main(){ vA=a; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
     fragmentShader: 'varying float vA; void main(){ gl_FragColor=vec4(0.03,0.03,0.035,vA*0.45); }',
   });
-  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false;
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
   let n = 0;
   const lastX = new Float32Array(4), lastY = new Float32Array(4), lastZ = new Float32Array(4), lastOk = new Uint8Array(4);
   return {
