@@ -1954,6 +1954,21 @@ export class World {
         put(x, y + h + 1, z, brickT);
         break;
       }
+      case 'azalea': {
+        // Lush Caves mossy azalea tree with pink flowering canopy & hanging glow-berry tendrils
+        const gbT = A.glow_berries ?? A.vine;
+        const h = 4 + Math.floor(r * 3);
+        for (let i = 0; i < h; i++) put(x, y + i, z, A.tree);
+        blob(x, y + h, z, 2.8, 1.8, A.moss, 0.8);
+        blob(x, y + h + 1, z, 2.0, 1.2, r < 0.55 ? A.cherry_leaves : A.leaves, 0.72);
+        for (let k = 0; k < 4; k++) {
+          const ang = k * 1.57 + t.h2 * 5;
+          const vx = x + Math.round(Math.cos(ang) * 2), vz = z + Math.round(Math.sin(ang) * 2);
+          const vlen = 2 + Math.floor(hash2(vx, vz, 95) * 3);
+          for (let j = 1; j <= vlen; j++) put(vx, y + h - j, vz, gbT, true);
+        }
+        break;
+      }
       case 'glow_cluster': {
         // Bioluminescent sculk / glowing ore crystal cluster
         const ores = [A.blue_ice, A.warped_wart, A.coral_purple, A.coral_yellow, A.shroomlight];
@@ -1995,6 +2010,7 @@ export class World {
       case 'stalagmite': return { y0: 0, y1: 7 + r * r * 16, rad: 1.4, tile: A.dripstone ?? A.tc_brown, cone: true };
       case 'dripstone_col': return { y0: 0, y1: 24 + r * 10, rad: 1.8, tile: A.dripstone ?? A.tc_brown };
       case 'sculk_pillar': return { y0: 0, y1: 9 + r * 10, rad: 1.0, tile: A.deepslate_bricks ?? A.obsidian };
+      case 'azalea': return { y0: 3, y1: 7 + r * 3, rad: 2.8, tile: A.moss, trunk: A.tree };
       case 'glow_cluster': return { y0: 0, y1: 2.4, rad: 1.4, tile: A.warped_wart };
     }
     return null;
