@@ -651,6 +651,19 @@ export class World {
     this._roadDisposables.push(asphaltTex);
 
     // 2. Multi-strip F1 asphalt ribbon following exact track height & curvature-driven rubber groove
+    // Smooth cross-section normals slightly on tight hairpins so inner asphalt/kerb edges never self-fold
+    const RX = new Float32Array(N), RZ = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const sharp = Math.abs(t.K[i]) * hw > 0.58;
+      let sx = 0, sz = 0;
+      const win = sharp ? 4 : 1;
+      for (let k = -win; k <= win; k++) {
+        const j = (i + k + N) % N;
+        sx += -t.TZ[j]; sz += t.TX[j];
+      }
+      const l = Math.hypot(sx, sz) || 1;
+      RX[i] = sx / l; RZ[i] = sz / l;
+    }
     const fracs = [-1.0, -0.74, -0.32, 0.32, 0.74, 1.0];
     const C = fracs.length, rings = N + 1;
     const rPos = new Float32Array(rings * C * 3);
@@ -664,8 +677,8 @@ export class World {
       const im = (i - 1 + N) % N, ip = (i + 1) % N;
       const cx = t.X[i], cz = t.Z[i], cy = t.H[i] + roadY;
       const tx = t.TX[i], tz = t.TZ[i];
-      // right vector (+lat direction) is (-tz, tx)
-      const rx = -tz, rz = tx;
+      // right vector (+lat direction) smoothed over tight hairpins
+      const rx = RX[i], rz = RZ[i];
       // sloped normal from longitudinal grade
       const dh = (t.H[ip] - t.H[im]) * 0.5;
       let nx = -tx * dh, ny = 1, nz = -tz * dh;
@@ -738,8 +751,8 @@ export class World {
         if (!mask[i]) continue;
         const i1 = (i + 1) % N;
         const col = kerbPal[(i >> 1) & 1];
-        const x0 = t.X[i], z0 = t.Z[i], y0 = t.H[i], rx0 = -t.TZ[i] * sign, rz0 = t.TX[i] * sign;
-        const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1], rx1 = -t.TZ[i1] * sign, rz1 = t.TX[i1] * sign;
+        const x0 = t.X[i], z0 = t.Z[i], y0 = t.H[i], rx0 = RX[i] * sign, rz0 = RZ[i] * sign;
+        const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1], rx1 = RX[i1] * sign, rz1 = RZ[i1] * sign;
         for (let s = 0; s < 3; s++) {
           const base = kp.length / 3;
           const oA = offs[s], oB = offs[s + 1], yA = ys[s], yB = ys[s + 1];
@@ -789,8 +802,8 @@ export class World {
     const gp = [], gn = [], gc = [], gi = [];
     const addQuadOnTrack = (s0, s1, lat0, lat1, r, gr, b, yOff = 0.032) => {
       const i0 = ((Math.round(s0) % N) + N) % N, i1 = ((Math.round(s1) % N) + N) % N;
-      const x0 = t.X[i0], z0 = t.Z[i0], y0 = t.H[i0] + yOff, rx0 = -t.TZ[i0], rz0 = t.TX[i0];
-      const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1] + yOff, rx1 = -t.TZ[i1], rz1 = t.TX[i1];
+      const x0 = t.X[i0], z0 = t.Z[i0], y0 = t.H[i0] + yOff, rx0 = RX[i0], rz0 = RZ[i0];
+      const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1] + yOff, rx1 = RX[i1], rz1 = RZ[i1];
       const base = gp.length / 3;
       gp.push(
         x0 + rx0 * lat0, y0, z0 + rz0 * lat0,
