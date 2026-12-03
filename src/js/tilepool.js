@@ -3,7 +3,7 @@
 export class TilePool {
   static recommendedWorkers() {
     const hw = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : 4;
-    return Math.max(2, Math.min(8, hw));
+    return Math.max(2, Math.min(4, hw > 2 ? hw - 1 : hw));
   }
   constructor(url, n) {
     this.ok = false; this.workers = []; this.gen = 0; this.world = null;
@@ -14,7 +14,7 @@ export class TilePool {
     this._pending = [];        // sorted ascending by prio: { key, ox, oz, S, prio }
     this._pendingKeys = new Set();
     const rec = TilePool.recommendedWorkers();
-    const count = n ? Math.min(8, Math.max(n, rec)) : rec;
+    const count = n ? Math.max(1, Math.min(4, n)) : rec;
     try {
       for (let i = 0; i < count; i++) {
         const w = new Worker(url);
