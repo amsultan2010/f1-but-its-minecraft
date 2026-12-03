@@ -430,24 +430,24 @@ const GradeShader = {
           col += sunCol * (fl + ring) * occ * inFrame * sunVis * flare;
         }
       }
-      // BSL/Complementary split toning: cool sky-tinted shadows, warm sun highlights
+      // BSL/Complementary/RTX split toning: deep cool-azure shadows, rich sunlit warmth in highlights
       float l = luma(col);
-      col *= mix(shadowTint, hiTint, smoothstep(0.06, 0.88, l));
+      col *= mix(shadowTint, hiTint, smoothstep(0.05, 0.86, l));
       // Subtle bounded filmic S-curve contrast (preserves cave shadow floor & HDR headroom)
       float l2 = max(luma(col), 0.0);
       float t = clamp(l2, 0.0, 1.0);
       float sBoost = (t * t * (3.0 - 2.0 * t) - t) * (contrast - 1.0);
-      col = max(col * (1.0 + sBoost / max(l2, 0.08)), 0.0);
-      // Vibrance-protected saturation so muted terrain pops without neon-clipping vivid liveries
+      col = max(col * (1.0 + sBoost / max(l2, 0.075)), 0.0);
+      // Vibrance-protected saturation so terrain & foliage pop vividly without neon-clipping liveries
       float l3 = luma(col);
       float cMax = max(col.r, max(col.g, col.b));
       float cMin = min(col.r, min(col.g, col.b));
       float curSat = (cMax - cMin) / max(cMax, 0.001);
-      float effSat = mix(sat, 1.0 + (sat - 1.0) * 0.45, smoothstep(0.45, 0.92, curSat));
+      float effSat = mix(sat, 1.0 + (sat - 1.0) * 0.46, smoothstep(0.45, 0.92, curSat));
       col = max(mix(vec3(l3), col, effSat), 0.0);
       // Gentle cinematic vignette
       vec2 v = (vUv - 0.5) * vec2(aspect * 0.72, 1.0);
-      col *= mix(0.84, 1.0, smoothstep(1.05, 0.32, length(v)));
+      col *= mix(0.85, 1.0, smoothstep(1.06, 0.34, length(v)));
       gl_FragColor = vec4(col, 1.0);
     }`,
 };
