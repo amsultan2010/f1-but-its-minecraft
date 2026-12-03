@@ -226,30 +226,42 @@ export function calibrate(P, geo) {
       if (b >= 0 && b < VS.length && k > 15) { sum[b] += Math.max(0, aInst); n[b]++; }
       if (k > 2000 && aInst < 0.06) { if (++stall > 80) break; } else stall = 0;
     }
-    return best;
-  });
-  const brk = new Float32Array(VS.length), acc = new Float32Array(VS.length);
+    for (let b = 0; b < VS.length; b++) acc[b] = n[b] ? Math.max(0.15, sum[b] / n[b]) : 0.15;
+  }
+
+  // 2. Braking from real top speed (true instantaneous -dv/dt at game dt = 0.002)
+  const brk = new Float32Array(VS.length);
   {
-    const c = mk(); setSpeed(c, 105); const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
-    for (let k = 0; k < 4500 && c.u > 8; k++) {
+    const c = mk();
+    const vStart = Math.min(100, vTop + 3);
+    setSpeed(c, vStart);
+    const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
+    for (let k = 0; k < 4000 && c.u > 8; k++) {
+      const u0 = c.u;
       c.step(dt, { thr: 0, brk: 1, steer: 0, pad: false }, surf, surf, 0);
-      if (k > 35) {
+      if (k > 30) {
+        const dInst = -(c.u - u0) / dt;
         const b = Math.round((c.u - 10) / 5);
-        if (b >= 0 && b < VS.length) { sum[b] += -c.ax; n[b]++; }
+        if (b >= 0 && b < VS.length && dInst > 1) { sum[b] += dInst; n[b]++; }
       }
     }
     for (let b = 0; b < VS.length; b++) brk[b] = n[b] ? sum[b] / n[b] : 0;
     for (let b = 1; b < VS.length; b++) if (!brk[b]) brk[b] = brk[b - 1];
     for (let b = VS.length - 2; b >= 0; b--) if (!brk[b]) brk[b] = brk[b + 1];
   }
-  let vTop = 85;
-  {
-    const c = mk(); setSpeed(c, 8); c.gear = 1; const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
-    for (let k = 0; k < 6500; k++) {
-      c.step(dt, { thr: 1, brk: 0, steer: 0, pad: false }, surf, surf, 0);
-      if (c.u > vTop) vTop = c.u;
-      const b = Math.round((c.u - 10) / 5);
-      if (b >= 0 && b < VS.length) { sum[b] += c.ax; n[b]++; }
+
+  // 3. Steady-state sustainable cornering G per speed bin (mean after settling, no transient spike)
+  const maxLatV = Math.min(100, vTop + 5);
+  const lat = new Float32Array(VS.length);
+  for (let b = 0; b < VS.length; b++) {
+    const v = VS[b];
+    if (v > maxLatV && b > 0) { lat[b] = lat[b - 1]; continue; }
+    const c = mk(); setSpeed(c, v);
+    let sumAy = 0, cnt = 0;
+    for (let k = 0; k < 440; k++) {
+      const thr = Math.max(0, Math.min(1, (v - c.u) * 0.7 + 0.35));
+      c.step(dt, { thr, brk: 0, steer: 1, pad: false }, surf, surf, 0);
+      if (k >= 320) { sumAy += Math.abs(c.ay); cnt++; }
     }
     for (let b = 0; b < VS.length; b++) acc[b] = n[b] ? Math.max(0.15, sum[b] / n[b]) : 0.15;
   }
