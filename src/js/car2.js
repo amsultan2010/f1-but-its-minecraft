@@ -243,25 +243,26 @@ function getRimBlurTexture() {
   for (let i = 0; i < streaks; i++) {
     const alpha = (i % 2 === 0 ? 0.22 : 0.10);
     g.rotate((Math.PI * 2) / streaks);
-    const lg = g.createLinearGradient(half * 0.2, 0, half * 0.88, 0);
+    const lg = g.createLinearGradient(half * 0.2, 0, half * 0.84, 0);
     lg.addColorStop(0, 'rgba(255,255,255,0)');
     lg.addColorStop(0.4, `rgba(235,242,255,${alpha})`);
-    lg.addColorStop(0.82, `rgba(255,255,255,${alpha * 1.1})`);
+    lg.addColorStop(0.82, `rgba(255,255,255,${alpha * 1.05})`);
     lg.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = lg;
     g.beginPath();
     g.moveTo(half * 0.2, -2);
-    g.lineTo(half * 0.88, -6);
-    g.lineTo(half * 0.88, 6);
+    g.lineTo(half * 0.84, -5);
+    g.lineTo(half * 0.84, 5);
     g.lineTo(half * 0.2, 2);
     g.closePath();
     g.fill();
-    void a;
   }
   g.restore();
 
   sharedRimBlurTex = new THREE.CanvasTexture(c);
   sharedRimBlurTex.colorSpace = THREE.SRGBColorSpace;
+  sharedRimBlurTex.wrapS = THREE.ClampToEdgeWrapping;
+  sharedRimBlurTex.wrapT = THREE.ClampToEdgeWrapping;
   return sharedRimBlurTex;
 }
 
@@ -272,8 +273,8 @@ function getBrakeGlowTexture() {
   const g = c.getContext('2d');
   g.clearRect(0, 0, sz, sz);
 
-  // Hot carbon-carbon rotor track: brightest on outer swept ring, darker inner bell
-  const rg = g.createRadialGradient(half, half, half * 0.34, half, half, half * 0.98);
+  // Hot carbon-carbon rotor track: brightest on outer swept ring, reaches exact 0 well inside quad
+  const rg = g.createRadialGradient(half, half, half * 0.32, half, half, half * 0.88);
   rg.addColorStop(0.0, 'rgba(80,10,0,0)');
   rg.addColorStop(0.32, 'rgba(180,30,0,0.25)');
   rg.addColorStop(0.55, 'rgba(255,95,12,0.92)');
