@@ -131,23 +131,31 @@ export function computeRacingLine(track, halfW, margin = 1.35) {
     for (let j = 0; j < M; j++) {
       const i = Math.floor(j * N / M);
       cx[j] = track.X[i]; cz[j] = track.Z[i]; nx[j] = -track.TZ[i]; nz[j] = track.TX[i];
-      if (prev) { const f = j * prevM / M, k = Math.floor(f), t = f - k; o[j] = prev[k % prevM] * (1 - t) + prev[(k + 1) % prevM] * t; }
+      // Late-apex bias: on tight corners (|K| > 0.022) where curvature is opening up onto
+      // a straighter exit, slightly weight exit curvature higher so the car rotates earlier
+      // and straightens the exit onto the straight.
+      const kPrev = cKs[(i - 18 + N) % N];
+      const kNext = cKs[(i + 18) % N];
+      const kHere = cKs[i];
+      const tight = Math.min(1, Math.max(0, (Math.max(kPrev, kHere) - 0.020) / 0.045));
+      const opening = Math.max(0, kPrev - kNext) / Math.max(0.015, kPrev + 0.015);
+      exitBias[j] = 1 + 0.34 * tight * Math.min(1, opening * 1.4);
+      if (prev) {
+        const f = j * prevM / M, k = Math.floor(f), t = f - k;
+        o[j] = prev[k % prevM] * (1 - t) + prev[(k + 1) % prevM] * t;
+      }
     }
-    solveOffsets(cx, cz, nx, nz, lim, o, D >= 16 ? 3000 : D === 8 ? 1500 : 800);
+    const sweeps = D >= 16 ? 1800 : D === 8 ? 1000 : D === 4 ? 550 : 280;
+    solveOffsets(cx, cz, nx, nz, lim, o, sweeps, exitBias);
     prev = o; prevM = M;
   }
   const o = prev, M = prevM;
-  // dense 1 m line (Catmull-Rom through the 4 m offsets)
+  // Dense 1 m line via zero-overshoot monotone cubic interpolation
   const X = new Float32Array(N), Z = new Float32Array(N), Y = new Float32Array(N), OFF = new Float32Array(N);
   const offTmp = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    const f = i * M / N, j = Math.floor(f), t = f - j;
-    const o0 = o[(j - 1 + M) % M], o1 = o[j % M], o2 = o[(j + 1) % M], o3 = o[(j + 2) % M];
-    const v = 0.5 * (2 * o1 + (-o0 + o2) * t + (2 * o0 - 5 * o1 + 4 * o2 - o3) * t * t + (-o0 + 3 * o1 - 3 * o2 + o3) * t * t * t);
-    OFF[i] = v > lim ? lim : v < -lim ? -lim : v;
-  }
-  // 2 light symmetric smoothing passes remove micro-kinks at track-edge clamps
-  for (let pass = 0; pass < 2; pass++) {
+  interpPeriodicMonotone(o, M, OFF, N, lim);
+  // 3 light symmetric binomial passes remove micro-kinks while strictly preserving |OFF| <= lim
+  for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < N; i++) {
       const im = i > 0 ? i - 1 : N - 1, ip = i + 1 < N ? i + 1 : 0;
       const v = 0.25 * OFF[im] + 0.5 * OFF[i] + 0.25 * OFF[ip];
@@ -172,9 +180,15 @@ export function computeRacingLine(track, halfW, margin = 1.35) {
     const cr = ax * bz - az * bx, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz), lc = Math.hypot(X[b] - X[a], Z[b] - Z[a]);
     K[i] = Math.abs(2 * cr) / Math.max(1e-6, la * lb * lc);
   }
-  // light smoothing of curvature (removes grid noise)
+  // light Gaussian-weighted smoothing of curvature (removes grid noise while preserving sharp apexes)
   const K2 = new Float32Array(N);
-  for (let i = 0; i < N; i++) { let s = 0; for (let k = -4; k <= 4; k++) s += K[(i + k + N) % N]; K2[i] = s / 9; }
+  const kw = [0.05, 0.09, 0.14, 0.18, 0.20, 0.18, 0.14, 0.09, 0.05];
+  const kwSum = 1.12;
+  for (let i = 0; i < N; i++) {
+    let s = 0;
+    for (let k = -4; k <= 4; k++) s += K[(i + k + N) % N] * kw[k + 4];
+    K2[i] = s / kwSum;
+  }
   return { X, Z, Y, K: K2, ds, N, OFF, TX, TZ };
 }
 
@@ -183,10 +197,10 @@ export function computeRacingLine(track, halfW, margin = 1.35) {
 // assist, at full lock), braking and acceleration, each as a function of speed.
 const calCache = new Map();
 export function calibrate(P, geo) {
-  const key = P.mass + '|' + P.claZ + '|' + P.mu + '|' + geo.halfWB.toFixed(3);
+  const key = [P.mass, P.claZ, P.cdaZ, P.cdaX, P.mu, P.powerICE, P.powerERS, P.brakeTq, P.mode, geo.halfWB.toFixed(3)].join('|');
   if (calCache.has(key)) return calCache.get(key);
-  const surf = { grip: 1, drag: 0 }, dt = 0.004, VS = [];
-  for (let v = 15; v <= 95; v += 5) VS.push(v);
+  const surf = { grip: 1, drag: 0, path: true }, dt = 0.004, VS = [];
+  for (let v = 10; v <= 105; v += 5) VS.push(v);
   const mk = () => { const c = new Vehicle(P, geo); c.assist = { tc: 1, abs: true, steer: true }; return c; };
   const setSpeed = (c, v) => { c.u = v; for (const w of c.W) w.w = v / w.R; const gi = P.gearsKmh.findIndex((g) => g / 3.6 > v * 1.04); c.gear = gi < 0 ? P.gearsKmh.length : gi + 1; c.rpm = P.rpmMax * 0.8; };
   const lat = VS.map((v) => {
