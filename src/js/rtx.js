@@ -680,6 +680,44 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     sun.target.updateMatrixWorld();
   }
 
+  function update(dt = 0.016, state = {}) {
+    const cdt = Math.max(0, Math.min(0.05, Number(dt) || 0.016));
+
+    // Re-apply biome automatically if state.biome switched without explicit applyBiome call
+    if (state.biome && state.biome !== curBiome) {
+      applyBiome(state.biome, state.qualityCfg || curQualityCfg, state.mats);
+    } else if (state.qualityCfg && state.qualityCfg !== curQualityCfg) {
+      curQualityCfg = state.qualityCfg;
+      configurePostForQuality(curQualityCfg);
+      applyEffectiveResolution();
+    }
+
+    if (state.sunDir) {
+      curSunDir.copy(state.sunDir).normalize();
+      fogU.uFogSun.value.copy(curSunDir);
+    }
+
+    // Elapsed time for animated water ripples, underwater/cave caustics, and emissive breathing pulse
+    const t = state.elapsed !== undefined ? Number(state.elapsed) : (fogU.uRtxTime.value + cdt);
+    fogU.uRtxTime.value = t;
+    fogU.uCausT.value = t;
+
+    if (waterScanPending) {
+      if (state.mats?.water) {
+        findAndUpgradeWater(state.mats.water);
+      } else if ((waterScanTicks++ % 45) === 0) {
+        findAndUpgradeWater();
+        if (++waterScanAttempts >= 8) waterScanPending = false;
+      }
+    }
+    if (waterMat && waterMat.uniforms?.uTime) {
+      waterMat.uniforms.uTime.value = t;
+    }
+
+    // Keep sky camera uniform synced for volumetric horizon accuracy
+    skyU.camPos.value.copy(camera.position);
+  }
+
   function render(sceneArg, cameraArg) {
     renderer.render(sceneArg || scene, cameraArg || camera);
   }
@@ -690,6 +728,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
 
   return {
     applyBiome,
+    update,
     render,
     dispose,
     post,
