@@ -1558,7 +1558,7 @@ async function startRace() {
   let total = null;
   await new Promise((resolve) => {
     const tick = () => {
-      const left = world.update(veh.x, veh.z, 45, getRenderRange(), Q.detail, aheadPts(95));
+      const left = world.update(veh.x, veh.z, 45, preloadRange, Q.detail, aheadPts(95));
       if (total === null) total = Math.max(1, left);
       $('lfill').style.width = (8 + 92 * (1 - left / total)).toFixed(0) + '%';
       $('lstat').textContent = 'Building terrain… ' + Math.max(0, total - left) + ' / ' + total;
@@ -1765,7 +1765,7 @@ function initHudRefs() {
       vmax: $('vmax'), spd: $('spd'), spdUnit: $('spdUnit') || document.querySelector('#bar .u'),
       gear: $('gearLvl'), rpm: $('rpm'), thr: $('thr').firstElementChild, brk: $('brk').firstElementChild,
       xp: $('xp'), modes: $('modes'), lapN: $('lapN'), cur: $('cur'), last: $('last'), best: $('best'),
-      delta: $('delta'), msg: $('msg'), toast: $('toast'),
+      delta: $('delta'), msg: $('msg'), toast: $('toast'), gDot: $('gDot'), gVal: $('gVal'),
     };
   }
   hudDom.modes.innerHTML = '';
@@ -1825,6 +1825,19 @@ function updateHud(dt) {
       const dCol = d >= 0 ? '#ff5555' : '#55ff55';
       if (hudPrev.dCol !== dCol) { hudPrev.dCol = dCol; hudDom.delta.style.color = dCol; }
     }
+  }
+  if (hudDom.gDot && hudDom.gVal) {
+    const latG = veh.latG != null ? veh.latG : clamp((veh.ay || 0) / 9.81, -6, 6);
+    const longG = veh.longG != null ? veh.longG : clamp((veh.ax || 0) / 9.81, -6, 6);
+    const gMag = Math.hypot(latG, longG);
+    const gx = clamp(-latG / 5.5, -1, 1) * 18;
+    const gy = clamp(longG / 5.5, -1, 1) * 18;
+    const gKey = Math.round(gx) + ',' + Math.round(gy);
+    if (hudPrev.gKey !== gKey) {
+      hudPrev.gKey = gKey;
+      hudDom.gDot.style.transform = `translate(${gx.toFixed(1)}px, ${gy.toFixed(1)}px)`;
+    }
+    setText('gVal', hudDom.gVal, gMag.toFixed(1) + 'G');
   }
   if (mapAcc >= 0.04) { mapAcc = 0; drawMap(); }
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) hudDom.msg.classList.remove('show'); }
@@ -1928,7 +1941,7 @@ function pushAudio(I) {
   const spd = Math.abs(veh.u);
   const offroad = veh.offTrack != null ? veh.offTrack : (!sC.path && sC.d > world.hw + 1);
   const gR = veh.gear > 0 ? veh.ratios[veh.gear - 1] : veh.ratios[0];
-  const onboard = settings.cam >= 2;
+  const onboard = settings.cam >= 1 && settings.cam <= 3;
   const tun = curBiome?.tunnel;
   const inTunnel = !!(tun && lap.curS >= tun[0] && lap.curS <= tun[1]);
   audio.update({
@@ -1956,13 +1969,14 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   const p = car.root.position;
   const sy = Math.sin(veh ? veh.yaw : 0), cy = Math.cos(veh ? veh.yaw : 0);
   if (darkScene) {
-    carHeadLight.position.set(p.x + sy * 4.4, p.y + 1.15, p.z + cy * 4.4);
-    carHeadLight.intensity = deepDark ? 7.5 : 4.2;
-    carSculkLight.position.set(p.x, p.y + 1.6, p.z);
-    carSculkLight.intensity = deepDark ? 3.2 : 0;
+    // Strictly forward headlamp cone ahead of nose onto asphalt (+5..28m), zero backward spill on bodywork
+    const noseDist = (car.nose || 2.6) + 0.55;
+    carHeadLight.position.set(p.x + sy * noseDist, p.y + 0.78, p.z + cy * noseDist);
+    carHeadTarget.position.set(p.x + sy * 21.0, p.y + 0.05, p.z + cy * 21.0);
+    carHeadTarget.updateMatrixWorld();
+    carHeadLight.intensity = deepDark ? 36.0 : 20.0;
   } else {
     carHeadLight.intensity = 0;
-    carSculkLight.intensity = 0;
   }
   const tailBoost = (brakeAmt > 0.12 ? brakeAmt * 2.2 : 0) + (darkScene ? 1.4 : (rainLight ? 0.45 : 0));
   if (tailBoost > 0.05) {
