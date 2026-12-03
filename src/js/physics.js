@@ -14,7 +14,7 @@ const mf = (s) => Math.sin(C_SH * Math.atan(B_SH * s));
 function tyreFx(kap, kappaPk, sy, D) {
   const sx = kap / kappaPk;
   const sn = Math.hypot(sx, sy) || 1e-6;
-  return D * mf(sn) * (sx / sn) * (sx < 0 ? 1.15 : 1);
+  return D * mf(sn) * (sx / sn) * (sx < 0 ? 1.08 : 1);
 }
 
 function isAirSurf(s) { return s.grip <= 0.05 && s.path === undefined; }
@@ -41,11 +41,13 @@ export class Vehicle {
       { x: -this.b, y: this.tR / 2, front: false, R: this.Rr },
     ];
     this.assist = { tc: 1, abs: true, steer: true };
-    this.tune = { rollF: 0.5, rearMu: P.rearMu || 1.12, lockK: 0.88, lockA: 0.55 };
-    // preallocated scratch buffers for zero-GC step()
+    this.tune = { rollF: 0.5, rearMu: P.rearMu || 1.12, lockK: 0.92, lockA: 0.58 };
+    // preallocated scratch buffers & telemetry objects for zero-GC step()
     this._bWheel = new Float64Array(4);
     this._Tin = new Float64Array(4);
     this._Iw = new Float64Array(4);
+    this.wheelOmega = { fl: 0, fr: 0, rl: 0, rr: 0, front: 0, rear: 0 };
+    this.wheelAngle = { fl: 0, fr: 0, rl: 0, rr: 0, front: 0, rear: 0 };
     this.reset(0, 0, 0, 0);
   }
   reset(x, y, z, yaw) {
@@ -53,6 +55,10 @@ export class Vehicle {
     this.u = 0; this.v = 0; this.rho = 0; this.vx = 0; this.vz = 0;
     for (const w of this.W) { w.w = 0; w.alpha = 0; w.kappa = 0; w.Fz = 0; w.slip = 0; }
     this.wf = 0; this.wr = 0;
+    this.wheelOmega.fl = 0; this.wheelOmega.fr = 0; this.wheelOmega.rl = 0; this.wheelOmega.rr = 0;
+    this.wheelOmega.front = 0; this.wheelOmega.rear = 0;
+    this.wheelAngle.fl = 0; this.wheelAngle.fr = 0; this.wheelAngle.rl = 0; this.wheelAngle.rr = 0;
+    this.wheelAngle.front = 0; this.wheelAngle.rear = 0;
     this.rpm = this.P.rpmIdle; this.gear = 1; this.shiftT = 0; this.sinceShift = 1;
     this.boost = 0; this.ax = 0; this.ay = 0;
     this.delta = 0; this.aeroMode = 0; this.drs = false; this.drsReq = false;
@@ -60,10 +66,12 @@ export class Vehicle {
     this.slipF = 0; this.slipR = 0; this.kappaR = 0; this.kappaF = 0;
     this.events = [];
     this.limiter = false; this.tcCut = 0; this.absOn = false;
-    // internal surface / telemetry state
+    // internal surface / dynamics / telemetry state
     this._gripF = 1; this._gripR = 1;
     this._kerbPhase = 0; this._prevSlope = 0; this._lastShiftDir = 0;
-    // read-only telemetry for VFX, audio, camera dynamics, and HUD
+    this._brkEff = 0;
+    this._pitchVel = 0; this._rollVel = 0;
+    // read-only telemetry for VFX, audio, camera dynamics, wheels/brakes, and HUD
     this.speedKmh = 0;
     this.slipRatio = 0;
     this.onKerb = false;
