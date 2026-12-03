@@ -29,7 +29,7 @@ const MAJOR_STRUCTS = new Set([
   'lush_waterfall', 'dripstone_cluster', 'amethyst_geode', 'shroom_grove',
   'coral_arch', 'prismarine_arch', 'sandstone_arch', 'ice_arch', 'ice_spire_cluster',
   'rock_spire', 'sea_stack', 'sailboat', 'bridge',
-  'plains_cottage',
+  'plains_cottage', 'coastal_villa',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
 
@@ -168,9 +168,9 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     case 'bridge':
       box(-2.5, 4, -36, 2.5, 7, 36, A.nether_brick);
       return true;
-    case 'plains_cottage': {
-      const wall = A.planks;
-      const roof = A.darkoak;
+    case 'plains_cottage': case 'coastal_villa': {
+      const wall = st.type === 'coastal_villa' ? A.wool_white : A.planks;
+      const roof = st.type === 'coastal_villa' ? A.brick : A.darkoak;
       box(-5, -2, -4, 5, 5, 4, wall);
       box(-5.5, 5, -4.5, 5.5, 8, 4.5, roof);
       return true;
@@ -211,7 +211,7 @@ export function pickStructure(world, gx, gz) {
       break;
     case 'shore':
       if (c.fluid === 1) type = c.h < world.water - 2 ? (r < 0.36 ? 'sailboat' : r < 0.54 ? 'buoy' : r < 0.76 ? 'sea_stack' : r < 0.90 ? 'reef' : 'shipwreck') : (r < 0.5 ? 'sea_stack' : 'buoy');
-      else type = r < 0.32 ? 'lighthouse' : r < 0.56 ? 'waterfall_cliff' : r < 0.80 ? 'rock_spire' : 'mossy_arch';
+      else type = r < 0.30 ? 'lighthouse' : r < 0.56 ? 'coastal_villa' : r < 0.78 ? 'waterfall_cliff' : 'rock_spire';
       break;
     case 'ocean':
       type = r < 0.28 ? 'coral_arch' : r < 0.52 ? 'reef' : r < 0.72 ? 'prismarine_arch' : r < 0.84 ? 'ruins' : r < 0.92 ? 'shipwreck' : 'monument';
@@ -248,7 +248,7 @@ export function pickStructure(world, gx, gz) {
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage') && c.d < 36) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa') && c.d < 36) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
@@ -1134,6 +1134,27 @@ export function buildStructure(world, st) {
         const [px, pz] = rot(hx, hz);
         put(px, 1, pz, A.dry_grass);
         if (hx === 6 && hz === -1) put(px, 2, pz, A.dry_grass);
+      }
+      break;
+    }
+    case 'coastal_villa': {
+      // Sun-washed Mediterranean white-wool & terracotta-brick cliffside Minecraft villa (Monaco Riviera!)
+      box(-5, -5, -4, 5, 0, 4, (x, y, z) => (h(x, z, y) < 0.4 ? A.cobble : A.stone_brick));
+      for (let y = 1; y <= 6; y++) {
+        for (let a = -4; a <= 4; a++) for (let b = -3; b <= 3; b++) {
+          if (Math.abs(a) !== 4 && Math.abs(b) !== 3) continue;
+          const corner = Math.abs(a) === 4 && Math.abs(b) === 3;
+          const win = (y === 2 || y === 5) && (Math.abs(a) === 2 || Math.abs(b) === 1);
+          const [px, pz] = rot(a, b);
+          put(px, y, pz, corner ? A.sandstone_block : win ? A.glass : A.wool_white);
+        }
+      }
+      put(0, 2, 0, A.glowstone); put(0, 5, 0, A.glowstone);
+      for (let r = 0; r <= 3; r++) {
+        for (let a = -5 + r; a <= 5 - r; a++) for (let b = -4 + r; b <= 4 - r; b++) {
+          const [px, pz] = rot(a, b);
+          put(px, 7 + r, pz, A.brick);
+        }
       }
       break;
     }
