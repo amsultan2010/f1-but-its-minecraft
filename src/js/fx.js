@@ -348,21 +348,21 @@ export function makeSky() {
   return m;
 }
 
-// ---------------------------------------------------------------- post (zero-depth-read RTX grading + selective half-res bloom)
+// ---------------------------------------------------------------- post (zero-depth-read RTX grading + lightweight volumetric sun shafts + half-res bloom)
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     sunPos: { value: new THREE.Vector2(0.5, 0.5) },
     sunVis: { value: 0 },
     sunCol: { value: new THREE.Color(1, 0.96, 0.88) },
-    sat: { value: 1.12 },
+    sat: { value: 1.15 },
     sharp: { value: 0.30 },
-    rays: { value: 0.36 },
+    rays: { value: 0.42 },
     aspect: { value: 1.7 },
-    flare: { value: 0.42 },
-    contrast: { value: 1.18 },
-    shadowTint: { value: new THREE.Color(0.92, 0.96, 1.07) },
-    hiTint: { value: new THREE.Color(1.06, 1.01, 0.93) },
+    flare: { value: 0.38 },
+    contrast: { value: 1.19 },
+    shadowTint: { value: new THREE.Color(0.90, 0.96, 1.09) },
+    hiTint: { value: new THREE.Color(1.07, 1.01, 0.92) },
     px: { value: new THREE.Vector2(0.001, 0.001) },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
@@ -381,8 +381,8 @@ const GradeShader = {
                 + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb
                 + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb
                 + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
-        vec3 detail = clamp(col - nb * 0.25, -0.065, 0.065);
-        float hiGuard = 1.0 - smoothstep(1.1, 2.6, luma(col)) * 0.65;
+        vec3 detail = clamp(col - nb * 0.25, -0.068, 0.068);
+        float hiGuard = 1.0 - smoothstep(1.05, 2.5, luma(col)) * 0.68;
         col = max(col + detail * sharp * 1.65 * hiGuard, 0.0);
       }
       // Pure color-space atmospheric sun scatter & subtle optical flare (zero depth-buffer reads)
