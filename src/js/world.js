@@ -2892,8 +2892,23 @@ export class World {
           continue;
         }
         if (S >= 8) {
-          // Ultra-fast single-quad far-LOD cliff wall (zero neighbor AO probes)
-          geo.side(dIdx, x0, z0, x1, z1, hn, hh, hh - hn <= 2 ? sideTop[k] : band[k] ? A.tc_orange : sub[k], fsh * 0.92, wx, wz, fsh * 0.92, fsh, fsh, fsh * 0.92);
+          // Far-LOD cliffs with crisp top-rim cap & terracotta strata so distant mountains/mesas never flatten into single-color blobs
+          const dh = hh - hn;
+          const micro = 0.96 + 0.07 * hash2(wx, wz, 53);
+          const fLow = fsh * 0.84 * micro, fHi = Math.min(1.0, fsh * 1.01 * micro);
+          if (band[k] && dh >= 6) {
+            const yMid = Math.floor((hn + hh) * 0.5);
+            const tTop = TC_BANDS[((Math.floor(hh / 3) % 8) + 8) % 8];
+            const tBot = TC_BANDS[((Math.floor(yMid / 3) % 8) + 8) % 8];
+            geo.side(dIdx, x0, z0, x1, z1, yMid, hh, tTop, fLow, wx, wz, fLow, fHi, fHi, fLow);
+            geo.side(dIdx, x0, z0, x1, z1, hn, yMid, tBot, fLow * 0.94, wx, wz, fLow * 0.94, fLow, fLow, fLow * 0.94);
+          } else if (dh >= 4 && sideTop[k] !== sub[k]) {
+            const capY = Math.max(hn, hh - 2);
+            geo.side(dIdx, x0, z0, x1, z1, capY, hh, sideTop[k], fHi * 0.95, wx, wz, fHi * 0.95, fHi, fHi, fHi * 0.95);
+            geo.side(dIdx, x0, z0, x1, z1, hn, capY, sub[k], fLow, wx, wz, fLow, fHi * 0.95, fHi * 0.95, fLow);
+          } else {
+            geo.side(dIdx, x0, z0, x1, z1, hn, hh, dh <= 2 ? sideTop[k] : band[k] ? A.tc_orange : sub[k], fLow, wx, wz, fLow, fHi, fHi, fLow);
+          }
           continue;
         }
         // side-wall corner AO from flanking columns in the neighbor plane
