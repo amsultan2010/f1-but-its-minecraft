@@ -786,33 +786,53 @@ html:not(.racing) #fpsBox{top:54px;right:18px}
 </div>
 
 <!-- OPTIONS & GRAPHICS -->
-<div id="options" class="screen mcScreen dirt hidden">
-  <div class="hdr mct">Graphics &amp; Options</div>
+<div id="options" class="screen mcScreen hidden">
+  <div class="hdr">
+    <div class="hdrTitleGroup">
+      <span class="hdrBar"></span>
+      <span class="hdrTitle">Graphics &amp; Options</span>
+    </div>
+  </div>
   <div class="body"><div class="optwrap">
     <div class="optsec">
-      <h4>Graphics &amp; FPS</h4>
+      <h4>Graphics &amp; Performance</h4>
       <div class="optgrid" id="gfxGrid"></div>
     </div>
     <div class="optsec">
       <h4>Driving &amp; Audio</h4>
       <div class="optgrid" id="optGrid"></div>
     </div>
-    <button class="mcb" id="oDone" style="width:220px">Done</button>
   </div></div>
+  <div class="ftr">
+    <div class="ftrActions">
+      <button class="mcb primary" id="oDone" style="min-width:160px">Done</button>
+    </div>
+  </div>
 </div>
 
 <!-- CONTROLS -->
-<div id="controls" class="screen mcScreen dirt hidden">
-  <div class="hdr mct">Controls</div>
-  <div class="body"><div class="ctrls mct">
-    <div><kbd>W</kbd><kbd>↑</kbd> Throttle &nbsp; <kbd>S</kbd><kbd>↓</kbd> Brake / Reverse</div>
-    <div><kbd>A</kbd><kbd>D</kbd> Steer &nbsp; <kbd>C</kbd> Camera &nbsp; <kbd>R</kbd> Reset</div>
-    <div><kbd>Right-drag</kbd> Look around (chase) &nbsp; <kbd>E</kbd> DRS &nbsp; <kbd>M</kbd> Mute &nbsp; <kbd>Esc</kbd> Pause</div>
-    <div>Gamepad: RT throttle · LT brake · Left stick steer · Y camera</div>
-    <div>Touch: Slide left to steer · GAS / BRAKE on right</div>
-    <div style="color:#a0a0a0;margin-top:12px;font-size:15px">Credits: block textures from Luanti / Minetest Game &amp; Nether mod (CC BY-SA). Circuits from bacinger/f1-circuits (MIT).</div>
+<div id="controls" class="screen mcScreen hidden">
+  <div class="hdr">
+    <div class="hdrTitleGroup">
+      <span class="hdrBar"></span>
+      <span class="hdrTitle">Controls</span>
+    </div>
+  </div>
+  <div class="body"><div class="ctrls">
+    <div class="ctrlsRow"><span>Throttle / Brake</span><span><kbd>W</kbd><kbd>↑</kbd> / <kbd>S</kbd><kbd>↓</kbd><kbd>Space</kbd></span></div>
+    <div class="ctrlsRow"><span>Steer</span><span><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></span></div>
+    <div class="ctrlsRow"><span>Camera (Chase · T-Cam · Cockpit · Nose · Far)</span><span><kbd>C</kbd></span></div>
+    <div class="ctrlsRow"><span>DRS / Reset / Mute / Pause</span><span><kbd>E</kbd><kbd>R</kbd><kbd>M</kbd><kbd>Esc</kbd></span></div>
+    <div class="ctrlsRow"><span>Look around (chase cam)</span><span><kbd>Right-drag</kbd></span></div>
+    <div class="ctrlsRow"><span>Gamepad</span><span>RT throttle · LT brake · Left stick steer · Y camera</span></div>
+    <div class="ctrlsRow"><span>Touch</span><span>Slide left to steer · GAS / BRAKE on right</span></div>
+    <div style="color:#8b95aa;margin-top:6px;font-family:var(--font-px);font-size:13px">Credits: block textures from Luanti / Minetest Game &amp; Nether mod (CC BY-SA). Circuits from bacinger/f1-circuits (MIT).</div>
   </div></div>
-  <div class="ftr"><button class="mcb" id="cDone" style="width:200px">Done</button></div>
+  <div class="ftr">
+    <div class="ftrActions">
+      <button class="mcb primary" id="cDone" style="min-width:160px">Done</button>
+    </div>
+  </div>
 </div>
 
 <!-- LOADING -->
