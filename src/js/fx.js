@@ -300,7 +300,11 @@ export class Post {
     c.addPass(this._output);
     this._applyMood();
   }
-  resize(w, h) { if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); } }
+  resize(w, h) {
+    if (!this.composer) return;
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(w, h);
+  }
   render(sunDir, sunCol, night) {
     if (!this.enabled || !this.composer) { this.renderer.render(this.scene, this.camera); return; }
     const g = this.grade.uniforms;
@@ -310,17 +314,17 @@ export class Post {
     g.sunVis.value = night ? 0 : THREE.MathUtils.smoothstep(facing, -0.05, 0.5) * (p.z < 1 ? 1 : 0);
     g.sunCol.value.copy(sunCol);
     g.aspect.value = this.camera.aspect;
-    g.tDepth.value = this.composer.renderTarget1.depthTexture;
-    g.cNear.value = this.camera.near; g.cFar.value = this.camera.far;
-    const th = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
-    g.tanHalf.value.set(th * this.camera.aspect, th);
     const sz = this.renderer.getDrawingBufferSize(this._sz);
-    g.px.value.set(1 / sz.x, 1 / sz.y);
-    g.aoOn.value = this.ao ? 1 : 0;
-    g.flare.value = this.noFlare ? 0 : 0.55;
+    g.px.value.set(1 / Math.max(1, sz.x), 1 / Math.max(1, sz.y));
+    g.flare.value = this.noFlare ? 0 : 0.42;
     if (this.fx) {
-      this.bloom.strength = this.fx.bloom * (this._mood?.bloom ?? 1.0);
-      g.rays.value = this.fx.rays; g.sharp.value = this.fx.sharp; g.aoAmt.value = this.fx.aoAmt;
+      const bStr = (this.fx.bloom ?? 0) * (this._mood?.bloom ?? 1.0);
+      this.bloom.strength = bStr;
+      this.bloom.enabled = bStr > 0.002;
+      g.rays.value = this.fx.rays ?? 0.36;
+      g.sharp.value = this.fx.sharp ?? 0.30;
+    } else {
+      this.bloom.enabled = this.bloom.strength > 0.002;
     }
     this.composer.render();
   }
