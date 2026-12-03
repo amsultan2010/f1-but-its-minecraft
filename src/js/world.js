@@ -2121,13 +2121,13 @@ export class World {
     todo.sort((a, b) => a[1].dist - b[1].dist);
     let pending;
     if (this.pool && this.pool.ok) {
-      // background builders: keep them busy with the most urgent tiles
+      // background builders: keep all workers saturated with the most urgent forward tiles
       for (const [k, w] of todo) {
         if (this.inflight.has(k)) continue;
         if (!this.pool.request(this, k, w.ox, w.oz, w.S)) break;
         this.inflight.add(k);
       }
-      pending = todo.length;
+      pending = todo.length + this._uploadQueue.length;
     } else {
       const t0 = performance.now();
       let built = 0;
@@ -2152,11 +2152,93 @@ export class World {
     return pending;
   }
   disposeTile(t) { for (const m of t.meshes) { this.group.remove(m); m.geometry.dispose(); } }
+  // Drain queued worker tile payloads into Three.js meshes within a per-frame time/count budget
+  _drainUploads(budgetMs = this.uploadBudgetMs, maxCount = this.maxUploadsPerFrame) {
+    const q = this._uploadQueue;
+    if (!q.length) return 0;
+    if (q.length > 1 && this.want) {
+      q.sort((a, b) => {
+        const wa = this.want.get(a.k), wb = this.want.get(b.k);
+        return (wa ? wa.dist : 1e9) - (wb ? wb.dist : 1e9);
+      });
+    }
+    const t0 = performance.now();
+    let uploaded = 0;
+    while (q.length && uploaded < maxCount) {
+      if (uploaded > 0 && performance.now() - t0 > budgetMs) break;
+      const item = q.shift();
+      if (this.tiles.has(item.k) || (this.want && !this.want.has(item.k))) continue;
+      this.tiles.set(item.k, this.meshesFrom(item.parts, item.ox, item.oz, item.S));
+      uploaded++;
+    }
+    return uploaded;
+  }
   // a tile finished on a background builder
   receive(k, ox, oz, S, parts) {
     this.inflight.delete(k);
-    if (this.tiles.has(k) || !this.want || !this.want.has(k)) return;
-    this.tiles.set(k, this.meshesFrom(parts, ox, oz, S));
+    if (this.tiles.has(k) || (this.want && !this.want.has(k))) return;
+    this._uploadQueue.push({ k, ox, oz, S, parts });
+    if (this._preloadCb) this._preloadCb();
+  }
+  // Pre-queue & build priority tiles along the starting straight and upcoming corners so the
+  // track is immediately ready with zero pop-in. Returns a Promise<{ done, total, ms }>.
+  preloadTrackTiles(progressCb = null, opts = {}) {
+    const t0 = performance.now();
+    const t = this.track, N = t.N;
+    const range = opts.range ?? 420;
+    const detail = opts.detail ?? 1;
+    const lookDist = opts.lookDist ?? 540;
+    const timeoutMs = opts.timeoutMs ?? 2400;
+    const startS = opts.startS ?? (N - 30);
+    const s0 = ((Math.round(startS) % N) + N) % N;
+    const cx = t.X[s0], cz = t.Z[s0];
+    const ahead = [];
+    for (let d = 32; d <= lookDist; d += 36) {
+      const idx = (s0 + d) % N;
+      ahead.push([t.X[idx], t.Z[idx]]);
+    }
+    this.update(cx, cz, 12, range, detail, ahead);
+    const total = this.want ? this.want.size : 0;
+    const countDone = () => {
+      if (!this.want) return 0;
+      let d = 0;
+      for (const k of this.want.keys()) if (this.tiles.has(k)) d++;
+      return d;
+    };
+    const initialDone = countDone();
+    if (progressCb) progressCb(initialDone, total);
+    if (initialDone >= total || total === 0) {
+      return Promise.resolve({ done: initialDone, total, ms: performance.now() - t0 });
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        this._preloadCb = null;
+        this._drainUploads(24, 64);
+        const done = countDone();
+        if (progressCb) progressCb(done, total);
+        resolve({ done, total, ms: performance.now() - t0 });
+      };
+      const step = () => {
+        if (settled) return;
+        this.update(cx, cz, 14, range, detail, ahead);
+        const done = countDone();
+        if (progressCb) progressCb(done, total);
+        if (done >= total || performance.now() - t0 >= timeoutMs) { finish(); return; }
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(step);
+        else setTimeout(step, 8);
+      };
+      this._preloadCb = () => {
+        if (settled) return;
+        this._drainUploads(6, 8);
+        const done = countDone();
+        if (progressCb) progressCb(done, total);
+        if (done >= total) finish();
+      };
+      step();
+    });
   }
   buildTile(ox, oz, S) { return this.meshesFrom(this.buildTileData(ox, oz, S), ox, oz, S); }
   meshesFrom(parts, ox, oz, S) {
@@ -2194,10 +2276,10 @@ export class World {
       ch[j * CW + i] = q.d < 1e8 ? q.h : 0;
     }
     const cool = this.st !== 'nether';
-    const geo = new GeoBuilder(S === 1 ? 8192 : 4096, cool);
-    const plants = new GeoBuilder(512, cool);
-    const water = new GeoBuilder(256, false);
-    const lava = new GeoBuilder(256, false);
+    const geo = this._geoSolid; geo.reset(cool);
+    const plants = this._geoPlant; plants.reset(cool);
+    const water = this._geoWater; water.reset(false);
+    const lava = this._geoLava; lava.reset(false);
     const aoStr = this.aoStrength;
     const AO = [1, 1 - 0.24 * aoStr, 1 - 0.42 * aoStr, 1 - 0.58 * aoStr];
     const AO_LEAF = [1, 1 - 0.14 * aoStr, 1 - 0.28 * aoStr, 1 - 0.42 * aoStr];
@@ -2277,7 +2359,7 @@ export class World {
         const p = this.plantFor(wx, wz, top[k], h);
         if (p >= 0) plants.cross(x0 + 0.5, h, z0 + 0.5, p, hash2(wx, wz, 77));
         else if (p === -2) { const bh = 3 + Math.floor(hash2(wx, wz, 78) * 5); for (let ii = 0; ii < bh; ii++) plants.cross(x0 + 0.5, h + ii, z0 + 0.5, A.p_papyrus, hash2(wx, wz, 77)); }
-        else if (p === -3) { const bh = 4 + Math.floor(hash2(wx, wz, 78) * 12); for (let ii = 0; ii < bh; ii++) plants.cross(x0 + 0.5, h + ii, z0 + 0.5, A.p_kelp, hash2(wx, wz, 77)); }
+        else if (p === -3) { const bh = 6 + Math.floor(hash2(wx, wz, 78) * 14); for (let ii = 0; ii < bh; ii++) plants.cross(x0 + 0.5, h + ii, z0 + 0.5, A.p_kelp, hash2(wx, wz, 77)); }
       }
       if (S === 1 && fl[k] === 1 && (this.st === 'jungle' || this.st === 'taiga') && hash2(wx, wz, 91) < 0.045 * this.floraDensity) plants.top(x0, z0, x1, z1, this.water - 0.09, A.waterlily, 1, 1, 1, 1, wx, wz);
     }
@@ -2336,6 +2418,7 @@ export class World {
         return hg[j * W + i];
       };
       if (this.st === 'shore') this.buildStreet(ox, oz, size, put);
+      if (this.isCave) this.buildCaveVault(ox, oz, size, put);
       if (this.track.cross) this.buildBridge(ox, oz, size, put);
       const opaqueOf = { [A.leaves]: A.leaves_o, [A.jungleleaves]: A.jungleleaves_o, [A.pine_needles]: A.pine_needles_o, [A.aspen_leaves]: A.aspen_leaves_o, [A.acacia_leaves]: A.acacia_leaves_o, [A.cherry_leaves]: A.cherry_leaves_o, [A.darkoak_leaves]: A.darkoak_leaves_o };
       // 3D occupancy check for baked per-vertex Minecraft AO (includes terrain contact AO)
@@ -2414,7 +2497,7 @@ export class World {
             if (!t || t.type !== 'rock') continue;
             const lx = t.x - ox, lz = t.z - oz;
             if (lx < 0 || lz < 0 || lx >= size || lz >= size) continue;
-            geo.box(lx + 0.5 - t.rad, t.y, lz + 0.5 - t.rad, lx + 0.5 + t.rad, t.y + t.rad + 0.6, lz + 0.5 + t.rad, this.st === 'arctic' ? A.snow : this.st === 'desert' ? A.desert_stone : this.st === 'nether' ? A.netherrack : this.st === 'plains' ? A.dry_grass : this.st === 'badlands' ? A.tc_orange : this.st === 'ocean' ? A.stone : this.st === 'shore' || this.st === 'peaks' ? A.stone : A.mossycobble, 0.85, ox, oz);
+            geo.box(lx + 0.5 - t.rad, t.y, lz + 0.5 - t.rad, lx + 0.5 + t.rad, t.y + t.rad + 0.6, lz + 0.5 + t.rad, this.st === 'arctic' ? A.snow : this.st === 'desert' ? A.desert_stone : this.st === 'nether' ? A.netherrack : this.st === 'deepdark' ? A.basalt : this.st === 'plains' ? A.dry_grass : this.st === 'badlands' ? A.tc_orange : this.st === 'ocean' ? A.stone : this.st === 'shore' || this.st === 'peaks' ? A.stone : A.mossycobble, 0.85, ox, oz);
           }
       }
       for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
