@@ -2498,16 +2498,21 @@ function menuCamera(dt) {
   const fx = Math.sin(veh.yaw), fz = Math.cos(veh.yaw);
   camera.up.set(0, 1, 0);
   if (screen === 'garage') {
-    const startAngle = Math.atan2(fx, fz) + 0.52;
-    const a = startAngle + menuT * 0.24, r = 5.65;
-    const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
+    if (!garageOrbit.drag) {
+      garageOrbit.idle += dt;
+      if (garageOrbit.idle > 1.4) garageOrbit.angle += dt * 0.22;
+    }
+    const a = Math.atan2(fx, fz) + garageOrbit.angle;
+    const r = 6.35;
+    const horiz = r * Math.cos(garageOrbit.pitch);
+    const cx = p.x + Math.sin(a) * horiz, cz = p.z + Math.cos(a) * horiz;
     const gy = world.surface(cx, cz, sW).y;
-    let cy = Math.max(p.y + 1.42, gy + 0.85);
+    let cy = Math.max(p.y + 0.55 + r * Math.sin(garageOrbit.pitch), gy + 0.85);
     if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
     camera.position.set(cx, cy, cz);
-    // Aim slightly below car center so the car floats cleanly in the upper 60% above the bottom paddock dock
-    camera.lookAt(p.x, p.y - 0.12, p.z);
-    camera.fov = 40;
+    // Aim slightly below car center so the entire F1 car floats cleanly above the bottom paddock dock
+    camera.lookAt(p.x, p.y - 0.34, p.z);
+    camera.fov = 39;
   } else {
     // Classic Minecraft title panorama: car sits cleanly in lower half below logo & stone buttons
     const a = Math.atan2(sunDir.x * 0.6 + fx, sunDir.z * 0.6 + fz) + Math.sin(menuT * 0.07) * 0.65;
