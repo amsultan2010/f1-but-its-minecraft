@@ -527,8 +527,8 @@ function sampleHeatColor(h, out) {
 
 export function racingLineMesh(rl, ph, fogPatch) {
   const { X, Z, Y, N } = rl;
-  const W = 0.42; // crisp 0.84 m ribbon width
-  const coreW = W * 0.56;
+  const W = 0.44; // crisp 0.88 m ribbon width
+  const coreW = W * 0.58;
   const heat = ph && ph.heat ? ph.heat : null;
   // 4 vertices per ring (outer-left, core-left, core-right, outer-right) for crisp core/edge shading in 1 draw call
   const pos = new Float32Array(N * 4 * 3);
@@ -546,8 +546,8 @@ export function racingLineMesh(rl, ph, fogPatch) {
       tx = X[b] - X[a]; tz = Z[b] - Z[a];
       const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
     }
-    // Slight elevation above asphalt (roadY=0.022) + polygonOffset prevents any z-fighting on hills/bridges
-    const y = Y[i] + 0.085;
+    // Clean elevation above asphalt (roadY=0.022) + polygonOffset eliminates z-fighting on hills, bridges & caves
+    const y = Y[i] + 0.095;
     const p = i * 12;
     const nx = -tz, nz = tx;
     pos[p]     = X[i] - nx * W;     pos[p + 1]  = y; pos[p + 2]  = Z[i] - nz * W;
@@ -557,8 +557,8 @@ export function racingLineMesh(rl, ph, fogPatch) {
 
     const h = heat ? heat[i] : (ph[i] || 0) * 0.5;
     const c = sampleHeatColor(h, _tmpCol);
-    const er = c.r * 0.72, eg = c.g * 0.72, eb = c.b * 0.72;
-    const cr = Math.min(1, c.r * 1.12), cg = Math.min(1, c.g * 1.12), cb = Math.min(1, c.b * 1.12);
+    const er = c.r * 0.68, eg = c.g * 0.68, eb = c.b * 0.68;
+    const cr = Math.min(1, c.r * 1.15), cg = Math.min(1, c.g * 1.15), cb = Math.min(1, c.b * 1.15);
     col[p]     = er; col[p + 1]  = eg; col[p + 2]  = eb;
     col[p + 3] = cr; col[p + 4]  = cg; col[p + 5]  = cb;
     col[p + 6] = cr; col[p + 7]  = cg; col[p + 8]  = cb;
@@ -583,17 +583,17 @@ export function racingLineMesh(rl, ph, fogPatch) {
   const mat = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.88,
     depthWrite: false,
     polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -4,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -6,
     side: THREE.DoubleSide,
     toneMapped: false,
   });
   const m = fogPatch ? fogPatch(mat) : mat;
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
-  mesh.renderOrder = 2;
+  mesh.renderOrder = 3;
   return mesh;
 }
