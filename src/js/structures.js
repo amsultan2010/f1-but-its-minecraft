@@ -174,21 +174,101 @@ export function buildStructure(world, st) {
       box(-3, H, -3, 3, H + 4, 3, (x, y, z) => (Math.abs(x) === 3 || Math.abs(z) === 3 ? A.prismarine : A.glowstone));
       break;
     }
-    case 'yacht': {
-      // white superyacht: pointed bow, dark hull band, stepped decks with tinted windows
-      const L = 9 + Math.floor(st.r * 9), Wd = 2 + (st.r > 0.5 ? 1 : 0);
-      for (let a = -L; a <= L; a++) {
-        const taper = a > L - 5 ? Math.max(0, Wd - (a - (L - 5))) : Wd;
-        for (let b = -taper; b <= taper; b++) {
-          const [px, pz] = rot(a, b);
-          put(px, 0, pz, A.wool_black); put(px, 1, pz, A.wool_white); put(px, 2, pz, A.wool_white);
-          if (Math.abs(b) < taper || a > L - 6) put(px, 2, pz, A.planks);
+    case 'boulder': {
+      const R = 2.2 + st.r * 2.8;
+      for (let y = -2; y <= R; y++) for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) {
+        if (x * x + z * z + (y * 1.3) ** 2 > R * R + h(x, z, y) * 3) continue;
+        const k = world.st, v = h(x, y, z);
+        const t = k === 'desert' ? (v < 0.5 ? A.sandstone : A.desert_stone) : k === 'badlands' ? (v < 0.5 ? A.tc_orange : A.tc_red)
+          : k === 'arctic' || k === 'peaks' ? (y >= R - 1 ? A.snow : v < 0.5 ? A.stone : A.cobble) : k === 'ocean' || k === 'shore' ? (v < 0.4 ? A.mossycobble : A.stone)
+          : v < 0.55 ? A.mossycobble : A.cobble;
+        put(x, y, z, t);
+      }
+      break;
+    }
+    case 'rock_spire': {
+      // dramatic craggy alpine/taiga/coastal rock pinnacle
+      const H = 10 + Math.floor(st.r * 14), baseR = 3.2 + st.r * 2.2;
+      const snowTop = world.st === 'peaks' || world.st === 'arctic';
+      for (let y = -3; y <= H; y++) {
+        const f = Math.max(0, 1 - y / (H + 1));
+        const rr = baseR * Math.pow(f, 0.72);
+        const lim = Math.ceil(rr + 2);
+        for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
+          const n = h(x, z, y >> 1) * 1.4;
+          if (x * x + z * z > (rr + n) * (rr + n)) continue;
+          const v = h(x, y, z);
+          const t = snowTop && y >= H - 2 ? A.snow : v < 0.25 ? A.cobble : v < 0.45 && world.st !== 'peaks' ? A.mossycobble : A.stone;
+          put(x, y, z, t);
         }
       }
-      const decks = [[-L + 3, L - 7, 3], [-L + 5, L - 10, 4], [-L + 8, L - 13, 5]];
-      for (const [a0, a1, y] of decks) for (let a = a0; a <= a1; a++) for (let b = -Wd + 1; b <= Wd - 1; b++) {
-        const [px, pz] = rot(a, b), side = Math.abs(b) === Wd - 1 || a === a0 || a === a1;
-        put(px, y, pz, side && y < 5 && (a & 1) ? A.glass : A.wool_white);
+      break;
+    }
+    case 'sea_stack': {
+      // coastal sea stack with mossy cap
+      const H = 9 + Math.floor(st.r * 11), baseR = 3.5 + st.r * 2.5;
+      for (let y = -6; y <= H; y++) {
+        const f = 1 - Math.max(0, y) / (H + 3);
+        const rr = baseR * (0.45 + 0.55 * f);
+        const lim = Math.ceil(rr + 2);
+        for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
+          if (x * x + z * z > (rr + h(x, z, y) * 1.2) ** 2) continue;
+          put(x, y, z, y === H ? A.grass : y < 1 ? A.mossycobble : h(x, y, z) < 0.25 ? A.cobble : A.stone);
+        }
+      }
+      break;
+    }
+    case 'mossy_arch': {
+      // natural mossy stone arch with hanging vines/leaves
+      const span = 5 + Math.floor(st.r * 3), H = 6 + Math.floor(st.r * 4);
+      const isCherry = world.st === 'cherry', isJungle = world.st === 'jungle';
+      for (let a = -span; a <= span; a++) {
+        const archY = Math.round(H * Math.cos((a / (span + 1)) * (Math.PI * 0.5)));
+        const pillar = Math.abs(a) >= span - 1;
+        const yMin = pillar ? -3 : Math.max(archY - 2, 2);
+        for (let y = yMin; y <= archY; y++) {
+          for (let b = -1; b <= 1; b++) {
+            if (Math.abs(b) === 1 && h(a, y, b) < 0.35) continue;
+            const [px, pz] = rot(a, b);
+            const v = h(a, y, b + 5);
+            const t = y === archY && v < 0.45 ? (isCherry ? A.moss : A.grass) : v < 0.5 ? A.mossycobble : A.stone;
+            put(px, y, pz, t);
+          }
+        }
+        if (!pillar && (isJungle || isCherry) && h(a, 2, 9) < 0.45) {
+          const [px, pz] = rot(a, h(a, 3, 9) < 0.5 ? -1 : 1);
+          const len = 2 + Math.floor(h(a, 4, 9) * 4);
+          for (let vy = 1; vy <= len; vy++) put(px, archY - 2 - vy, pz, isCherry ? A.cherry_leaves : A.vine);
+        }
+      }
+      break;
+    }
+    case 'fallen_giant': {
+      // massive hollow/mossy fallen ancient tree trunk
+      const L = 7 + Math.floor(st.r * 5);
+      const wood = world.st === 'taiga' ? A.pine : world.st === 'darkforest' ? A.darkoak : A.tree;
+      for (let a = -L; a <= L; a++) {
+        for (let b = -1; b <= 1; b++) {
+          for (let y = 0; y <= 1; y++) {
+            if (Math.abs(b) === 1 && y === 1 && h(a, b, y) < 0.4) continue;
+            const [px, pz] = rot(a, b);
+            put(px, y, pz, y === 1 && h(a, b, 7) < 0.3 ? A.moss : wood);
+          }
+        }
+      }
+      break;
+    }
+    case 'cherry_pond': {
+      // serene stone-ringed natural spring with cherry blossom lantern boulders
+      const R = 5;
+      for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
+        const d2 = x * x + z * z;
+        if (d2 <= 10) { put(x, -1, z, A.clay); put(x, 0, z, A.water); }
+        else if (d2 <= 22) {
+          const v = h(x, z, 2);
+          put(x, 0, z, v < 0.45 ? A.mossycobble : v < 0.75 ? A.stone : A.moss);
+          if (v < 0.28) put(x, 1, z, v < 0.14 ? A.mossycobble : A.cherry_leaves);
+        }
       }
       break;
     }
