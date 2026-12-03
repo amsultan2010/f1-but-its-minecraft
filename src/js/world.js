@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TRACK_WIDTH } from './data.js';
 import { Simplex, hash2, smoothstep, lerp, clamp } from './noise.js';
 import { fogU, fogPatch } from './fx.js';
-import { pickStructure, buildStructure, isMajorStructure, vkey, vdec } from './structures.js';
+import { pickStructure, buildStructure, emitStructureProxy, isMajorStructure, vkey, vdec } from './structures.js';
 
 const DECOR_G = 6;               // grid for rocks, logs and shrubs
 const TILE_N = 32;                // columns per tile edge (any LOD)
@@ -48,6 +48,7 @@ export class Track {
     this.bounds = { minX, maxX, minZ, maxZ };
     this._buildGrid();
     this.q = { d: 1e9, s: 0, i: 0, lat: 0, h: 0 };
+    this._q2 = { d: 1e9, s: 0, i: 0, lat: 0, h: 0 };
   }
   // signed curvature, corner kerb masks (+lat / -lat), and rubbered-in racing line offset
   _computeCurvature() {
@@ -127,14 +128,18 @@ export class Track {
     this.H.set(h);
   }
   _buildGrid() {
-    const G = 4, M = 360, R = 340;
-    const b = this.bounds;
+    const G = 4, M = 360, R = 340, R2 = 48 * 48;
+    const b = this.bounds, N = this.N;
     this.gx0 = Math.floor(b.minX - M); this.gz0 = Math.floor(b.minZ - M);
     this.gw = Math.ceil((b.maxX - b.minX + 2 * M) / G); this.gh = Math.ceil((b.maxZ - b.minZ + 2 * M) / G);
-    const idx = this.gIdx = new Int32Array(this.gw * this.gh).fill(-1);
-    const dist = this.gDist = new Float32Array(this.gw * this.gh).fill(1e18);
+    const sz = this.gw * this.gh;
+    const idx = this.gIdx = new Int32Array(sz).fill(-1);
+    const idx2 = this.gIdx2 = new Int32Array(sz).fill(-1);
+    const dist = this.gDist = new Float32Array(sz).fill(1e18);
+    const dist2 = new Float32Array(sz).fill(1e18);
     const rc = Math.ceil(R / G);
-    for (let i = 0; i < this.N; i += 4) {
+    const nonAdj = (a, c) => { const d = Math.abs(a - c); return Math.min(d, N - d) > 36; };
+    for (let i = 0; i < N; i += 2) {
       const x = this.X[i], z = this.Z[i];
       const cx = Math.floor((x - this.gx0) / G), cz = Math.floor((z - this.gz0) / G);
       for (let dz = -rc; dz <= rc; dz++) {
@@ -146,7 +151,15 @@ export class Track {
           const wx = this.gx0 + (xx + 0.5) * G - x;
           const d2 = wx * wx + wz2;
           const k = zz * this.gw + xx;
-          if (d2 < dist[k]) { dist[k] = d2; idx[k] = i; }
+          if (d2 < dist[k]) {
+            const prev = idx[k];
+            if (prev >= 0 && dist[k] < R2 && nonAdj(i, prev) && dist[k] < dist2[k]) {
+              dist2[k] = dist[k]; idx2[k] = prev;
+            }
+            dist[k] = d2; idx[k] = i;
+          } else if (d2 < R2 && d2 < dist2[k] && idx[k] >= 0 && nonAdj(i, idx[k])) {
+            dist2[k] = d2; idx2[k] = i;
+          }
         }
       }
     }
@@ -161,25 +174,38 @@ export class Track {
   _nearWin(x, z, i0, out) {
     const N = this.N, X = this.X, Z = this.Z;
     let best = 1e18, bi = i0;
-    for (let k = -170; k <= 170; k++) { const i = (i0 + k + N) % N, dx = x - X[i], dz = z - Z[i], d2 = dx * dx + dz * dz; if (d2 < best) { best = d2; bi = i; } }
+    for (let k = -200; k <= 200; k++) { const i = (i0 + k + N) % N, dx = x - X[i], dz = z - Z[i], d2 = dx * dx + dz * dz; if (d2 < best) { best = d2; bi = i; } }
+    return this._proj(x, z, bi, out);
+  }
+  _nearAround(x, z, i0, out) {
+    const N = this.N, X = this.X, Z = this.Z;
+    let best = 1e18, bi = i0;
+    for (let k = -10; k <= 10; k++) {
+      const i = (i0 + k + N) % N;
+      const dx = x - X[i], dz = z - Z[i], d2 = dx * dx + dz * dz;
+      if (d2 < best) { best = d2; bi = i; }
+    }
     return this._proj(x, z, bi, out);
   }
   // useHint: the car's own queries follow the pass it is on; terrain prefers the lower road
   near(x, z, useHint = true) {
     const c = this.cross;
-    if (c && Math.abs(x - c.x) < 110 && Math.abs(z - c.z) < 110) {
-      const a = this._nearWin(x, z, c.iLow, this.qa), b = this._nearWin(x, z, c.iUp, this.qb);
-      let pick;
-      if (useHint && this.hint != null) {
-        const N = this.N, da = Math.min(Math.abs(a.s - this.hint), N - Math.abs(a.s - this.hint)), db = Math.min(Math.abs(b.s - this.hint), N - Math.abs(b.s - this.hint));
-        pick = da <= db ? a : b;
-      } else pick = a.d < c.R ? a : b.d < a.d ? b : a;
-      const q = this.q; q.d = pick.d; q.s = pick.s; q.i = pick.i; q.lat = pick.lat; q.h = pick.h;
-      return q;
+    if (c) {
+      const cdx = x - c.x, cdz = z - c.z;
+      if (cdx * cdx + cdz * cdz < 85 * 85) {
+        const a = this._nearWin(x, z, c.iLow, this.qa), b = this._nearWin(x, z, c.iUp, this.qb);
+        let pick;
+        if (useHint && this.hint != null) {
+          const N = this.N, da = Math.min(Math.abs(a.s - this.hint), N - Math.abs(a.s - this.hint)), db = Math.min(Math.abs(b.s - this.hint), N - Math.abs(b.s - this.hint));
+          pick = da <= db ? a : b;
+        } else pick = a.d < c.R ? a : b.d < a.d ? b : a;
+        const q = this.q; q.d = pick.d; q.s = pick.s; q.i = pick.i; q.lat = pick.lat; q.h = pick.h;
+        return q;
+      }
     }
-    return this._near(x, z);
+    return this._near(x, z, useHint);
   }
-  _near(x, z) {
+  _near(x, z, useHint = false) {
     const q = this.q;
     const cx = Math.floor((x - this.gx0) / this.G), cz = Math.floor((z - this.gz0) / this.G);
     if (cx < 0 || cz < 0 || cx >= this.gw || cz >= this.gh) { q.d = 1e9; return q; }
@@ -191,13 +217,19 @@ export class Track {
       q.d = Math.hypot(x - X[i0], z - Z[i0]); q.s = i0; q.i = i0; q.h = this.H[i0]; q.lat = 0;
       return q;
     }
-    let best = 1e18, bi = i0;
-    for (let k = -10; k <= 10; k++) {
-      const i = (i0 + k + N) % N;
-      const dx = x - X[i], dz = z - Z[i], d2 = dx * dx + dz * dz;
-      if (d2 < best) { best = d2; bi = i; }
+    this._nearAround(x, z, i0, q);
+    const i2 = this.gIdx2[k0];
+    if (i2 >= 0) {
+      const q2 = this._nearAround(x, z, i2, this._q2);
+      let use2 = q2.d < q.d;
+      if (useHint && this.hint != null && q.d < 14 && q2.d < 14) {
+        const d1 = Math.min(Math.abs(q.s - this.hint), N - Math.abs(q.s - this.hint));
+        const d2 = Math.min(Math.abs(q2.s - this.hint), N - Math.abs(q2.s - this.hint));
+        use2 = d2 < d1;
+      }
+      if (use2) { q.d = q2.d; q.s = q2.s; q.i = q2.i; q.lat = q2.lat; q.h = q2.h; }
     }
-    return this._proj(x, z, bi, q);
+    return q;
   }
   _proj(x, z, bi, q) {
     const N = this.N, X = this.X, Z = this.Z;
@@ -259,13 +291,20 @@ export function makePbrTexture(img, A) {
   const R = (n) => {
     if (/ice/.test(n)) return [0.06, 0.6];
     if (n === 'glass') return [0.05, 0.3];
+    if (n === 'amethyst') return [0.10, 1.9];
+    if (n === 'soul_lantern') return [0.16, 1.3];
     if (n === 'obsidian') return [0.12, 1.4];
+    if (n === 'calcite') return [0.34, 1.1];
+    if (n === 'sculk' || n === 'sculk_catalyst') return [0.42, 1.5];
+    if (/deepslate/.test(n)) return [0.48, 1.7];
+    if (n === 'dripstone') return [0.72, 1.6];
+    if (n === 'glow_berries') return [0.52, 1.2];
     if (/_block|brick/.test(n)) return [0.38, 1.6];
     if (/stone|cobble|basalt|netherrack|permafrost/.test(n)) return [0.6, 1.7];
     if (/wool/.test(n)) return [0.95, 0.8];
     if (/snow/.test(n)) return [0.42, 0.9];
     if (/leaves|needles|wart|vine|cactus/.test(n)) return [0.5, 1.8];
-    if (/grass|litter|nylium|lily/.test(n)) return [0.7, 1.3];
+    if (/grass|litter|nylium|lily|moss/.test(n)) return [0.7, 1.3];
     if (/sand|gravel|dirt|clay|soil/.test(n)) return [0.92, 0.5];
     if (/tree|planks|stem|pine|aspen|acacia/.test(n)) return [0.62, 2.2];
     if (/^p_/.test(n)) return [0.6, 0.6];
@@ -308,7 +347,7 @@ export const sharedUniforms = { uTime: { value: 0 }, uBump: { value: 0.7 }, uDee
 // highlights, sky reflections from the environment map, leaf translucency.
 export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, alphaTest: opts.alphaTest ?? 0.5, side: opts.side || THREE.FrontSide, metalness: 0, roughness: 0.7 });
-  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves];
+  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
   const leafy = [...wave, A.leaves_o, A.jungleleaves_o, A.pine_needles_o, A.aspen_leaves_o, A.acacia_leaves_o, A.cherry_leaves_o, A.darkoak_leaves_o, ...plants];
   m.onBeforeCompile = (sh) => {
@@ -357,27 +396,42 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 1.85 : 2.6);
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.2 : 3.0);
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.4 : 3.0);
+        ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5 || abs(L - ${A.sculk_catalyst}.0) < 0.5) {
+          float cyanSpeck = smoothstep(0.16, 0.52, texel.b - texel.r * 0.85);
+          totalEmissiveRadiance += texel.rgb * cyanSpeck * vec3(0.28, 1.35, 1.55) * (0.86 + 0.18 * sin(uTime * 2.2));
+        }` : ''}
+        ${A.glow_berries != null ? `if (abs(L - ${A.glow_berries}.0) < 0.5) {
+          float berry = smoothstep(0.18, 0.50, texel.r - texel.b * 0.8) * smoothstep(0.42, 0.82, texel.r);
+          totalEmissiveRadiance += texel.rgb * berry * vec3(2.35, 1.72, 0.45) + texel.rgb * (1.0 - berry) * 0.14;
+        }` : ''}
+        ${A.soul_lantern != null ? `if (abs(L - ${A.soul_lantern}.0) < 0.5) {
+          float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
+          totalEmissiveRadiance += texel.rgb * flame * vec3(0.35, 1.65, 1.95);
+        }` : ''}
+        ${A.amethyst != null ? `if (abs(L - ${A.amethyst}.0) < 0.5) {
+          float glint = smoothstep(0.58, 0.88, max(texel.r, texel.b));
+          totalEmissiveRadiance += texel.rgb * (0.42 + glint * 1.15) * vec3(0.95, 0.42, 1.35);
+        }` : ''}
         if (uDeepDark > 0.5) {
           float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
           vec3 tx = diffuseColor.rgb;
-          // Localized soul-fire lanterns get crisp HDR bloom; broad sculk veins stay textured & moody below bloom blowout
-          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += (vec3(0.08, 0.72, 0.86) + tx * vec3(0.18, 0.95, 1.0)) * 1.45;
+          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.16, 0.72, 0.88) * 0.65;
           else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.12, 0.96, 1.0) * pulse * 0.52;
           else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.10, 0.78, 0.92) * pulse * 0.34;
-          else if (abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.24, 1.0, 1.15) * 1.15;
+          else if (abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.24, 1.0, 1.15) * 1.10;
           else if (abs(L - ${A.coral_yellow}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.15, 0.92, 0.28) * 1.05;
           else if (abs(L - ${A.coral_pink}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.15, 0.28, 0.34) * 1.05;
           else if (abs(L - ${A.coral_purple}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.92, 0.44, 1.15) * 1.10;
-          else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.16, 0.36, 0.20) * 0.18;
+          else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.16, 0.38, 0.18) * 0.22;
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // rough blocks hardly mirror the sky (no horizon occlusion otherwise -> blue sheen on gravel)
         reflectedLight.indirectSpecular *= pow(1.0 - roughnessFactor, 1.6) * 1.5;
         // BSL/Complementary-style sky/cavern bounce-light so shadowed hills & cavern walls never crush black
         if (uDeepDark > 0.5) {
-          reflectedLight.indirectDiffuse *= vec3(0.86, 1.08, 1.22);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.035, 0.062, 0.082);
+          reflectedLight.indirectDiffuse *= vec3(0.96, 1.04, 1.12);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.055, 0.068, 0.078);
         } else {
           float skyLift = 0.94 + 0.14 * max(vWN.y, 0.0);
           reflectedLight.indirectDiffuse *= vec3(1.08, 1.06, 1.04) * skyLift;
@@ -397,7 +451,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
 
 export function makeBlockMaterial(tex, A, opts = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: opts.alphaTest ?? 0.5, side: opts.side || THREE.FrontSide });
-  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves];
+  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tArr = { value: tex };
@@ -427,18 +481,34 @@ export function makeBlockMaterial(tex, A, opts = {}) {
         diffuseColor *= texel;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 1.65 : 2.3);
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.0 : 2.7);
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.1 : 2.7);
+        ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5 || abs(L - ${A.sculk_catalyst}.0) < 0.5) {
+          float cyanSpeck = smoothstep(0.16, 0.52, texel.b - texel.r * 0.85);
+          totalEmissiveRadiance += texel.rgb * cyanSpeck * vec3(0.28, 1.25, 1.45) * (0.86 + 0.18 * sin(uTime * 2.2));
+        }` : ''}
+        ${A.glow_berries != null ? `if (abs(L - ${A.glow_berries}.0) < 0.5) {
+          float berry = smoothstep(0.18, 0.50, texel.r - texel.b * 0.8) * smoothstep(0.42, 0.82, texel.r);
+          totalEmissiveRadiance += texel.rgb * berry * vec3(2.15, 1.60, 0.42) + texel.rgb * (1.0 - berry) * 0.12;
+        }` : ''}
+        ${A.soul_lantern != null ? `if (abs(L - ${A.soul_lantern}.0) < 0.5) {
+          float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
+          totalEmissiveRadiance += texel.rgb * flame * vec3(0.32, 1.50, 1.80);
+        }` : ''}
+        ${A.amethyst != null ? `if (abs(L - ${A.amethyst}.0) < 0.5) {
+          float glint = smoothstep(0.58, 0.88, max(texel.r, texel.b));
+          totalEmissiveRadiance += texel.rgb * (0.38 + glint * 1.0) * vec3(0.92, 0.40, 1.30);
+        }` : ''}
         if (uDeepDark > 0.5) {
           float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
           vec3 tx = diffuseColor.rgb;
-          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += (vec3(0.08, 0.68, 0.82) + tx * vec3(0.16, 0.90, 1.0)) * 1.35;
+          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.16, 0.68, 0.84) * 0.58;
           else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.12, 0.92, 1.0) * pulse * 0.48;
           else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.10, 0.74, 0.88) * pulse * 0.30;
           else if (abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.24, 0.96, 1.1) * 1.05;
           else if (abs(L - ${A.coral_yellow}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.1, 0.88, 0.28) * 0.95;
           else if (abs(L - ${A.coral_pink}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.1, 0.28, 0.34) * 0.95;
           else if (abs(L - ${A.coral_purple}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.88, 0.42, 1.1) * 1.0;
-          else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.14, 0.32, 0.18) * 0.16;
+          else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.14, 0.34, 0.18) * 0.18;
         }`);
   };
   m.customProgramCacheKey = () => 'block' + (opts.side || 0);
@@ -523,7 +593,7 @@ export class World {
     this.treeGrid = { desert: 7, jungle: 4, taiga: 5, nether: 5, arctic: 5, shore: 6, plains: 6, darkforest: 4, cherry: 4, peaks: 6, ocean: 4, badlands: 7, meadow: 6, deepdark: 6 }[this.st] ?? 6;
     const t = this.track;
     this.start = { x: t.X[0], z: t.Z[0], tx: t.TX[0], tz: t.TZ[0] };
-    this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone, deepdark: A.basalt }[this.st] ?? A.stone;
+    this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone, deepdark: A.deepslate ?? A.basalt }[this.st] ?? A.stone;
     this.treeCache = new Map();
     this.decorCache = new Map();
     this.structGrid = { desert: 125, jungle: 120, taiga: 130, nether: 112, arctic: 118, shore: 74, plains: 140, darkforest: 120, cherry: 112, peaks: 125, ocean: 84, badlands: 118, meadow: 135, deepdark: 108 }[this.st] ?? 130;
@@ -536,9 +606,14 @@ export class World {
     this.want = null;
     this.pool = null;
     this._uploadQueue = [];
-    this.uploadBudgetMs = 2.5;
-    this.maxUploadsPerFrame = 4;
+    this.uploadBudgetMs = 2.0;
+    this.maxUploadsPerFrame = 6;
     this._preloadCb = null;
+    this._prevCx = null;
+    this._prevCz = null;
+    this._fwdX = t.TX[0];
+    this._fwdZ = t.TZ[0];
+    this._lookPath = [];
     if (mats && mats.solid) sharedUniforms.uDeepDark.value = this.st === 'deepdark' ? 1 : 0;
     // preallocated scratch buffers reused across buildTileData calls (zero per-tile GC)
     const W = TILE_N + 2, CW = TILE_N + 1;
@@ -619,6 +694,19 @@ export class World {
     this._roadDisposables.push(asphaltTex);
 
     // 2. Multi-strip F1 asphalt ribbon following exact track height & curvature-driven rubber groove
+    // Smooth cross-section normals slightly on tight hairpins so inner asphalt/kerb edges never self-fold
+    const RX = new Float32Array(N), RZ = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const sharp = Math.abs(t.K[i]) * hw > 0.58;
+      let sx = 0, sz = 0;
+      const win = sharp ? 4 : 1;
+      for (let k = -win; k <= win; k++) {
+        const j = (i + k + N) % N;
+        sx += -t.TZ[j]; sz += t.TX[j];
+      }
+      const l = Math.hypot(sx, sz) || 1;
+      RX[i] = sx / l; RZ[i] = sz / l;
+    }
     const fracs = [-1.0, -0.74, -0.32, 0.32, 0.74, 1.0];
     const C = fracs.length, rings = N + 1;
     const rPos = new Float32Array(rings * C * 3);
@@ -626,14 +714,14 @@ export class World {
     const rUv = new Float32Array(rings * C * 2);
     const rCol = new Float32Array(rings * C * 3);
     const rIdx = new Uint32Array(N * (C - 1) * 6);
-    const roadY = 0.022;
+    const roadY = 0.048;
     for (let ring = 0; ring < rings; ring++) {
       const i = ring % N;
       const im = (i - 1 + N) % N, ip = (i + 1) % N;
       const cx = t.X[i], cz = t.Z[i], cy = t.H[i] + roadY;
       const tx = t.TX[i], tz = t.TZ[i];
-      // right vector (+lat direction) is (-tz, tx)
-      const rx = -tz, rz = tx;
+      // right vector (+lat direction) smoothed over tight hairpins
+      const rx = RX[i], rz = RZ[i];
       // sloped normal from longitudinal grade
       const dh = (t.H[ip] - t.H[im]) * 0.5;
       let nx = -tx * dh, ny = 1, nz = -tz * dh;
@@ -700,14 +788,14 @@ export class World {
     const pushKerbSide = (mask, sign) => {
       // Cross-section from inner edge -> raised crest -> outer edge -> embedded skirt
       const offs = [hw - 0.14, hw + 0.32, hw + 1.18, hw + 1.24];
-      const ys = [0.022, 0.145, 0.055, -0.18];
+      const ys = [0.048, 0.165, 0.075, -0.22];
       const aos = [0.76, 1.0, 0.92, 0.58];
       for (let i = 0; i < N; i++) {
         if (!mask[i]) continue;
         const i1 = (i + 1) % N;
         const col = kerbPal[(i >> 1) & 1];
-        const x0 = t.X[i], z0 = t.Z[i], y0 = t.H[i], rx0 = -t.TZ[i] * sign, rz0 = t.TX[i] * sign;
-        const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1], rx1 = -t.TZ[i1] * sign, rz1 = t.TX[i1] * sign;
+        const x0 = t.X[i], z0 = t.Z[i], y0 = t.H[i], rx0 = RX[i] * sign, rz0 = RZ[i] * sign;
+        const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1], rx1 = RX[i1] * sign, rz1 = RZ[i1] * sign;
         for (let s = 0; s < 3; s++) {
           const base = kp.length / 3;
           const oA = offs[s], oB = offs[s + 1], yA = ys[s], yB = ys[s + 1];
@@ -755,10 +843,10 @@ export class World {
 
     // 4. Clean F1 Starting Grid Boxes & Timing Line behind s = 0
     const gp = [], gn = [], gc = [], gi = [];
-    const addQuadOnTrack = (s0, s1, lat0, lat1, r, gr, b, yOff = 0.032) => {
+    const addQuadOnTrack = (s0, s1, lat0, lat1, r, gr, b, yOff = 0.058) => {
       const i0 = ((Math.round(s0) % N) + N) % N, i1 = ((Math.round(s1) % N) + N) % N;
-      const x0 = t.X[i0], z0 = t.Z[i0], y0 = t.H[i0] + yOff, rx0 = -t.TZ[i0], rz0 = t.TX[i0];
-      const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1] + yOff, rx1 = -t.TZ[i1], rz1 = t.TX[i1];
+      const x0 = t.X[i0], z0 = t.Z[i0], y0 = t.H[i0] + yOff, rx0 = RX[i0], rz0 = RZ[i0];
+      const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1] + yOff, rx1 = RX[i1], rz1 = RZ[i1];
       const base = gp.length / 3;
       gp.push(
         x0 + rx0 * lat0, y0, z0 + rz0 * lat0,
@@ -771,7 +859,7 @@ export class World {
       gi.push(base, base + 1, base + 2, base, base + 2, base + 3);
     };
     // Crisp white timing stripe right before chequered line
-    addQuadOnTrack(-1.4, -0.8, -(hw - 0.55), hw - 0.55, 0.94, 0.94, 0.94, 0.03);
+    addQuadOnTrack(-1.4, -0.8, -(hw - 0.55), hw - 0.55, 0.94, 0.94, 0.94, 0.056);
     // 10 staggered F1 starting grid boxes behind the start line
     const slotW = Math.min(2.6, hw * 0.34), lineW = 0.22;
     for (let slot = 0; slot < 10; slot++) {
@@ -780,11 +868,11 @@ export class World {
       const cLat = side * Math.min(hw * 0.42, 3.6);
       const l0 = cLat - slotW * 0.5, l1 = cLat + slotW * 0.5;
       // Front white bar + short side brackets (authentic F1 grid box)
-      addQuadOnTrack(sFront - 0.35, sFront, l0, l1, 0.93, 0.93, 0.94, 0.031);
-      addQuadOnTrack(sFront - 3.2, sFront, l0, l0 + lineW, 0.93, 0.93, 0.94, 0.031);
-      addQuadOnTrack(sFront - 3.2, sFront, l1 - lineW, l1, 0.93, 0.93, 0.94, 0.031);
+      addQuadOnTrack(sFront - 0.35, sFront, l0, l1, 0.93, 0.93, 0.94, 0.057);
+      addQuadOnTrack(sFront - 3.2, sFront, l0, l0 + lineW, 0.93, 0.93, 0.94, 0.057);
+      addQuadOnTrack(sFront - 3.2, sFront, l1 - lineW, l1, 0.93, 0.93, 0.94, 0.057);
       // Yellow front-tyre target line
-      addQuadOnTrack(sFront - 1.15, sFront - 0.92, l0 + 0.35, l1 - 0.35, 0.96, 0.80, 0.12, 0.031);
+      addQuadOnTrack(sFront - 1.15, sFront - 0.92, l0 + 0.35, l1 - 0.35, 0.96, 0.80, 0.12, 0.057);
     }
     if (gp.length) {
       const gGeo = new THREE.BufferGeometry();
@@ -802,6 +890,52 @@ export class World {
       this.group.add(gMesh);
       this._roadMeshes.push(gMesh);
       this._roadDisposables.push(gGeo, gMat);
+    }
+
+    // 5. Permanent Figure-8 Bridge Deck Underside & Parapet Aprons (visible at ALL LODs & quality settings!)
+    if (t.cross) {
+      const bp = [], bn = [], bc = [], bi = [];
+      const bSpan = 36, bw = hw + 1.45;
+      const pushQuad = (a, b, c, d, nx, ny, nz, cr, cg, cb) => {
+        const base = bp.length / 3;
+        bp.push(...a, ...b, ...c, ...d);
+        bn.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+        bc.push(cr, cg, cb, cr, cg, cb, cr, cg, cb, cr, cg, cb);
+        bi.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      };
+      for (let k = -bSpan; k < bSpan; k++) {
+        const i0 = (t.cross.iUp + k + N) % N, i1 = (t.cross.iUp + k + 1 + N) % N;
+        const arch0 = Math.min(1, Math.abs(k) / bSpan), arch1 = Math.min(1, Math.abs(k + 1) / bSpan);
+        const th0 = 1.9 + arch0 * arch0 * 4.5, th1 = 1.9 + arch1 * arch1 * 4.5;
+        const x0 = t.X[i0], z0 = t.Z[i0], y0 = t.H[i0] - 0.04, rx0 = RX[i0], rz0 = RZ[i0];
+        const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1] - 0.04, rx1 = RX[i1], rz1 = RZ[i1];
+        const L0t = [x0 - rx0 * bw, y0, z0 - rz0 * bw], R0t = [x0 + rx0 * bw, y0, z0 + rz0 * bw];
+        const L1t = [x1 - rx1 * bw, y1, z1 - rz1 * bw], R1t = [x1 + rx1 * bw, y1, z1 + rz1 * bw];
+        const L0b = [x0 - rx0 * bw, y0 - th0, z0 - rz0 * bw], R0b = [x0 + rx0 * bw, y0 - th0, z0 + rz0 * bw];
+        const L1b = [x1 - rx1 * bw, y1 - th1, z1 - rz1 * bw], R1b = [x1 + rx1 * bw, y1 - th1, z1 + rz1 * bw];
+        pushQuad(L0b, R0b, R1b, L1b, 0, -1, 0, 0.42, 0.44, 0.46);
+        pushQuad(L0b, L1b, L1t, L0t, -rx0, 0, -rz0, 0.56, 0.58, 0.55);
+        pushQuad(R0t, R1t, R1b, R0b, rx0, 0, rz0, 0.52, 0.54, 0.51);
+        const L0in = [x0 - rx0 * (hw - 0.1), y0 + 0.02, z0 - rz0 * (hw - 0.1)];
+        const L1in = [x1 - rx1 * (hw - 0.1), y1 + 0.02, z1 - rz1 * (hw - 0.1)];
+        const R0in = [x0 + rx0 * (hw - 0.1), y0 + 0.02, z0 + rz0 * (hw - 0.1)];
+        const R1in = [x1 + rx1 * (hw - 0.1), y1 + 0.02, z1 + rz1 * (hw - 0.1)];
+        pushQuad(L0t, L1t, L1in, L0in, 0, 1, 0, 0.48, 0.52, 0.44);
+        pushQuad(R0in, R1in, R1t, R0t, 0, 1, 0, 0.48, 0.52, 0.44);
+      }
+      const bGeo = new THREE.BufferGeometry();
+      bGeo.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3));
+      bGeo.setAttribute('normal', new THREE.Float32BufferAttribute(bn, 3));
+      bGeo.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3));
+      bGeo.setIndex(bi);
+      bGeo.computeBoundingSphere();
+      const bMat = fogPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02 }));
+      const bMesh = new THREE.Mesh(bGeo, bMat);
+      bMesh.castShadow = true; bMesh.receiveShadow = true;
+      bMesh.matrixAutoUpdate = false; bMesh.updateMatrix();
+      this.group.add(bMesh);
+      this._roadMeshes.push(bMesh);
+      this._roadDisposables.push(bGeo, bMat);
     }
   }
   // ---- Single-draw-call Far-Away Horizon Backdrop (3 layered Minecraft-stepped biome mountain/mesa/spire/reef rings)
@@ -832,11 +966,11 @@ export class World {
     const pal = PAL[st] || PAL.plains;
     const cLow = new THREE.Color(pal.low), cMid = new THREE.Color(pal.mid), cTop = new THREE.Color(pal.top);
     const pos = [], col = [], idx = [];
-    // 3 concentric horizon rings (all safely inside camera.far=2200) for deep aerial perspective
+    // 3 concentric horizon rings with higher angular detail (180..240 segs) & crisp voxel-stepped mountain silhouettes
     const rings = [
-      { R: 1280, segs: 112, hScale: 0.54, fogMix: 0.34, seedOff: 1.3 },
-      { R: 1620, segs: 128, hScale: 0.84, fogMix: 0.54, seedOff: 5.7 },
-      { R: 1960, segs: 144, hScale: 1.12, fogMix: 0.74, seedOff: 11.4 },
+      { R: 1260, segs: 180, hScale: 0.56, fogMix: 0.30, seedOff: 1.3 },
+      { R: 1600, segs: 210, hScale: 0.86, fogMix: 0.50, seedOff: 5.7 },
+      { R: 1950, segs: 240, hScale: 1.14, fogMix: 0.72, seedOff: 11.4 },
     ];
     const tmp = new THREE.Color();
     for (const rg of rings) {
@@ -845,32 +979,36 @@ export class World {
       const hs = new Float32Array(segs);
       for (let i = 0; i < segs; i++) {
         const a = (i / segs) * Math.PI * 2;
-        const nx = Math.cos(a) * 2.5 + seedOff, nz = Math.sin(a) * 2.5 - seedOff;
-        const v = 0.5 + 0.5 * this.noise.fbm(nx, nz, 3);
-        const r2 = this.noise2.ridge(nx * 2.0, nz * 2.0, 3);
+        const nx = Math.cos(a) * 2.9 + seedOff, nz = Math.sin(a) * 2.9 - seedOff;
+        const v = 0.5 + 0.5 * this.noise.fbm(nx, nz, 4);
+        const r2 = this.noise2.ridge(nx * 2.2, nz * 2.2, 4);
+        const crag = 0.5 + 0.5 * this.noise3.n2(nx * 5.2, nz * 5.2);
         let h;
         if (pal.mode === 'mesa') {
-          h = v > 0.56 ? 0.92 : v > 0.42 ? 0.58 : v > 0.28 ? 0.34 : 0.14;
+          h = v > 0.54 ? 0.94 : v > 0.40 ? 0.60 : v > 0.27 ? 0.36 : 0.14;
         } else if (pal.mode === 'fortress' || pal.mode === 'cavern') {
-          h = 0.46 + 0.54 * Math.pow(r2, 1.25) + (i % 7 === 0 ? 0.26 : 0);
+          h = 0.44 + 0.46 * Math.pow(r2, 1.2) + 0.16 * crag + (i % 9 === 0 ? 0.24 : 0);
         } else if (pal.mode === 'fuji') {
           const fuji = Math.exp(-Math.pow(((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI, 2) * 5.2);
-          h = 0.22 + 0.40 * v + 0.76 * fuji;
+          h = 0.20 + 0.36 * v + 0.12 * crag + 0.78 * fuji;
         } else if (pal.mode === 'karst') {
-          h = 0.20 + 0.80 * Math.pow(r2, 2.0);
+          h = 0.18 + 0.72 * Math.pow(r2, 1.85) + 0.14 * crag;
         } else if (pal.mode === 'reef') {
-          h = 0.18 + 0.44 * v + 0.52 * Math.pow(r2, 1.5);
+          h = 0.18 + 0.40 * v + 0.48 * Math.pow(r2, 1.45) + 0.10 * crag;
         } else if (pal.mode === 'dune') {
-          h = 0.16 + 0.48 * v + (i % 17 === 0 ? 0.42 : 0);
+          h = 0.16 + 0.44 * v + 0.08 * crag + (i % 23 === 0 ? 0.44 : 0);
         } else {
-          h = 0.20 + 0.44 * v + 0.58 * Math.pow(r2, 1.7);
+          h = 0.18 + 0.40 * v + 0.56 * Math.pow(r2, 1.65) + 0.12 * crag;
         }
         const rawH = h * pal.amp * hScale;
-        hs[i] = Math.max(26, Math.round(rawH / pal.step) * pal.step);
+        const stepSz = Math.max(8, pal.step * 0.65);
+        hs[i] = Math.max(26, Math.round(rawH / stepSz) * stepSz);
       }
-      // 4 vertical bands per segment (skirt -> base -> upper ridge -> sky-feathered peak)
+      // 4 vertical bands per segment with crisp slope-based directional sunlit/shadow contrast
       for (let i = 0; i <= segs; i++) {
         const ii = i % segs;
+        const prevH = hs[(ii - 1 + segs) % segs], nextH = hs[(ii + 1) % segs];
+        const slopeShade = clamp(0.92 + (nextH - prevH) * 0.0038, 0.76, 1.12);
         const a = (i / segs) * Math.PI * 2;
         const x = Math.cos(a) * R, z = Math.sin(a) * R;
         const topH = hs[ii];
@@ -880,20 +1018,17 @@ export class World {
         const y3 = baseY + topH + 52;
         pos.push(x, y0, z, x, y1, z, x, y2, z, x, y3, z);
         const sunRim = 0.5 + 0.5 * Math.cos(a - sunRad);
-        const snowPeak = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.58;
-        // skirt merges seamlessly into ground fog/horizon
-        tmp.copy(cLow).lerp(fogC, Math.min(0.96, fogMix * 0.85 + 0.32));
+        const snowPeak = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.54;
+        tmp.copy(cLow).lerp(fogC, Math.min(0.94, fogMix * 0.82 + 0.28));
         col.push(tmp.r, tmp.g, tmp.b);
-        // lower slope
-        tmp.copy(cLow).lerp(cMid, 0.35 + sunRim * 0.2).lerp(fogC, fogMix * 0.86);
+        tmp.copy(cLow).lerp(cMid, 0.35 + sunRim * 0.22).multiplyScalar(slopeShade).lerp(fogC, fogMix * 0.80);
         col.push(tmp.r, tmp.g, tmp.b);
-        // upper ridge with gentle directional sun warmth
-        tmp.copy(pal.mode === 'mesa' ? cTop : cMid).lerp(sunC, sunRim * 0.12).lerp(fogC, fogMix * 0.68);
+        tmp.copy(pal.mode === 'mesa' ? cTop : cMid).multiplyScalar(slopeShade).lerp(sunC, sunRim * 0.14).lerp(fogC, fogMix * 0.62);
         col.push(tmp.r, tmp.g, tmp.b);
-        // peak crest with sky/horizon feathering (no hard flat fog wall)
         tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'fortress' || pal.mode === 'reef' ? cTop : cMid)
-          .lerp(sunC, sunRim * 0.16)
-          .lerp(horC, fogMix * 0.62);
+          .multiplyScalar(0.94 + 0.08 * slopeShade)
+          .lerp(sunC, sunRim * 0.18)
+          .lerp(horC, fogMix * 0.56);
         col.push(tmp.r, tmp.g, tmp.b);
       }
       for (let i = 0; i < segs; i++) {
@@ -966,45 +1101,58 @@ export class World {
     if (need > 0) {
       let down = Math.min(need * 0.4, Math.max(0, t.H[ia] - minH - 0.5)), up = need - down;
       const bump = (i0, amp) => {
-        const W = Math.max(140, 28 * amp);
+        const W = Math.max(200, 34 * amp);
         for (let k = -Math.ceil(W); k <= Math.ceil(W); k++) { const i = (i0 + k + N) % N; t.H[i] += amp * 0.5 * (1 + Math.cos(Math.PI * k / W)); }
       };
       bump(ib, up); if (down > 0) bump(ia, -down);
     }
   }
-  // deck of the bridge: stone slab over the lower road, with low parapets
+  // deck of the bridge: stone slab over the lower road, with mossy arch haunches
   buildBridge(ox, oz, size, put) {
     const t = this.track, c = t.cross, A = this.A;
-    if (ox > c.x + 60 || ox + size < c.x - 60 || oz > c.z + 60 || oz + size < c.z - 60) return;
+    if (ox > c.x + 65 || ox + size < c.x - 65 || oz > c.z + 65 || oz + size < c.z - 65) return;
     for (let z = oz - 1; z <= oz + size; z++) for (let x = ox - 1; x <= ox + size; x++) {
-      if (Math.abs(x - c.x) > 60 || Math.abs(z - c.z) > 60) continue;
+      if (Math.abs(x - c.x) > 62 || Math.abs(z - c.z) > 62) continue;
       const a = t._nearWin(x + 0.5, z + 0.5, c.iLow, t.qa), ad = a.d;
-      if (ad > c.R + 1.5) continue;
+      if (ad > c.R + 4.5) continue;
       const b = t._nearWin(x + 0.5, z + 0.5, c.iUp, t.qb);
-      if (b.d > this.hw + 1.4) continue;
-      // a natural stone arch: grassy edges, thicker toward its ends, no parapets or piers
-      const y = Math.round(b.h) - 1, ends = smoothstep(c.R - 8, c.R + 1.5, ad), r = hash2(x, z, 74);
-      put(x, y, z, b.d > this.hw + 0.4 ? A.grass : A.stone);
-      const th = 2 + Math.round(ends * 5 + r);
-      for (let k = 1; k <= th; k++) put(x, y - k, z, hash2(x, z + k, 75) < 0.25 ? A.mossycobble : A.stone);
+      if (b.d > this.hw + 1.6) continue;
+      // keep bridge voxel top faces (y+1) strictly below the smooth upper road ribbon (never poking through asphalt)
+      const y = Math.floor(b.h - 1.15), ends = smoothstep(c.R - 6, c.R + 4.0, ad), r = hash2(x, z, 74);
+      const minClearY = ad < this.hw + 3.2 ? Math.ceil(a.h) + 7 : Math.floor(a.h) - 2;
+      put(x, y, z, b.d > this.hw + 0.6 ? A.grass : A.stone_brick);
+      const th = 2 + Math.round(ends * 6 + r);
+      for (let k = 1; k <= th; k++) {
+        if (y - k < minClearY) break;
+        put(x, y - k, z, hash2(x, z + k, 75) < 0.25 ? A.mossycobble : A.stone_brick);
+      }
     }
   }
 
-  structAt(gx, gz) {
+  structAt(gx, gz, needVox = true) {
     const k = gx + ',' + gz;
-    if (this.structCache.has(k)) return this.structCache.get(k);
-    const st = pickStructure(this, gx, gz);
-    if (st) {
+    let st = this.structCache.get(k);
+    if (st === undefined) {
+      st = pickStructure(this, gx, gz);
+      if (st) {
+        st.vox = null;
+        st.ground = null;
+      }
+      this.structCache.set(k, st);
+    }
+    if (st && needVox && !st.vox) {
       st.vox = buildStructure(this, st);
       st.ground = new Map();
     }
-    this.structCache.set(k, st);
     return st;
   }
-  structsNear(x0, z0, x1, z1) {
+  structsNear(x0, z0, x1, z1, needVox = true) {
     const G = this.structGrid, out = [];
     for (let gx = Math.floor((x0 - 130) / G); gx <= Math.floor((x1 + 130) / G); gx++)
-      for (let gz = Math.floor((z0 - 130) / G); gz <= Math.floor((z1 + 130) / G); gz++) { const st = this.structAt(gx, gz); if (st) out.push(st); }
+      for (let gz = Math.floor((z0 - 130) / G); gz <= Math.floor((z1 + 130) / G); gz++) {
+        const st = this.structAt(gx, gz, needVox);
+        if (st) out.push(st);
+      }
     return out;
   }
   netherRegion(x, z) {
@@ -1016,15 +1164,22 @@ export class World {
     if (s2 < -0.5) return 'basalt';
     return 'rack';
   }
-  // Jeddah Deep Dark: seamlessly alternate ~320 m sectors between Deep Dark Ancient City & Lush/Dripstone Caves
-  isAncientSector(s) {
-    if (this.st !== 'deepdark') return false;
+  // Jeddah 3-biome mega-cavern: seamless cycling through 'deepdark' (Ancient City + sculk),
+  // 'dripstone' (pointed stalactites, towering stalagmites & full columns), and 'lush'
+  // (moss terraces, hanging amber glow-berries, turquoise waterfalls & purple amethyst geodes).
+  // Opening straight frames the grid in Deep Dark and immediately opens into Dripstone + Lush ahead!
+  caveZone(s) {
+    if (this.st !== 'deepdark') return 'deepdark';
     const N = this.track ? this.track.N : 6000;
     const ss = ((s % N) + N) % N;
-    // Start/finish straight (0..380 & N-260..N) and alternating ~320m bands are Ancient City
-    if (ss < 360 || ss > N - 260) return true;
-    const wave = Math.sin((ss / 310) * Math.PI);
-    return wave >= 0;
+    if (ss >= N - 220 || ss < 48) return 'deepdark';
+    if (ss < 170) return 'dripstone';
+    if (ss < 340) return 'lush';
+    const idx = Math.floor(((ss - 340) / 380)) % 3;
+    return idx === 0 ? 'deepdark' : idx === 1 ? 'dripstone' : 'lush';
+  }
+  isAncientSector(s) {
+    return this.st === 'deepdark' && this.caveZone(s) === 'deepdark';
   }
 
   // ---- raw terrain (absolute block height). d = distance to track centreline
@@ -1151,13 +1306,15 @@ export class World {
         break;
       }
       case 'deepdark': {
-        // Massive subterranean mega-cavern: track flows smoothly through a carved gorge flanked by
-        // rugged basalt/deepslate cavern walls (rising 24-44m high) and glowing lava chasms
+        // Grand subterranean mega-cavern: track flows smoothly through a wide carved gorge flanked by
+        // terraced deepslate/dripstone/moss shelves (rising 28-52m high), turquoise underground pools & lava chasms
         const floorUndul = 6 * n.fbm(wx / 380, wz / 380, 3) + 2.5 * n.fbm(wx / 110, wz / 110, 2);
-        const wallMask = smoothstep(22, 62, d);
-        const cavernWall = (26 + 22 * n.ridge(wx / 140, wz / 140, 4)) * wallMask;
-        const grotto = smoothstep(0.18, 0.48, n2.fbm(x / 190, z / 190, 3)) * smoothstep(24, 52, d);
-        const chasm = grotto * 38;
+        const wallMask = smoothstep(26, 70, d);
+        const rawWall = (30 + 24 * n.ridge(wx / 145, wz / 145, 4)) * wallMask;
+        // Terraced cave ledges every 3m so cavern walls read like authentic Minecraft caves
+        const cavernWall = Math.floor(rawWall / 3) * 3 + (rawWall % 3) * 0.35;
+        const grotto = smoothstep(0.16, 0.46, n2.fbm(x / 170, z / 170, 3)) * smoothstep(26, 54, d);
+        const chasm = grotto * 28;
         h = b + floorUndul + cavernWall - chasm;
         break;
       }
@@ -1189,10 +1346,11 @@ export class World {
   }
 
   // half width of the smooth verge: varies along the track so the edge never looks ruled
+  // always >= hw + 1.85 so outer kerbs (hw + 1.24) sit cleanly inside the smooth zone
   runoff(x, z) {
-    if (this.st === 'shore') return this.hw + 1.2;   // narrow verge, like a street circuit
+    if (this.st === 'shore') return this.hw + 1.85;   // tight Monte Carlo street-circuit verge, cleanly outside kerbs
     if (this.st === 'deepdark') return this.hw + 2.4; // crisp underground street-circuit shoulders
-    return this.hw + 1.6 + 3.4 * (0.5 + 0.5 * this.noise3.n2(x / 41 + 3.7, z / 41 - 8.1));
+    return this.hw + 2.0 + 3.0 * (0.5 + 0.5 * this.noise3.n2(x / 41 + 3.7, z / 41 - 8.1));
   }
 
   column(x, z) {
@@ -1228,8 +1386,10 @@ export class World {
     if (qd > 1e8) H = Math.round(tr);
     else {
       const delta = tr - qh;
-      const t = smoothstep(R - 0.5, R + 3.5 + 0.5 * Math.abs(delta), qd);
-      H = Math.round(lerp(qh, tr, t));
+      const t = smoothstep(R - 0.25, R + 3.8 + 0.55 * Math.abs(delta), qd);
+      const blended = lerp(qh, tr, t);
+      // Right past the smooth verge boundary, never round UP above road level unless terrain genuinely rises
+      H = (qd < R + 1.5 && delta < 0.8) ? Math.floor(blended + 0.05) : Math.round(blended);
     }
     c.raw = H;
     if (B.ice && H < this.water) { c.h = this.water; c.top = A.ice; c.sideTop = A.packed_ice; c.sub = A.packed_ice; c.deep = A.stone; return c; }
@@ -1379,30 +1539,50 @@ export class World {
         c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.permafrost; c.deep = A.stone;
         break;
       case 'deepdark': {
-        const ancient = this.isAncientSector(c.s);
-        const sculk = this.noise2.fbm(x / 20, z / 20, 2);
+        const zone = this.caveZone(c.s);
+        const sculkN = this.noise2.fbm(x / 18, z / 18, 2);
+        const patch2 = this.noise3.n2(x / 9 + 7, z / 9 - 5);
         const r = hash2(x, z, 69);
-        if (ancient) {
-          // Deep Dark Ancient City: rich dark deepslate bricks/basalt with crisp creeping cyan sculk veins
-          const shoulderSculk = c.d < this.hw + 6 && sculk > 0.26;
-          if (shoulderSculk || sculk > 0.32) {
-            c.top = (sculk > 0.48 || (shoulderSculk && r < 0.24)) ? A.warped_nylium : r < 0.32 ? A.prismarine : A.dark_prismarine;
-            c.sideTop = A.dark_prismarine; c.sub = A.basalt; c.deep = A.obsidian;
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const catT = A.sculk_catalyst ?? A.prismarine;
+        const deepT = A.deepslate ?? A.basalt;
+        const brickT = A.deepslate_bricks ?? A.stone_brick;
+        const dripT = A.dripstone ?? A.tc_brown;
+        const ameT = A.amethyst ?? A.coral_purple;
+        const calT = A.calcite ?? A.tc_white;
+        if (zone === 'deepdark') {
+          // Deep Dark Ancient City: pitch-navy sculk with cyan specks, bone-rimmed sculk catalysts, deepslate bricks
+          const shoulderSculk = c.d < this.hw + 8 && sculkN > 0.08;
+          if (shoulderSculk || sculkN > 0.14) {
+            c.top = (patch2 > 0.46 || (r < 0.12 && sculkN > 0.28)) ? catT : sculkT;
+            c.sideTop = sculkT; c.sub = deepT; c.deep = A.obsidian;
           } else {
-            c.top = r < 0.22 ? A.obsidian : r < 0.48 ? A.dark_prismarine : r < 0.74 ? A.basalt_top : A.stone_brick;
-            c.sideTop = A.basalt; c.sub = A.basalt; c.deep = A.obsidian;
+            c.top = r < 0.42 ? brickT : r < 0.78 ? deepT : A.obsidian;
+            c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
+          }
+        } else if (zone === 'dripstone') {
+          // Dripstone Caves: warm terracotta-tan dripstone shelves, deepslate & stone terraces, occasional ore glints
+          if (sculkN > -0.05) {
+            c.top = r < 0.74 ? dripT : r < 0.90 ? A.tc_brown : A.stone;
+            c.sideTop = dripT; c.sub = deepT; c.deep = deepT;
+          } else {
+            c.top = r < 0.03 ? A.coral_yellow : r < 0.055 ? A.coral_blue : r < 0.45 ? deepT : r < 0.75 ? A.stone : A.cobble;
+            c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
           }
         } else {
-          // Lush / Dripstone + Magma Cave: rich mossy shelves, warm dripstone tan, glowing ore veins
-          if (sculk > 0.16) {
-            c.top = r < 0.68 ? A.moss : A.mossycobble;
-            c.sideTop = A.mossycobble; c.sub = A.stone; c.deep = A.basalt;
-          } else if (sculk < -0.18) {
-            c.top = r < 0.55 ? A.tc_brown : A.desert_stone;
-            c.sideTop = A.tc_brown; c.sub = A.stone; c.deep = A.basalt;
+          // Lush Caves + Amethyst Geode floor: vibrant emerald moss terraces, clay pool rims, sparkling amethyst outcrops
+          if (H <= this.water + 1) {
+            c.top = r < 0.55 ? A.clay : A.moss;
+            c.sideTop = A.clay; c.sub = A.stone; c.deep = deepT;
+          } else if (patch2 > 0.62 && sculkN < -0.08) {
+            c.top = patch2 > 0.74 ? ameT : calT;
+            c.sideTop = calT; c.sub = deepT; c.deep = deepT;
+          } else if (sculkN > -0.22) {
+            c.top = r < 0.76 ? A.moss : A.mossycobble;
+            c.sideTop = A.moss; c.sub = A.dirt; c.deep = deepT;
           } else {
-            c.top = r < 0.03 ? A.coral_blue : r < 0.06 ? A.coral_yellow : r < 0.085 ? A.coral_pink : r < 0.105 ? A.coral_purple : r < 0.38 ? A.cobble : A.stone;
-            c.sideTop = A.stone; c.sub = A.stone; c.deep = A.basalt;
+            c.top = r < 0.45 ? dripT : r < 0.75 ? A.mossycobble : deepT;
+            c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
           }
         }
         break;
@@ -1447,6 +1627,10 @@ export class World {
     // Bring rich biome trees & formations right up to the track shoulders while keeping clear road & camera lanes
     const clearance = k === 'darkforest' || k === 'cherry' || k === 'jungle' ? 4.2 : k === 'deepdark' || k === 'ocean' || k === 'arctic' || k === 'nether' ? 4.6 : k === 'plains' ? 7.0 : 5.5;
     if (c.d < this.hw + clearance + 3.2 * hash2(cx, cz, seed + 6) || c.fluid || c.smooth) return null;
+    const cr = this.track.cross;
+    if (cr && Math.abs(x - cr.x) < 60 && Math.abs(z - cr.z) < 60) {
+      if (this.track._nearWin(x + 0.5, z + 0.5, cr.iUp, this.track.qb).d < this.hw + clearance + 2.5) return null;
+    }
     const rr = hash2(cx, cz, seed + 3), b = this.B.base;
     let type = null;
     if (k === 'taiga') {
@@ -1475,9 +1659,10 @@ export class World {
     else if (k === 'badlands') type = c.top === A.grass || c.top === A.dry_dirt ? (rr < 0.72 ? 'oak' : 'deadbush') : c.band ? null : rr < 0.68 ? 'cactus' : 'deadbush';
     else if (k === 'meadow') type = c.top !== A.grass ? null : rr < 0.30 ? 'oak' : rr < 0.60 ? 'bigoak' : rr < 0.84 ? 'birch' : 'bush';
     else if (k === 'deepdark') {
-      const ancient = this.isAncientSector(c.s);
-      type = ancient ? (rr < 0.58 ? 'sculk_pillar' : rr < 0.85 ? 'glow_cluster' : 'stalagmite')
-        : (rr < 0.68 ? 'stalagmite' : rr < 0.90 ? 'glow_cluster' : 'sculk_pillar');
+      const zone = this.caveZone(c.s);
+      if (zone === 'deepdark') type = rr < 0.56 ? 'sculk_pillar' : rr < 0.84 ? 'glow_cluster' : 'stalagmite';
+      else if (zone === 'dripstone') type = rr < 0.34 ? 'dripstone_col' : rr < 0.86 ? 'stalagmite' : 'glow_cluster';
+      else type = rr < 0.42 ? 'azalea' : rr < 0.74 ? 'amethyst_spire' : rr < 0.90 ? 'stalagmite' : 'glow_cluster';
     }
     if (!type) return null;
     return { type, x, z, y: c.h, r: hash2(cx, cz, seed + 4), h2: hash2(cx, cz, seed + 5) };
@@ -1731,39 +1916,99 @@ export class World {
         break;
       }
       case 'stalagmite': {
-        // Rising pointed dripstone stalagmite with occasional glowing ore blocks
-        const h = 6 + Math.floor(r * r * 14);
+        // Rising pointed terracotta-tan dripstone stalagmite (tapered Minecraft spire!)
+        const dripT = A.dripstone ?? A.tc_brown;
+        const deepT = A.deepslate ?? A.stone;
+        const h = 7 + Math.floor(r * r * 16);
         for (let i = 0; i < h; i++) {
-          const w = i < h * 0.32 ? 1 : 0;
+          const w = i < h * 0.25 ? 2 : i < h * 0.62 ? 1 : 0;
           for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) {
             if (Math.abs(a) + Math.abs(b) > w) continue;
             const hv = hash2(x + a * 3, z + b * 5 + i * 7, 93);
-            const tile = hv < 0.05 ? A.blue_ice : hv < 0.09 ? A.coral_yellow : hv < 0.13 ? A.coral_pink : hv < 0.55 ? A.tc_brown : A.desert_stone;
+            const tile = (i === 0 && hv < 0.35) ? deepT : hv < 0.82 ? dripT : A.tc_brown;
             put(x + a, y + i, z + b, tile);
+          }
+        }
+        break;
+      }
+      case 'dripstone_col': {
+        // Colossal floor-to-ceiling hourglass dripstone column connecting cavern floor & roof!
+        const dripT = A.dripstone ?? A.tc_brown;
+        const deepT = A.deepslate ?? A.stone;
+        const h = 24 + Math.floor(r * 10);
+        for (let i = 0; i < h; i++) {
+          const f = Math.abs((i / h) - 0.5) * 2; // 1 at ends, 0 at waist
+          const w = f > 0.68 ? 2 : f > 0.22 ? 1 : 0;
+          for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) {
+            if (Math.abs(a) + Math.abs(b) > w + (f > 0.82 ? 1 : 0)) continue;
+            const hv = hash2(x + a * 3, z + b * 5 + i * 7, 96);
+            put(x + a, y + i, z + b, (i < 2 || i > h - 3) && hv < 0.45 ? deepT : hv < 0.84 ? dripT : A.tc_brown);
           }
         }
         break;
       }
       case 'sculk_pillar': {
-        // Ancient City deepslate brick column with creeping sculk & glowing blue soul-fire lantern
-        const h = 8 + Math.floor(r * 10);
+        // Ancient City deepslate brick column with creeping sculk & glowing wrought-iron soul lantern
+        const brickT = A.deepslate_bricks ?? A.stone_brick;
+        const deepT = A.deepslate ?? A.basalt;
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const catT = A.sculk_catalyst ?? A.prismarine;
+        const soulT = A.soul_lantern ?? A.blue_ice;
+        const h = 9 + Math.floor(r * 10);
         for (let i = 0; i < h; i++) {
           const base = i < 2;
           for (let a = 0; a <= (base ? 1 : 0); a++) for (let b = 0; b <= (base ? 1 : 0); b++) {
-            const tile = (i === 0 && hash2(x + a, z + b, 94) < 0.45) ? A.warped_nylium
-              : (i % 4 === 0) ? A.dark_prismarine : (i % 2 === 0 ? A.stone_brick : A.obsidian);
+            const hv = hash2(x + a, z + b + i * 3, 94);
+            const tile = (i === 0 && hv < 0.55) ? (hv < 0.18 ? catT : sculkT)
+              : (i === 1 && hv < 0.30) ? sculkT
+              : (i % 3 === 0 ? brickT : deepT);
             put(x + a, y + i, z + b, tile);
           }
         }
-        put(x, y + h, z, A.blue_ice);
-        put(x, y + h + 1, z, A.obsidian);
+        put(x, y + h, z, soulT);
+        put(x, y + h + 1, z, brickT);
+        break;
+      }
+      case 'azalea': {
+        // Lush Caves mossy azalea tree with pink flowering canopy & hanging glow-berry tendrils
+        const gbT = A.glow_berries ?? A.vine;
+        const h = 4 + Math.floor(r * 3);
+        for (let i = 0; i < h; i++) put(x, y + i, z, A.tree);
+        blob(x, y + h, z, 2.8, 1.8, A.moss, 0.8);
+        blob(x, y + h + 1, z, 2.0, 1.2, r < 0.55 ? A.cherry_leaves : A.leaves, 0.72);
+        for (let k = 0; k < 4; k++) {
+          const ang = k * 1.57 + t.h2 * 5;
+          const vx = x + Math.round(Math.cos(ang) * 2), vz = z + Math.round(Math.sin(ang) * 2);
+          const vlen = 2 + Math.floor(hash2(vx, vz, 95) * 3);
+          for (let j = 1; j <= vlen; j++) put(vx, y + h - j, vz, gbT, true);
+        }
+        break;
+      }
+      case 'amethyst_spire': {
+        // Sparkling purple amethyst crystal formation rimmed with white calcite
+        const ameT = A.amethyst ?? A.coral_purple;
+        const calT = A.calcite ?? A.tc_white;
+        const deepT = A.deepslate ?? A.basalt;
+        for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+          const d2 = dx * dx + dz * dz;
+          if (d2 <= 4) put(x + dx, y, z + dz, d2 >= 3 ? deepT : calT);
+        }
+        const h = 4 + Math.floor(r * 5);
+        for (let i = 1; i <= h; i++) put(x, y + i, z, ameT);
+        for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const sh = 1 + Math.floor(hash2(x + ox, z + oz, 98) * (h - 1));
+          for (let i = 1; i <= sh; i++) put(x + ox, y + i, z + oz, ameT);
+        }
         break;
       }
       case 'glow_cluster': {
-        // Bioluminescent sculk / glowing ore crystal cluster
-        const ores = [A.blue_ice, A.warped_wart, A.coral_purple, A.coral_yellow, A.shroomlight];
-        const ct = ores[Math.floor(t.h2 * ores.length)];
-        blob(x, y + 1, z, 1.5 + r * 0.8, 1.4, ct, 0.8);
+        // Bioluminescent sculk catalyst / amethyst / warm shroomlight cluster
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const catT = A.sculk_catalyst ?? A.warped_wart;
+        const ameT = A.amethyst ?? A.coral_purple;
+        const ct = t.h2 < 0.45 ? catT : t.h2 < 0.75 ? ameT : A.shroomlight;
+        put(x, y, z, sculkT);
+        blob(x, y + 1, z, 1.3 + r * 0.6, 1.2, ct, 0.78);
         break;
       }
     }
@@ -1797,9 +2042,12 @@ export class World {
       case 'glow': return { y0: 0, y1: 2.5, rad: 1.4, tile: A.glowstone };
       case 'crimson': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.wart, trunk: A.crimson_stem };
       case 'warped': return { y0: 5 + r * 9 - 2, y1: 5 + r * 9 + 1.5, rad: 2.6 + r * 1.6, tile: A.warped_wart, trunk: A.warped_stem };
-      case 'stalagmite': return { y0: 0, y1: 6 + r * r * 14, rad: 1.1, tile: A.tc_brown, cone: true };
-      case 'sculk_pillar': return { y0: 0, y1: 8 + r * 10, rad: 1.0, tile: A.obsidian };
-      case 'glow_cluster': return { y0: 0, y1: 2.4, rad: 1.4, tile: A.warped_wart };
+      case 'stalagmite': return { y0: 0, y1: 7 + r * r * 16, rad: 1.4, tile: A.dripstone ?? A.tc_brown, cone: true };
+      case 'dripstone_col': return { y0: 0, y1: 24 + r * 10, rad: 1.8, tile: A.dripstone ?? A.tc_brown };
+      case 'sculk_pillar': return { y0: 0, y1: 9 + r * 10, rad: 1.0, tile: A.deepslate_bricks ?? A.obsidian };
+      case 'azalea': return { y0: 3, y1: 7 + r * 3, rad: 2.8, tile: A.moss, trunk: A.tree };
+      case 'amethyst_spire': return { y0: 0, y1: 5 + r * 5, rad: 1.4, tile: A.amethyst ?? A.coral_purple };
+      case 'glow_cluster': return { y0: 0, y1: 2.4, rad: 1.4, tile: A.sculk_catalyst ?? A.warped_wart };
     }
     return null;
   }
@@ -1823,6 +2071,10 @@ export class World {
     const nearB = q.d < 70 ? 1.6 : 1;   // a bit busier right along the circuit
     if (hash2(cx, cz, seed) > dens * nearB) return null;
     if (q.d < this.runoff(x + 0.5, z + 0.5) + 1.5 + 3 * hash2(cx, cz, seed + 7)) return null;
+    const cr = this.track.cross;
+    if (cr && Math.abs(x - cr.x) < 60 && Math.abs(z - cr.z) < 60) {
+      if (this.track._nearWin(x + 0.5, z + 0.5, cr.iUp, this.track.qb).d < this.hw + 4.5) return null;
+    }
     const c = this.column(x, z);
     if (c.fluid || c.smooth || c.top === A.ice) return null;
     const rr = hash2(cx, cz, seed + 3), r = hash2(cx, cz, seed + 4);
@@ -1837,9 +2089,14 @@ export class World {
     else if (k === 'peaks') type = c.top === A.snow ? 'drift' : 'rock';
     else if (k === 'ocean') type = rr < 0.72 ? 'rock' : 'sea_lantern';
     else if (k === 'badlands') type = rr < 0.8 ? 'rock' : 'bones';
-    else if (k === 'meadow') type = rr < 0.45 ? 'rock' : rr < 0.6 ? 'log' : 'shrub';
-    else if (k === 'plains') type = rr < 0.3 ? 'rock' : rr < 0.8 ? 'shrub' : 'log';
-    else if (k === 'deepdark') type = this.isAncientSector(q.s) ? (rr < 0.62 ? 'sculk_sensor' : 'rock') : (rr < 0.48 ? 'rock' : 'lava_seep');
+    else if (k === 'meadow') type = rr < 0.35 ? 'rock' : rr < 0.55 ? 'hay' : rr < 0.72 ? 'log' : 'shrub';
+    else if (k === 'plains') type = rr < 0.25 ? 'rock' : rr < 0.55 ? 'hay' : rr < 0.85 ? 'shrub' : 'log';
+    else if (k === 'deepdark') {
+      const z = this.caveZone(q.s);
+      type = z === 'deepdark' ? (rr < 0.65 ? 'sculk_sensor' : 'rock')
+        : z === 'dripstone' ? (rr < 0.68 ? 'rock' : 'lava_seep')
+        : (rr < 0.50 ? 'shrub' : rr < 0.80 ? 'rock' : 'lava_seep');
+    }
     else type = rr < 0.52 ? 'rock' : 'magma';
     const len = 4 + Math.floor(r * 4), dir = hash2(cx, cz, seed + 5) < 0.5 ? 0 : 1, h0 = c.h;
     if (type === 'log') {
@@ -1915,148 +2172,192 @@ export class World {
         put(x, y, z, A.prismarine); put(x, y + 1, z, A.glowstone);
         put(x + 1, y, z, A.coral_pink); put(x, y, z + 1, A.coral_yellow);
         break;
-      case 'sculk_sensor':
-        put(x, y, z, A.dark_prismarine); put(x, y + 1, z, A.prismarine);
-        if (r < 0.6) put(x, y + 2, z, A.warped_wart);
-        put(x + 1, y, z, A.warped_nylium); put(x, y, z + 1, A.dark_prismarine);
+      case 'sculk_sensor': {
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const catT = A.sculk_catalyst ?? A.prismarine;
+        const soulT = A.soul_lantern ?? A.warped_wart;
+        put(x, y, z, sculkT); put(x, y + 1, z, r < 0.45 ? catT : sculkT);
+        if (r < 0.45) put(x, y + 2, z, soulT);
+        put(x + 1, y, z, sculkT); put(x, y, z + 1, catT);
         break;
+      }
       case 'lava_seep':
-        put(x, y, z, A.lava); put(x + 1, y, z, A.basalt); put(x - 1, y, z, A.obsidian); put(x, y, z + 1, A.tc_brown);
+        put(x, y, z, A.lava); put(x + 1, y, z, A.deepslate ?? A.basalt); put(x - 1, y, z, A.obsidian); put(x, y, z + 1, A.dripstone ?? A.tc_brown);
         break;
     }
   }
 
-  // Jeddah Deep Dark + Cave: cathedral-scale vaulted cavern ceiling (20-27m clearance for chase cameras),
-  // alternating between Lush/Dripstone/Magma Caves (tapered stalactites, glowing diamond/gold/redstone/emerald
-  // ore clusters, mossy shelves, glow-berry vines, magma fissures & lavafalls) and Deep Dark Ancient City
-  // sectors (reinforced deepslate arches, towering pillars, pulsing cyan sculk, hanging soul-fire chandeliers).
+  // Jeddah 3-Biome Grand Mega-Cavern: cathedral-scale vaulted cavern ceiling (24-34m high, 80m+ wide),
+  // seamlessly transitioning through:
+  //   1. Deep Dark: pitch-navy sculk & cyan specks, bone-ivory sculk catalysts, Ancient City deepslate brick
+  //      arches/pillars and wrought-iron cyan soul lanterns.
+  //   2. Dripstone Caves: vaulted deepslate/stone/dripstone ceiling, hundreds of tapered pointed terracotta
+  //      dripstone stalactites, floor-to-ceiling hourglass dripstone columns & warm lavafalls.
+  //   3. Lush Caves + Amethyst Geodes: vibrant green moss terraces, dense curtains of glowing amber
+  //      glow-berry vines hanging from the vault, cascading turquoise waterfalls & inlaid purple amethyst geodes!
   buildCaveVault(ox, oz, size, put) {
     const A = this.A, n = this.noise3, n2 = this.noise2, hw = this.hw;
-    const maxSpan = hw + 24;
-    const wallStart = hw + 10;
+    const maxSpan = hw + 30;
+    const wallStart = hw + 13;
     const t = this.track;
+    const sculkT = A.sculk ?? A.dark_prismarine;
+    const catT = A.sculk_catalyst ?? A.prismarine;
+    const deepT = A.deepslate ?? A.basalt;
+    const brickT = A.deepslate_bricks ?? A.stone_brick;
+    const dripT = A.dripstone ?? A.tc_brown;
+    const gbT = A.glow_berries ?? A.vine;
+    const ameT = A.amethyst ?? A.coral_purple;
+    const calT = A.calcite ?? A.tc_white;
+    const soulT = A.soul_lantern ?? A.blue_ice;
+
     for (let z = oz - 1; z <= oz + size; z++) for (let x = ox - 1; x <= ox + size; x++) {
       const q = t.near(x + 0.5, z + 0.5, false);
       if (q.d > maxSpan + 4) continue;
       const h = Math.round(q.h);
-      const ancient = this.isAncientSector(q.s);
+      const zone = this.caveZone(q.s);
       const u = clamp(q.d / maxSpan, 0, 1);
-      // High cathedral arch: 26m at track centerline, curving down to ~15m at cavern walls (zero camera clipping!)
-      const archH = Math.round(26 - 11 * u * u + 2.8 * n.n2(x / 13, z / 13) + 1.3 * n2.n2(x / 5.5, z / 5.5));
-      const ceilY = h + Math.max(15, archH);
+      // Grand cathedral dome: 32m at centerline curving organically down to ~18m at cavern walls
+      const archH = Math.round(32 - 14 * u * u + 3.4 * n.n2(x / 16, z / 16) + 1.5 * n2.n2(x / 6, z / 6));
+      const ceilY = h + Math.max(17, archH);
       const rr = hash2(x, z, 83);
       const patch = n2.n2(x / 18, z / 18);
 
-      // 1. Richly textured vaulted cavern roof (2 blocks thick so no sky peeks through)
-      // Keep 75%+ rich dark textured deepslate/stone/dripstone with delicate glowing sculk veins & ore seams
+      // 1. Vaulted cavern ceiling (2 blocks thick so zero sky peeks through)
       let roofTile;
-      if (ancient) {
-        roofTile = patch > 0.44 ? (rr < 0.36 ? A.warped_wart : A.dark_prismarine)
-          : patch > 0.30 ? (rr < 0.35 ? A.prismarine : A.dark_prismarine)
-          : rr < 0.36 ? A.stone_brick
-          : rr < 0.68 ? A.basalt : A.obsidian;
+      if (zone === 'deepdark') {
+        roofTile = patch > 0.34 ? (rr < 0.14 ? catT : sculkT)
+          : rr < 0.38 ? brickT : rr < 0.80 ? deepT : A.obsidian;
+      } else if (zone === 'dripstone') {
+        roofTile = patch > 0.08 ? (rr < 0.72 ? dripT : A.tc_brown)
+          : rr < 0.45 ? deepT : rr < 0.82 ? A.stone : A.cobble;
       } else {
-        // Lush / Dripstone ceiling with clustered ore veins, mossy patches & warm glow-lichen flecks
-        const oreCluster = n.n2(x / 5.5 + 11, z / 5.5 - 7);
-        if (oreCluster > 0.66) {
-          roofTile = rr < 0.28 ? A.coral_blue : rr < 0.56 ? A.coral_yellow : rr < 0.78 ? A.coral_pink : A.coral_purple;
-        } else if (patch > 0.28) {
-          roofTile = rr < 0.06 ? A.glowstone : rr < 0.72 ? A.moss : A.mossycobble;
-        } else {
-          roofTile = rr < 0.015 ? A.shroomlight : rr < 0.24 ? A.tc_brown : rr < 0.54 ? A.cobble : A.stone;
-        }
+        // Lush Caves ceiling: mossy canopy shelves & glowing amber vine roots
+        roofTile = patch > -0.15 ? (rr < 0.76 ? A.moss : A.mossycobble)
+          : rr < 0.40 ? dripT : rr < 0.76 ? deepT : A.stone;
       }
       put(x, ceilY, z, roofTile);
-      put(x, ceilY + 1, z, ancient ? A.obsidian : A.basalt);
+      put(x, ceilY + 1, z, deepT);
 
-      // 2. Dramatic hanging ceiling features (strictly above h + 13 so chase/far-chase cameras NEVER clip!)
-      if (!ancient) {
-        // Tapered pointed dripstone stalactites hanging over the track & shoulders
-        if (rr < 0.062 && q.d > 2.0) {
-          const maxLen = Math.min(8, Math.max(2, ceilY - (h + 13)));
+      // 2. Signature hanging ceiling features (strictly above h + 14 so chase cameras NEVER clip!)
+      if (zone === 'dripstone') {
+        // Rich pointed terracotta dripstone stalactites hanging across the vaulted dome
+        if (rr < 0.088 && q.d > 1.5) {
+          const maxLen = Math.min(11, Math.max(2, ceilY - (h + 14)));
           const len = 2 + Math.floor(hash2(x, z, 84) * maxLen);
           for (let k = 1; k <= len; k++) {
-            put(x, ceilY - k, z, k === len ? A.desert_stone : k === 1 ? A.stone : A.tc_brown);
+            put(x, ceilY - k, z, k === 1 ? deepT : dripT);
           }
-        } else if (patch > 0.22 && rr > 0.83 && q.d > hw - 2) {
-          // Lush cave glow-berry vines glowing warmly along the cavern rim
-          const vlen = 2 + Math.floor(hash2(x, z, 85) * 5);
-          const safeLen = Math.min(vlen, Math.max(1, ceilY - (h + 13)));
-          for (let k = 1; k <= safeLen; k++) put(x, ceilY - k, z, k === safeLen ? A.shroomlight : A.vine, true);
+          // Wider root cluster on long stalactites
+          if (len >= 6 && q.d > hw * 0.6) {
+            put(x + 1, ceilY - 1, z, dripT); put(x, ceilY - 1, z + 1, dripT);
+            put(x + 1, ceilY - 2, z, dripT);
+          }
+        }
+      } else if (zone === 'lush') {
+        // Dense hanging warm-amber glow-berry vine curtains draping down from mossy vault!
+        if ((patch > -0.20 && rr < 0.14) || (q.d > hw - 1 && rr < 0.20)) {
+          const maxLen = Math.min(10, Math.max(2, ceilY - (h + 14)));
+          const vlen = 3 + Math.floor(hash2(x, z, 85) * maxLen);
+          for (let k = 1; k <= vlen; k++) put(x, ceilY - k, z, gbT, true);
+        } else if (rr > 0.96 && q.d > 3.5) {
+          // Occasional dripstone tooth on transition edges
+          const len = 2 + Math.floor(hash2(x, z, 84) * 5);
+          for (let k = 1; k <= len; k++) put(x, ceilY - k, z, dripT);
         }
       } else {
-        // Ancient City: colossal reinforced-deepslate overhead arches every ~44 m with hanging soul-fire chandeliers
-        const sMod = ((q.s % 44) + 44) % 44;
-        if (sMod < 2.6) {
-          const archBottom = h + Math.max(15, Math.round(21 - 6.0 * u * u));
+        // Deep Dark Ancient City: grand reinforced deepslate brick vaulted arches every 54m
+        const sMod = ((q.s % 54) + 54) % 54;
+        if (sMod < 2.8) {
+          const archBottom = h + Math.max(17, Math.round(25 - 8.5 * u * u));
           for (let y = archBottom; y < ceilY; y++) {
             const trim = y === archBottom || y === archBottom + 1;
-            put(x, y, z, trim ? A.dark_prismarine : ((x + y + z) & 1) ? A.stone_brick : A.obsidian);
+            put(x, y, z, trim ? sculkT : ((x + y + z) & 1) ? brickT : deepT);
           }
-          // Glowing cyan soul-fire lanterns suspended from the arch crown & shoulders
-          if ((Math.abs(q.d - (hw + 2.2)) < 0.8 || q.d < 1.0) && sMod < 1.2) {
-            put(x, archBottom - 1, z, A.basalt);
-            put(x, archBottom - 2, z, A.blue_ice);
+          // Hanging iron-framed cyan soul lanterns suspended from arch crown & shoulders
+          if ((Math.abs(q.d - (hw + 2.5)) < 0.85 || q.d < 1.0) && sMod < 1.2) {
+            put(x, archBottom - 1, z, deepT);
+            put(x, archBottom - 2, z, soulT);
           }
+        } else if (rr < 0.032 && q.d > hw * 0.7) {
+          // Creeping dark sculk stalactite ribs
+          const len = 2 + Math.floor(hash2(x, z, 84) * 4);
+          for (let k = 1; k <= len; k++) put(x, ceilY - k, z, k === len ? sculkT : deepT);
         }
       }
 
-      // 3. Track-side glowing soul-fire braziers (Ancient City) & warm cave lanterns (Cave) for razor-sharp corner sightlines
-      if (q.d >= hw + 2.4 && q.d <= hw + 3.8) {
-        const sLantern = ((q.s % 22) + 22) % 22;
-        if (sLantern < 1.1) {
-          if (ancient) {
-            put(x, h, z, A.obsidian);
-            put(x, h + 1, z, A.dark_prismarine);
-            put(x, h + 2, z, A.basalt);
-            put(x, h + 3, z, A.blue_ice); // glowing cyan soul-fire lantern!
-            put(x, h + 4, z, A.obsidian);
+      // 3. Track-side atmospheric sightline lanterns (cleanly outside kerbs & smooth verge)
+      if (q.d >= hw + 2.6 && q.d <= hw + 3.9) {
+        const sLantern = ((q.s % 26) + 26) % 26;
+        if (sLantern < 1.15) {
+          if (zone === 'deepdark') {
+            put(x, h, z, brickT);
+            put(x, h + 1, z, sculkT);
+            put(x, h + 2, z, brickT);
+            put(x, h + 3, z, soulT);
+            put(x, h + 4, z, deepT);
+          } else if (zone === 'dripstone') {
+            put(x, h, z, dripT);
+            put(x, h + 1, z, dripT);
+            put(x, h + 2, z, A.shroomlight);
+            put(x, h + 3, z, dripT);
           } else {
-            put(x, h, z, A.mossycobble);
-            put(x, h + 1, z, A.tc_brown);
-            put(x, h + 2, z, A.shroomlight); // warm amber cave lantern!
+            put(x, h, z, A.moss);
+            put(x, h + 1, z, A.mossycobble);
+            put(x, h + 2, z, A.glowstone);
             put(x, h + 3, z, A.moss);
           }
         }
       }
 
-      // 4. Sculpted terraced cavern side walls: glowing magma fissures, cascading lavafalls, ore veins & Ancient pillars
-      if (q.d >= wallStart && q.d <= wallStart + 7) {
-        const lavaSlot = ((q.s % 72) + 72) % 72;
-        const isLavaFall = !ancient && lavaSlot >= 28 && lavaSlot <= 30.8 && q.d <= wallStart + 2.2;
-        if (isLavaFall) {
-          for (let y = h - 1; y <= ceilY - 1; y++) put(x, y, z, A.lava);
-        } else if (ancient && (((q.s % 22) + 22) % 22) < 2.6 && q.d <= wallStart + 2.8) {
-          // Massive Ancient City reinforced-deepslate pillars with recessed cyan soul-fire alcoves
+      // 4. Dramatic sculpted cavern side walls:
+      //    - Deep Dark: towering deepslate brick Ancient City colonnade pillars with soul lantern alcoves
+      //    - Dripstone: warm terracotta walls, full hourglass columns & glowing lavafalls
+      //    - Lush Caves: cascading turquoise waterfalls, inlaid purple Amethyst Geodes rimmed with white calcite, & lava seams!
+      if (q.d >= wallStart && q.d <= wallStart + 9) {
+        const slot72 = ((q.s % 72) + 72) % 72;
+        if (zone === 'lush' && slot72 >= 18 && slot72 <= 21.5 && q.d <= wallStart + 2.4) {
+          // Cascading turquoise underground waterfall pouring down the lush cliff wall!
+          for (let y = h - 2; y <= ceilY - 1; y++) put(x, y, z, A.water);
+        } else if (zone === 'lush' && slot72 >= 44 && slot72 <= 54 && q.d <= wallStart + 3.8) {
+          // Inlaid purple Amethyst Geode carved right into the cavern cliff (white calcite rim + sparkling purple amethyst core!)
+          const gy = h + 8;
+          const gs = slot72 - 49;
+          for (let y = h + 1; y <= h + 15; y++) {
+            const dy = y - gy;
+            const gr = Math.hypot(gs, dy);
+            if (gr > 5.8) continue;
+            if (gr > 4.4) put(x, y, z, calT); // crisp white calcite shell
+            else if (q.d >= wallStart + 1.4 || gr > 3.2) put(x, y, z, ameT); // hollow sparkling amethyst crystal interior!
+          }
+        } else if ((zone === 'dripstone' || zone === 'lush') && slot72 >= 62 && slot72 <= 64.5 && q.d <= wallStart + 2.2) {
+          // Warm glowing orange lava fall for dramatic Minecraft RTX warm-vs-cool contrast!
+          for (let y = h - 2; y <= ceilY - 2; y++) put(x, y, z, A.lava);
+        } else if (zone === 'deepdark' && (((q.s % 24) + 24) % 24) < 2.8 && q.d <= wallStart + 3.0) {
+          // Ancient City reinforced deepslate brick pillars with sculk base & soul lantern alcoves
           for (let y = h - 1; y <= ceilY; y++) {
-            const alcove = (y === h + 4 || y === h + 10) && q.d < wallStart + 1.2;
-            const wt = alcove ? A.blue_ice
-              : y <= h + 1 ? A.warped_nylium
-              : y % 4 === 0 ? A.dark_prismarine
-              : (y % 2 === 0 ? A.stone_brick : A.obsidian);
+            const alcove = (y === h + 4 || y === h + 11) && q.d < wallStart + 1.3;
+            const wt = alcove ? soulT
+              : y <= h + 1 ? (hash2(x, z + y, 88) < 0.25 ? catT : sculkT)
+              : (y % 3 === 0 ? brickT : deepT);
             put(x, y, z, wt);
           }
-        } else if (rr < 0.46 && q.d >= wallStart + 2.0) {
-          // Terraced ore-veined cavern wall ribs (NOT flat black — lit moss, glowing magma cracks & ore seams!)
+        } else if (rr < 0.42 && q.d >= wallStart + 2.5) {
+          // Terraced cavern rock wall ribs
           const ribTop = ceilY - 1;
-          const magmaBand = !ancient && patch < -0.16;
           for (let y = h; y <= ribTop; y++) {
             const ov = hash2(x * 3 + y, z * 5 - y, 86);
-            const vein = n.n2((x + y * 1.4) / 6.5, (z - y * 1.1) / 6.5);
+            const vein = n.n2((x + y * 1.4) / 7.5, (z - y * 1.1) / 7.5);
             let wt;
-            if (ancient) {
-              wt = vein > 0.64 ? A.warped_wart
-                : vein > 0.50 ? A.prismarine
-                : ov < 0.24 ? A.dark_prismarine
-                : ov < 0.58 ? A.stone_brick : A.basalt;
-            } else if (magmaBand && y >= h + 1 && y <= h + 3 && ov < 0.34) {
-              wt = ov < 0.22 ? A.lava : A.glowstone; // glowing magma fissure along lower cave wall!
-            } else if (vein > 0.62) {
-              wt = ov < 0.28 ? A.coral_blue : ov < 0.56 ? A.coral_yellow : ov < 0.78 ? A.coral_pink : A.coral_purple;
-            } else if (patch > 0.20 && y <= h + 6 && ov < 0.55) {
-              wt = ov < 0.10 ? A.shroomlight : ov < 0.65 ? A.moss : A.mossycobble;
+            if (zone === 'deepdark') {
+              wt = vein > 0.42 ? (ov < 0.16 ? catT : sculkT)
+                : ov < 0.42 ? brickT : deepT;
+            } else if (zone === 'dripstone') {
+              wt = vein > 0.56 ? (ov < 0.35 ? A.coral_yellow : ov < 0.65 ? A.coral_blue : dripT)
+                : ov < 0.56 ? dripT : ov < 0.82 ? deepT : A.stone;
             } else {
-              wt = ov < 0.24 ? A.tc_brown : ov < 0.52 ? A.cobble : A.stone;
+              wt = y <= h + 7 && ov < 0.58 ? (ov < 0.12 ? A.mossycobble : A.moss)
+                : vein > 0.58 ? ameT
+                : ov < 0.32 ? dripT : ov < 0.70 ? deepT : A.stone;
             }
             put(x, y, z, wt);
           }
@@ -2065,19 +2366,25 @@ export class World {
     }
   }
 
-  // Stony Shore: the sea cave the road runs through (natural rock only)
+  // Stony Shore: the sea cave the road runs through (natural rock + recessed warm tunnel lights)
   buildStreet(ox, oz, size, put) {
     const A = this.A, n = this.noise3;
     for (let z = oz - 1; z <= oz + size; z++) for (let x = ox - 1; x <= ox + size; x++) {
       const q = this.track.near(x + 0.5, z + 0.5, false);
-      const R = this.runoff(x, z);
-      if (q.d > R + 6) continue;
-      const tun = this.inTunnel(q.s), s = q.s, h = q.h, rr = hash2(x, z, 71);
+      const R = this.runoff(x + 0.5, z + 0.5);
+      if (q.d > R + 6.5) continue;
+      const tun = this.inTunnel(q.s), h = q.h, rr = hash2(x, z, 71);
       if (tun) {
-        // rough rock vault: jagged ceiling, thick walls, glowing lichen here and there
-        const yb = Math.round(h) + 8 + Math.round(1.6 * n.n2(x / 7, z / 7) + (q.d / (R + 6)) ** 2 * -3);
+        // rough coastal sea-cave vault: 10m center clearance (never clips Far Chase camera), walls strictly outside kerbs
+        const yb = Math.round(h) + 10 + Math.round(1.6 * n.n2(x / 7, z / 7) + (q.d / (R + 6.5)) ** 2 * -3.2);
         const rock = (y) => (hash2(x * 3 + y, z * 5 - y, 72) < 0.18 ? A.cobble : hash2(x, z * 7 + y, 73) < 0.12 ? A.gravel : A.stone);
-        if (q.d >= R) for (let y = Math.floor(h) - 1; y <= yb + 2; y++) put(x, y, z, rock(y));
+        const wallStart = R + 0.6;
+        if (q.d >= wallStart) {
+          const isLight = q.d < wallStart + 1.2 && (((q.s % 18) + 18) % 18) < 1.2;
+          for (let y = Math.floor(h) - 1; y <= yb + 2; y++) {
+            put(x, y, z, (isLight && y === Math.round(h) + 4) ? A.glowstone : rock(y));
+          }
+        }
         put(x, yb, z, rock(yb));
         for (let y = yb + 1; y <= yb + 3 + Math.floor(rr * 2); y++) put(x, y, z, rock(y));
         if (rr > 0.6 && q.d > 2) put(x, yb + 4, z, A.grass);
@@ -2148,15 +2455,15 @@ export class World {
     const t = this.track;
     if (this.isCave) {
       const q = t.near(x, z, false);
-      const maxSpan = this.hw + 24;
+      const maxSpan = this.hw + 30;
       if (q.d <= maxSpan + 4) {
         const u = clamp(q.d / maxSpan, 0, 1);
         const h = Math.round(q.h);
-        const archH = Math.round(26 - 11 * u * u + 2.8 * this.noise3.n2(x / 13, z / 13) + 1.3 * this.noise2.n2(x / 5.5, z / 5.5));
-        let ceilY = h + Math.max(15, archH);
-        if (this.isAncientSector(q.s)) {
-          const sMod = ((q.s % 44) + 44) % 44;
-          if (sMod < 3.5) ceilY = Math.min(ceilY, h + Math.max(15, Math.round(21 - 6.0 * u * u)));
+        const archH = Math.round(32 - 14 * u * u + 3.4 * this.noise3.n2(x / 16, z / 16) + 1.5 * this.noise2.n2(x / 6, z / 6));
+        let ceilY = h + Math.max(17, archH);
+        if (this.caveZone(q.s) === 'deepdark') {
+          const sMod = ((q.s % 54) + 54) % 54;
+          if (sMod < 3.5) ceilY = Math.min(ceilY, h + Math.max(17, Math.round(25 - 8.5 * u * u)));
         }
         return ceilY - 0.5;
       }
@@ -2165,16 +2472,23 @@ export class World {
     if (this.st === 'shore' && this.B.tunnel) {
       const q = t.near(x, z, false);
       const R = this.runoff(x, z);
-      if (this.inTunnel(q.s) && q.d <= R + 6) {
-        return Math.round(q.h) + 8 + Math.round(1.6 * this.noise3.n2(x / 7, z / 7) + (q.d / (R + 6)) ** 2 * -3) - 0.5;
+      if (this.inTunnel(q.s) && q.d <= R + 6.5) {
+        return Math.round(q.h) + 10 + Math.round(1.6 * this.noise3.n2(x / 7, z / 7) + (q.d / (R + 6.5)) ** 2 * -3.2) - 0.5;
       }
     }
     const c = t.cross;
     if (c && Math.abs(x - c.x) < 60 && Math.abs(z - c.z) < 60) {
+      // Only report bridge ceiling when the car is on the LOWER pass (never clamp camera when driving OVER the bridge!)
+      if (t.hint != null) {
+        const N = t.N;
+        const dLow = Math.min(Math.abs(t.hint - c.iLow), N - Math.abs(t.hint - c.iLow));
+        const dUp = Math.min(Math.abs(t.hint - c.iUp), N - Math.abs(t.hint - c.iUp));
+        if (dUp < dLow) return null;
+      }
       const a = t._nearWin(x, z, c.iLow, t.qa);
       if (a.d <= c.R + 1.5) {
         const b = t._nearWin(x, z, c.iUp, t.qb);
-        if (b.d <= this.hw + 1.4) return Math.round(b.h) - 3;
+        if (b.d <= this.hw + 1.6) return Math.floor(b.h - 0.35) - 2.0;
       }
     }
     return null;
@@ -2252,56 +2566,103 @@ export class World {
       this.backdropMesh.position.z = cz;
       this.backdropMesh.updateMatrix();
     }
+    // Track smooth velocity direction so chunks along the car's forward vector AND upcoming track spline arc stream first!
+    let hasVel = false;
+    if (this._prevCx !== null) {
+      const mvx = cx - this._prevCx, mvz = cz - this._prevCz;
+      const mv = Math.hypot(mvx, mvz);
+      if (mv > 0.15 && mv < 60) {
+        const nx = mvx / mv, nz = mvz / mv;
+        this._fwdX = this._fwdX * 0.68 + nx * 0.32;
+        this._fwdZ = this._fwdZ * 0.68 + nz * 0.32;
+        const fl = Math.hypot(this._fwdX, this._fwdZ) || 1;
+        this._fwdX /= fl; this._fwdZ /= fl;
+        hasVel = true;
+      }
+    }
+    this._prevCx = cx; this._prevCz = cz;
+    const fx = this._fwdX, fz = this._fwdZ;
+
+    // Build reusable forward lookahead polyline: caller points + upcoming track spline arc (+40..+380m) + velocity ray
+    const path = this._lookPath;
+    path.length = 0;
+    path.push([cx, cz]);
+    if (ahead && ahead.length) {
+      for (let k = 0; k < ahead.length; k++) path.push(ahead[k]);
+    }
+    const t = this.track;
+    const tNow = t.near(cx, cz, false);
+    if (tNow.d < 90) {
+      const N = t.N, i0 = tNow.i;
+      const dir = (fx * t.TX[i0] + fz * t.TZ[i0]) >= -0.15 ? 1 : -1;
+      const arcSteps = [55, 130, 220, 320, 420];
+      for (let k = 0; k < arcSteps.length; k++) {
+        const si = (((i0 + dir * arcSteps[k]) % N) + N) % N;
+        path.push([t.X[si], t.Z[si]]);
+      }
+    } else if (hasVel) {
+      path.push([cx + fx * 90, cz + fz * 90]);
+      path.push([cx + fx * 210, cz + fz * 210]);
+      path.push([cx + fx * 340, cz + fz * 340]);
+    }
+
     const want = new Map();
-    const path = [[cx, cz], ...(ahead || [])];
     this.want = want;
     const ROOT = 512;
     const r0x = Math.floor((cx - range) / ROOT), r1x = Math.floor((cx + range) / ROOT);
     const r0z = Math.floor((cz - range) / ROOT), r1z = Math.floor((cz + range) / ROOT);
     const visit = (ox, oz, size) => {
-      const mx = ox + size / 2, mz = oz + size / 2;
-      const dx = Math.max(0, Math.abs(cx - mx) - size / 2), dz = Math.max(0, Math.abs(cz - mz) - size / 2);
+      const half = size * 0.5;
+      const mx = ox + half, mz = oz + half;
+      const dx = Math.max(0, Math.abs(cx - mx) - half), dz = Math.max(0, Math.abs(cz - mz) - half);
       const dist = Math.hypot(dx, dz);
       if (dist > range) return;
-      // distance to the stretch of track ahead (polyline through the lookahead points)
+      // distance to the stretch of track/velocity ahead (polyline through lookahead points)
       let dp = dist;
       for (let k = 0; k + 1 < path.length; k++) {
         const ax = path[k][0], az = path[k][1], sx = path[k + 1][0] - ax, sz = path[k + 1][1] - az, sl = sx * sx + sz * sz;
         const tt = sl > 1 ? clamp(((mx - ax) * sx + (mz - az) * sz) / sl, 0, 1) : 0;
-        const ex = Math.max(0, Math.abs(ax + sx * tt - mx) - size / 2), ez = Math.max(0, Math.abs(az + sz * tt - mz) - size / 2);
-        dp = Math.min(dp, Math.hypot(ex, ez));
+        const ex = Math.max(0, Math.abs(ax + sx * tt - mx) - half), ez = Math.max(0, Math.abs(az + sz * tt - mz) - half);
+        const dSeg = Math.hypot(ex, ez);
+        if (dSeg < dp) dp = dSeg;
       }
-      const dl = Math.min(dist, dp * 1.35);
+      const dl = Math.min(dist, dp * 1.25);
       const S = size / TILE_N;
-      // Extended ultra-far LOD transitions:
-      // S=1 (32m), S=2 (64m), S=4 (128m), S=8 (256m -> ~640m scenic horizon), S=16 (512m -> 1100m+ vista)
-      const splitMult = S >= 16 ? 1.25 : S >= 8 ? 1.05 : S >= 4 ? 0.92 : 0.85;
-      const tq = this.track.near(mx, mz, false), tdist = tq.d > 1e8 ? 1e9 : Math.max(0, tq.d - size * 0.71);
-      const nearTrack = this.noCorridor || S >= 16 || tdist < (S >= 8 ? size * 2.8 + 120 : size * 2.2 + 40);
+      // Crisp mid-distance mountain & landmark LOD transitions:
+      // S=1 (32m), S=2 (64m), S=4 (128m -> ~310m detailed ridges), S=8 (256m -> ~740m vistas), S=16 (512m -> 1100m+ horizon)
+      const splitMult = S >= 16 ? 1.48 : S >= 8 ? 1.24 : S >= 4 ? 1.08 : 0.90;
+      const tq = t.near(mx, mz, false), tdist = tq.d > 1e8 ? 1e9 : Math.max(0, tq.d - size * 0.71);
+      const nearTrack = this.noCorridor || S >= 16 || tdist < (S >= 8 ? size * 3.8 + 180 : S >= 4 ? size * 2.8 + 90 : size * 2.2 + 45);
       if (S > 1 && dl < size * splitMult * detail && nearTrack) {
-        const h = size / 2;
-        visit(ox, oz, h); visit(ox + h, oz, h); visit(ox, oz + h, h); visit(ox + h, oz + h, h);
+        visit(ox, oz, half); visit(ox + half, oz, half); visit(ox, oz + half, half); visit(ox + half, oz + half, half);
         return;
       }
-      // Forward-looking priority: tiles directly ahead along the track get built first (zero corner pop-in)
-      const prio = Math.min(dist, dp * 0.65) + S * 5;
+      // Forward-cone & upcoming-spline priority: tiles directly ahead stream first, tiles behind wait!
+      const toX = mx - cx, toZ = mz - cz, toL = Math.hypot(toX, toZ) || 1;
+      const fwdDot = (toX * fx + toZ * fz) / toL;
+      const coneWeight = fwdDot > 0.35 ? 0.55 : fwdDot > -0.15 ? 0.95 : 1.55;
+      const behindPen = fwdDot < -0.25 && dist > 64 ? 190 : 0;
+      const prio = Math.min(dist * coneWeight, dp * 0.55) + behindPen + S * 4.5;
       want.set(ox + ',' + oz + ',' + S, { ox, oz, S, dist: prio });
     };
     for (let i = r0x; i <= r1x; i++) for (let j = r0z; j <= r1z; j++) visit(i * ROOT, j * ROOT, ROOT);
     // Drain finished worker tiles within per-frame upload budget (eliminates GPU upload lag spikes)
     const upBudget = budgetMs >= 20 ? budgetMs * 0.65 : this.uploadBudgetMs;
-    const upMax = budgetMs >= 20 ? 24 : this.maxUploadsPerFrame;
+    const upMax = budgetMs >= 20 ? 28 : this.maxUploadsPerFrame;
     this._drainUploads(upBudget, upMax);
     const todo = [];
     for (const [k, w] of want) if (!this.tiles.has(k)) todo.push([k, w]);
     todo.sort((a, b) => a[1].dist - b[1].dist);
     let pending;
     if (this.pool && this.pool.ok) {
-      // background builders: keep all workers saturated with the most urgent forward tiles
-      for (const [k, w] of todo) {
-        if (this.inflight.has(k)) continue;
-        if (!this.pool.request(this, k, w.ox, w.oz, w.S)) break;
-        this.inflight.add(k);
+      if (typeof this.pool.syncQueue === 'function') {
+        this.pool.syncQueue(this, todo);
+      } else {
+        for (const [k, w] of todo) {
+          if (this.inflight.has(k)) continue;
+          if (!this.pool.request(this, k, w.ox, w.oz, w.S)) break;
+          this.inflight.add(k);
+        }
       }
       pending = todo.length + this._uploadQueue.length;
     } else {
@@ -2314,13 +2675,14 @@ export class World {
       }
       pending = todo.length - built;
     }
+    // Fast stale-tile disposal: only check against missing `todo` rects (tiny array vs full `want` map!)
+    const nMiss = todo.length;
     for (const [k, tile] of this.tiles) {
       if (want.has(k)) continue;
-      // drop stale tiles once their replacements exist
       const ox = tile.ox, oz = tile.oz, size = tile.S * TILE_N;
       let covered = true;
-      for (const [k2, w] of want) {
-        if (this.tiles.has(k2)) continue;
+      for (let m = 0; m < nMiss; m++) {
+        const w = todo[m][1];
         if (w.ox < ox + size && w.ox + w.S * TILE_N > ox && w.oz < oz + size && w.oz + w.S * TILE_N > oz) { covered = false; break; }
       }
       if (covered) { this.disposeTile(tile); this.tiles.delete(k); }
@@ -2337,21 +2699,32 @@ export class World {
   _drainUploads(budgetMs = this.uploadBudgetMs, maxCount = this.maxUploadsPerFrame) {
     const q = this._uploadQueue;
     if (!q.length) return 0;
-    if (q.length > 1 && this.want) {
+    // Prune stale/already-built items in one linear pass before sorting
+    const want = this.want, tiles = this.tiles;
+    let write = 0;
+    for (let i = 0; i < q.length; i++) {
+      const it = q[i];
+      if (!tiles.has(it.k) && (!want || want.has(it.k))) q[write++] = it;
+    }
+    q.length = write;
+    if (!write) return 0;
+    if (write > 1 && want) {
       q.sort((a, b) => {
-        const wa = this.want.get(a.k), wb = this.want.get(b.k);
+        const wa = want.get(a.k), wb = want.get(b.k);
         return (wa ? wa.dist : 1e9) - (wb ? wb.dist : 1e9);
       });
     }
     const t0 = performance.now();
     let uploaded = 0;
-    while (q.length && uploaded < maxCount) {
+    let cursor = 0;
+    while (cursor < q.length && uploaded < maxCount) {
       if (uploaded > 0 && performance.now() - t0 > budgetMs) break;
-      const item = q.shift();
-      if (this.tiles.has(item.k) || (this.want && !this.want.has(item.k))) continue;
-      this.tiles.set(item.k, this.meshesFrom(item.parts, item.ox, item.oz, item.S));
+      const item = q[cursor++];
+      if (tiles.has(item.k) || (want && !want.has(item.k))) continue;
+      tiles.set(item.k, this.meshesFrom(item.parts, item.ox, item.oz, item.S));
       uploaded++;
     }
+    if (cursor > 0) q.splice(0, cursor);
     return uploaded;
   }
   // a tile finished on a background builder
@@ -2457,10 +2830,34 @@ export class World {
     const bufs = this._tileBufs;
     const { hg, top, sideTop, sub, deep, fl, sm, band, dd, ch, fmask, tmask } = bufs;
     let anySmooth = false;
+    const halfS = S > 1 ? (S >> 1) : 0;
+    const qS = S >= 4 ? (S >> 2) : 0;
+    const roadClearR = this.hw + S * 0.85 + 1.4;
+    const peakThresh = this.B.base + 12;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-      const c = this.column(ox + (i - 1) * S, oz + (j - 1) * S);
+      const sx = ox + (i - 1) * S + halfS, sz = oz + (j - 1) * S + halfS;
+      const c = this.column(sx, sz);
       const k = j * W + i;
-      hg[k] = c.h; top[k] = c.top; sideTop[k] = c.sideTop; sub[k] = c.sub; deep[k] = c.deep;
+      let chVal = c.h;
+      let cTop = c.top, cSide = c.sideTop, cSub = c.sub;
+      // On coarse LODs (S >= 2), prevent non-smooth terrain blocks overlapping the road/kerb corridor from poking above the asphalt ribbon
+      if (S >= 2 && !c.smooth && c.d < roadClearR) {
+        const q = this.track.near(sx + 0.5, sz + 0.5, false);
+        if (q.d < roadClearR && chVal > q.h - 0.18) chVal = Math.min(chVal, q.h - 0.18);
+      } else if (S >= 4 && !c.smooth && !c.fluid && c.d > roadClearR + 10 && chVal > peakThresh) {
+        // Peak-preserving mountain ridge sampling: prevents tall cliffs, peaks, mesas & karst spires from shrinking/popping at range!
+        const h1 = this.terrainRaw(sx + qS, sz + qS, c.d);
+        const h2 = this.terrainRaw(sx - qS, sz + qS, c.d);
+        const hMax = h1 > h2 ? (h1 > chVal ? h1 : chVal) : (h2 > chVal ? h2 : chVal);
+        if (hMax > chVal + 1.2) {
+          chVal = Math.round(chVal * 0.35 + hMax * 0.65);
+          // Preserve crisp alpine snowline on raised peaks
+          if ((this.st === 'peaks' && chVal > this.B.base + 55) || (this.st === 'taiga' && chVal > this.B.base + 95) || ((this.st === 'cherry' || this.st === 'meadow') && chVal > this.B.base + 110)) {
+            cTop = A.snow; cSide = A.snow_side;
+          }
+        }
+      }
+      hg[k] = chVal; top[k] = cTop; sideTop[k] = cSide; sub[k] = cSub; deep[k] = c.deep;
       fl[k] = c.fluid; sm[k] = c.smooth; band[k] = c.band; dd[k] = c.d;
       if (c.smooth) anySmooth = true;
     }
@@ -2495,16 +2892,27 @@ export class World {
     fmask.fill(0);
     tmask.fill(0);
 
+    const maxCornerDelta = Math.max(0.55, 0.55 * S);
     for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
       const k = j * W + i, h = hg[k];
       const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
       const wx = ox + x0, wz = oz + z0;
-      const c00 = anySmooth ? ch[(j - 1) * CW + i - 1] : 0;
-      const c10 = anySmooth ? ch[(j - 1) * CW + i] : 0;
-      const c11 = anySmooth ? ch[j * CW + i] : 0;
-      const c01 = anySmooth ? ch[j * CW + i - 1] : 0;
-      if (sm[k]) geo.topH(x0, z0, x1, z1, c00, c10, c11, c01, top[k], wx, wz);
-      else if (S >= 8) {
+      let c00 = 0, c10 = 0, c11 = 0, c01 = 0;
+      if (sm[k]) {
+        c00 = ch[(j - 1) * CW + i - 1];
+        c10 = ch[(j - 1) * CW + i];
+        c11 = ch[j * CW + i];
+        c01 = ch[j * CW + i - 1];
+        // Guard switchback hairpins (e.g. Monaco Fairmont): if a quad corner snapped to an upper/lower pass, clamp it to this cell's pass!
+        if (Math.abs(c00 - h) > maxCornerDelta) c00 = h;
+        if (Math.abs(c10 - h) > maxCornerDelta) c10 = h;
+        if (Math.abs(c11 - h) > maxCornerDelta) c11 = h;
+        if (Math.abs(c01 - h) > maxCornerDelta) c01 = h;
+        // Recess underlying voxel roadbed slightly under the F1 asphalt ribbon so terrain never pokes through on slopes/crests
+        const recess = dd[k] < this.hw - 0.15 ? 0.08 : dd[k] < this.hw + 1.15 ? 0.035 : 0;
+        if (recess > 0) { c00 -= recess; c10 -= recess; c11 -= recess; c01 -= recess; }
+        geo.topH(x0, z0, x1, z1, c00, c10, c11, c01, top[k], wx, wz);
+      } else if (S >= 8) {
         // Ultra-far LOD (S=8, S=16): greedy-merge all coplanar same-tile top quads for massive triangle savings
         tmask[(j - 1) * n + (i - 1)] = 1;
         hasGreedyTop = true;
@@ -2533,20 +2941,47 @@ export class World {
         const di = dIdx === 0 ? 1 : dIdx === 1 ? -1 : 0, dj = dIdx === 2 ? 1 : dIdx === 3 ? -1 : 0;
         const kn = (j + dj) * W + i + di;
         let hn = hg[kn], hTop = h;
+        let retainingWall = false;
         if (sm[k]) {
-          if (sm[kn]) continue;
-          const e0 = dIdx === 0 ? c10 : dIdx === 1 ? c00 : dIdx === 2 ? c01 : c00;
-          const e1 = dIdx === 0 ? c11 : dIdx === 1 ? c01 : dIdx === 2 ? c11 : c10;
-          hTop = Math.min(e0, e1);
+          if (sm[kn]) {
+            // Switchback retaining wall (Monaco Fairmont): when upper smooth road borders lower smooth road, close the gap with masonry!
+            if (h - hn <= 0.45) continue;
+            hTop = h;
+            hn = hn - 0.6;
+            retainingWall = true;
+          } else {
+            const e0 = dIdx === 0 ? c10 : dIdx === 1 ? c00 : dIdx === 2 ? c01 : c00;
+            const e1 = dIdx === 0 ? c11 : dIdx === 1 ? c01 : dIdx === 2 ? c11 : c10;
+            hTop = Math.min(e0, e1);
+          }
         } else if (sm[kn]) hn -= 0.4;
         const border = (i + di === 0 || i + di === W - 1 || j + dj === 0 || j + dj === W - 1);
         if (border) hn = Math.min(hn, hTop) - skirtDepth;   // skirts hide LOD cracks across S=1..16
         if (hn >= hTop - (S >= 8 && !border ? 0.75 : 0.001)) continue;
         const hh = hTop;
         const fsh = FACE_SHADE[dIdx];
+        if (retainingWall) {
+          geo.side(dIdx, x0, z0, x1, z1, hn, hh, this.st === 'nether' ? A.nether_brick : A.stone_brick, fsh * 0.86, wx, wz, fsh * 0.84, fsh, fsh, fsh * 0.84);
+          continue;
+        }
         if (S >= 8) {
-          // Ultra-fast single-quad far-LOD cliff wall (zero neighbor AO probes)
-          geo.side(dIdx, x0, z0, x1, z1, hn, hh, hh - hn <= 2 ? sideTop[k] : band[k] ? A.tc_orange : sub[k], fsh * 0.92, wx, wz, fsh * 0.92, fsh, fsh, fsh * 0.92);
+          // Far-LOD cliffs with crisp top-rim cap & terracotta strata so distant mountains/mesas never flatten into single-color blobs
+          const dh = hh - hn;
+          const micro = 0.96 + 0.07 * hash2(wx, wz, 53);
+          const fLow = fsh * 0.84 * micro, fHi = Math.min(1.0, fsh * 1.01 * micro);
+          if (band[k] && dh >= 6) {
+            const yMid = Math.floor((hn + hh) * 0.5);
+            const tTop = TC_BANDS[((Math.floor(hh / 3) % 8) + 8) % 8];
+            const tBot = TC_BANDS[((Math.floor(yMid / 3) % 8) + 8) % 8];
+            geo.side(dIdx, x0, z0, x1, z1, yMid, hh, tTop, fLow, wx, wz, fLow, fHi, fHi, fLow);
+            geo.side(dIdx, x0, z0, x1, z1, hn, yMid, tBot, fLow * 0.94, wx, wz, fLow * 0.94, fLow, fLow, fLow * 0.94);
+          } else if (dh >= 4 && sideTop[k] !== sub[k]) {
+            const capY = Math.max(hn, hh - 2);
+            geo.side(dIdx, x0, z0, x1, z1, capY, hh, sideTop[k], fHi * 0.95, wx, wz, fHi * 0.95, fHi, fHi, fHi * 0.95);
+            geo.side(dIdx, x0, z0, x1, z1, hn, capY, sub[k], fLow, wx, wz, fLow, fHi * 0.95, fHi * 0.95, fLow);
+          } else {
+            geo.side(dIdx, x0, z0, x1, z1, hn, hh, dh <= 2 ? sideTop[k] : band[k] ? A.tc_orange : sub[k], fLow, wx, wz, fLow, fHi, fHi, fLow);
+          }
           continue;
         }
         // side-wall corner AO from flanking columns in the neighbor plane
@@ -2565,7 +3000,19 @@ export class World {
           geo.side(dIdx, x0, z0, x1, z1, y0, y1, tile, b0, wx, wz, b0, t0, t1, b1);
         };
         if (S >= 4) {
-          emitWall(hn, hh, hh - hn <= 1.5 ? sideTop[k] : band[k] ? A.tc_orange : sub[k]);
+          if (band[k] && hh - hn >= 4) {
+            emitWall(Math.max(hn, hh - 1.5), hh, sideTop[k]);
+            const step = Math.max(2, Math.floor((hh - hn) / 3));
+            for (let y = Math.floor(hh - 1.5); y > hn; y -= step) {
+              const y0 = Math.max(hn, y - step);
+              emitWall(y0, y, TC_BANDS[((Math.floor(y / 2) % 8) + 8) % 8]);
+            }
+          } else if (hh - hn >= 3 && sideTop[k] !== sub[k]) {
+            emitWall(Math.max(hn, hh - 1.5), hh, sideTop[k]);
+            emitWall(hn, Math.max(hn, hh - 1.5), sub[k]);
+          } else {
+            emitWall(hn, hh, hh - hn <= 1.5 ? sideTop[k] : band[k] ? A.tc_orange : sub[k]);
+          }
         } else if (band[k]) {
           emitWall(Math.max(hn, hh - 1), hh, sideTop[k]);
           for (let y = Math.floor(hh) - 1; y >= Math.floor(hn); y -= 1) {
@@ -2619,7 +3066,9 @@ export class World {
             for (let dx = 0; dx < w; dx++) tmask[mRow + dx] = 0;
           }
           const x0 = i * S, z0 = j * S, x1 = (i + w) * S, z1 = (j + hRun) * S;
-          geo.top(x0, z0, x1, z1, h0, t0, 1, 1, 1, 1, ox + x0, oz + z0);
+          // Subtle tonal micro-variation on far greedy quads prevents large distant plateaus from looking like flat single-color slabs
+          const tone = S >= 4 ? (0.955 + 0.065 * hash2(ox + x0, oz + z0, 51)) : 1;
+          geo.top(x0, z0, x1, z1, h0, t0, tone, tone, tone, tone, ox + x0, oz + z0);
         }
       }
     }
@@ -2664,14 +3113,23 @@ export class World {
         if (prev !== undefined && !(prev & 256) && leaf) return;
         vox.set(key, tile | (leaf ? 256 : 0) | (snowCap ? 512 : 0));
       };
+      const putFoliage = (x, y, z, tile, leaf = false, snowCap = false) => {
+        const lx = x - ox, lz = z - oz;
+        if (lx < -1 || lz < -1 || lx > size || lz > size || y < 0 || y > 255) return;
+        // Keep the racing surface & chase-camera envelope clear of low overhanging branches/rocks
+        const ci = clamp(Math.floor(lx / S) + 1, 0, W - 1), cj = clamp(Math.floor(lz / S) + 1, 0, W - 1);
+        const ck = cj * W + ci;
+        if (dd[ck] < this.hw + 1.1 && y >= hg[ck] - 0.5 && y < hg[ck] + 5.0) return;
+        put(x, y, z, tile, leaf, snowCap);
+      };
       for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
         const t = this.treeAtCell(cx, cz);
-        if (t) this.buildTree(t, put);
+        if (t) this.buildTree(t, putFoliage);
       }
       for (let cz = Math.floor((oz - 4) / DECOR_G); cz <= Math.floor((oz + size + 4) / DECOR_G); cz++)
         for (let cx = Math.floor((ox - 4) / DECOR_G); cx <= Math.floor((ox + size + 4) / DECOR_G); cx++) {
           const t = this.decorAtCell(cx, cz);
-          if (t) this.buildDecor(t, put);
+          if (t) this.buildDecor(t, putFoliage);
         }
       const hAt = (lx, lz) => {
         const i = clamp(Math.floor(lx / S) + 1, 0, W - 1), j = clamp(Math.floor(lz / S) + 1, 0, W - 1);
@@ -2708,6 +3166,11 @@ export class World {
             else if (tile === A.aspen) ft = A.aspen_top; else if (tile === A.cherry_log) ft = A.cherry_log_top; else if (tile === A.darkoak) ft = A.darkoak_top; else if (tile === A.mush_stem) ft = A.mush_stem; else if (tile === A.crimson_stem || tile === A.warped_stem) ft = tile; else if (tile === A.acacia) ft = A.acacia_top; else if (tile === A.cactus) ft = A.cactus_top; else if (tile === A.basalt) ft = A.basalt_top;
           }
           const fsh = leaf ? ((f === 5 ? 0.78 : f === 4 ? 1.0 : 0.94) * (0.94 + 0.10 * hash2(ox + lx + y * 3, oz + lz - y * 5, 97))) : FACE_SHADE[f];
+          // On S>=2 (64m+ tiles), skip 8-tap per-face Map AO probes (~2.5x faster worker meshing on dense caves/forests!)
+          if (S >= 2) {
+            geo.cubeAO(f, lx, y, lz, ft, fsh, fsh, fsh, fsh, ox, oz);
+            continue;
+          }
           let a0, a1, a2, a3;
           if (f === 0) {
             const ym = occ(nx, y - 1, lz), yp = occ(nx, y + 1, lz), zm = occ(nx, y, lz - 1), zp = occ(nx, y, lz + 1);
@@ -2762,58 +3225,82 @@ export class World {
       }
       // Lightweight far-LOD cave roof over the track so long Jeddah straights stay richly enclosed in the distance
       if (this.isCave && S <= 8) {
-        const roofSpan = this.hw + 24;
+        const roofSpan = this.hw + 30;
+        const deepT = A.deepslate ?? A.basalt;
+        const dripT = A.dripstone ?? A.tc_brown;
+        const sculkT = A.sculk ?? A.dark_prismarine;
+        const gbT = A.glow_berries ?? A.shroomlight;
         for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
           const k = j * W + i;
           if (dd[k] > roofSpan) continue;
           const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
           const wx = ox + x0, wz = oz + z0;
           const u = clamp(dd[k] / roofSpan, 0, 1);
-          const cy = hg[k] + 26 - 11 * u * u;
+          const cy = hg[k] + 32 - 14 * u * u;
+          const q = this.track.near(wx + S * 0.5, wz + S * 0.5, false);
+          const zone = this.caveZone(q.s);
           const rr = hash2(wx, wz, 87);
-          const rt = rr < 0.025 ? A.warped_wart : rr < 0.04 ? A.glowstone : rr < 0.48 ? A.basalt : A.stone;
-          geo.bottom(x0, z0, x1, z1, cy, rt, 0.72, wx, wz);
+          const rt = zone === 'deepdark' ? (rr < 0.25 ? sculkT : deepT)
+            : zone === 'dripstone' ? (rr < 0.58 ? dripT : deepT)
+            : (rr < 0.14 ? gbT : rr < 0.65 ? A.moss : deepT);
+          geo.bottom(x0, z0, x1, z1, cy, rt, 0.76, wx, wz);
         }
       }
-      const tKeep = S >= 16 ? 0.055 : S >= 8 ? 0.16 : 1.0;
+      const tKeep = S >= 16 ? 0.075 : S >= 8 ? 0.22 : 1.0;
       const tStep = S >= 16 ? 2 : 1;
       for (let cz = c0z; cz <= c1z; cz += tStep) for (let cx = c0x; cx <= c1x; cx += tStep) {
-        // Decimate far-LOD cells BEFORE calling treeAtCell() (skips 84-95% of column queries on S=8/S=16!)
+        // Decimate far-LOD cells BEFORE calling treeAtCell() (skips 78-92% of column queries on S=8/S=16!)
         if (S >= 8 && hash2(cx, cz, 404) > tKeep) continue;
         const t = this.treeAtCell(cx, cz);
         if (!t) continue;
         if (S >= 8 && (t.type === 'bush' || t.type === 'cbush' || t.type === 'cactus' || t.type === 'glow' || t.type === 'deadbush')) continue;
-        const grow = S >= 16 ? 2.1 : S >= 8 ? 1.55 : 1;
+        const grow = S >= 16 ? 1.85 : S >= 8 ? 1.38 : 1;
         const lx = t.x - ox, lz = t.z - oz;
         if (lx < 0 || lz < 0 || lx >= size || lz >= size) continue;
         const p = this.treeProxy(t);
         if (!p) continue;
         if (!p.solid) p.rad *= grow;
+        const tTone = 0.86 + 0.10 * hash2(cx, cz, 409);
         if (S >= 8) {
-          // Ultra-lean single-box crown (no unseen bottom face, no separate thin trunk) -> 3x fewer far-LOD tris!
-          geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0 * 0.5, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, 0.88, ox, oz);
+          // Crisp lean silhouette: 2-tier cone for pines/stalagmites/spires, single canopy box for broadleafs
+          if (p.cone && S === 8) {
+            const hgt = p.y1 - p.y0;
+            geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y0 + hgt * 0.55, lz + 0.5 + p.rad, p.tile, tTone, ox, oz);
+            geo.boxNoBottom(lx + 0.5 - p.rad * 0.52, t.y + p.y0 + hgt * 0.55, lz + 0.5 - p.rad * 0.52, lx + 0.5 + p.rad * 0.52, t.y + p.y1, lz + 0.5 + p.rad * 0.52, p.tile, tTone * 1.04, ox, oz);
+          } else {
+            geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0 * 0.5, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, tTone, ox, oz);
+          }
         } else {
           if (p.trunk && p.y0 > 0) geo.boxNoBottom(lx + 0.5 - 0.5, t.y, lz, lx + 1, t.y + p.y0, lz + 1, p.trunk, 0.9, ox, oz);
           if (p.cone) {
             const steps = 2, hgt = p.y1 - p.y0;
             for (let s = 0; s < steps; s++) {
               const rad = p.rad * (1 - s / steps) + 0.5;
-              geo.boxNoBottom(lx + 0.5 - rad, t.y + p.y0 + hgt * s / steps, lz + 0.5 - rad, lx + 0.5 + rad, t.y + p.y0 + hgt * (s + 1) / steps, lz + 0.5 + rad, p.tile, 0.88, ox, oz);
+              geo.boxNoBottom(lx + 0.5 - rad, t.y + p.y0 + hgt * s / steps, lz + 0.5 - rad, lx + 0.5 + rad, t.y + p.y0 + hgt * (s + 1) / steps, lz + 0.5 + rad, p.tile, tTone, ox, oz);
             }
-          } else geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, 0.88, ox, oz);
+          } else geo.boxNoBottom(lx + 0.5 - p.rad, t.y + p.y0, lz + 0.5 - p.rad, lx + 0.5 + p.rad, t.y + p.y1, lz + 0.5 + p.rad, p.tile, tTone, ox, oz);
         }
       }
     }
-    if (S <= this.structMaxS) {
+    const maxStructProxyS = Math.max(this.structMaxS, 16);
+    if (S <= maxStructProxyS) {
+      const useProxy = S >= 8;
       const ao4s = (s1, s2, c) => AO[s1 && s2 ? 3 : s1 + s2 + c];
       const fastStructAO = S >= 4;
-      for (const st of this.structsNear(ox, oz, ox + size, oz + size)) {
+      for (const st of this.structsNear(ox, oz, ox + size, oz + size, !useProxy)) {
         if (st.x < ox || st.x >= ox + size || st.z < oz || st.z >= oz + size) continue;
-        if (S >= 8 && !isMajorStructure(st.type)) continue;
+        if (useProxy) {
+          if (S >= 16 && !isMajorStructure(st.type)) continue;
+          emitStructureProxy(this, st, geo, ox, oz);
+          continue;
+        }
+        if (S > this.structMaxS) continue;
         const svox = st.vox;
+        if (!svox) continue;
+        const gbT = A.glow_berries ?? -1;
         const socc = (qx, qy, qz) => {
           const nt = svox.get(vkey(qx, qy, qz));
-          return (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== A.water) ? 1 : 0;
+          return (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== gbT && nt !== A.water) ? 1 : 0;
         };
         for (const [key, tile] of svox) {
           const dx = (key & 255) - 128, dy = (key >> 16) - 64, dz = ((key >> 8) & 255) - 128;
@@ -2823,11 +3310,12 @@ export class World {
           if (gh === undefined) { gh = this.column(wx, wz).h; st.ground.set(gk, gh); }
           if (y < gh - 1.01) continue;
           const lx = wx - ox, lz = wz - oz;
+          const isVine = tile === A.vine || tile === gbT;
           for (let f = 0; f < 6; f++) {
             const nx = dx + (f === 0 ? 1 : f === 1 ? -1 : 0), ny = dy + (f === 4 ? 1 : f === 5 ? -1 : 0), nz = dz + (f === 2 ? 1 : f === 3 ? -1 : 0);
             const nt = svox.get(vkey(nx, ny, nz));
-            if (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== A.water && tile !== A.vine) continue;
-            if (nt !== undefined && tile === A.vine && nt === A.vine) continue;
+            if (nt !== undefined && nt !== A.glass && nt !== A.vine && nt !== gbT && nt !== A.water && !isVine) continue;
+            if (nt !== undefined && isVine && (nt === A.vine || nt === gbT)) continue;
             const fsh = FACE_SHADE[f];
             if (fastStructAO) {
               geo.cubeAO(f, lx, y, lz, tile, fsh, fsh, fsh, fsh, ox, oz);
@@ -2880,9 +3368,10 @@ export class World {
     if (fd < 1 && hash2(x, z, 37) > fd) return -1;
     const A = this.A, k = this.st;
     const patch = this.noise3.n2(x / 18, z / 18);
-    if (k === 'taiga' && top === A.grass) {
-      if (r < 0.2 + 0.15 * patch) return r < 0.12 ? A.p_grass : A.p_grass2;
-      if (patch > 0.3 && r < 0.45) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
+    if (k === 'taiga' && (top === A.grass || top === A.coniferous_litter)) {
+      if (top === A.coniferous_litter && r < 0.24) return r < 0.18 ? A.p_fern : A.p_mushroom;
+      if (r < 0.24 + 0.16 * patch) return r < 0.10 ? A.p_fern : r < 0.18 ? A.p_grass : A.p_grass2;
+      if (patch > 0.28 && r < 0.44) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'jungle' && (top === A.litter || top === A.grass)) {
       if (patch > 0.35 && r < 0.12) return -2;
       if (r < 0.3) return r < 0.16 ? A.p_junglegrass : A.p_fern;
@@ -2894,10 +3383,10 @@ export class World {
       if ((top === A.crimson_nylium || top === A.warped_nylium) && r < 0.08) return A.p_mushroom;
       if (r < 0.012) return A.p_mushroom;
     } else if (k === 'plains' && top === A.grass) {
-      // sunflower plains: tall grass everywhere, big drifts of yellow flowers
-      if (patch > 0.25 && r < 0.3) return r < 0.22 ? A.p_dandelion : A.p_grass2;
-      if (r < 0.22) return r < 0.14 ? A.p_grass : A.p_grass2;
-      if (patch < -0.4 && r < 0.38) return [A.p_rose, A.p_tulip, A.p_viola, A.p_dandelion][Math.floor(r * 1000) & 3];
+      // sunflower plains: tall grass everywhere, vibrant drifts of golden dandelions & wildflowers
+      if (patch > 0.18 && r < 0.38) return r < 0.26 ? A.p_dandelion : A.p_grass2;
+      if (r < 0.26) return r < 0.15 ? A.p_grass : A.p_grass2;
+      if (patch < -0.32 && r < 0.44) return [A.p_rose, A.p_tulip, A.p_viola, A.p_dandelion][Math.floor(r * 1000) & 3];
     } else if (k === 'shore') {
       if (h < this.water - 0.5) {
         if (top === A.sand && r < 0.14) return A.p_seagrass;
@@ -2934,8 +3423,8 @@ export class World {
     } else if (k === 'arctic' && top === A.snow) {
       if (r < 0.008) return A.p_dry_shrub;
     } else if (k === 'deepdark') {
-      if (top === A.moss && r < 0.24) return r < 0.14 ? A.p_fern : A.p_grass;
-      if ((top === A.dark_prismarine || top === A.warped_nylium) && r < 0.08) return A.p_mushroom;
+      if (top === A.moss && r < 0.34) return r < 0.16 ? A.p_fern : r < 0.28 ? A.p_grass : A.p_petals;
+      if ((top === A.sculk || top === A.dark_prismarine || top === A.warped_nylium) && r < 0.06) return A.p_mushroom;
     }
     return -1;
   }

@@ -1,7 +1,8 @@
-// Worker entry: builds terrain tiles off the main thread.
+// Worker entry: builds terrain tiles off the main thread and returns zero-copy typed arrays.
 import { World } from './world.js';
 
 let world = null, gen = 0;
+const transferList = [];
 
 function applyOpts(w, opts) {
   if (!w || !opts) return;
@@ -29,14 +30,18 @@ self.onmessage = (e) => {
       return;
     }
     if (m.type === 'job') {
-      if (m.gen !== gen || !world) { self.postMessage({ type: 'tile', gen: m.gen, key: m.key, parts: [] }); return; }
+      if (m.gen !== gen || !world) {
+        self.postMessage({ type: 'tile', gen: m.gen, key: m.key, ox: m.ox, oz: m.oz, S: m.S, parts: [] });
+        return;
+      }
       const parts = world.buildTileData(m.ox, m.oz, m.S);
-      const tr = [];
+      transferList.length = 0;
       for (let i = 0; i < parts.length; i++) {
         const a = parts[i].a;
-        tr.push(a.p.buffer, a.nm.buffer, a.uv.buffer, a.tl.buffer, a.c.buffer, a.ix.buffer);
+        transferList.push(a.p.buffer, a.nm.buffer, a.uv.buffer, a.tl.buffer, a.c.buffer, a.ix.buffer);
       }
-      self.postMessage({ type: 'tile', gen, key: m.key, ox: m.ox, oz: m.oz, S: m.S, parts }, tr);
+      self.postMessage({ type: 'tile', gen, key: m.key, ox: m.ox, oz: m.oz, S: m.S, parts }, transferList);
+      transferList.length = 0;
     }
   } catch (err) {
     self.postMessage({ type: 'error', msg: String(err && err.stack || err) });
