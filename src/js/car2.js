@@ -1046,12 +1046,15 @@ export function buildCar(gltf) {
       else if (typeof ambientTint === 'object' && 'r' in ambientTint) { tmpTint.setRGB(ambientTint.r, ambientTint.g, ambientTint.b); hasTint = true; }
     }
     if (groundBounce !== undefined && groundBounce !== null) {
-      if (groundBounce.isColor) tmpBounce.copy(groundBounce);
-      else if (typeof groundBounce === 'number') tmpBounce.setHex(groundBounce);
-      else if (Array.isArray(groundBounce) && groundBounce.length >= 3) tmpBounce.setRGB(groundBounce[0], groundBounce[1], groundBounce[2]);
-      else if (typeof groundBounce === 'object' && 'r' in groundBounce) tmpBounce.setRGB(groundBounce.r, groundBounce.g, groundBounce.b);
-      if (hasTint) tmpTint.lerp(tmpBounce, 0.22);
-      else { tmpTint.copy(tmpBounce); hasTint = true; }
+      let hasBounce = false;
+      if (groundBounce.isColor) { tmpBounce.copy(groundBounce); hasBounce = true; }
+      else if (typeof groundBounce === 'number' && groundBounce > 1) { tmpBounce.setHex(groundBounce); hasBounce = true; }
+      else if (Array.isArray(groundBounce) && groundBounce.length >= 3) { tmpBounce.setRGB(groundBounce[0], groundBounce[1], groundBounce[2]); hasBounce = true; }
+      else if (typeof groundBounce === 'object' && 'r' in groundBounce) { tmpBounce.setRGB(groundBounce.r, groundBounce.g, groundBounce.b); hasBounce = true; }
+      if (hasBounce) {
+        if (hasTint) tmpTint.lerp(tmpBounce, 0.22);
+        else { tmpTint.copy(tmpBounce); hasTint = true; }
+      }
     }
 
     const envChanged = Math.abs(envTarget - lastEnvMul) > 0.002;
