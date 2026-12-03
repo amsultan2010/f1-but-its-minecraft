@@ -141,13 +141,13 @@ export class Vehicle {
     let target = sShaped * lock;
     if (this.assist.steer && uAbs > 8) { // progressive automatic catch of a sliding rear
       const rearSlide = Math.atan2(this.v - this.b * this.rho, uAbs);
-      const lim = this.alphaPk * (brk > 0.3 ? 0.6 : 1);
-      if (Math.abs(rearSlide) > lim) target += clamp(rearSlide - Math.sign(rearSlide) * lim, -0.25, 0.25) * (uAbs > 50 ? 0.9 : 0.6);
+      const lim = this.alphaPk * (brk > 0.35 ? 0.72 : 1.02);
+      if (Math.abs(rearSlide) > lim) target += clamp(rearSlide - Math.sign(rearSlide) * lim, -0.26, 0.26) * (uAbs > 50 ? 0.85 : 0.62);
     }
-    const baseRate = ins.pad ? 4.0 : 2.4 + 2.0 / (1 + uAbs / 25);
+    const baseRate = ins.pad ? 4.4 : 2.6 + 2.6 / (1 + uAbs / 22);
     // crisper return-to-center on corner exit without making turn-in twitchy
     const returning = Math.abs(target) < Math.abs(this.delta) || target * this.delta < 0;
-    const rate = returning ? baseRate * 1.28 : baseRate;
+    const rate = returning ? baseRate * 1.32 : baseRate;
     this.delta += clamp(target - this.delta, -rate * dt, rate * dt);
     const d = this.delta;
 
@@ -199,14 +199,18 @@ export class Vehicle {
     const gearR = this.gear === -1 ? -this.ratios[0] * 0.9 : this.ratios[this.gear - 1];
     const wRear = (W[2].w + W[3].w) * 0.5;
     const wheelRpm = Math.abs(wRear * gearR * RAD_TO_RPM);
-    const bt = thr > this.boost ? P.turboLag : 0.12;
+    const bt = thr > this.boost ? P.turboLag : 0.10;
     this.boost += (thr - this.boost) * Math.min(1, dt / Math.max(0.01, bt));
-    let thrEff = thr * (P.mode === 'turbo' ? 0.3 + 0.7 * this.boost : 0.9 + 0.1 * this.boost);
+    let thrEff = thr * (P.mode === 'turbo' ? 0.35 + 0.65 * this.boost : 0.92 + 0.08 * this.boost);
     if (this.assist.tc > 0 && this.gear !== -1) {
-      const kLim = this.assist.tc === 2 ? 0.06 : 0.085;
+      // Progressive anti-bog TC: modulates smoothly around peak rear tyre slip without slamming power off
+      const kLim = this.assist.tc === 2 ? this.kappaPk * 0.72 : this.kappaPk * 0.98;
       const kap = Math.max(W[2].kappa, W[3].kappa);
-      const over = Math.max(kap - kLim, (this.slipR - (this.assist.tc === 2 ? 1.0 : 1.2)) * 0.1);
-      this.tcCut = clamp(this.tcCut + (over > 0 ? over * 360 : -5.5) * dt, 0, 0.9);
+      const latOver = Math.max(0, this.slipR - (this.assist.tc === 2 ? 1.02 : 1.18)) * 0.09;
+      const over = Math.max(kap - kLim, latOver);
+      const targetCut = over > 0 ? clamp(over * 6.5, 0, 0.84) : 0;
+      const tcRate = targetCut > this.tcCut ? 42 : 15;
+      this.tcCut += (targetCut - this.tcCut) * Math.min(1, dt * tcRate);
       thrEff *= 1 - this.tcCut;
     } else this.tcCut = 0;
     this.sinceShift += dt;
