@@ -1,11 +1,6 @@
-// "Shader pack" rendering: directional aerial fog, sky with clouds, bloom, god rays, grading,
-// and a real-time cube-map reflection probe for the car paint.
+// "Shader pack" rendering: directional aerial fog, sky with clouds, 1/4-res Dual-Kawase bloom,
+// CAS anti-aliased sharpening, sun shafts, ACES+sRGB grading, and cube-map reflection probe.
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 // ---------------------------------------------------------------- fog + RTX vibrant voxel lighting
 export const fogU = {
@@ -454,136 +449,177 @@ export function makeSky() {
   return m;
 }
 
-// ---------------------------------------------------------------- post (zero-depth-read RTX grading + lightweight volumetric sun shafts + half-res bloom)
-const GradeShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    sunPos: { value: new THREE.Vector2(0.5, 0.5) },
-    sunVis: { value: 0 },
-    sunCol: { value: new THREE.Color(1, 0.96, 0.88) },
-    sat: { value: 1.15 },
-    sharp: { value: 0.30 },
-    rays: { value: 0.42 },
-    aspect: { value: 1.7 },
-    flare: { value: 0.38 },
-    contrast: { value: 1.19 },
-    shadowTint: { value: new THREE.Color(0.90, 0.96, 1.09) },
-    hiTint: { value: new THREE.Color(1.07, 1.01, 0.92) },
-    px: { value: new THREE.Vector2(0.001, 0.001) },
-  },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    uniform vec2 sunPos, px;
-    uniform float sunVis, sat, sharp, rays, aspect, flare, contrast;
-    uniform vec3 sunCol, shadowTint, hiTint;
-    varying vec2 vUv;
-    float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-    void main() {
-      vec3 col = texture2D(tDiffuse, vUv).rgb;
-      // Luminance-guarded micro-sharpen (unsharp mask) for crisp voxel edges & car decals without halos
-      if (sharp > 0.001) {
-        vec3 nb = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb
-                + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb
-                + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb
-                + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
-        vec3 detail = clamp(col - nb * 0.25, -0.068, 0.068);
-        float hiGuard = 1.0 - smoothstep(1.05, 2.5, luma(col)) * 0.68;
-        col = max(col + detail * sharp * 1.65 * hiGuard, 0.0);
-      }
-      // Lightweight 5-tap color-space volumetric sun shafts & subtle optical flare (zero depth-buffer reads)
-      if (sunVis > 0.005 && rays > 0.005) {
-        vec2 qd = (vUv - sunPos) * vec2(aspect, 1.0);
-        float dist = length(qd);
-        float inFrame = smoothstep(-0.22, 0.04, sunPos.x) * smoothstep(1.22, 0.96, sunPos.x)
-                      * smoothstep(-0.22, 0.04, sunPos.y) * smoothstep(1.22, 0.96, sunPos.y);
-        // Fast 5-tap radial scatter toward sunPos: samples bright sky openings around mountains/trees/bridges
-        float shaftAcc = 0.0;
-        vec2 stepUv = (sunPos - vUv) * 0.14;
-        vec2 sUv = vUv;
-        float decay = 1.0;
-        for (int i = 0; i < 5; i++) {
-          sUv += stepUv;
-          vec2 clUv = clamp(sUv, 0.005, 0.995);
-          float sl = luma(texture2D(tDiffuse, clUv).rgb);
-          shaftAcc += smoothstep(0.72, 1.85, sl) * decay;
-          decay *= 0.78;
-        }
-        float shaftFalloff = exp(-dist * 1.85);
-        float veil = (exp(-dist * 2.2) * 0.11 + exp(-dist * 6.5) * 0.15) * rays * sunVis;
+// ---------------------------------------------------------------- post (Single HDR RT + 1/4-res Dual-Kawase bloom + CAS + merged ACES/sRGB final pass)
+const FS_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+const BLOOM_EXTRACT_FRAG = `
+  uniform sampler2D tSrc;
+  uniform vec2 invSrc;
+  uniform float threshold;
+  varying vec2 vUv;
+  vec3 sampleSoft(vec2 uv) {
+    vec3 c = min(texture2D(tSrc, uv).rgb, vec3(9.0));
+    float br = max(c.r, max(c.g, c.b));
+    float knee = threshold * 0.36 + 0.001;
+    float soft = clamp(br - threshold + knee, 0.0, 2.0 * knee);
+    soft = (soft * soft) / (4.0 * knee);
+    float contrib = max(soft, br - threshold) / max(br, 1e-4);
+    return c * contrib;
+  }
+  void main() {
+    vec2 o = invSrc * 0.75;
+    vec3 acc = sampleSoft(vUv + vec2(-o.x, -o.y))
+             + sampleSoft(vUv + vec2( o.x, -o.y))
+             + sampleSoft(vUv + vec2(-o.x,  o.y))
+             + sampleSoft(vUv + vec2( o.x,  o.y));
+    gl_FragColor = vec4(acc * 0.25, 1.0);
+  }`;
+
+const BLOOM_DOWN_FRAG = `
+  uniform sampler2D tSrc;
+  uniform vec2 invSrc;
+  varying vec2 vUv;
+  void main() {
+    vec2 o = invSrc * 1.25;
+    vec3 c = texture2D(tSrc, vUv).rgb * 0.28
+           + (texture2D(tSrc, vUv + vec2(-o.x, -o.y)).rgb
+            + texture2D(tSrc, vUv + vec2( o.x, -o.y)).rgb
+            + texture2D(tSrc, vUv + vec2(-o.x,  o.y)).rgb
+            + texture2D(tSrc, vUv + vec2( o.x,  o.y)).rgb) * 0.18;
+    gl_FragColor = vec4(c, 1.0);
+  }`;
+
+const BLOOM_UP_FRAG = `
+  uniform sampler2D tWide;
+  uniform sampler2D tTight;
+  uniform vec2 invWide;
+  varying vec2 vUv;
+  void main() {
+    vec2 o = invWide * 1.1;
+    vec3 wide = (texture2D(tWide, vUv + vec2(-o.x, -o.y)).rgb
+               + texture2D(tWide, vUv + vec2( o.x, -o.y)).rgb
+               + texture2D(tWide, vUv + vec2(-o.x,  o.y)).rgb
+               + texture2D(tWide, vUv + vec2( o.x,  o.y)).rgb) * 0.25;
+    vec3 tight = texture2D(tTight, vUv).rgb;
+    gl_FragColor = vec4(wide * 0.64 + tight * 0.36, 1.0);
+  }`;
+
+const FINAL_GRADE_FRAG = `
+  uniform sampler2D tDiffuse;
+  uniform sampler2D tBloom;
+  uniform vec2 sunPos, px;
+  uniform float sunVis, sat, sharp, rays, aspect, flare, contrast, bloomStr;
+  uniform vec3 sunCol, shadowTint, hiTint;
+  #include <tonemapping_pars_fragment>
+  #include <colorspace_pars_fragment>
+  varying vec2 vUv;
+  float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+  void main() {
+    vec3 col = texture2D(tDiffuse, vUv).rgb;
+    // Contrast-Adaptive Sharpening (CAS): keeps voxels & F1 liveries razor-sharp while
+    // suppressing aliasing shimmer/pixelation on high-contrast edges while driving fast.
+    if (sharp > 0.001) {
+      vec3 cN = texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb;
+      vec3 cS = texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
+      vec3 cE = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb;
+      vec3 cW = texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb;
+      float lC = luma(col);
+      float lMin = min(lC, min(min(luma(cN), luma(cS)), min(luma(cE), luma(cW))));
+      float lMax = max(lC, max(max(luma(cN), luma(cS)), max(luma(cE), luma(cW))));
+      float casAmp = clamp(min(lMin, 2.0 - lMax) / max(lMax, 0.001), 0.0, 1.0);
+      float hiGuard = 1.0 - smoothstep(1.05, 2.5, lC) * 0.74;
+      float casW = -sharp * 0.21 * sqrt(casAmp) * hiGuard;
+      col = max((col + (cN + cS + cE + cW) * casW) / (1.0 + 4.0 * casW), 0.0);
+    }
+    // 1/4-res Dual-Kawase selective bloom merged directly (zero extra full-res composite pass!)
+    if (bloomStr > 0.001) {
+      col += texture2D(tBloom, vUv).rgb * bloomStr;
+    }
+    // Ultra-light 3-tap color-space volumetric sun shafts & subtle optical flare
+    if (sunVis > 0.008 && rays > 0.008) {
+      vec2 qd = (vUv - sunPos) * vec2(aspect, 1.0);
+      float dist = length(qd);
+      if (dist < 1.15) {
+        float inFrame = smoothstep(-0.20, 0.04, sunPos.x) * (1.0 - smoothstep(0.96, 1.20, sunPos.x))
+                      * smoothstep(-0.20, 0.04, sunPos.y) * (1.0 - smoothstep(0.96, 1.20, sunPos.y));
+        vec2 stepUv = (sunPos - vUv) * 0.22;
+        vec2 s1 = clamp(vUv + stepUv, 0.005, 0.995);
+        vec2 s2 = clamp(vUv + stepUv * 2.0, 0.005, 0.995);
+        vec2 s3 = clamp(vUv + stepUv * 3.0, 0.005, 0.995);
+        float shaftAcc = smoothstep(0.74, 1.85, luma(texture2D(tDiffuse, s1).rgb))
+                       + smoothstep(0.74, 1.85, luma(texture2D(tDiffuse, s2).rgb)) * 0.74
+                       + smoothstep(0.74, 1.85, luma(texture2D(tDiffuse, s3).rgb)) * 0.52;
         float occ = 0.30;
         if (inFrame > 0.001) {
-          vec2 sp = clamp(sunPos, 0.015, 0.985);
-          float s0 = luma(texture2D(tDiffuse, sp).rgb);
-          float s1 = luma(texture2D(tDiffuse, clamp(sp + vec2(0.014, 0.008), 0.01, 0.99)).rgb);
-          float s2 = luma(texture2D(tDiffuse, clamp(sp - vec2(0.014, 0.008), 0.01, 0.99)).rgb);
-          float sunLum = max(s0, (s1 + s2) * 0.5);
-          occ = mix(0.30, smoothstep(0.72, 1.95, sunLum), inFrame);
+          float sunLum = luma(texture2D(tDiffuse, clamp(sunPos, 0.015, 0.985)).rgb);
+          occ = mix(0.30, smoothstep(0.74, 1.95, sunLum), inFrame);
         }
-        float shaftTerm = shaftAcc * 0.075 * shaftFalloff * rays * sunVis * (0.35 + 0.65 * occ);
+        float shaftFalloff = exp(-dist * 1.85);
+        float veil = (exp(-dist * 2.1) * 0.12 + exp(-dist * 6.2) * 0.16) * rays * sunVis;
+        float shaftTerm = shaftAcc * 0.095 * shaftFalloff * rays * sunVis * (0.35 + 0.65 * occ);
         col += sunCol * (veil * (0.32 + 0.68 * occ) + shaftTerm);
         if (flare > 0.001 && inFrame > 0.01 && occ > 0.02) {
           vec2 axis = vec2(0.5) - sunPos;
-          float fl = 0.0;
-          for (int k = 1; k <= 3; k++) {
-            float fk = float(k);
-            vec2 c = sunPos + axis * (0.48 * fk);
-            float r = 0.020 + 0.017 * fk;
-            float d = length((vUv - c) * vec2(aspect, 1.0));
-            fl += (1.0 - smoothstep(r * 0.45, r, d)) * (0.08 / fk);
-          }
-          float ring = smoothstep(0.022, 0.0, abs(dist - 0.30)) * 0.032;
+          vec2 c1 = sunPos + axis * 0.52;
+          vec2 c2 = sunPos + axis * 1.04;
+          float d1 = length((vUv - c1) * vec2(aspect, 1.0));
+          float d2 = length((vUv - c2) * vec2(aspect, 1.0));
+          float fl = (1.0 - smoothstep(0.016, 0.036, d1)) * 0.075
+                   + (1.0 - smoothstep(0.024, 0.054, d2)) * 0.042;
+          float ring = (1.0 - smoothstep(0.0, 0.022, abs(dist - 0.30))) * 0.032;
           col += sunCol * (fl + ring) * occ * inFrame * sunVis * flare;
         }
       }
-      // BSL/Complementary/RTX split toning: deep cool-azure shadows, rich sunlit warmth in highlights
-      float l = luma(col);
-      col *= mix(shadowTint, hiTint, smoothstep(0.05, 0.86, l));
-      // Subtle bounded filmic S-curve contrast (preserves cave shadow floor & HDR headroom)
-      float l2 = max(luma(col), 0.0);
-      float t = clamp(l2, 0.0, 1.0);
-      float sBoost = (t * t * (3.0 - 2.0 * t) - t) * (contrast - 1.0);
-      col = max(col * (1.0 + sBoost / max(l2, 0.075)), 0.0);
-      // Vibrance-protected saturation so terrain & foliage pop vividly without neon-clipping liveries
-      float l3 = luma(col);
-      float cMax = max(col.r, max(col.g, col.b));
-      float cMin = min(col.r, min(col.g, col.b));
-      float curSat = (cMax - cMin) / max(cMax, 0.001);
-      float effSat = mix(sat, 1.0 + (sat - 1.0) * 0.46, smoothstep(0.45, 0.92, curSat));
-      col = max(mix(vec3(l3), col, effSat), 0.0);
-      // Gentle cinematic vignette
-      vec2 v = (vUv - 0.5) * vec2(aspect * 0.72, 1.0);
-      col *= mix(0.85, 1.0, smoothstep(1.06, 0.34, length(v)));
-      gl_FragColor = vec4(col, 1.0);
-    }`,
-};
+    }
+    // BSL/Complementary/RTX split toning: deep sapphire-azure shadows, rich sunlit golden highlights
+    float l = luma(col);
+    col *= mix(shadowTint, hiTint, smoothstep(0.05, 0.85, l));
+    // Bounded filmic S-curve contrast (preserves cave shadow floor & HDR headroom)
+    float l2 = max(luma(col), 0.0);
+    float t = clamp(l2, 0.0, 1.0);
+    float sBoost = (t * t * (3.0 - 2.0 * t) - t) * (contrast - 1.0);
+    col = max(col * (1.0 + sBoost / max(l2, 0.075)), 0.0);
+    // Vibrance-protected lush biome saturation (keeps F1 liveries clean without neon-clipping)
+    float l3 = luma(col);
+    float cMax = max(col.r, max(col.g, col.b));
+    float cMin = min(col.r, min(col.g, col.b));
+    float curSat = (cMax - cMin) / max(cMax, 0.001);
+    float effSat = mix(sat, 1.0 + (sat - 1.0) * 0.45, smoothstep(0.46, 0.92, curSat));
+    col = max(mix(vec3(l3), col, effSat), 0.0);
+    // Gentle cinematic vignette
+    vec2 v = (vUv - 0.5) * vec2(aspect * 0.72, 1.0);
+    col *= mix(0.86, 1.0, 1.0 - smoothstep(0.34, 1.08, length(v)));
+    // Merged ACES Filmic tone mapping + sRGB OETF (eliminates separate OutputPass!)
+    vec4 outCol = vec4(ACESFilmicToneMapping(col), 1.0);
+    gl_FragColor = sRGBTransferOETF(outCol);
+  }`;
 
 const BIOME_GRADE_MOODS = {
-  default:    { sh: [0.90, 0.96, 1.09], hi: [1.07, 1.01, 0.92], sat: 1.15, bloom: 1.00, thresh: 1.12, contrast: 1.19 },
-  shore:      { sh: [0.89, 0.97, 1.10], hi: [1.08, 1.02, 0.92], sat: 1.16, bloom: 1.02, thresh: 1.12, contrast: 1.19 },
-  coast:      { sh: [0.89, 0.97, 1.10], hi: [1.08, 1.02, 0.92], sat: 1.16, bloom: 1.02, thresh: 1.12, contrast: 1.19 },
-  plains:     { sh: [0.91, 0.96, 1.08], hi: [1.07, 1.02, 0.92], sat: 1.15, bloom: 0.96, thresh: 1.14, contrast: 1.18 },
-  meadow:     { sh: [0.90, 0.97, 1.09], hi: [1.08, 1.02, 0.91], sat: 1.16, bloom: 1.00, thresh: 1.12, contrast: 1.19 },
-  forest:     { sh: [0.90, 0.97, 1.09], hi: [1.08, 1.02, 0.91], sat: 1.16, bloom: 1.00, thresh: 1.12, contrast: 1.19 },
-  darkforest: { sh: [0.88, 0.96, 1.08], hi: [1.09, 1.01, 0.90], sat: 1.17, bloom: 1.06, thresh: 1.08, contrast: 1.20 },
-  monza:      { sh: [0.88, 0.96, 1.08], hi: [1.09, 1.01, 0.90], sat: 1.17, bloom: 1.06, thresh: 1.08, contrast: 1.20 },
-  taiga:      { sh: [0.89, 0.96, 1.10], hi: [1.09, 1.00, 0.89], sat: 1.15, bloom: 1.02, thresh: 1.12, contrast: 1.19 },
-  spa:        { sh: [0.89, 0.96, 1.10], hi: [1.09, 1.00, 0.89], sat: 1.15, bloom: 1.02, thresh: 1.12, contrast: 1.19 },
-  jungle:     { sh: [0.89, 0.98, 1.06], hi: [1.08, 1.03, 0.90], sat: 1.18, bloom: 1.04, thresh: 1.10, contrast: 1.18 },
-  cherry:     { sh: [0.94, 0.94, 1.08], hi: [1.08, 0.99, 0.96], sat: 1.16, bloom: 1.06, thresh: 1.10, contrast: 1.17 },
-  suzuka:     { sh: [0.94, 0.94, 1.08], hi: [1.08, 0.99, 0.96], sat: 1.16, bloom: 1.06, thresh: 1.10, contrast: 1.17 },
-  desert:     { sh: [0.93, 0.95, 1.06], hi: [1.11, 1.02, 0.88], sat: 1.15, bloom: 1.02, thresh: 1.14, contrast: 1.20 },
-  badlands:   { sh: [0.94, 0.93, 1.05], hi: [1.12, 1.00, 0.88], sat: 1.17, bloom: 1.02, thresh: 1.14, contrast: 1.20 },
-  peaks:      { sh: [0.87, 0.95, 1.11], hi: [1.05, 1.02, 0.97], sat: 1.12, bloom: 0.94, thresh: 1.18, contrast: 1.18 },
-  mexico:     { sh: [0.87, 0.95, 1.11], hi: [1.05, 1.02, 0.97], sat: 1.12, bloom: 0.94, thresh: 1.18, contrast: 1.18 },
-  arctic:     { sh: [0.87, 0.95, 1.12], hi: [1.07, 1.01, 0.96], sat: 1.11, bloom: 0.92, thresh: 1.18, contrast: 1.17 },
-  ocean:      { sh: [0.84, 0.99, 1.10], hi: [0.98, 1.05, 1.06], sat: 1.16, bloom: 1.14, thresh: 1.04, contrast: 1.18 },
-  miami:      { sh: [0.84, 0.99, 1.10], hi: [0.98, 1.05, 1.06], sat: 1.16, bloom: 1.14, thresh: 1.04, contrast: 1.18 },
-  nether:     { sh: [1.06, 0.88, 0.86], hi: [1.14, 0.96, 0.84], sat: 1.18, bloom: 1.24, thresh: 0.96, contrast: 1.22 },
-  vegas:      { sh: [1.06, 0.88, 0.86], hi: [1.14, 0.96, 0.84], sat: 1.18, bloom: 1.24, thresh: 0.96, contrast: 1.22 },
-  // Jeddah Dripstone + Deep Dark + Lush Caves + Amethyst Geode (inspired by warm amber/violet/emerald cave contrast)
-  deepdark:   { sh: [0.84, 0.94, 1.08], hi: [1.06, 1.02, 1.04], sat: 1.18, bloom: 1.34, thresh: 0.94, contrast: 1.18 },
-  jeddah:     { sh: [0.84, 0.94, 1.08], hi: [1.06, 1.02, 1.04], sat: 1.18, bloom: 1.34, thresh: 0.94, contrast: 1.18 },
+  default:    { sh: [0.88, 0.96, 1.11], hi: [1.08, 1.02, 0.91], sat: 1.19, bloom: 1.00, thresh: 1.08, contrast: 1.21 },
+  shore:      { sh: [0.87, 0.97, 1.12], hi: [1.09, 1.02, 0.91], sat: 1.20, bloom: 1.04, thresh: 1.08, contrast: 1.21 },
+  coast:      { sh: [0.87, 0.97, 1.12], hi: [1.09, 1.02, 0.91], sat: 1.20, bloom: 1.04, thresh: 1.08, contrast: 1.21 },
+  plains:     { sh: [0.90, 0.96, 1.09], hi: [1.08, 1.02, 0.91], sat: 1.18, bloom: 0.96, thresh: 1.10, contrast: 1.20 },
+  meadow:     { sh: [0.88, 0.97, 1.10], hi: [1.09, 1.02, 0.90], sat: 1.20, bloom: 1.02, thresh: 1.08, contrast: 1.21 },
+  forest:     { sh: [0.88, 0.97, 1.10], hi: [1.09, 1.02, 0.90], sat: 1.20, bloom: 1.02, thresh: 1.08, contrast: 1.21 },
+  darkforest: { sh: [0.86, 0.96, 1.10], hi: [1.10, 1.01, 0.89], sat: 1.20, bloom: 1.08, thresh: 1.05, contrast: 1.22 },
+  monza:      { sh: [0.86, 0.96, 1.10], hi: [1.10, 1.01, 0.89], sat: 1.20, bloom: 1.08, thresh: 1.05, contrast: 1.22 },
+  taiga:      { sh: [0.87, 0.96, 1.12], hi: [1.10, 1.01, 0.89], sat: 1.18, bloom: 1.04, thresh: 1.08, contrast: 1.21 },
+  spa:        { sh: [0.87, 0.96, 1.12], hi: [1.10, 1.01, 0.89], sat: 1.18, bloom: 1.04, thresh: 1.08, contrast: 1.21 },
+  jungle:     { sh: [0.88, 0.98, 1.07], hi: [1.09, 1.03, 0.90], sat: 1.22, bloom: 1.06, thresh: 1.06, contrast: 1.20 },
+  cherry:     { sh: [0.93, 0.94, 1.09], hi: [1.09, 0.99, 0.96], sat: 1.19, bloom: 1.08, thresh: 1.06, contrast: 1.19 },
+  suzuka:     { sh: [0.93, 0.94, 1.09], hi: [1.09, 0.99, 0.96], sat: 1.19, bloom: 1.08, thresh: 1.06, contrast: 1.19 },
+  desert:     { sh: [0.92, 0.95, 1.07], hi: [1.12, 1.02, 0.87], sat: 1.18, bloom: 1.04, thresh: 1.10, contrast: 1.22 },
+  badlands:   { sh: [0.93, 0.93, 1.06], hi: [1.13, 1.00, 0.87], sat: 1.20, bloom: 1.04, thresh: 1.10, contrast: 1.22 },
+  peaks:      { sh: [0.85, 0.95, 1.13], hi: [1.06, 1.02, 0.96], sat: 1.15, bloom: 0.96, thresh: 1.14, contrast: 1.20 },
+  mexico:     { sh: [0.85, 0.95, 1.13], hi: [1.06, 1.02, 0.96], sat: 1.15, bloom: 0.96, thresh: 1.14, contrast: 1.20 },
+  arctic:     { sh: [0.85, 0.95, 1.14], hi: [1.08, 1.01, 0.95], sat: 1.14, bloom: 0.94, thresh: 1.14, contrast: 1.19 },
+  ocean:      { sh: [0.82, 0.99, 1.12], hi: [0.98, 1.06, 1.07], sat: 1.20, bloom: 1.16, thresh: 1.02, contrast: 1.20 },
+  miami:      { sh: [0.82, 0.99, 1.12], hi: [0.98, 1.06, 1.07], sat: 1.20, bloom: 1.16, thresh: 1.02, contrast: 1.20 },
+  nether:     { sh: [1.07, 0.87, 0.85], hi: [1.15, 0.96, 0.83], sat: 1.20, bloom: 1.28, thresh: 0.92, contrast: 1.24 },
+  vegas:      { sh: [1.07, 0.87, 0.85], hi: [1.15, 0.96, 0.83], sat: 1.20, bloom: 1.28, thresh: 0.92, contrast: 1.24 },
+  // Jeddah multi-biome cavern (Ancient City cyan, Dripstone lava amber, Lush moss emerald, Amethyst violet)
+  deepdark:   { sh: [0.84, 0.94, 1.09], hi: [1.07, 1.02, 1.05], sat: 1.21, bloom: 1.38, thresh: 0.90, contrast: 1.20 },
+  jeddah:     { sh: [0.84, 0.94, 1.09], hi: [1.07, 1.02, 1.05], sat: 1.21, bloom: 1.38, thresh: 0.90, contrast: 1.20 },
 };
 
 export class Post {
@@ -591,9 +627,20 @@ export class Post {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
     this.enabled = true; this.composer = null; this.q = -1; this._samples = -1;
     this._rt = null;
+    this._bloomA = null;
+    this._bloomB = null;
+    this._bloomC = null;
+    this._blackTex = null;
+    this._fsScene = null;
+    this._fsCam = null;
+    this._fsMesh = null;
+    this._fsGeo = null;
+    this._matExtract = null;
+    this._matDown = null;
+    this._matUp = null;
+    this._matFinal = null;
     this.bloom = null;
     this.grade = null;
-    this._output = null;
     this._qualityKey = 'high';
     this._mood = BIOME_GRADE_MOODS.default;
     this._bloomResScale = 1.0;
@@ -602,7 +649,8 @@ export class Post {
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this._sz = new THREE.Vector2();
-    this._bloomSz = new THREE.Vector2();
+    this._bw = 1;
+    this._bh = 1;
   }
   setBiomeMood(style) {
     const k = typeof style === 'string' ? style.toLowerCase() : 'default';
@@ -615,110 +663,272 @@ export class Post {
     this._applyMood();
   }
   setAdaptiveScales({ bloomResScale = 1.0, bloomStrengthMul = 1.0, raysMul = 1.0 } = {}) {
-    const nextRes = THREE.MathUtils.clamp(bloomResScale, 0.35, 1.0);
+    const nextRes = THREE.MathUtils.clamp(bloomResScale, 0.40, 1.0);
     const resChanged = Math.abs(nextRes - this._bloomResScale) > 0.06;
     this._bloomResScale = nextRes;
     this._bloomStrengthMul = THREE.MathUtils.clamp(bloomStrengthMul, 0, 1.2);
     this._raysMul = THREE.MathUtils.clamp(raysMul, 0, 1.2);
-    if (resChanged && this.bloom && this.composer) {
+    if (resChanged && this._rt && this._bloomA) {
       const sz = this.renderer.getDrawingBufferSize(this._sz);
-      this.bloom.setSize(Math.max(1, sz.x | 0), Math.max(1, sz.y | 0));
+      this._resizeBloomTargets(Math.max(1, sz.x | 0), Math.max(1, sz.y | 0));
     }
   }
   _applyMood() {
     const m = this._mood;
-    if (this.grade) {
-      const g = this.grade.uniforms;
+    if (this._matFinal) {
+      const g = this._matFinal.uniforms;
       g.shadowTint.value.setRGB(m.sh[0], m.sh[1], m.sh[2]);
       g.hiTint.value.setRGB(m.hi[0], m.hi[1], m.hi[2]);
       g.sat.value = m.sat;
-      g.contrast.value = m.contrast ?? 1.18;
+      g.contrast.value = m.contrast ?? 1.20;
     }
     if (this.bloom) {
-      this.bloom.threshold = m.thresh ?? 1.12;
+      this.bloom.threshold = m.thresh ?? 1.08;
     }
   }
+  _calcBloomSize(width, height) {
+    // 1/4-res selective bloom (4x fewer pixels than half-res -> massive bandwidth & fan savings)
+    const maxBloomW = this.q >= 2 ? 480 : 384;
+    const sc = 0.25 * this._bloomResScale;
+    const tw = Math.max(48, Math.min(maxBloomW, Math.round(width * sc)));
+    const th = Math.max(28, Math.round(tw * (Math.max(1, height) / Math.max(1, width))));
+    return [tw, th];
+  }
+  _resizeBloomTargets(w, h) {
+    if (!this._bloomA) return;
+    const [bw, bh] = this._calcBloomSize(w, h);
+    if (bw === this._bw && bh === this._bh) return;
+    this._bw = bw;
+    this._bh = bh;
+    const hw = Math.max(24, bw >> 1);
+    const hh = Math.max(14, bh >> 1);
+    this._bloomA.setSize(bw, bh);
+    this._bloomB.setSize(hw, hh);
+    this._bloomC.setSize(bw, bh);
+    this._matDown.uniforms.invSrc.value.set(1 / bw, 1 / bh);
+    this._matUp.uniforms.invWide.value.set(1 / hw, 1 / hh);
+  }
   _disposeComposer() {
-    if (this.bloom) { this.bloom.dispose?.(); this.bloom = null; }
-    if (this.grade) { this.grade.dispose?.(); this.grade = null; }
-    if (this._output) { this._output.dispose?.(); this._output = null; }
-    if (this.composer) { this.composer.dispose?.(); this.composer = null; }
-    if (this._rt) { this._rt.dispose?.(); this._rt = null; }
+    this._rt?.dispose?.(); this._rt = null;
+    this._bloomA?.dispose?.(); this._bloomA = null;
+    this._bloomB?.dispose?.(); this._bloomB = null;
+    this._bloomC?.dispose?.(); this._bloomC = null;
+    this._blackTex?.dispose?.(); this._blackTex = null;
+    this._fsGeo?.dispose?.(); this._fsGeo = null;
+    this._matExtract?.dispose?.(); this._matExtract = null;
+    this._matDown?.dispose?.(); this._matDown = null;
+    this._matUp?.dispose?.(); this._matUp = null;
+    this._matFinal?.dispose?.(); this._matFinal = null;
+    this._fsScene = null;
+    this._fsCam = null;
+    this._fsMesh = null;
+    this.bloom = null;
+    this.grade = null;
+    this.composer = null;
+    this._bw = 0;
+    this._bh = 0;
   }
   setup(q) {
     const r = this.renderer;
     const maxSamples = r.capabilities.isWebGL2 ? Math.min(4, r.capabilities.maxSamples || 0) : 0;
-    const samples = Math.max(0, Math.min(maxSamples, this.msaa ?? 4));
-    if (this.composer && q === this.q && samples === this._samples) return;
+    const samples = Math.max(0, Math.min(maxSamples, this.msaa ?? 2));
+    if (this._rt && q === this.q && samples === this._samples) return;
     this.q = q;
     this._samples = samples;
     this._disposeComposer();
     if (q === 0) { this.enabled = false; return; }
     this.enabled = true;
+
     const size = r.getDrawingBufferSize(this._sz);
     const w = Math.max(1, size.x | 0);
     const h = Math.max(1, size.y | 0);
-    // NEVER attach a DepthTexture to a multisampled RT or share one across ping-pong targets
-    // (doing so triggers WebGL2/Metal framebuffer feedback -> black flickering rectangles).
-    const rt = this._rt = new THREE.WebGLRenderTarget(w, h, {
+
+    // Single full-res HDR MSAA render target (no redundant EffectComposer rt2 -> 50% less HDR VRAM!)
+    // NEVER attach a DepthTexture to a multisampled RT (avoids WebGL2/Metal framebuffer feedback).
+    this._rt = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
       samples,
+      depthBuffer: true,
+      stencilBuffer: false,
     });
-    const c = this.composer = new EffectComposer(r, rt);
-    c.addPass(new RenderPass(this.scene, this.camera));
+    this._rt.texture.minFilter = THREE.LinearFilter;
+    this._rt.texture.magFilter = THREE.LinearFilter;
 
-    // Half-res selective bloom (strictly capped for locked 60 FPS on Retina/High/Ultra)
-    const maxBloomW = q >= 2 ? 960 : 768;
-    const calcBloom = (width, height) => {
-      const sc = 0.5 * this._bloomResScale;
-      const tw = Math.max(1, Math.min(maxBloomW, Math.round(width * sc)));
-      const th = Math.max(1, Math.round(tw * (Math.max(1, height) / Math.max(1, width))));
-      return [tw, th];
+    const [bw, bh] = this._calcBloomSize(w, h);
+    this._bw = bw;
+    this._bh = bh;
+    const hw = Math.max(24, bw >> 1);
+    const hh = Math.max(14, bh >> 1);
+    const bloomOpts = {
+      type: THREE.HalfFloatType,
+      depthBuffer: false,
+      stencilBuffer: false,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
     };
-    const [bw, bh] = calcBloom(w, h);
-    this._bloomSz.set(bw, bh);
-    this.bloom = new UnrealBloomPass(this._bloomSz, 0.22, 0.46, this._mood.thresh ?? 1.12);
-    const origSetSize = this.bloom.setSize.bind(this.bloom);
-    this.bloom.setSize = (width, height) => {
-      const [tw, th] = calcBloom(width, height);
-      origSetSize(tw, th);
+    this._bloomA = new THREE.WebGLRenderTarget(bw, bh, bloomOpts);
+    this._bloomB = new THREE.WebGLRenderTarget(hw, hh, bloomOpts);
+    this._bloomC = new THREE.WebGLRenderTarget(bw, bh, bloomOpts);
+
+    this._blackTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    this._blackTex.needsUpdate = true;
+
+    const makeQuadMat = (fragmentShader, uniforms) => new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: FS_VERT,
+      fragmentShader,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.NoBlending,
+      toneMapped: false,
+    });
+
+    this._matExtract = makeQuadMat(BLOOM_EXTRACT_FRAG, {
+      tSrc: { value: this._rt.texture },
+      invSrc: { value: new THREE.Vector2(1 / w, 1 / h) },
+      threshold: { value: this._mood.thresh ?? 1.08 },
+    });
+    this._matDown = makeQuadMat(BLOOM_DOWN_FRAG, {
+      tSrc: { value: this._bloomA.texture },
+      invSrc: { value: new THREE.Vector2(1 / bw, 1 / bh) },
+    });
+    this._matUp = makeQuadMat(BLOOM_UP_FRAG, {
+      tWide: { value: this._bloomB.texture },
+      tTight: { value: this._bloomA.texture },
+      invWide: { value: new THREE.Vector2(1 / hw, 1 / hh) },
+    });
+    this._matFinal = makeQuadMat(FINAL_GRADE_FRAG, {
+      tDiffuse: { value: this._rt.texture },
+      tBloom: { value: this._bloomC.texture },
+      sunPos: { value: new THREE.Vector2(0.5, 0.5) },
+      sunVis: { value: 0 },
+      sunCol: { value: new THREE.Color(1, 0.96, 0.88) },
+      sat: { value: 1.19 },
+      sharp: { value: 0.28 },
+      rays: { value: 0.40 },
+      aspect: { value: 1.7 },
+      flare: { value: 0.36 },
+      contrast: { value: 1.21 },
+      bloomStr: { value: 0.24 },
+      shadowTint: { value: new THREE.Color(0.88, 0.96, 1.11) },
+      hiTint: { value: new THREE.Color(1.08, 1.02, 0.91) },
+      px: { value: new THREE.Vector2(1 / w, 1 / h) },
+      toneMappingExposure: { value: r.toneMappingExposure || 1.0 },
+    });
+
+    this._fsGeo = new THREE.PlaneGeometry(2, 2);
+    this._fsMesh = new THREE.Mesh(this._fsGeo, this._matFinal);
+    this._fsMesh.frustumCulled = false;
+    this._fsScene = new THREE.Scene();
+    this._fsScene.add(this._fsMesh);
+    this._fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+    // Lightweight compatibility handles for callers inspecting post.bloom / post.grade / post.composer
+    this.bloom = {
+      strength: 0.24,
+      threshold: this._mood.thresh ?? 1.08,
+      enabled: true,
+      setSize: (width, height) => this._resizeBloomTargets(width, height),
     };
-    c.addPass(this.bloom);
-
-    this.grade = new ShaderPass(GradeShader);
-    c.addPass(this.grade);
-
-    this._output = new OutputPass();
-    c.addPass(this._output);
+    this.grade = { uniforms: this._matFinal.uniforms };
+    this.composer = {
+      render: () => this.render(this._v1.set(0, 1, 0), this._matFinal.uniforms.sunCol.value, false),
+      setSize: (rw, rh) => this.resize(rw, rh),
+      setPixelRatio: () => {},
+      dispose: () => this._disposeComposer(),
+    };
     this._applyMood();
   }
   resize(w, h) {
-    if (!this.composer) return;
-    this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.composer.setSize(w, h);
+    if (!this._rt) return;
+    const pr = this.renderer.getPixelRatio();
+    const dw = Math.max(1, Math.round(w * pr));
+    const dh = Math.max(1, Math.round(h * pr));
+    if (this._rt.width !== dw || this._rt.height !== dh) {
+      this._rt.setSize(dw, dh);
+      this._matExtract.uniforms.invSrc.value.set(1 / dw, 1 / dh);
+      this._matFinal.uniforms.px.value.set(1 / dw, 1 / dh);
+    }
+    this._resizeBloomTargets(dw, dh);
   }
   render(sunDir, sunCol, night) {
-    if (!this.enabled || !this.composer) { this.renderer.render(this.scene, this.camera); return; }
-    const g = this.grade.uniforms;
+    if (!this.enabled || !this._rt) { this.renderer.render(this.scene, this.camera); return; }
+    const r = this.renderer;
+    const g = this._matFinal.uniforms;
+
+    // Keep render target synchronized if drawing buffer changed externally
+    const sz = r.getDrawingBufferSize(this._sz);
+    const dw = Math.max(1, sz.x | 0);
+    const dh = Math.max(1, sz.y | 0);
+    if (this._rt.width !== dw || this._rt.height !== dh) {
+      this._rt.setSize(dw, dh);
+      this._matExtract.uniforms.invSrc.value.set(1 / dw, 1 / dh);
+      this._resizeBloomTargets(dw, dh);
+    }
+
     const p = this._v1.copy(this.camera.position).addScaledVector(sunDir, 1000).project(this.camera);
     const facing = this._v2.set(0, 0, -1).applyQuaternion(this.camera.quaternion).dot(sunDir);
     g.sunPos.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
     g.sunVis.value = night ? 0 : THREE.MathUtils.smoothstep(facing, -0.05, 0.5) * (p.z < 1 ? 1 : 0);
     g.sunCol.value.copy(sunCol);
     g.aspect.value = this.camera.aspect;
-    const sz = this.renderer.getDrawingBufferSize(this._sz);
-    g.px.value.set(1 / Math.max(1, sz.x), 1 / Math.max(1, sz.y));
-    g.flare.value = this.noFlare ? 0 : 0.38 * this._raysMul;
+    g.px.value.set(1 / dw, 1 / dh);
+    g.flare.value = this.noFlare ? 0 : 0.36 * this._raysMul;
+    g.toneMappingExposure.value = r.toneMappingExposure || 1.0;
+
+    let bStr = this.bloom.strength;
     if (this.fx) {
-      const bStr = (this.fx.bloom ?? 0) * (this._mood?.bloom ?? 1.0) * this._bloomStrengthMul;
+      bStr = (this.fx.bloom ?? 0) * (this._mood?.bloom ?? 1.0) * this._bloomStrengthMul;
       this.bloom.strength = bStr;
-      this.bloom.enabled = bStr > 0.002;
-      g.rays.value = (this.fx.rays ?? 0.42) * this._raysMul;
-      g.sharp.value = this.fx.sharp ?? 0.30;
-    } else {
-      this.bloom.enabled = this.bloom.strength > 0.002;
+      g.rays.value = (this.fx.rays ?? 0.40) * this._raysMul;
+      g.sharp.value = this.fx.sharp ?? 0.28;
     }
-    this.composer.render();
+    const runBloom = bStr > 0.002;
+    this.bloom.enabled = runBloom;
+
+    // Pass 1: Render scene once into single HDR MSAA target
+    r.setRenderTarget(this._rt);
+    r.render(this.scene, this.camera);
+
+    const prevSM = r.shadowMap.autoUpdate;
+    const prevAutoClear = r.autoClear;
+    r.shadowMap.autoUpdate = false;
+    r.autoClear = false;
+
+    if (runBloom) {
+      // Pass 2: 1/4-res bright extract + box downsample
+      this._matExtract.uniforms.tSrc.value = this._rt.texture;
+      this._matExtract.uniforms.threshold.value = this.bloom.threshold;
+      this._fsMesh.material = this._matExtract;
+      r.setRenderTarget(this._bloomA);
+      r.render(this._fsScene, this._fsCam);
+
+      // Pass 3: 1/8-res Kawase wide downsample blur
+      this._fsMesh.material = this._matDown;
+      r.setRenderTarget(this._bloomB);
+      r.render(this._fsScene, this._fsCam);
+
+      // Pass 4: 1/4-res Kawase upsample + tight core blend
+      this._fsMesh.material = this._matUp;
+      r.setRenderTarget(this._bloomC);
+      r.render(this._fsScene, this._fsCam);
+
+      g.tBloom.value = this._bloomC.texture;
+      // Scale Dual-Kawase bloom output to match rich BSL/RTX selective glow intensity
+      g.bloomStr.value = bStr * 1.15;
+    } else {
+      g.tBloom.value = this._blackTex;
+      g.bloomStr.value = 0;
+    }
+
+    // Pass 5: Single merged CAS + bloom + shafts + BSL grade + ACES Filmic + sRGB directly to screen!
+    g.tDiffuse.value = this._rt.texture;
+    this._fsMesh.material = this._matFinal;
+    r.setRenderTarget(null);
+    r.render(this._fsScene, this._fsCam);
+
+    r.autoClear = prevAutoClear;
+    r.shadowMap.autoUpdate = prevSM;
   }
   dispose() {
     this._disposeComposer();
