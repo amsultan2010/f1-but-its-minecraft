@@ -761,10 +761,20 @@ html:not(.racing) #fpsBox{top:50px;right:12px}
 @keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 
 /* Classic Minecraft Game Menu Pause */
-#pause{background:rgba(0,0,0,.65);justify-content:center;gap:10px;z-index:5}
-#pauseCard{display:flex;flex-direction:column;align-items:center;gap:8px;width:min(340px,calc(var(--aw,100vw) * 0.86))}
-#pause h2{font-size:28px;margin-bottom:6px;text-shadow:2px 2px 0 #000}
-#pause .mcb{width:100%}
+#pause{background:rgba(0,0,0,.68);justify-content:center;gap:10px;z-index:5}
+#pauseCard{
+  position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;
+  width:min(420px,calc(var(--aw,100vw) * 0.9));padding:22px 20px 18px;
+  background:var(--deep-bg) center/48px repeat, rgba(18,20,26,.95);border:3px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.2),inset -3px -3px 0 rgba(0,0,0,.82),0 8px 0 rgba(0,0,0,.5);
+}
+#pauseCard::before{
+  content:'';position:absolute;left:0;right:0;top:0;height:6px;
+  background:repeating-linear-gradient(90deg,var(--f1-red) 0 16px,#f4f4f4 16px 32px);
+  border-bottom:2px solid #000;
+}
+#pause h2{font-size:30px;margin-bottom:4px;color:var(--mc-yellow);text-shadow:2px 2px 0 #000}
+#pause .mcb{width:100%;height:46px;font-size:21px}
 
 /* ---------- Responsive ---------- */
 @media (max-width:860px){
