@@ -385,35 +385,48 @@ const GradeShader = {
         float hiGuard = 1.0 - smoothstep(1.05, 2.5, luma(col)) * 0.68;
         col = max(col + detail * sharp * 1.65 * hiGuard, 0.0);
       }
-      // Pure color-space atmospheric sun scatter & subtle optical flare (zero depth-buffer reads)
-      if (sunVis > 0.001) {
+      // Lightweight 5-tap color-space volumetric sun shafts & subtle optical flare (zero depth-buffer reads)
+      if (sunVis > 0.005 && rays > 0.005) {
         vec2 qd = (vUv - sunPos) * vec2(aspect, 1.0);
         float dist = length(qd);
-        float veil = (exp(-dist * 2.1) * 0.13 + exp(-dist * 6.2) * 0.16) * rays * sunVis;
-        // Sample local sky brightness around sunPos from tDiffuse to gate glare/flare behind hills/caves
-        float inFrame = smoothstep(-0.18, 0.04, sunPos.x) * smoothstep(1.18, 0.96, sunPos.x)
-                      * smoothstep(-0.18, 0.04, sunPos.y) * smoothstep(1.18, 0.96, sunPos.y);
-        float occ = 0.35;
+        float inFrame = smoothstep(-0.22, 0.04, sunPos.x) * smoothstep(1.22, 0.96, sunPos.x)
+                      * smoothstep(-0.22, 0.04, sunPos.y) * smoothstep(1.22, 0.96, sunPos.y);
+        // Fast 5-tap radial scatter toward sunPos: samples bright sky openings around mountains/trees/bridges
+        float shaftAcc = 0.0;
+        vec2 stepUv = (sunPos - vUv) * 0.14;
+        vec2 sUv = vUv;
+        float decay = 1.0;
+        for (int i = 0; i < 5; i++) {
+          sUv += stepUv;
+          vec2 clUv = clamp(sUv, 0.005, 0.995);
+          float sl = luma(texture2D(tDiffuse, clUv).rgb);
+          shaftAcc += smoothstep(0.72, 1.85, sl) * decay;
+          decay *= 0.78;
+        }
+        float shaftFalloff = exp(-dist * 1.85);
+        float veil = (exp(-dist * 2.2) * 0.11 + exp(-dist * 6.5) * 0.15) * rays * sunVis;
+        float occ = 0.30;
         if (inFrame > 0.001) {
           vec2 sp = clamp(sunPos, 0.015, 0.985);
           float s0 = luma(texture2D(tDiffuse, sp).rgb);
           float s1 = luma(texture2D(tDiffuse, clamp(sp + vec2(0.014, 0.008), 0.01, 0.99)).rgb);
           float s2 = luma(texture2D(tDiffuse, clamp(sp - vec2(0.014, 0.008), 0.01, 0.99)).rgb);
           float sunLum = max(s0, (s1 + s2) * 0.5);
-          occ = mix(0.35, smoothstep(0.75, 2.0, sunLum), inFrame);
+          occ = mix(0.30, smoothstep(0.72, 1.95, sunLum), inFrame);
         }
-        col += sunCol * veil * (0.35 + 0.65 * occ);
+        float shaftTerm = shaftAcc * 0.075 * shaftFalloff * rays * sunVis * (0.35 + 0.65 * occ);
+        col += sunCol * (veil * (0.32 + 0.68 * occ) + shaftTerm);
         if (flare > 0.001 && inFrame > 0.01 && occ > 0.02) {
           vec2 axis = vec2(0.5) - sunPos;
           float fl = 0.0;
           for (int k = 1; k <= 3; k++) {
             float fk = float(k);
             vec2 c = sunPos + axis * (0.48 * fk);
-            float r = 0.022 + 0.018 * fk;
+            float r = 0.020 + 0.017 * fk;
             float d = length((vUv - c) * vec2(aspect, 1.0));
-            fl += (1.0 - smoothstep(r * 0.45, r, d)) * (0.085 / fk);
+            fl += (1.0 - smoothstep(r * 0.45, r, d)) * (0.08 / fk);
           }
-          float ring = smoothstep(0.024, 0.0, abs(dist - 0.30)) * 0.035;
+          float ring = smoothstep(0.022, 0.0, abs(dist - 0.30)) * 0.032;
           col += sunCol * (fl + ring) * occ * inFrame * sunVis * flare;
         }
       }
