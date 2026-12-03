@@ -423,28 +423,32 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
   const under = !!B.underwater;
   const st = B.style || B.key;
 
-  let envMul, shadowFactor, lightScale, ambientTint = null;
+  let envMul, shadowFactor, lightScale, ambientTint = null, groundBounce = 0.22;
   if (deepDark) {
-    // Deep Dark / Cave: dark moody deepslate response with subtle cyan sculk rim (zero glow)
-    envMul = lerp(0.055, 0.03, clamp(occ, 0, 1));
-    shadowFactor = 0.10;
-    lightScale = lerp(0.38, 0.30, clamp(occ, 0, 1));
-    ambientTint = 0x165a68;
+    // Jeddah 3-biome cavern: grounded ambient bounce from soul lanterns, lava & glow berries so livery stays legible
+    envMul = lerp(0.20, 0.16, clamp(occ, 0, 1));
+    shadowFactor = 0.64;
+    lightScale = lerp(0.84, 0.76, clamp(occ, 0, 1));
+    ambientTint = 0xa8dce6;
+    groundBounce = 0.36;
   } else if (inTunnel) {
-    envMul = 0.035;
-    shadowFactor = 0.06;
-    lightScale = 0.30;
-    ambientTint = 0x222c3a;
+    envMul = 0.08;
+    shadowFactor = 0.28;
+    lightScale = 0.48;
+    ambientTint = 0x566a82;
+    groundBounce = 0.18;
   } else if (night) {
-    envMul = 0.06;
-    shadowFactor = 0.22;
-    lightScale = 0.44;
-    ambientTint = 0x6a2816;
+    envMul = 0.10;
+    shadowFactor = 0.36;
+    lightScale = 0.58;
+    ambientTint = 0x9c563c;
+    groundBounce = 0.24;
   } else if (under) {
-    envMul = 0.09;
-    shadowFactor = 0.45;
-    lightScale = 0.56;
-    ambientTint = 0x1c748c;
+    envMul = 0.11;
+    shadowFactor = 0.50;
+    lightScale = 0.62;
+    ambientTint = 0x3c98b0;
+    groundBounce = 0.22;
   } else {
     // Open sunlit track matches voxel AO exposure (~0.76); shadows darken car cleanly (~0.48)
     const brightDay = st === 'shore' || st === 'arctic' || st === 'peaks' || st === 'desert';
@@ -458,11 +462,11 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
   }
 
   carEnvCur = envMul;
-  const sunScale = (deepDark ? 0.16 : (night ? 0.28 : 0.80)) * shadowFactor;
+  const sunScale = (deepDark ? 0.52 : (night ? 0.36 : 0.80)) * shadowFactor;
   carLightU.uCarSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunScale);
-  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.24 + 0.36 * shadowFactor));
-  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.48);
-  car?.setWorldLighting?.({ envMul, shadowFactor, ambientTint, lightScale });
+  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.28 + 0.38 * shadowFactor));
+  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.52);
+  car?.setWorldLighting?.({ envMul, shadowFactor, ambientTint, lightScale, groundBounce });
 }
 
 function updateGroundedCarLighting(dt, inTunnel = false) {
