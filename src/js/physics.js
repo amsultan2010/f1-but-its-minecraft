@@ -353,8 +353,8 @@ export class Vehicle {
     this.v += (ay - this.u * this.rho) * dt;
     this.rho += Mz / P.izz * dt;
     if (uAbs < 0.5 && thr < 0.05 && Math.abs(Tdrive) < 1) { this.rho *= 0.9; this.v *= 0.9; if (brk > 0.1) this.u *= 0.9; }
-    this.ax += (ax - this.ax) * Math.min(1, dt * 14);
-    this.ay += (ay - this.ay) * Math.min(1, dt * 14);
+    this.ax += (ax - this.ax) * Math.min(1, dt * 22);
+    this.ay += (ay - this.ay) * Math.min(1, dt * 22);
 
     this.yaw -= this.rho * dt;
     const syw = Math.sin(this.yaw), cyw = Math.cos(this.yaw);
