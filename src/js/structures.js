@@ -290,20 +290,53 @@ export function buildStructure(world, st) {
       }
       break;
     }
-    case 'boulder': {
-      const R = 2 + st.r * 2.5;
-      for (let y = -2; y <= R; y++) for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) {
-        if (x * x + z * z + (y * 1.3) ** 2 > R * R + h(x, z, y) * 3) continue;
-        const k = world.st, v = h(x, y, z);
-        const t = k === 'desert' ? (v < 0.5 ? A.sandstone : A.desert_stone) : k === 'badlands' ? (v < 0.5 ? A.tc_orange : A.tc_red)
-          : k === 'arctic' || k === 'peaks' ? (y >= R - 1 ? A.snow : v < 0.5 ? A.stone : A.cobble) : k === 'ocean' || k === 'shore' ? (v < 0.4 ? A.mossycobble : A.stone)
-          : v < 0.5 ? A.mossycobble : A.cobble;
-        put(x, y, z, t);
+    case 'hoodoo': {
+      // eroded badlands terracotta pillar with banded layers and wide caprock
+      const H = 12 + Math.floor(st.r * 10);
+      const bands = [A.tc_orange, A.tc_red, A.tc_yellow, A.tc_white, A.tc_orange, A.tc_brown, A.tc_red];
+      for (let y = -3; y <= H; y++) {
+        const waist = y > H * 0.4 && y < H * 0.78 ? 1.4 : y >= H * 0.78 ? 2.8 : 2.6 * (1 - y / (H * 1.8));
+        const lim = Math.ceil(waist + 1);
+        const bt = bands[((Math.floor(y / 2) % bands.length) + bands.length) % bands.length];
+        for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
+          if (x * x + z * z > (waist + h(x, z, y >> 1) * 0.7) ** 2) continue;
+          put(x, y, z, bt);
+        }
       }
       break;
     }
+    case 'ice_arch': {
+      // sculpted arctic/peaks glacial blue-ice arch & crystal spikes
+      const span = 5 + Math.floor(st.r * 3), H = 8 + Math.floor(st.r * 5);
+      for (let a = -span; a <= span; a++) {
+        const archY = Math.round(H * Math.cos((a / (span + 1)) * (Math.PI * 0.5)));
+        const pillar = Math.abs(a) >= span - 1;
+        const yMin = pillar ? -3 : Math.max(archY - 2, 3);
+        for (let y = yMin; y <= archY + 1; y++) {
+          for (let b = -1; b <= 1; b++) {
+            if (Math.abs(b) === 1 && h(a, y, b) < 0.4) continue;
+            const [px, pz] = rot(a, b);
+            put(px, y, pz, y > archY ? A.snow : h(a, y, b) < 0.35 ? A.blue_ice : A.packed_ice);
+          }
+        }
+      }
+      break;
+    }
+    case 'basalt_cluster': {
+      // nether basalt columns with glowing magma/shroomlight core
+      for (let k = 0; k < 9; k++) {
+        const bx = Math.round((h(k, 1, 7) - 0.5) * 9), bz = Math.round((h(k, 2, 7) - 0.5) * 9);
+        const bh = 5 + Math.floor(h(k, 3, 7) * 14);
+        const rad = h(k, 4, 7) < 0.45 ? 1 : 0;
+        for (let y = -3; y <= bh; y++) for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+          if (Math.abs(dx) + Math.abs(dz) > rad) continue;
+          put(bx + dx, y, bz + dz, y === bh ? A.basalt_top : h(bx + dx, y, bz + dz) < 0.08 ? A.shroomlight : A.basalt);
+        }
+      }
+      put(0, 1, 0, A.glowstone);
+      break;
+    }
     case 'fossil': {
-      // half-buried bone ribs in the sand
       const L = 4 + Math.floor(st.r * 4);
       for (let a = -L; a <= L; a++) { const [px, pz] = rot(a, 0); put(px, 0, pz, A.silver_sand); }
       for (let a = -L + 1; a < L; a += 2) for (let b = -3; b <= 3; b++) {
