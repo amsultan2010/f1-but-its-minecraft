@@ -2475,6 +2475,23 @@ function raceCamera(dt) {
   camera.fov = camState.fov; camera.updateProjectionMatrix();
 }
 let menuT = 0;
+const garageOrbit = { angle: 0.56, pitch: 0.24, drag: false, lastX: 0, lastY: 0, idle: 9 };
+canvas.addEventListener('pointerdown', (e) => {
+  if (screen !== 'garage' || e.button !== 0) return;
+  garageOrbit.drag = true; garageOrbit.lastX = e.clientX; garageOrbit.lastY = e.clientY; garageOrbit.idle = 0;
+  canvas.setPointerCapture?.(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!garageOrbit.drag || screen !== 'garage') return;
+  const dx = e.clientX - garageOrbit.lastX, dy = e.clientY - garageOrbit.lastY;
+  garageOrbit.lastX = e.clientX; garageOrbit.lastY = e.clientY;
+  garageOrbit.angle -= dx * 0.008;
+  garageOrbit.pitch = clamp(garageOrbit.pitch + dy * 0.004, 0.10, 0.58);
+  garageOrbit.idle = 0;
+});
+const endGarageDrag = () => { garageOrbit.drag = false; };
+canvas.addEventListener('pointerup', endGarageDrag);
+canvas.addEventListener('pointercancel', endGarageDrag);
 function menuCamera(dt) {
   menuT += dt;
   const p = car.root.position;
