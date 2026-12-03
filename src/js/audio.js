@@ -151,16 +151,27 @@ class Eng {
     // ---- saturation and tone: brighter and harder with load and rpm
     const dr = e.sat*(0.6 + 0.6*load);
     y = Math.tanh(y*2.2*dr)/Math.tanh(dr);
-    const fc = (e.lpLo + (e.lpHi - e.lpLo)*Math.pow(0.35*load + 0.65*rn, 1.2))*(0.75 + 0.25*s.lp);
+    const fc = (e.lpLo + (e.lpHi - e.lpLo)*Math.pow(0.35*load + 0.65*rn, 1.15))*(0.75 + 0.25*s.lp);
     const a1 = 1 - Math.exp(-6.2831853*Math.min(fc, sr*0.45)/sr);
     this.lp1 += a1*(y - this.lp1); this.lp2 += a1*(this.lp1 - this.lp2);
     y = this.lp2;
-    // ---- turbo whistle, MGU-K whine, straight-cut gear whine
-    const tf = 2600 + 7000*s.boost*rn;
-    this.tph += tf/sr; if(this.tph>1)this.tph-=1;
-    y += Math.sin(this.tph*6.2831853)*s.boost*e.turbo;
-    const kf = s.rpm/60*7.5; this.kph += kf/sr; if(this.kph>1)this.kph-=1;
-    y += (Math.sin(this.kph*6.2831853) + 0.3*Math.sin(this.kph*12.566))*e.mguk*(0.2+0.8*load);
+    // ---- turbo whistle + wastegate flutter, MGU-K whine, straight-cut gear whine
+    if (e.turbo > 0) {
+      const tf = 2700 + 7400*s.boost*rn;
+      this.tph += tf/sr; if(this.tph>1)this.tph-=1;
+      y += (Math.sin(this.tph*6.2831853) + 0.35*Math.sin(this.tph*9.424778))*s.boost*e.turbo;
+      if (this.bov > 0.004) {
+        this.bovPh += 19 / sr; if (this.bovPh > 1) this.bovPh -= 1;
+        const flut = 0.5 + 0.5 * Math.sin(this.bovPh * 6.2831853);
+        y += this.ni * this.bov * flut * 0.12;
+        this.bov *= 0.9997;
+      }
+    }
+    if (e.mguk > 0) {
+      const kf = s.rpm/60*(load > 0.15 ? 7.5 : 6.8);
+      this.kph += kf/sr; if(this.kph>1)this.kph-=1;
+      y += (Math.sin(this.kph*6.2831853) + 0.32*Math.sin(this.kph*12.566) + 0.12*Math.sin(this.kph*18.85))*e.mguk*(0.24+0.76*load);
+    }
     this.gph += s.gwF/sr; if(this.gph>1)this.gph-=1;
     y += Math.sin(this.gph*6.2831853)*s.gwA;
     // DC block
@@ -180,7 +191,13 @@ registerProcessor('eng-proc', EngProc);
 `;
 
 export class Audio {
-  constructor() { this.ctx = null; this.ready = false; this.muted = false; this.vol = 0.8; this.level = 1; this._init = null; }
+  constructor() {
+    this.ctx = null; this.ready = false; this.muted = false;
+    this.vol = 0.8; this.level = 1; this._rawVol = 1; this._init = null;
+    // Preallocated worklet message object (zero GC in update loop)
+    this._engMsg = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0, lp: 1 };
+    this._shiftMsg = { shift: 0, shiftInt: 1 };
+  }
   init() {
     if (this._init) return this._init;
     this._init = this._doInit();
