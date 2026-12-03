@@ -464,8 +464,7 @@ async function loadGLTF(file) {
     for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
     return new Promise((res, rej) => loader.parse(buf.buffer, '', res, rej));
   };
-  let g;
-  g = await tryLoad(file);
+  const g = await tryLoad(file);
   gltfCache.set(file, g);
   return g;
 }
@@ -485,7 +484,7 @@ async function ensureCar() {
   if (carFile !== file) {
     const g = await loadGLTF(file);
     if ('m_' + teamOf().model + '.glb' !== file) return;
-    if (car) { scene.remove(car.root); car.dispose(); gltfCache.delete(carFile); }
+    if (car) { scene.remove(car.root); car.dispose(); }
     car = buildCar(g); carFile = file;
     scene.add(car.root);
     car.setEnv(getStudioEnv()); carStudio();
@@ -503,12 +502,17 @@ async function ensureWorld() {
   world = new World(B, TRACKS[sel.biome], A, mats);
   world.voxTreeMaxS = QUALITY[settings.q].vox;
   if (pool.ok) { world.pool = pool; pool.init(world, B, TRACKS[sel.biome], A, { voxTreeMaxS: world.voxTreeMaxS }); }
+  world?.setQuality?.(QUALITY[settings.q].key, false);
   rlGeom = computeRacingLine(world.track, world.hw); rlKey = null;
   buildStartLine();
   worldKey = sel.biome;
   scene.add(world.group);
-  { const st = B.style || B.key; weather.set(st === 'arctic' ? 'snow' : st === 'nether' ? 'ash' : st === 'ocean' ? 'bubbles' : st === 'cherry' ? 'petals' : null); }
-  skid.clear();
+  if (vfx) { vfx.setBiome(sel.biome); vfx.clear(); }
+  else {
+    const st = B.style || B.key;
+    weather.set(st === 'arctic' ? 'snow' : st === 'nether' ? 'ash' : st === 'ocean' ? 'bubbles' : st === 'cherry' ? 'petals' : null);
+    skid.clear();
+  }
 }
 
 // park the car on the grid (menus) or spawn it for a race
@@ -678,9 +682,44 @@ function optBtn(label, get, cycle) {
 }
 const CAMS = ['Chase', 'Far chase', 'T-cam', 'Cockpit', 'Nose', 'Rear wing'];
 function renderOptions() {
+  const gfx = $('gfxGrid');
+  if (gfx) {
+    gfx.innerHTML = '';
+    const presetBtn = optBtn('Quality Preset', () => QUALITY[settings.q].name, () => {
+      applyPreset((settings.q + 1) % QUALITY.length);
+      resize(); applyQuality(); renderOptions();
+    });
+    presetBtn.classList.add('full');
+    gfx.append(
+      presetBtn,
+      optBtn('Shadows', () => SHADOW_LABELS[settings.shadows], () => {
+        settings.shadows = (settings.shadows + 1) % SHADOW_SIZES.length;
+        store.set('shadows', settings.shadows); applyQuality();
+      }),
+      optBtn('Clouds', () => (settings.clouds ? 'On' : 'Off'), () => {
+        settings.clouds = !settings.clouds;
+        store.set('clouds', settings.clouds); applyQuality();
+      }),
+      optBtn('Particles', () => (settings.particles ? 'On' : 'Off'), () => {
+        settings.particles = !settings.particles;
+        store.set('particles', settings.particles); applyQuality();
+      }),
+      optBtn('Render Distance', () => DIST_LABELS[settings.dist], () => {
+        settings.dist = (settings.dist + 1) % DIST_RANGES.length;
+        store.set('dist', settings.dist); applyFogDensity();
+      }),
+      optBtn('Resolution', () => RES_LABELS[settings.resScale], () => {
+        settings.resScale = (settings.resScale + 1) % RES_SCALES.length;
+        store.set('resScale', settings.resScale); resize();
+      }),
+      optBtn('FPS Counter', () => (settings.fps ? 'On' : 'Off'), () => {
+        settings.fps = !settings.fps;
+        store.set('fps', settings.fps); applyQuality();
+      }),
+    );
+  }
   const g = $('optGrid'); g.innerHTML = '';
   g.append(
-    optBtn('Graphics', () => QUALITY[settings.q].name, () => { settings.q = (settings.q + 1) % 3; store.set('q3', settings.q); resize(); applyQuality(); }),
     optBtn('Camera', () => CAMS[settings.cam], () => cycleCam()),
     optBtn('Traction Control', () => ['Off', 'Medium', 'High'][settings.tc], () => { settings.tc = (settings.tc + 1) % 3; store.set('tc', settings.tc); syncAssists(); }),
     optBtn('ABS', () => (settings.abs ? 'On' : 'Off'), () => { settings.abs = !settings.abs; store.set('abs', settings.abs); syncAssists(); }),
