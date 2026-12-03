@@ -496,8 +496,261 @@ export class World {
     this.structCache = new Map();
     this.inflight = new Set();
     this.voxTreeMaxS = 2;   // real voxel trees out to the 64 m tiles, so trees never visibly swap
+    this.floraDensity = 1.0;
+    this.aoStrength = 1.0;
+    this.structMaxS = 8;
     this.want = null;
     this.pool = null;
+    // preallocated scratch buffers reused across buildTileData calls (zero per-tile GC)
+    const W = TILE_N + 2, CW = TILE_N + 1;
+    this._tileBufs = {
+      hg: new Float32Array(W * W), top: new Uint8Array(W * W), sideTop: new Uint8Array(W * W),
+      sub: new Uint8Array(W * W), deep: new Uint8Array(W * W), fl: new Uint8Array(W * W),
+      sm: new Uint8Array(W * W), band: new Uint8Array(W * W), dd: new Float32Array(W * W),
+      ch: new Float32Array(CW * CW), fmask: new Uint8Array(TILE_N * TILE_N),
+    };
+    this._voxMap = new Map();
+    this._roadMeshes = [];
+    this._roadDisposables = [];
+    if (mats && mats.solid && typeof document !== 'undefined') this._buildRoadMeshes();
+  }
+  // ---- Procedural F1 Road: pixel-crisp asphalt, rubbered-in racing line, white edge lines,
+  //      3D alternating red/white (or biome-accented) corner kerbs, and chequered start/grid boxes.
+  _buildRoadMeshes() {
+    const t = this.track, N = t.N, hw = this.hw, st = this.st;
+    // 1. Pixel-crisp F1 asphalt texture (256x256, tiling along track every 16 m)
+    const cv = document.createElement('canvas');
+    cv.width = 256; cv.height = 256;
+    const g = cv.getContext('2d');
+    const img = g.createImageData(256, 256), d = img.data;
+    // biome-harmonised tarmac base RGB
+    let br = 46, bg = 48, bb = 54;
+    if (st === 'nether') { br = 38; bg = 32; bb = 36; }
+    else if (st === 'desert' || st === 'badlands') { br = 56; bg = 52; bb = 47; }
+    else if (st === 'ocean' || st === 'shore') { br = 42; bg = 47; bb = 54; }
+    else if (st === 'arctic') { br = 48; bg = 52; bb = 60; }
+    for (let y = 0; y < 256; y++) {
+      for (let x = 0; x < 256; x++) {
+        const u = x / 255;
+        // subtle Minecraft-style 2x2 pixel aggregate grain + faint longitudinal paving seams
+        const px = x >> 1, py = y >> 1;
+        const h1 = hash2(px, py, 301) - 0.5;
+        const h2 = hash2(x, y, 307) - 0.5;
+        const seam = (x === 84 || x === 171) ? -7 : 0;
+        let r = br + h1 * 18 + h2 * 8 + seam;
+        let gr = bg + h1 * 18 + h2 * 8 + seam;
+        let bl = bb + h1 * 18 + h2 * 8 + seam;
+        // faint shoulder dust right at the outer asphalt margin
+        const edge = Math.min(u, 1 - u);
+        if (edge < 0.028) {
+          const f = 1 - edge / 0.028;
+          r += f * 10; gr += f * 9; bl += f * 7;
+        }
+        // crisp white F1 track-edge lines just inside ±hw
+        if ((u >= 0.028 && u <= 0.044) || (u >= 0.956 && u <= 0.972)) {
+          const wear = 0.92 + 0.08 * hash2(px, py, 313);
+          r = 242 * wear; gr = 242 * wear; bl = 244 * wear;
+        }
+        const i = (y * 256 + x) * 4;
+        d[i] = clamp(Math.round(r), 0, 255);
+        d[i + 1] = clamp(Math.round(gr), 0, 255);
+        d[i + 2] = clamp(Math.round(bl), 0, 255);
+        d[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const asphaltTex = new THREE.CanvasTexture(cv);
+    asphaltTex.wrapS = THREE.ClampToEdgeWrapping;
+    asphaltTex.wrapT = THREE.RepeatWrapping;
+    asphaltTex.magFilter = THREE.NearestFilter;
+    asphaltTex.minFilter = THREE.LinearMipmapLinearFilter;
+    asphaltTex.anisotropy = 8;
+    asphaltTex.colorSpace = THREE.SRGBColorSpace;
+    this._roadDisposables.push(asphaltTex);
+
+    // 2. Multi-strip F1 asphalt ribbon following exact track height & curvature-driven rubber groove
+    const fracs = [-1.0, -0.74, -0.32, 0.32, 0.74, 1.0];
+    const C = fracs.length, rings = N + 1;
+    const rPos = new Float32Array(rings * C * 3);
+    const rNrm = new Float32Array(rings * C * 3);
+    const rUv = new Float32Array(rings * C * 2);
+    const rCol = new Float32Array(rings * C * 3);
+    const rIdx = new Uint32Array(N * (C - 1) * 6);
+    const roadY = 0.022;
+    for (let ring = 0; ring < rings; ring++) {
+      const i = ring % N;
+      const im = (i - 1 + N) % N, ip = (i + 1) % N;
+      const cx = t.X[i], cz = t.Z[i], cy = t.H[i] + roadY;
+      const tx = t.TX[i], tz = t.TZ[i];
+      // right vector (+lat direction) is (-tz, tx)
+      const rx = -tz, rz = tx;
+      // sloped normal from longitudinal grade
+      const dh = (t.H[ip] - t.H[im]) * 0.5;
+      let nx = -tx * dh, ny = 1, nz = -tz * dh;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      const rLat = t.raceLat[i];
+      const brakeZone = clamp(Math.abs(t.K[(i + 18) % N]) * 38, 0, 0.14);
+      const vCoord = ring / 16;
+      for (let c = 0; c < C; c++) {
+        const f = fracs[c];
+        const lat = f * hw;
+        const vi = ring * C + c;
+        rPos[vi * 3] = cx + rx * lat;
+        rPos[vi * 3 + 1] = cy;
+        rPos[vi * 3 + 2] = cz + rz * lat;
+        rNrm[vi * 3] = nx; rNrm[vi * 3 + 1] = ny; rNrm[vi * 3 + 2] = nz;
+        rUv[vi * 2] = f * 0.5 + 0.5;
+        rUv[vi * 2 + 1] = vCoord;
+        // rubbered-in racing line darkening + subtle edge gutter AO near kerbs
+        const distLine = Math.abs(f - rLat);
+        const rubber = Math.exp(-distLine * distLine * 7.5) * (0.20 + brakeZone);
+        const edgeAO = Math.abs(f) > 0.95 ? 0.90 : 1.0;
+        const shade = (1.0 - rubber) * edgeAO;
+        rCol[vi * 3] = shade; rCol[vi * 3 + 1] = shade; rCol[vi * 3 + 2] = shade;
+      }
+    }
+    let ii = 0;
+    for (let ring = 0; ring < N; ring++) {
+      const a0 = ring * C, b0 = (ring + 1) * C;
+      for (let c = 0; c < C - 1; c++) {
+        const v00 = a0 + c, v01 = a0 + c + 1, v10 = b0 + c, v11 = b0 + c + 1;
+        rIdx[ii++] = v00; rIdx[ii++] = v01; rIdx[ii++] = v11;
+        rIdx[ii++] = v00; rIdx[ii++] = v11; rIdx[ii++] = v10;
+      }
+    }
+    const roadGeo = new THREE.BufferGeometry();
+    roadGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+    roadGeo.setAttribute('normal', new THREE.BufferAttribute(rNrm, 3));
+    roadGeo.setAttribute('uv', new THREE.BufferAttribute(rUv, 2));
+    roadGeo.setAttribute('color', new THREE.BufferAttribute(rCol, 3));
+    roadGeo.setIndex(new THREE.BufferAttribute(rIdx, 1));
+    roadGeo.computeBoundingSphere();
+    const roadMat = fogPatch(new THREE.MeshStandardMaterial({
+      map: asphaltTex, vertexColors: true, roughness: 0.78, metalness: 0.04,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    }));
+    const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+    roadMesh.receiveShadow = true; roadMesh.castShadow = false;
+    roadMesh.matrixAutoUpdate = false; roadMesh.updateMatrix();
+    this.group.add(roadMesh);
+    this._roadMeshes.push(roadMesh);
+    this._roadDisposables.push(roadGeo, roadMat);
+
+    // 3. 3D Beveled Alternating F1 Corner Kerbs (single batched draw call with baked AO)
+    const kerbPal = {
+      ocean: [[0.0, 0.72, 0.84], [0.95, 0.96, 0.98]],
+      badlands: [[0.78, 0.25, 0.14], [0.96, 0.92, 0.84]],
+      nether: [[0.98, 0.34, 0.09], [0.88, 0.84, 0.82]],
+      desert: [[0.82, 0.14, 0.14], [0.96, 0.92, 0.84]],
+    }[st] || [[0.85, 0.14, 0.14], [0.95, 0.95, 0.95]];
+    const kp = [], kn = [], kc = [], ki = [];
+    const pushKerbSide = (mask, sign) => {
+      // Cross-section from inner edge -> raised crest -> outer edge -> embedded skirt
+      const offs = [hw - 0.14, hw + 0.32, hw + 1.18, hw + 1.24];
+      const ys = [0.022, 0.145, 0.055, -0.18];
+      const aos = [0.76, 1.0, 0.92, 0.58];
+      for (let i = 0; i < N; i++) {
+        if (!mask[i]) continue;
+        const i1 = (i + 1) % N;
+        const col = kerbPal[(i >> 1) & 1];
+        const x0 = t.X[i], z0 = t.Z[i], y0 = t.H[i], rx0 = -t.TZ[i] * sign, rz0 = t.TX[i] * sign;
+        const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1], rx1 = -t.TZ[i1] * sign, rz1 = t.TX[i1] * sign;
+        for (let s = 0; s < 3; s++) {
+          const base = kp.length / 3;
+          const oA = offs[s], oB = offs[s + 1], yA = ys[s], yB = ys[s + 1];
+          const aoA = aos[s], aoB = aos[s + 1];
+          // approximate face normal for each bevel strip
+          const ny = s === 2 ? 0.15 : s === 0 ? 0.92 : 0.98;
+          const nOut = s === 2 ? 0.98 : s === 0 ? -0.38 : 0.18;
+          const n0x = rx0 * nOut, n0z = rz0 * nOut;
+          const n1x = rx1 * nOut, n1z = rz1 * nOut;
+          kp.push(
+            x0 + rx0 * oA, y0 + yA, z0 + rz0 * oA,
+            x0 + rx0 * oB, y0 + yB, z0 + rz0 * oB,
+            x1 + rx1 * oB, y1 + yB, z1 + rz1 * oB,
+            x1 + rx1 * oA, y1 + yA, z1 + rz1 * oA,
+          );
+          kn.push(n0x, ny, n0z, n0x, ny, n0z, n1x, ny, n1z, n1x, ny, n1z);
+          kc.push(
+            col[0] * aoA, col[1] * aoA, col[2] * aoA,
+            col[0] * aoB, col[1] * aoB, col[2] * aoB,
+            col[0] * aoB, col[1] * aoB, col[2] * aoB,
+            col[0] * aoA, col[1] * aoA, col[2] * aoA,
+          );
+          if (sign > 0) ki.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          else ki.push(base, base + 2, base + 1, base, base + 3, base + 2);
+        }
+      }
+    };
+    pushKerbSide(t.kerbP, 1);
+    pushKerbSide(t.kerbM, -1);
+    if (kp.length) {
+      const kGeo = new THREE.BufferGeometry();
+      kGeo.setAttribute('position', new THREE.Float32BufferAttribute(kp, 3));
+      kGeo.setAttribute('normal', new THREE.Float32BufferAttribute(kn, 3));
+      kGeo.setAttribute('color', new THREE.Float32BufferAttribute(kc, 3));
+      kGeo.setIndex(ki);
+      kGeo.computeBoundingSphere();
+      const kMat = fogPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02 }));
+      const kMesh = new THREE.Mesh(kGeo, kMat);
+      kMesh.receiveShadow = true; kMesh.castShadow = true;
+      kMesh.matrixAutoUpdate = false; kMesh.updateMatrix();
+      this.group.add(kMesh);
+      this._roadMeshes.push(kMesh);
+      this._roadDisposables.push(kGeo, kMat);
+    }
+
+    // 4. Clean F1 Starting Grid Boxes & Timing Line behind s = 0
+    const gp = [], gn = [], gc = [], gi = [];
+    const addQuadOnTrack = (s0, s1, lat0, lat1, r, gr, b, yOff = 0.032) => {
+      const i0 = ((Math.round(s0) % N) + N) % N, i1 = ((Math.round(s1) % N) + N) % N;
+      const x0 = t.X[i0], z0 = t.Z[i0], y0 = t.H[i0] + yOff, rx0 = -t.TZ[i0], rz0 = t.TX[i0];
+      const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1] + yOff, rx1 = -t.TZ[i1], rz1 = t.TX[i1];
+      const base = gp.length / 3;
+      gp.push(
+        x0 + rx0 * lat0, y0, z0 + rz0 * lat0,
+        x0 + rx0 * lat1, y0, z0 + rz0 * lat1,
+        x1 + rx1 * lat1, y1, z1 + rz1 * lat1,
+        x1 + rx1 * lat0, y1, z1 + rz1 * lat0,
+      );
+      gn.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+      gc.push(r, gr, b, r, gr, b, r, gr, b, r, gr, b);
+      gi.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
+    // Crisp white timing stripe right before chequered line
+    addQuadOnTrack(-1.4, -0.8, -(hw - 0.55), hw - 0.55, 0.94, 0.94, 0.94, 0.03);
+    // 10 staggered F1 starting grid boxes behind the start line
+    const slotW = Math.min(2.6, hw * 0.34), lineW = 0.22;
+    for (let slot = 0; slot < 10; slot++) {
+      const sFront = N - 8 - slot * 8;
+      const side = (slot & 1) === 0 ? -1 : 1;
+      const cLat = side * Math.min(hw * 0.42, 3.6);
+      const l0 = cLat - slotW * 0.5, l1 = cLat + slotW * 0.5;
+      // Front white bar + short side brackets (authentic F1 grid box)
+      addQuadOnTrack(sFront - 0.35, sFront, l0, l1, 0.93, 0.93, 0.94, 0.031);
+      addQuadOnTrack(sFront - 3.2, sFront, l0, l0 + lineW, 0.93, 0.93, 0.94, 0.031);
+      addQuadOnTrack(sFront - 3.2, sFront, l1 - lineW, l1, 0.93, 0.93, 0.94, 0.031);
+      // Yellow front-tyre target line
+      addQuadOnTrack(sFront - 1.15, sFront - 0.92, l0 + 0.35, l1 - 0.35, 0.96, 0.80, 0.12, 0.031);
+    }
+    if (gp.length) {
+      const gGeo = new THREE.BufferGeometry();
+      gGeo.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
+      gGeo.setAttribute('normal', new THREE.Float32BufferAttribute(gn, 3));
+      gGeo.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
+      gGeo.setIndex(gi);
+      gGeo.computeBoundingSphere();
+      const gMat = fogPatch(new THREE.MeshLambertMaterial({
+        vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      }));
+      const gMesh = new THREE.Mesh(gGeo, gMat);
+      gMesh.receiveShadow = true;
+      gMesh.matrixAutoUpdate = false; gMesh.updateMatrix();
+      this.group.add(gMesh);
+      this._roadMeshes.push(gMesh);
+      this._roadDisposables.push(gGeo, gMat);
+    }
   }
   // Riviera: a precomputed field of 'distance inland from the sea' (negative at sea), 8 m grid
   _coastSetup(B) {
@@ -762,7 +1015,15 @@ export class World {
         c.sideTop = c.top; c.sub = this.st === 'nether' ? A.nether_brick : A.stone_brick; c.deep = c.sub;
       } else {
         c.kind = 2;
-        this.surfaceTiles(c, Math.floor(c.h), x, z, false);
+        // tidy F1 shoulder: gravel trap on outside of corners, neat biome verge on straights
+        const kv = this.track.K[q.i];
+        const outsideCorner = (kv > 0.0048 && q.lat < 0) || (kv < -0.0048 && q.lat > 0);
+        if (outsideCorner && q.d < this.hw + 3.6) {
+          c.top = this.st === 'desert' ? A.sand : this.st === 'badlands' ? A.red_sand : this.st === 'nether' ? A.nether_sand : A.gravel;
+          c.sideTop = c.top; c.sub = c.top; c.deep = A.stone;
+        } else {
+          this.surfaceTiles(c, Math.floor(c.h), x, z, false);
+        }
       }
       return c;
     }
@@ -958,9 +1219,8 @@ export class World {
       case 'meadow': dens = 0.04 + 0.22 * smoothstep(0.2, 0.55, fn); break;
     }
     if (hash2(cx, cz, seed) > dens) return null;
-    if (k === 'plains') return this._buildingCell(cx, cz, x, z);
     const c = this.column(x, z);
-    if (c.d < this.hw + (k === 'darkforest' ? 5 : 7) + 4 * hash2(cx, cz, seed + 6) || c.fluid || c.smooth) return null;
+    if (c.d < this.hw + (k === 'darkforest' ? 5 : k === 'plains' ? 9 : 7) + 4 * hash2(cx, cz, seed + 6) || c.fluid || c.smooth) return null;
     const rr = hash2(cx, cz, seed + 3), b = this.B.base;
     let type = null;
     if (k === 'taiga') {
