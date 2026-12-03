@@ -193,56 +193,79 @@ export function computeRacingLine(track, halfW, margin = 1.35) {
 }
 
 // ---------------------------------------------------------------- what the car can do
-// Measure the actual car with the game's own physics: cornering grip (with the steering
-// assist, at full lock), braking and acceleration, each as a function of speed.
+// Measure the actual car with the game's own physics at exact game timestep (dt = 0.002):
+// sustainable cornering grip (with steering assist), true dv/dt braking, and acceleration.
 const calCache = new Map();
 export function calibrate(P, geo) {
   const key = [P.mass, P.claZ, P.cdaZ, P.cdaX, P.mu, P.powerICE, P.powerERS, P.brakeTq, P.mode, geo.halfWB.toFixed(3)].join('|');
   if (calCache.has(key)) return calCache.get(key);
-  const surf = { grip: 1, drag: 0, path: true }, dt = 0.004, VS = [];
-  for (let v = 10; v <= 105; v += 5) VS.push(v);
+  const surf = { grip: 1, drag: 0, path: true, smooth: true }, dt = 0.002, VS = [];
+  for (let v = 10; v <= 100; v += 5) VS.push(v);
   const mk = () => { const c = new Vehicle(P, geo); c.assist = { tc: 1, abs: true, steer: true }; return c; };
   const setSpeed = (c, v) => {
-    c.u = v;
-    for (const w of c.W) w.w = v / w.R;
+    c.u = v; c.v = 0; c.rho = 0;
+    for (const w of c.W) { w.w = v / w.R; w.alpha = 0; w.kappa = 0; }
     const gi = P.gearsKmh.findIndex((g) => g / 3.6 > v * 1.04);
     c.gear = gi < 0 ? P.gearsKmh.length : gi + 1;
-    c.rpm = P.rpmMax * 0.8;
+    c.rpm = Math.max(P.rpmIdle, (v / c.Rr) * c.ratios[c.gear - 1] * 60 / (2 * Math.PI));
   };
-  const lat = VS.map((v) => {
-    const c = mk(); setSpeed(c, v); let best = 0;
-    for (let k = 0; k < 400; k++) {
-      const thr = Math.max(0, Math.min(1, (v - c.u) * 0.6 + 0.3));
-      c.step(dt, { thr, brk: 0, steer: 1, pad: false }, surf, surf, 0);
-      if (k > 250) best = Math.max(best, Math.abs(c.ay));
-    }
-    return best;
-  });
-  const brk = new Float32Array(VS.length), acc = new Float32Array(VS.length);
+
+  // 1. Acceleration & exact top speed (dv/dt measured directly, no low-pass lag)
+  const acc = new Float32Array(VS.length);
+  let vTop = 85;
   {
-    const c = mk(); setSpeed(c, 105); const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
-    for (let k = 0; k < 4500 && c.u > 8; k++) {
+    const c = mk(); setSpeed(c, 8); c.gear = 1;
+    const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
+    let stall = 0;
+    for (let k = 0; k < 10000; k++) {
+      const u0 = c.u;
+      c.step(dt, { thr: 1, brk: 0, steer: 0, pad: false }, surf, surf, 0);
+      const aInst = (c.u - u0) / dt;
+      if (c.u > vTop) vTop = c.u;
+      const b = Math.round((c.u - 10) / 5);
+      if (b >= 0 && b < VS.length && k > 15) { sum[b] += Math.max(0, aInst); n[b]++; }
+      if (k > 2000 && aInst < 0.06) { if (++stall > 80) break; } else stall = 0;
+    }
+    for (let b = 0; b < VS.length; b++) acc[b] = n[b] ? Math.max(0.15, sum[b] / n[b]) : 0.15;
+  }
+
+  // 2. Braking from real top speed (true instantaneous -dv/dt at game dt = 0.002)
+  const brk = new Float32Array(VS.length);
+  {
+    const c = mk();
+    const vStart = Math.min(100, vTop + 3);
+    setSpeed(c, vStart);
+    const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
+    for (let k = 0; k < 4000 && c.u > 8; k++) {
+      const u0 = c.u;
       c.step(dt, { thr: 0, brk: 1, steer: 0, pad: false }, surf, surf, 0);
-      if (k > 35) {
+      if (k > 30) {
+        const dInst = -(c.u - u0) / dt;
         const b = Math.round((c.u - 10) / 5);
-        if (b >= 0 && b < VS.length) { sum[b] += -c.ax; n[b]++; }
+        if (b >= 0 && b < VS.length && dInst > 1) { sum[b] += dInst; n[b]++; }
       }
     }
     for (let b = 0; b < VS.length; b++) brk[b] = n[b] ? sum[b] / n[b] : 0;
     for (let b = 1; b < VS.length; b++) if (!brk[b]) brk[b] = brk[b - 1];
     for (let b = VS.length - 2; b >= 0; b--) if (!brk[b]) brk[b] = brk[b + 1];
   }
-  let vTop = 85;
-  {
-    const c = mk(); setSpeed(c, 8); c.gear = 1; const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
-    for (let k = 0; k < 6500; k++) {
-      c.step(dt, { thr: 1, brk: 0, steer: 0, pad: false }, surf, surf, 0);
-      if (c.u > vTop) vTop = c.u;
-      const b = Math.round((c.u - 10) / 5);
-      if (b >= 0 && b < VS.length) { sum[b] += c.ax; n[b]++; }
+
+  // 3. Steady-state sustainable cornering G per speed bin (mean after settling, no transient spike)
+  const maxLatV = Math.min(100, vTop + 5);
+  const lat = new Float32Array(VS.length);
+  for (let b = 0; b < VS.length; b++) {
+    const v = VS[b];
+    if (v > maxLatV && b > 0) { lat[b] = lat[b - 1]; continue; }
+    const c = mk(); setSpeed(c, v);
+    let sumAy = 0, cnt = 0;
+    for (let k = 0; k < 440; k++) {
+      const thr = Math.max(0, Math.min(1, (v - c.u) * 0.7 + 0.35));
+      c.step(dt, { thr, brk: 0, steer: 1, pad: false }, surf, surf, 0);
+      if (k >= 320) { sumAy += Math.abs(c.ay); cnt++; }
     }
-    for (let b = 0; b < VS.length; b++) acc[b] = n[b] ? Math.max(0.15, sum[b] / n[b]) : 0.15;
+    lat[b] = cnt ? sumAy / cnt : 0;
   }
+
   const look = (arr, v) => {
     const f = Math.max(0, Math.min(VS.length - 1.001, (v - 10) / 5));
     const i = Math.floor(f), t = f - i;
@@ -252,8 +275,8 @@ export function calibrate(P, geo) {
     lat: (v) => look(lat, v),
     brk: (v) => look(brk, v),
     acc: (v) => look(acc, v),
-    vTop: Math.min(vTop + 1.5, P.gearsKmh[P.gearsKmh.length - 1] / 3.6),
-    table: { VS, lat, brk: Array.from(brk), acc: Array.from(acc) },
+    vTop: Math.min(vTop, P.gearsKmh[P.gearsKmh.length - 1] / 3.6),
+    table: { VS, lat: Array.from(lat), brk: Array.from(brk), acc: Array.from(acc) },
   };
   calCache.set(key, cal);
   return cal;
@@ -263,7 +286,7 @@ export function calibrate(P, geo) {
 // Forward/backward passes with friction ellipse, elevation grade, and midpoint integration.
 // Produces both discrete ph (0=green, 1=yellow, 2=red) for backwards compatibility and
 // continuous heat (0..1: green -> yellow lift/coast -> orange trail-brake -> red heavy brake).
-export function racingPhases(rl, P, geo, k = 0.96) {
+export function racingPhases(rl, P, geo, k = 0.94) {
   const { K, ds, Y, N } = rl;
   const cal = calibrate(P, geo);
   const VTOP = cal.vTop || 95;
@@ -311,15 +334,15 @@ export function racingPhases(rl, P, geo, k = 0.96) {
       if (vNext < v[i1]) v[i1] = vNext;
     }
   }
-  // Backward (braking) pass with midpoint velocity & grade (uphill stops shorter, downhill earlier)
+  // Backward (braking) pass calibrated to real F1 stopping distance with driver turn-in margin
   for (let pass = 0; pass < 2; pass++) {
     for (let i = N - 1; i >= 0; i--) {
       const i1 = i + 1 < N ? i + 1 : 0;
       const v1 = v[i1];
-      const b0 = Math.max(1.5, cal.brk(v1) * 0.92 * ell(v1, K[i1]) + G * grade[i]);
+      const b0 = Math.max(1.5, cal.brk(v1) * 0.91 * ell(v1, K[i1]) + G * grade[i]);
       const vEst = Math.min(v[i], Math.sqrt(v1 * v1 + 2 * b0 * ds[i]));
       const vMid = 0.5 * (v1 + vEst);
-      const bMid = Math.max(1.5, cal.brk(vMid) * 0.92 * ell(vMid, 0.5 * (K[i] + K[i1])) + G * grade[i]);
+      const bMid = Math.max(1.5, cal.brk(vMid) * 0.91 * ell(vMid, 0.5 * (K[i] + K[i1])) + G * grade[i]);
       const vPrev = Math.sqrt(v1 * v1 + 2 * bMid * ds[i]);
       if (vPrev < v[i]) v[i] = vPrev;
     }
@@ -333,6 +356,38 @@ export function racingPhases(rl, P, geo, k = 0.96) {
   }
   v.set(vSmooth);
 
+  // Precompute longitudinal acceleration and contiguous deceleration speed drop (eliminates false micro-red blips)
+  const aLongArr = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const i1 = i + 1 < N ? i + 1 : 0;
+    aLongArr[i] = (v[i1] * v[i1] - v[i] * v[i]) / (2 * Math.max(0.2, ds[i]));
+  }
+  const zoneDrop = new Float32Array(N);
+  const visited = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    if (visited[i] || aLongArr[i] >= -0.55) continue;
+    // Walk back to start of this decelerating run (with periodic wrap guard)
+    let start = i;
+    let guard = 0;
+    while (guard < N && aLongArr[(start - 1 + N) % N] < -0.55) {
+      start = (start - 1 + N) % N;
+      guard++;
+    }
+    let len = 0;
+    let vHi = v[start], vLo = v[start];
+    while (len < N && aLongArr[(start + len) % N] < -0.55) {
+      const idx = (start + len) % N;
+      visited[idx] = 1;
+      if (v[idx] > vHi) vHi = v[idx];
+      if (v[idx] < vLo) vLo = v[idx];
+      len++;
+    }
+    const endIdx = (start + len) % N;
+    if (v[endIdx] < vLo) vLo = v[endIdx];
+    const drop = Math.max(0, vHi - vLo);
+    for (let q = 0; q < len; q++) zoneDrop[(start + q) % N] = drop;
+  }
+
   // Continuous physics-grounded heat in [0..1]:
   //   0.00 = full green throttle
   //   0.34 = yellow lift / coast / mid-corner apex balance
@@ -340,41 +395,42 @@ export function racingPhases(rl, P, geo, k = 0.96) {
   //   1.00 = red heavy threshold braking
   const rawHeat = new Float32Array(N);
   for (let i = 0; i < N; i++) {
-    const i1 = i + 1 < N ? i + 1 : 0;
-    const vi = v[i], v1 = v[i1];
-    const aLong = (v1 * v1 - vi * vi) / (2 * Math.max(0.2, ds[i]));
+    const vi = v[i];
+    const aLong = aLongArr[i];
     const latCap = Math.max(1, cal.lat(vi) * k);
     const latUtil = Math.min(1, (vi * vi * K[i]) / latCap);
-    const brkCap = Math.max(4, cal.brk(vi) * 0.86);
+    const brkCap = Math.max(4, cal.brk(vi) * 0.88);
 
     let h = 0;
-    if (aLong < -0.45) {
-      // Braking zone: smoothly grades from yellow-orange light trail-brake to full red threshold braking
+    if (aLong < -0.55) {
       const brkFrac = Math.min(1, (-aLong) / brkCap);
-      if (brkFrac >= 0.42) {
-        h = 0.68 + 0.32 * Math.min(1, (brkFrac - 0.42) / 0.40);
+      const drop = zoneDrop[i];
+      // True heavy braking zones turn bright red; tiny sweeper speed dips (< 14 km/h) stay crisp yellow-orange
+      const isHeavyZone = drop >= 3.8 || (brkFrac >= 0.65 && drop >= 2.4);
+      if (isHeavyZone && brkFrac >= 0.40) {
+        h = 0.68 + 0.32 * Math.min(1, (brkFrac - 0.40) / 0.38);
       } else {
-        // Trail-braking into apex (yellow -> orange)
-        h = 0.36 + 0.32 * (brkFrac / 0.42);
+        const cap = isHeavyZone ? 0.66 : Math.min(0.54, 0.32 + drop * 0.06);
+        h = Math.min(cap, 0.34 + 0.32 * (brkFrac / 0.40));
       }
-    } else if ((vi >= vmax[i] - 0.45 && vmax[i] < VTOP - 2.0) || (latUtil > 0.78 && aLong < 1.2)) {
+    } else if ((vi >= vmax[i] - 0.45 && vmax[i] < VTOP - 2.0) || (latUtil > 0.80 && aLong < 0.8)) {
       // Grip-limited apex / lift-and-coast zone (yellow)
-      const apexLoad = Math.min(1, Math.max(0, (latUtil - 0.65) / 0.35));
-      h = 0.26 + 0.16 * apexLoad;
-    } else if (aLong < 0.35 && vi < VTOP - 2.5 && latUtil > 0.55) {
-      // Light lift transitioning into or out of a fast sweeper
-      h = 0.18 + 0.16 * Math.min(1, (latUtil - 0.55) / 0.35);
+      const apexLoad = Math.min(1, Math.max(0, (latUtil - 0.68) / 0.32));
+      h = 0.24 + 0.16 * apexLoad;
+    } else if (aLong < 0.25 && vi < VTOP - 2.5 && latUtil > 0.60) {
+      // Light lift transitioning through a high-speed sweeper
+      h = 0.16 + 0.16 * Math.min(1, (latUtil - 0.60) / 0.32);
     }
     rawHeat[i] = h;
   }
 
-  // Subtle ~0.14 s visual lead-in ramp before each braking zone so the driver sees
-  // green -> yellow -> orange -> red right at the true braking point.
+  // Crisp ~0.16 s visual lead-in ramp right before each braking point so green -> yellow -> orange -> RED
+  // lands cleanly on the true F1 braking marker without warning too early or too late.
   const heat = Float32Array.from(rawHeat);
   for (let i = 0; i < N; i++) {
     const im = i > 0 ? i - 1 : N - 1;
-    if (rawHeat[i] >= 0.62 && rawHeat[im] < 0.62) {
-      const lead = Math.max(3, Math.min(16, Math.round(v[i] * 0.14)));
+    if (rawHeat[i] >= 0.66 && rawHeat[im] < 0.66) {
+      const lead = Math.max(4, Math.min(16, Math.round(v[i] * 0.16)));
       const peak = rawHeat[i];
       for (let q = 1; q <= lead; q++) {
         const idx = (i - q + N) % N;
@@ -385,27 +441,27 @@ export function racingPhases(rl, P, geo, k = 0.96) {
     }
   }
 
-  // Smooth heat with a 7-tap Gaussian kernel so color transitions are silky and flicker-free
+  // Crisp 5-tap Gaussian kernel: silky color gradients with razor-sharp braking onset & apex-exit green
   const heatS = new Float32Array(N);
-  const hw = [0.06, 0.12, 0.20, 0.24, 0.20, 0.12, 0.06];
+  const hw = [0.10, 0.20, 0.40, 0.20, 0.10];
   for (let i = 0; i < N; i++) {
     let s = 0;
-    for (let d = -3; d <= 3; d++) s += heat[(i + d + N) % N] * hw[d + 3];
+    for (let d = -2; d <= 2; d++) s += heat[(i + d + N) % N] * hw[d + 2];
     heatS[i] = s > 1 ? 1 : s < 0 ? 0 : s;
   }
 
   // Backwards-compatible discrete phase array (0=green, 1=yellow/coast, 2=brake)
   const ph = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
-    ph[i] = heatS[i] >= 0.56 ? 2 : heatS[i] >= 0.22 ? 1 : 0;
+    ph[i] = heatS[i] >= 0.58 ? 2 : heatS[i] >= 0.22 ? 1 : 0;
   }
-  // Drop discrete flickers shorter than 4 m
+  // Drop discrete flickers shorter than 6 m
   for (let i = 0; i < N; i++) {
     const p0 = ph[(i - 1 + N) % N];
     if (ph[i] !== p0) {
       let run = 0;
-      while (run < 4 && ph[(i + run) % N] === ph[i]) run++;
-      if (run < 4) for (let q = 0; q < run; q++) ph[(i + q) % N] = p0;
+      while (run < 6 && ph[(i + run) % N] === ph[i]) run++;
+      if (run < 6) for (let q = 0; q < run; q++) ph[(i + q) % N] = p0;
     }
   }
   // Attach continuous heat onto ph so racingLineMesh(rl, ph, fogPatch) gets full gradients
@@ -447,13 +503,13 @@ export function sampleRacingLine(rl, prof, s, lateralOffset = 0, out = {}) {
   return out;
 }
 
-// 4-stop F1 racing-line color ramp: green -> yellow -> orange -> red
+// 4-stop F1 racing-line color ramp: electric green -> vivid yellow -> trail-brake orange -> braking red
 const RAMP_STOPS = [0.0, 0.34, 0.66, 1.0];
 const RAMP_COLS = [
-  new THREE.Color('#1fe04b'), // full throttle green
-  new THREE.Color('#ffd81c'), // lift / coast / apex yellow
-  new THREE.Color('#ff7a14'), // trail-brake orange
-  new THREE.Color('#f01d18'), // heavy braking red
+  new THREE.Color('#16f050'), // full throttle green
+  new THREE.Color('#ffe218'), // lift / coast / apex yellow
+  new THREE.Color('#ff7008'), // trail-brake orange
+  new THREE.Color('#ff1412'), // heavy braking red
 ];
 const _tmpCol = new THREE.Color();
 
@@ -471,8 +527,8 @@ function sampleHeatColor(h, out) {
 
 export function racingLineMesh(rl, ph, fogPatch) {
   const { X, Z, Y, N } = rl;
-  const W = 0.42; // crisp 0.84 m ribbon width
-  const coreW = W * 0.56;
+  const W = 0.44; // crisp 0.88 m ribbon width
+  const coreW = W * 0.58;
   const heat = ph && ph.heat ? ph.heat : null;
   // 4 vertices per ring (outer-left, core-left, core-right, outer-right) for crisp core/edge shading in 1 draw call
   const pos = new Float32Array(N * 4 * 3);
@@ -490,8 +546,8 @@ export function racingLineMesh(rl, ph, fogPatch) {
       tx = X[b] - X[a]; tz = Z[b] - Z[a];
       const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
     }
-    // Slight elevation above asphalt (roadY=0.022) + polygonOffset prevents any z-fighting on hills/bridges
-    const y = Y[i] + 0.085;
+    // Clean elevation above asphalt (roadY=0.022) + polygonOffset eliminates z-fighting on hills, bridges & caves
+    const y = Y[i] + 0.095;
     const p = i * 12;
     const nx = -tz, nz = tx;
     pos[p]     = X[i] - nx * W;     pos[p + 1]  = y; pos[p + 2]  = Z[i] - nz * W;
@@ -501,8 +557,8 @@ export function racingLineMesh(rl, ph, fogPatch) {
 
     const h = heat ? heat[i] : (ph[i] || 0) * 0.5;
     const c = sampleHeatColor(h, _tmpCol);
-    const er = c.r * 0.72, eg = c.g * 0.72, eb = c.b * 0.72;
-    const cr = Math.min(1, c.r * 1.12), cg = Math.min(1, c.g * 1.12), cb = Math.min(1, c.b * 1.12);
+    const er = c.r * 0.68, eg = c.g * 0.68, eb = c.b * 0.68;
+    const cr = Math.min(1, c.r * 1.15), cg = Math.min(1, c.g * 1.15), cb = Math.min(1, c.b * 1.15);
     col[p]     = er; col[p + 1]  = eg; col[p + 2]  = eb;
     col[p + 3] = cr; col[p + 4]  = cg; col[p + 5]  = cb;
     col[p + 6] = cr; col[p + 7]  = cg; col[p + 8]  = cb;
@@ -527,17 +583,17 @@ export function racingLineMesh(rl, ph, fogPatch) {
   const mat = new THREE.MeshBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.88,
     depthWrite: false,
     polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -4,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -6,
     side: THREE.DoubleSide,
     toneMapped: false,
   });
   const m = fogPatch ? fogPatch(mat) : mat;
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
-  mesh.renderOrder = 2;
+  mesh.renderOrder = 3;
   return mesh;
 }

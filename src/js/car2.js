@@ -194,10 +194,25 @@ function getShadowTexture() {
   if (sharedShadowTex) return sharedShadowTex;
   const c = document.createElement('canvas'); c.width = 64; c.height = 128;
   const g = c.getContext('2d');
-  const gr = g.createRadialGradient(32, 64, 4, 32, 64, 64);
-  gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
+  g.clearRect(0, 0, 64, 128);
+  // Elliptical radial gradient scaled to fit strictly inside the 64x128 bounds
+  // so alpha reaches exact 0 well before all 4 quad edges (zero black rectangle artifact).
+  g.save();
+  g.translate(32, 64);
+  g.scale(0.45, 0.90);
+  const gr = g.createRadialGradient(0, 0, 6, 0, 0, 62);
+  gr.addColorStop(0.0, 'rgba(0,0,0,0.88)');
+  gr.addColorStop(0.48, 'rgba(0,0,0,0.52)');
+  gr.addColorStop(0.80, 'rgba(0,0,0,0.14)');
+  gr.addColorStop(1.0, 'rgba(0,0,0,0)');
+  g.fillStyle = gr;
+  g.beginPath();
+  g.arc(0, 0, 62, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
   sharedShadowTex = new THREE.CanvasTexture(c);
+  sharedShadowTex.wrapS = THREE.ClampToEdgeWrapping;
+  sharedShadowTex.wrapT = THREE.ClampToEdgeWrapping;
   return sharedShadowTex;
 }
 
@@ -208,18 +223,17 @@ function getRimBlurTexture() {
   const g = c.getContext('2d');
   g.clearRect(0, 0, sz, sz);
 
-  // Concentric metallic rim sheen
-  const ring = g.createRadialGradient(half, half, half * 0.16, half, half, half * 0.96);
+  // Concentric metallic rim sheen (reaches exact 0 before half * 0.90)
+  const ring = g.createRadialGradient(half, half, half * 0.16, half, half, half * 0.88);
   ring.addColorStop(0.0, 'rgba(255,255,255,0.0)');
-  ring.addColorStop(0.24, 'rgba(180,195,215,0.18)');
-  ring.addColorStop(0.58, 'rgba(225,235,250,0.36)');
-  ring.addColorStop(0.76, 'rgba(255,255,255,0.55)');
-  ring.addColorStop(0.84, 'rgba(210,220,235,0.22)');
-  ring.addColorStop(0.95, 'rgba(180,190,205,0.08)');
+  ring.addColorStop(0.24, 'rgba(180,195,215,0.16)');
+  ring.addColorStop(0.58, 'rgba(225,235,250,0.34)');
+  ring.addColorStop(0.76, 'rgba(255,255,255,0.48)');
+  ring.addColorStop(0.86, 'rgba(210,220,235,0.16)');
   ring.addColorStop(1.0, 'rgba(255,255,255,0.0)');
   g.fillStyle = ring;
   g.beginPath();
-  g.arc(half, half, half, 0, Math.PI * 2);
+  g.arc(half, half, half * 0.88, 0, Math.PI * 2);
   g.fill();
 
   // Radial brushed spoke motion streaks
@@ -227,28 +241,28 @@ function getRimBlurTexture() {
   g.translate(half, half);
   const streaks = 24;
   for (let i = 0; i < streaks; i++) {
-    const a = (i / streaks) * Math.PI * 2;
-    const alpha = (i % 2 === 0 ? 0.24 : 0.11);
+    const alpha = (i % 2 === 0 ? 0.22 : 0.10);
     g.rotate((Math.PI * 2) / streaks);
-    const lg = g.createLinearGradient(half * 0.2, 0, half * 0.88, 0);
+    const lg = g.createLinearGradient(half * 0.2, 0, half * 0.84, 0);
     lg.addColorStop(0, 'rgba(255,255,255,0)');
     lg.addColorStop(0.4, `rgba(235,242,255,${alpha})`);
-    lg.addColorStop(0.82, `rgba(255,255,255,${alpha * 1.1})`);
+    lg.addColorStop(0.82, `rgba(255,255,255,${alpha * 1.05})`);
     lg.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = lg;
     g.beginPath();
     g.moveTo(half * 0.2, -2);
-    g.lineTo(half * 0.88, -6);
-    g.lineTo(half * 0.88, 6);
+    g.lineTo(half * 0.84, -5);
+    g.lineTo(half * 0.84, 5);
     g.lineTo(half * 0.2, 2);
     g.closePath();
     g.fill();
-    void a;
   }
   g.restore();
 
   sharedRimBlurTex = new THREE.CanvasTexture(c);
   sharedRimBlurTex.colorSpace = THREE.SRGBColorSpace;
+  sharedRimBlurTex.wrapS = THREE.ClampToEdgeWrapping;
+  sharedRimBlurTex.wrapT = THREE.ClampToEdgeWrapping;
   return sharedRimBlurTex;
 }
 
@@ -259,17 +273,17 @@ function getBrakeGlowTexture() {
   const g = c.getContext('2d');
   g.clearRect(0, 0, sz, sz);
 
-  // Hot carbon-carbon rotor track: brightest on outer swept ring, darker inner bell
-  const rg = g.createRadialGradient(half, half, half * 0.34, half, half, half * 0.98);
+  // Hot carbon-carbon rotor track: brightest on outer swept ring, reaches exact 0 well inside quad
+  const rg = g.createRadialGradient(half, half, half * 0.32, half, half, half * 0.88);
   rg.addColorStop(0.0, 'rgba(80,10,0,0)');
-  rg.addColorStop(0.32, 'rgba(180,30,0,0.25)');
-  rg.addColorStop(0.55, 'rgba(255,95,12,0.92)');
-  rg.addColorStop(0.78, 'rgba(255,195,70,1.0)');
-  rg.addColorStop(0.92, 'rgba(255,70,8,0.85)');
+  rg.addColorStop(0.32, 'rgba(180,30,0,0.22)');
+  rg.addColorStop(0.55, 'rgba(255,95,12,0.88)');
+  rg.addColorStop(0.76, 'rgba(255,195,70,0.96)');
+  rg.addColorStop(0.90, 'rgba(255,70,8,0.65)');
   rg.addColorStop(1.0, 'rgba(180,15,0,0)');
   g.fillStyle = rg;
   g.beginPath();
-  g.arc(half, half, half, 0, Math.PI * 2);
+  g.arc(half, half, half * 0.88, 0, Math.PI * 2);
   g.fill();
 
   // Subtle radial cooling-vane modulation
@@ -279,12 +293,14 @@ function getBrakeGlowTexture() {
   for (let i = 0; i < 32; i++) {
     g.rotate((Math.PI * 2) / 32);
     g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,1)' : 'rgba(215,195,185,1)';
-    g.fillRect(half * 0.38, -2, half * 0.56, 4);
+    g.fillRect(half * 0.34, -2, half * 0.52, 4);
   }
   g.restore();
 
   sharedBrakeTex = new THREE.CanvasTexture(c);
   sharedBrakeTex.colorSpace = THREE.SRGBColorSpace;
+  sharedBrakeTex.wrapS = THREE.ClampToEdgeWrapping;
+  sharedBrakeTex.wrapT = THREE.ClampToEdgeWrapping;
   return sharedBrakeTex;
 }
 
@@ -293,35 +309,37 @@ function getSoftGlowTexture() {
   const sz = 64, half = sz / 2;
   const c = document.createElement('canvas'); c.width = sz; c.height = sz;
   const g = c.getContext('2d');
-  const rg = g.createRadialGradient(half, half, 2, half, half, half);
+  g.clearRect(0, 0, sz, sz);
+  const rg = g.createRadialGradient(half, half, 1, half, half, half * 0.86);
   rg.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-  rg.addColorStop(0.28, 'rgba(255,255,255,0.65)');
-  rg.addColorStop(0.65, 'rgba(255,255,255,0.18)');
+  rg.addColorStop(0.28, 'rgba(255,255,255,0.58)');
+  rg.addColorStop(0.62, 'rgba(255,255,255,0.14)');
   rg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
   g.fillStyle = rg;
-  g.fillRect(0, 0, sz, sz);
+  g.beginPath();
+  g.arc(half, half, half * 0.86, 0, Math.PI * 2);
+  g.fill();
   sharedGlowTex = new THREE.CanvasTexture(c);
   sharedGlowTex.colorSpace = THREE.SRGBColorSpace;
+  sharedGlowTex.wrapS = THREE.ClampToEdgeWrapping;
+  sharedGlowTex.wrapT = THREE.ClampToEdgeWrapping;
   return sharedGlowTex;
 }
 
-const RE_TYRE = /tread|sidewall|tyre|tire|rubber/i;
-const RE_METAL = /chrome|metal|rim|hub|disc|brake|alloy|exhaust|susp/i;
+const RE_TYRE = /tread|thread|sidewall|tyre|tire|rubber|^side(?:\.\d+)?$/i;
+const RE_METAL = /chrome|metal|rim|hub|disc|disk|brake|calliper|alloy|exhaust|susp|spoke|argent|silver/i;
 const RE_CARBON = /carbon|carbfbd|floor|diffuser|plank/i;
-const RE_GLASS = /glass|visor|windscreen|mirror/i;
-const RE_PAINT = /paint|body|wing|chassis|livery|nose|sidepod|halo|helmet/i;
-const RE_DISPLAY = /lcd|rev|screen|dash|display|led/i;
+const RE_GLASS = /glass|wglass|window|visor|windscreen|mirror|lens/i;
+const RE_PAINT = /paint|body|wccarbody|wing|wcwing|wcextra|chassis|livery|nose|sidepod|halo|helmet/i;
+const RE_DISPLAY = /lcd|rev|screen|dash|display|rpmbar|speedbk|gearsbk|digi|indicator|clearled/i;
 
 function polishMaterial(mat, isWheel) {
-  if (mat.userData._carPrepped) return;
-  mat.userData._carPrepped = true;
-
   const name = mat.name || '';
-  // Participate fully in world fog, tone mapping, and scene lighting
+  // Participate fully in world fog, tone mapping, and real scene directional/shadow lighting
   mat.fog = true;
   mat.toneMapped = true;
   if (mat.transparent) mat.depthWrite = false;
-  // alpha-tested decal sheets sit on top of the paint: nudge them forward in depth
+  // Alpha-tested decal sheets sit on top of the paint: nudge them forward in depth
   if (mat.alphaTest > 0) {
     mat.polygonOffset = true;
     mat.polygonOffsetFactor = -1;
@@ -331,57 +349,120 @@ function polishMaterial(mat, isWheel) {
     if (mat[k]) mat[k].anisotropy = 16;
   }
 
-  // Clear any baked self-illumination on body/wings/tyres so shadows & dark biomes truly darken the car
+  // Strip ALL baked self-illumination on exterior body/wing/halo/tyre/carbon/metal parts
+  // so shadows and dark biomes genuinely darken the car just like adjacent voxel blocks.
   if (mat.emissive) {
     if (RE_DISPLAY.test(name)) {
-      mat.emissiveIntensity = Math.min(mat.emissiveIntensity ?? 1, 0.7);
+      mat.emissiveIntensity = Math.min(mat.emissiveIntensity ?? 0.3, 0.32);
     } else {
       mat.emissive.setRGB(0, 0, 0);
       mat.emissiveIntensity = 0;
+      if (mat.emissiveMap) mat.emissiveMap = null;
+    }
+  }
+  if (mat.aoMap) {
+    mat.aoMapIntensity = Math.max(mat.aoMapIntensity ?? 1.0, 1.0);
+  }
+
+  // Clamp over-bright KHR_materials_specular factors (some GLBs export specularColor up to [5,5,5]!)
+  // and remove grazing sheen so shadowed sides never glow like neon chrome.
+  const isGlass = RE_GLASS.test(name) || mat.transparent;
+  const isTyre = !isGlass && RE_TYRE.test(name);
+  const isMetal = !isGlass && !isTyre && RE_METAL.test(name);
+  const isCarbon = !isGlass && !isTyre && !isMetal && RE_CARBON.test(name);
+  const isPaint = !isGlass && !isTyre && !isMetal && !isCarbon && !isWheel && (RE_PAINT.test(name) || mat.alphaTest === 0);
+
+  if (mat.isMeshPhysicalMaterial) {
+    mat.sheen = 0;
+    if (mat.specularColor) {
+      const spCap = isGlass || isMetal ? 0.85 : 0.72;
+      mat.specularColor.setRGB(
+        Math.min(mat.specularColor.r, spCap),
+        Math.min(mat.specularColor.g, spCap),
+        Math.min(mat.specularColor.b, spCap)
+      );
     }
   }
 
-  let baseEnv = 0.6;
-  const hasRoughMap = !!mat.roughnessMap;
+  let baseEnv = 0.22;
+  const curRough = mat.roughness !== undefined ? mat.roughness : 0.5;
+  const curMetal = mat.metalness !== undefined ? mat.metalness : 0;
 
-  if (RE_GLASS.test(name) || mat.transparent) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(mat.roughness, 0.16);
+  if (isGlass) {
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.14, 0.28);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.15);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = Math.min(Math.max(mat.clearcoat || 0, 0.45), 0.65);
-      mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.14, 0.12);
+      mat.clearcoat = THREE.MathUtils.clamp(mat.clearcoat || 0.26, 0.20, 0.32);
+      mat.clearcoatRoughness = 0.16;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.68, 0.68);
     }
-    baseEnv = 0.85;
-  } else if (RE_TYRE.test(name)) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.max(mat.roughness, 0.82);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(mat.metalness, 0.04);
-    if (mat.isMeshPhysicalMaterial) mat.clearcoat = 0;
-    baseEnv = 0.25;
-  } else if (RE_METAL.test(name)) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.26), 0.42);
-    if (mat.metalness !== undefined) mat.metalness = Math.min(Math.max(mat.metalness, 0.55), 0.88);
-    baseEnv = 0.78;
-  } else if (RE_CARBON.test(name)) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.45), 0.68);
+    baseEnv = 0.38;
+  } else if (isTyre) {
+    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.84);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.02);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = Math.min(mat.clearcoat || 0.15, 0.2);
-      mat.clearcoatRoughness = Math.max(mat.clearcoatRoughness ?? 0.35, 0.32);
+      mat.clearcoat = 0;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.24, 0.24);
     }
-    baseEnv = 0.45;
-  } else if (!isWheel && (RE_PAINT.test(name) || mat.alphaTest === 0)) {
-    // Realistic F1 automotive PBR with restrained clearcoat so dark biomes & shadows stay grounded
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.32), 0.52);
+    baseEnv = 0.08;
+  } else if (isMetal) {
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.28, 0.46);
+    if (mat.metalness !== undefined) mat.metalness = THREE.MathUtils.clamp(curMetal, 0.45, 0.78);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = Math.min(Math.max(mat.clearcoat || 0, 0.32), 0.45);
-      mat.clearcoatRoughness = Math.min(Math.max(mat.clearcoatRoughness ?? 0.18, 0.14), 0.24);
+      mat.clearcoat = 0;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.60, 0.60);
     }
-    baseEnv = 0.65;
+    baseEnv = 0.38;
+  } else if (isCarbon) {
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.46, 0.72);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.12);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = Math.min(mat.clearcoat || 0.10, 0.12);
+      mat.clearcoatRoughness = Math.max(mat.clearcoatRoughness ?? 0.34, 0.32);
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.36, 0.36);
+    }
+    baseEnv = 0.16;
+  } else if (isPaint) {
+    // Realistic grounded F1 automotive PBR: crisp direct-sun highlights while shadowed sides go genuinely dark
+    const explicitPaint = RE_PAINT.test(name);
+    if (mat.roughness !== undefined) {
+      mat.roughness = explicitPaint
+        ? THREE.MathUtils.clamp(curRough, 0.28, 0.38)
+        : THREE.MathUtils.clamp(curRough, 0.30, 0.64);
+    }
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.22);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = THREE.MathUtils.clamp(mat.clearcoat || 0.22, 0.18, 0.28);
+      mat.clearcoatRoughness = 0.22;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.48, 0.48);
+    }
+    baseEnv = 0.26;
   } else if (isWheel) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.max(mat.roughness, 0.6);
-    baseEnv = 0.4;
+    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.58);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.35);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = 0;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.32, 0.32);
+    }
+    baseEnv = 0.16;
+  } else {
+    // Decals & interior trims
+    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.36);
+    if (mat.metalness !== undefined) mat.metalness = Math.min(curMetal, 0.12);
+    if (mat.isMeshPhysicalMaterial) {
+      mat.clearcoat = Math.min(mat.clearcoat || 0.14, 0.18);
+      mat.clearcoatRoughness = 0.24;
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.40, 0.40);
+    }
+    baseEnv = 0.18;
   }
 
+  mat.userData._carPrepped = true;
   mat.userData._baseEnv = baseEnv;
-  mat.envMapIntensity = baseEnv * 0.65;
+  mat.userData._envRatio = Math.min(1.42, baseEnv / 0.26);
+  mat.userData._baseClearcoat = mat.isMeshPhysicalMaterial ? (mat.clearcoat || 0) : 0;
+  mat.userData._baseColor = mat.color ? mat.color.clone() : null;
+  mat.envMapIntensity = baseEnv;
   mat.needsUpdate = true;
 }
 
@@ -391,6 +472,7 @@ export function buildCar(gltf) {
   const chassis = new THREE.Group(); root.add(chassis);
   const body = new THREE.Group(); chassis.add(body);
   const mats = new Set();
+  const clonedMatMap = new Map();
   const ownedDisposables = [];
   const fxMeshes = new Set();
 
@@ -399,31 +481,51 @@ export function buildCar(gltf) {
       if (!m.isMesh) return;
       m.castShadow = true;
       m.receiveShadow = true;
-      const list = Array.isArray(m.material) ? m.material : [m.material];
-      for (const mat of list) {
-        if (!mat || mats.has(mat)) continue;
-        mats.add(mat);
-        polishMaterial(mat, isWheel);
+      const remap = (orig) => {
+        if (!orig) return orig;
+        let cloned = clonedMatMap.get(orig);
+        if (!cloned) {
+          cloned = isShared ? orig.clone() : orig;
+          clonedMatMap.set(orig, cloned);
+          mats.add(cloned);
+          polishMaterial(cloned, isWheel);
+        }
+        return cloned;
+      };
+      if (Array.isArray(m.material)) {
+        m.material = m.material.map(remap);
+      } else if (m.material) {
+        m.material = remap(m.material);
       }
     });
   };
 
-  // Shared per-car FX materials (updated without allocations in hot render loop)
+  // Shared per-car FX materials (polygonOffset prevents z-fighting; zero allocations in hot loop)
   const rimBlurMat = new THREE.MeshBasicMaterial({
     map: getRimBlurTexture(),
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    color: new THREE.Color(0xd8e4f5),
-    toneMapped: false,
+    color: new THREE.Color(0xc8d4e6),
+    toneMapped: true,
   });
   const brakeDiscMat = new THREE.MeshBasicMaterial({
     map: getBrakeGlowTexture(),
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     color: new THREE.Color(0xff4400),
@@ -434,6 +536,11 @@ export function buildCar(gltf) {
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     color: new THREE.Color(0xff5500),
@@ -516,7 +623,7 @@ export function buildCar(gltf) {
 
       // Subtle fiery bloom halo peeking through the spokes under heavy braking
       const brakeHalo = new THREE.Mesh(sharedGlowPlaneGeo, brakeHaloMat);
-      brakeHalo.scale.set(r * 1.28, r * 1.28, 1);
+      brakeHalo.scale.set(r * 1.06, r * 1.06, 1);
       brakeHalo.rotation.y = side * (Math.PI / 2);
       brakeHalo.position.set(side * (width * 0.24), 0, 0);
       brakeHalo.renderOrder = 3;
@@ -543,13 +650,18 @@ export function buildCar(gltf) {
   const halfWB = (front[0].base.z - rear[0].base.z) / 2;
   const halfW = Math.max(...wheels.map((w) => Math.abs(w.base.x))) + 0.18;
 
-  // Rear FIA rain-light (blinks on braking / ERS harvest, steady glow at night)
-  const rainMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3a0505), toneMapped: false });
+  // Rear FIA rain-light (crisp localized emitter; blinks on braking / ERS harvest, steady marker at night)
+  const rainMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3a0505), fog: true, toneMapped: false });
   const rainGlowMat = new THREE.MeshBasicMaterial({
     map: getSoftGlowTexture(),
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     color: new THREE.Color(0xff1414),
@@ -561,7 +673,7 @@ export function buildCar(gltf) {
   fxMeshes.add(rainLight);
 
   const rainGlow = new THREE.Mesh(sharedGlowPlaneGeo, rainGlowMat);
-  rainGlow.scale.set(0.36, 0.42, 1);
+  rainGlow.scale.set(0.18, 0.22, 1);
   rainGlow.rotation.y = Math.PI;
   rainGlow.position.set(0, 0.34, box.min.z - 0.032);
   rainGlow.renderOrder = 4;
@@ -569,12 +681,17 @@ export function buildCar(gltf) {
   body.add(rainGlow);
   fxMeshes.add(rainGlow);
 
-  // Rear central exhaust heat glow (scales with throttle & ERS)
+  // Rear central exhaust heat glow (compact localized tailpipe core; scales with throttle & ERS)
   const exhaustCoreMat = new THREE.MeshBasicMaterial({
     map: getSoftGlowTexture(),
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     color: new THREE.Color(0xff7a1a),
@@ -585,13 +702,18 @@ export function buildCar(gltf) {
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     color: new THREE.Color(0xff4400),
     toneMapped: false,
   });
   const exhaustCore = new THREE.Mesh(sharedGlowPlaneGeo, exhaustCoreMat);
-  exhaustCore.scale.set(0.12, 0.12, 1);
+  exhaustCore.scale.set(0.085, 0.085, 1);
   exhaustCore.rotation.y = Math.PI;
   exhaustCore.position.set(0, 0.50, box.min.z + 0.34);
   exhaustCore.renderOrder = 4;
@@ -600,7 +722,7 @@ export function buildCar(gltf) {
   fxMeshes.add(exhaustCore);
 
   const exhaustGlow = new THREE.Mesh(sharedGlowPlaneGeo, exhaustGlowMat);
-  exhaustGlow.scale.set(0.28, 0.28, 1);
+  exhaustGlow.scale.set(0.17, 0.17, 1);
   exhaustGlow.rotation.y = Math.PI;
   exhaustGlow.position.set(0, 0.50, box.min.z + 0.32);
   exhaustGlow.renderOrder = 4;
@@ -612,21 +734,26 @@ export function buildCar(gltf) {
 
   if (!sharedShadowGeo) sharedShadowGeo = new THREE.PlaneGeometry(1, 1);
   const shMat = new THREE.MeshBasicMaterial({
-    map: getShadowTexture(), transparent: true, depthWrite: false, opacity: 0.75, color: 0x000000,
+    map: getShadowTexture(), transparent: true, depthWrite: false, depthTest: true, fog: true, opacity: 0.68, color: 0x000000,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
   const shMesh = new THREE.Mesh(sharedShadowGeo, shMat);
   shMesh.rotation.x = -Math.PI / 2;
-  shMesh.scale.set(halfW * 2 + 0.5, box.max.z - box.min.z + 0.7, 1);
-  shMesh.position.set(0, 0.015, (box.max.z + box.min.z) / 2);
+  shMesh.scale.set(halfW * 2 + 0.55, box.max.z - box.min.z + 0.75, 1);
+  shMesh.position.set(0, 0.02, (box.max.z + box.min.z) / 2);
   shMesh.renderOrder = 1;
   root.add(shMesh);
   fxMeshes.add(shMesh);
   ownedDisposables.push(shMat);
 
-  // Stateful thermal & animation scalars (zero allocations per frame)
+  // Stateful thermal, animation, and grounded world-lighting cache (zero allocations per frame)
   let brakeHeat = 0;
   let blurPhase = 0;
+  let lastEnvMul = -1;
+  let lastShadowF = -1;
+  let tintApplied = false;
+  const tmpTint = new THREE.Color(1, 1, 1);
+  const lastTint = new THREE.Color(-1, -1, -1);
 
   function setBrakeGlow(intensity = 0, dt = null) {
     const target = Math.max(0, Math.min(1, Number(intensity) || 0));
@@ -645,9 +772,9 @@ export function buildCar(gltf) {
       const gCol = Math.pow(brakeHeat, 1.55) * 0.68;
       const bCol = Math.pow(brakeHeat, 3.2) * 0.22;
       brakeDiscMat.color.setRGB(rCol, gCol, bCol);
-      brakeDiscMat.opacity = Math.min(0.95, brakeHeat * 0.95);
-      brakeHaloMat.color.setRGB(1.0, Math.pow(brakeHeat, 1.4) * 0.55, Math.pow(brakeHeat, 3.0) * 0.14);
-      brakeHaloMat.opacity = Math.max(0, (brakeHeat - 0.18) * 0.58);
+      brakeDiscMat.opacity = Math.min(0.92, brakeHeat * 0.92);
+      brakeHaloMat.color.setRGB(1.0, Math.pow(brakeHeat, 1.4) * 0.52, Math.pow(brakeHeat, 3.0) * 0.14);
+      brakeHaloMat.opacity = Math.max(0, (brakeHeat - 0.20) * 0.42);
     } else {
       brakeDiscMat.opacity = 0;
       brakeHaloMat.opacity = 0;
@@ -655,7 +782,7 @@ export function buildCar(gltf) {
 
     for (const w of wheels) {
       w.brakeDisc.visible = active;
-      w.brakeHalo.visible = active && brakeHeat > 0.18;
+      w.brakeHalo.visible = active && brakeHeat > 0.20;
     }
   }
 
@@ -665,7 +792,7 @@ export function buildCar(gltf) {
     const t = Math.max(0, Math.min(1, (absV - 12) / 68));
     const smooth = t * t * (3 - 2 * t);
     const visible = smooth > 0.015;
-    rimBlurMat.opacity = smooth * 0.52;
+    rimBlurMat.opacity = smooth * 0.34;
     if (visible) {
       // Stroboscopic beat rotation makes the rim sheen shimmer naturally at high RPM
       blurPhase += (18 + smooth * 32) * (dt > 0 ? dt : 0.016);
@@ -700,32 +827,32 @@ export function buildCar(gltf) {
     const shouldBlink = brakeAmt > 0.25 || ersOn;
     const blinkOn = Math.sin(t * Math.PI * 8) > -0.15;
     const rainPower = shouldBlink
-      ? (blinkOn ? 1.0 : (night ? 0.28 : 0.08))
-      : (night ? 0.55 : 0.0);
+      ? (blinkOn ? 1.0 : (night ? 0.24 : 0.06))
+      : (night ? 0.48 : 0.0);
 
     if (rainPower > 0.02) {
-      rainMat.color.setRGB(0.3 + rainPower * 1.4, rainPower * 0.06, rainPower * 0.04);
-      rainGlowMat.opacity = rainPower * (night ? 0.92 : 0.72);
+      rainMat.color.setRGB(0.28 + rainPower * 1.25, rainPower * 0.05, rainPower * 0.03);
+      rainGlowMat.opacity = rainPower * (night ? 0.62 : 0.46);
       rainGlow.visible = true;
     } else {
-      rainMat.color.setRGB(0.22, 0.02, 0.02);
+      rainMat.color.setRGB(0.20, 0.02, 0.02);
       rainGlowMat.opacity = 0;
       rainGlow.visible = false;
     }
 
-    // Exhaust heat glow scales with throttle + subtle combustion flicker
-    const exLevel = Math.max(0, (thr - 0.35) / 0.65) + (ersOn ? 0.25 : 0);
+    // Compact exhaust heat glow scales with throttle + subtle combustion flicker
+    const exLevel = Math.max(0, (thr - 0.38) / 0.62) + (ersOn ? 0.22 : 0);
     const exClamped = Math.min(1, exLevel);
     if (exClamped > 0.03) {
       const flicker = 0.88 + 0.12 * Math.sin(t * 73.0);
-      const intensity = exClamped * flicker * (night ? 1.15 : 0.85);
-      exhaustCoreMat.opacity = Math.min(0.92, intensity * 0.85);
-      exhaustGlowMat.opacity = Math.min(0.68, intensity * 0.55);
+      const intensity = exClamped * flicker * (night ? 1.0 : 0.78);
+      exhaustCoreMat.opacity = Math.min(0.64, intensity * 0.62);
+      exhaustGlowMat.opacity = Math.min(0.38, intensity * 0.36);
       // Shift from warm amber to hotter orange-blue core at full throttle / ERS
-      exhaustCoreMat.color.setRGB(1.0, 0.48 + exClamped * 0.38, ersOn ? 0.65 : exClamped * 0.25);
-      const sc = 0.85 + exClamped * 0.45;
-      exhaustCore.scale.set(0.11 * sc, 0.11 * sc, 1);
-      exhaustGlow.scale.set(0.26 * sc, 0.26 * sc, 1);
+      exhaustCoreMat.color.setRGB(1.0, 0.48 + exClamped * 0.36, ersOn ? 0.60 : exClamped * 0.22);
+      const sc = 0.85 + exClamped * 0.38;
+      exhaustCore.scale.set(0.085 * sc, 0.085 * sc, 1);
+      exhaustGlow.scale.set(0.17 * sc, 0.17 * sc, 1);
       exhaustCore.visible = true;
       exhaustGlow.visible = true;
     } else {
@@ -734,6 +861,69 @@ export function buildCar(gltf) {
       exhaustCore.visible = false;
       exhaustGlow.visible = false;
     }
+  }
+
+  function setWorldLighting({ envMul, shadowFactor, ambientTint } = {}) {
+    const sf = shadowFactor !== undefined
+      ? THREE.MathUtils.clamp(Number(shadowFactor) || 0, 0, 1)
+      : (envMul !== undefined ? THREE.MathUtils.clamp(((Number(envMul) || 0) - 0.08) / 0.30, 0, 1) : 1);
+    const envTarget = envMul !== undefined
+      ? THREE.MathUtils.clamp(Number(envMul) || 0, 0.02, 0.52)
+      : (0.08 + 0.30 * sf);
+
+    let hasTint = false;
+    if (ambientTint !== undefined && ambientTint !== null) {
+      if (ambientTint.isColor) { tmpTint.copy(ambientTint); hasTint = true; }
+      else if (typeof ambientTint === 'number') { tmpTint.setHex(ambientTint); hasTint = true; }
+      else if (Array.isArray(ambientTint) && ambientTint.length >= 3) { tmpTint.setRGB(ambientTint[0], ambientTint[1], ambientTint[2]); hasTint = true; }
+      else if (typeof ambientTint === 'object' && 'r' in ambientTint) { tmpTint.setRGB(ambientTint.r, ambientTint.g, ambientTint.b); hasTint = true; }
+    }
+
+    const envChanged = Math.abs(envTarget - lastEnvMul) > 0.002;
+    const sfChanged = Math.abs(sf - lastShadowF) > 0.004;
+    const tintChanged = hasTint !== tintApplied || (hasTint && (
+      Math.abs(tmpTint.r - lastTint.r) > 0.005 ||
+      Math.abs(tmpTint.g - lastTint.g) > 0.005 ||
+      Math.abs(tmpTint.b - lastTint.b) > 0.005
+    ));
+    if (!envChanged && !sfChanged && !tintChanged) return;
+
+    lastEnvMul = envTarget;
+    lastShadowF = sf;
+    const ccScale = 0.28 + 0.72 * sf;
+    const tintBlend = hasTint ? (0.30 + (1 - sf) * 0.32) : 0;
+
+    for (const m of mats) {
+      if (envChanged) {
+        m.envMapIntensity = envTarget * (m.userData._envRatio ?? 1.0);
+      }
+      if (sfChanged && m.isMeshPhysicalMaterial && m.userData._baseClearcoat > 0) {
+        m.clearcoat = m.userData._baseClearcoat * ccScale;
+      }
+      if (tintChanged && m.userData._baseColor && m.color) {
+        const bc = m.userData._baseColor;
+        if (hasTint) {
+          const tr = THREE.MathUtils.clamp(tmpTint.r, 0.42, 1.15);
+          const tg = THREE.MathUtils.clamp(tmpTint.g, 0.42, 1.15);
+          const tb = THREE.MathUtils.clamp(tmpTint.b, 0.42, 1.15);
+          m.color.setRGB(
+            bc.r * (1 - tintBlend + tr * tintBlend),
+            bc.g * (1 - tintBlend + tg * tintBlend),
+            bc.b * (1 - tintBlend + tb * tintBlend)
+          );
+        } else {
+          m.color.copy(bc);
+        }
+      }
+    }
+
+    if (sfChanged) {
+      shMat.opacity = 0.26 + 0.44 * sf;
+      const rb = 0.36 + 0.64 * sf;
+      rimBlurMat.color.setRGB(0.78 * rb, 0.83 * rb, 0.90 * rb);
+    }
+    tintApplied = hasTint;
+    if (hasTint) lastTint.copy(tmpTint);
   }
 
   const car = {
@@ -752,9 +942,11 @@ export function buildCar(gltf) {
     rFront: front[0].r, rRear: rear[0].r,
     setEnv(tex) { for (const m of mats) { m.envMap = tex; m.needsUpdate = true; } },
     setEnvIntensity(v) {
-      const k = Math.max(0, Number(v) || 0);
-      for (const m of mats) m.envMapIntensity = k * (m.userData._baseEnv ?? 0.6);
+      const target = THREE.MathUtils.clamp((Number(v) || 0) * 0.65, 0.02, 0.46);
+      lastEnvMul = target;
+      for (const m of mats) m.envMapIntensity = target * (m.userData._envRatio ?? 1.0);
     },
+    setWorldLighting,
     setLivery(team) { car.team = team; },
     setBrakeGlow,
     setWheelSpeed,
@@ -762,7 +954,10 @@ export function buildCar(gltf) {
     setCarLights,
     dispose() {
       for (const d of ownedDisposables) d.dispose();
-      if (!isShared) {
+      if (isShared) {
+        // Cloned material wrappers belong to this car instance; shared GPU textures & geometries stay cached
+        for (const m of mats) m.dispose();
+      } else {
         root.traverse((o) => { if (o.isMesh && !fxMeshes.has(o)) o.geometry.dispose(); });
         for (const m of mats) {
           for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'clearcoatNormalMap']) m[k]?.dispose?.();

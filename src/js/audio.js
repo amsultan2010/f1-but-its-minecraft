@@ -230,9 +230,10 @@ export class Audio {
     cDamp.connect(this.cavernWet);
     this.cavernWet.connect(this.master);
     this._cavernIn = cHp;
+    let workletUrl = null;
     try {
-      const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
-      await ctx.audioWorklet.addModule(url);
+      workletUrl = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+      await ctx.audioWorklet.addModule(workletUrl);
       this.node = new AudioWorkletNode(ctx, 'eng-proc', { outputChannelCount: [2] });
       this.post = (d) => this.node.port.postMessage(d);
     } catch (e) {
@@ -241,6 +242,8 @@ export class Audio {
       this.node = ctx.createScriptProcessor(1024, 0, 1);
       this.node.onaudioprocess = (ev) => { const ch = ev.outputBuffer.getChannelData(0); for (let k = 0; k < ch.length; k++) ch[k] = eng.sample(); };
       this.post = (d) => eng.setParams(d);
+    } finally {
+      if (workletUrl) URL.revokeObjectURL(workletUrl);
     }
     this.node.connect(this.engGain);
     const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -287,12 +290,12 @@ export class Audio {
     if (this.ui) this.ui.gain.setTargetAtTime(this.muted ? 0 : 0.9 * this.level, t, 0.02);
   }
   setEra(era, P) {
-    const d = { era: era === '2026' ? 0 : era === '2010' ? 1 : 2, cyl: P.cyl, rmax: P.rpmMax };
+    const d = { era: era === '2026' ? 0 : era === '2010' ? 1 : 2, cyl: P?.cyl ?? 6, rmax: P?.rpmMax ?? 12000 };
     if (!this.ready) { this.pendingEra = d; return; }
     this.post(d);
   }
   setCavern(amount = 0) {
-    this._cavernBase = Math.max(0, Math.min(0.45, amount));
+    this._cavernBase = Math.max(0, Math.min(0.45, Number.isFinite(amount) ? amount : 0));
     if (this.ready && this.cavernWet) {
       this.cavernWet.gain.setTargetAtTime(this._cavernBase, this.ctx.currentTime, 0.12);
     }
@@ -306,11 +309,12 @@ export class Audio {
   setKerb(intensity = 0, speed = 0) {
     if (!this.ready) return;
     const t = this.ctx.currentTime;
-    const k = Math.max(0, Math.min(1, intensity)) * Math.min(1, speed / 8);
+    const sp = Number.isFinite(speed) ? Math.max(0, speed) : 0;
+    const k = Math.max(0, Math.min(1, Number.isFinite(intensity) ? intensity : 0)) * Math.min(1, sp / 8);
     // Kerb rib cadence scales with speed (~16..58 Hz)
-    const freq = Math.max(14, Math.min(62, speed * 0.95));
+    const freq = Math.max(14, Math.min(62, sp * 0.95));
     this.kerb.osc.frequency.setTargetAtTime(freq, t, 0.03);
-    this.kerb.fl.frequency.setTargetAtTime(120 + Math.min(140, speed * 1.8), t, 0.04);
+    this.kerb.fl.frequency.setTargetAtTime(120 + Math.min(140, sp * 1.8), t, 0.04);
     this.kerb.g.gain.setTargetAtTime(k * 0.42, t, 0.025);
     this.kerbNoise.g.gain.setTargetAtTime(k * 0.34, t, 0.025);
   }
@@ -319,21 +323,27 @@ export class Audio {
     if (!this.ready) return;
     const isDown = dir === 'down' || dir === -1;
     this._shiftMsg.shift = isDown ? -1 : 1;
-    this._shiftMsg.shiftInt = intensity;
+    this._shiftMsg.shiftInt = Number.isFinite(intensity) ? intensity : 1;
     this.post(this._shiftMsg);
-    this.click((isDown ? 0.18 : 0.14) * intensity, isDown ? 1450 : 2150);
+    this.click((isDown ? 0.18 : 0.14) * this._shiftMsg.shiftInt, isDown ? 1450 : 2150);
   }
   update(st) {
-    if (!this.ready) return;
+    if (!this.ready || !st) return;
     const t = this.ctx.currentTime;
     const m = this._engMsg;
-    m.rpm = st.rpm; m.load = st.load; m.boost = st.boost; m.lim = st.lim ? 1 : 0;
-    m.gwF = st.gwF; m.gwA = st.gwA; m.vol = st.vol; m.lp = st.lp;
+    m.rpm = Number.isFinite(st.rpm) ? st.rpm : 4000;
+    m.load = Number.isFinite(st.load) ? st.load : 0;
+    m.boost = Number.isFinite(st.boost) ? st.boost : 0;
+    m.lim = st.lim ? 1 : 0;
+    m.gwF = Number.isFinite(st.gwF) ? st.gwF : 0;
+    m.gwA = Number.isFinite(st.gwA) ? st.gwA : 0;
+    m.vol = Number.isFinite(st.vol) ? st.vol : 0;
+    m.lp = Number.isFinite(st.lp) ? st.lp : 1;
     this.post(m);
-    this.engEQ.gain.setTargetAtTime(st.lp > 0.9 ? 6 : 3, t, 0.2);
+    this.engEQ.gain.setTargetAtTime(m.lp > 0.9 ? 6 : 3, t, 0.2);
 
-    const sp = st.speed || 0;
-    const wm = st.windMul !== undefined ? st.windMul : 1;
+    const sp = Number.isFinite(st.speed) ? Math.max(0, st.speed) : 0;
+    const wm = Number.isFinite(st.windMul) ? st.windMul : 1;
     // Dual-band aerodynamic wind rush (low buffeting + high-speed air hiss)
     this.wind.g.gain.setTargetAtTime(Math.min(0.42, sp * sp / 10500) * wm, t, 0.05);
     this.wind.fl.frequency.setTargetAtTime(280 + sp * 10, t, 0.1);
@@ -345,7 +355,7 @@ export class Audio {
     this.road.g.gain.setTargetAtTime(Math.min(0.24, sp / 300) * (st.onPath ? 1 : 0), t, 0.08);
 
     // Proportional tyre scrub (early slip) + dual-resonance tyre squeal (heavy slip/lockup)
-    const slip = st.slip || 0;
+    const slip = Number.isFinite(st.slip) ? st.slip : 0;
     const spdGate = Math.min(1, sp / 6);
     const tarmac = st.onPath ? 1 : 0.15;
     const sc = Math.max(0, slip - 0.65) * tarmac * spdGate;
@@ -361,7 +371,8 @@ export class Audio {
     this.rumble.g.gain.setTargetAtTime(st.offroad ? Math.min(0.9, sp / 30) : 0, t, 0.05);
 
     // Kerb rumble thump (supports st.kerb 0..1 or boolean st.onKerb)
-    const kerbAmt = st.kerb !== undefined ? st.kerb : (st.onKerb ? 1 : 0);
+    const rawKerb = st.kerb !== undefined ? st.kerb : (st.onKerb ? 1 : 0);
+    const kerbAmt = Number.isFinite(rawKerb) ? rawKerb : 0;
     if (kerbAmt > 0.01) {
       const k = Math.min(1, kerbAmt) * Math.min(1, sp / 8);
       const freq = Math.max(14, Math.min(62, sp * 0.95));
@@ -375,7 +386,7 @@ export class Audio {
     }
     // Cavern / tunnel echo modulation
     if (this.cavernWet) {
-      const cav = st.cavern !== undefined ? st.cavern : (st.inTunnel ? Math.max(this._cavernBase, 0.28) : this._cavernBase);
+      const cav = Number.isFinite(st.cavern) ? st.cavern : (st.inTunnel ? Math.max(this._cavernBase, 0.28) : this._cavernBase);
       this.cavernWet.gain.setTargetAtTime(Math.max(0, Math.min(0.45, cav)), t, 0.12);
     }
   }

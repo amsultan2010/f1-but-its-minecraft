@@ -4,218 +4,484 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>F1 but it's Minecraft</title>
-<meta name="description" content="Drive real Formula 1 cars across 24 iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
-<meta name="theme-color" content="#111318">
+<meta name="description" content="Drive real Formula 1 cars across iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
+<meta name="theme-color" content="#0b0d13">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="F1 but it's Minecraft">
-<meta property="og:description" content="Drive real Formula 1 cars across 24 iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
+<meta property="og:description" content="Drive real Formula 1 cars across iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
 <meta property="og:image" content="./og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="F1 car racing on a Minecraft voxel Grand Prix circuit">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="F1 but it's Minecraft">
-<meta name="twitter:description" content="Drive real Formula 1 cars across 24 iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
+<meta name="twitter:description" content="Drive real Formula 1 cars across iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
 <meta name="twitter:image" content="./og-image.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Tiny5&family=Titillium+Web:ital,wght@0,600;0,700;0,900;1,900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Tiny5&family=Titillium+Web:ital,wght@0,600;0,700;0,900;1,700;1,900&display=swap" rel="stylesheet">
 <style>
 :root{
-  --mc-text:#ffffff; --mc-shadow:#262626; --mc-gray:#a8a8b2; --mc-yellow:#ffff55; --mc-green:#80ff20;
-  --f1-red:#e10600; --f1-purple:#d46eff; --f1-cyan:#55ffff;
-  --obsidian:#17171c; --obsidian-2:#22222a; --stone:#6f6f6f;
-  --panel:#c6c6c6; --slot:#8b8b8b;
+  --mc-text:#ffffff; --mc-shadow:#181a20; --mc-gray:#9aa2b4; --mc-yellow:#ffff55; --mc-green:#80ff20;
+  --f1-red:#e10600; --f1-red-hi:#ff231c; --f1-purple:#d46eff; --f1-cyan:#38f0f0;
+  --obsidian:rgba(12,14,21,.84); --obsidian-solid:#0f121b; --obsidian-2:rgba(22,26,38,.9);
+  --glass:rgba(11,14,22,.74); --glass-hi:rgba(26,31,46,.82);
+  --line:rgba(255,255,255,.12); --line-hi:rgba(255,255,255,.26);
+  --font-ui:'Titillium Web',system-ui,sans-serif;
+  --font-px:'Tiny5',monospace;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#fff;-webkit-user-select:none;user-select:none}
-body,button{font-family:'Tiny5',monospace}
+html,body{width:100%;height:100%;overflow:hidden;background:#07090f;color:#fff;-webkit-user-select:none;user-select:none}
+body,button{font-family:var(--font-ui)}
 #app{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden}
 /* phones held upright: the whole game is turned sideways so it always plays in landscape */
 #app.rot{transform-origin:0 0;transform:translateX(var(--vw)) rotate(90deg)}
 canvas#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 .hidden{display:none!important}
-.mct{color:#fff;text-shadow:2px 2px 0 var(--mc-shadow)}
+.mct{color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7)}
+.pxt{font-family:var(--font-px);letter-spacing:.03em;text-shadow:2px 2px 0 rgba(0,0,0,.85)}
 .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center}
 img,canvas.px{image-rendering:pixelated}
 
-/* ---------- Minecraft beveled button ---------- */
-.mcb{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;height:44px;min-width:120px;padding:0 14px;
-  font-size:21px;color:#ececec;text-shadow:2px 2px 0 #2b2b2b;cursor:pointer;border:2px solid #000;outline:none;
-  background:var(--btn-bg) center/64px repeat, var(--stone);image-rendering:pixelated;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.42),inset -2px -3px 0 rgba(0,0,0,.48)}
-.mcb:hover,.mcb:focus-visible{color:#ffffa0;border-color:#fff;background-color:#7480b8;background-blend-mode:multiply}
-.mcb:active{transform:translateY(1px);box-shadow:inset 2px 2px 0 rgba(0,0,0,.45),inset -2px -2px 0 rgba(255,255,255,.25)}
-.mcb.sel{color:#ffff55;border-color:#ffff55}
-.mcb[disabled]{color:#a0a0a0;filter:brightness(.6);cursor:default}
-.mcb.primary{background-color:#9e2a25;background-blend-mode:multiply;color:#fff;font-size:24px;height:48px}
-.mcb.primary:hover,.mcb.primary:focus-visible{background-color:#c6342c;color:#ffffa0}
-.mcb .kerb{position:absolute;left:0;right:0;bottom:0;height:5px;background:repeating-linear-gradient(90deg,var(--f1-red) 0 12px,#f4f4f4 12px 24px);border-top:2px solid #000}
-.mcb.big{height:52px;font-size:26px}
+/* ---------- Refined Motorsport x Minecraft Buttons ---------- */
+.mcb{
+  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:42px;min-width:96px;padding:0 16px;
+  font-family:var(--font-ui);font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  color:#e8edf7;cursor:pointer;border:2px solid #05070c;border-radius:4px;outline:none;
+  background:linear-gradient(180deg,rgba(36,42,58,.92),rgba(20,24,35,.95));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -2px 0 rgba(0,0,0,.55),0 4px 14px rgba(0,0,0,.38);
+  transition:transform .12s ease,border-color .14s ease,background .14s ease,color .14s ease,box-shadow .14s ease;
+}
+.mcb:hover,.mcb:focus-visible{
+  color:#fff;border-color:rgba(255,255,255,.55);
+  background:linear-gradient(180deg,rgba(48,57,78,.96),rgba(28,34,48,.98));
+  transform:translateY(-1px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 0 rgba(0,0,0,.55),0 6px 18px rgba(0,0,0,.48);
+}
+.mcb:active{transform:translateY(1px);box-shadow:inset 0 2px 4px rgba(0,0,0,.6)}
+.mcb.sel{color:var(--mc-yellow);border-color:var(--mc-yellow)}
+.mcb[disabled]{color:#7a8294;filter:brightness(.65);cursor:default;transform:none}
+.mcb.primary{
+  background:linear-gradient(180deg,#f01912 0%,#c40600 100%);
+  color:#fff;border-color:#080202;font-weight:900;font-style:italic;letter-spacing:.09em;font-size:18px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -3px 0 rgba(80,0,0,.65),0 6px 22px rgba(225,6,0,.42);
+}
+.mcb.primary:hover,.mcb.primary:focus-visible{
+  background:linear-gradient(180deg,#ff2d24 0%,#d90a00 100%);
+  border-color:#fff;color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.48),inset 0 -3px 0 rgba(80,0,0,.65),0 8px 26px rgba(225,6,0,.62);
+}
+.mcb .kerb{
+  position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:0 0 2px 2px;
+  background:repeating-linear-gradient(90deg,#ffffff 0 10px,rgba(255,255,255,.12) 10px 20px);
+  opacity:.78;pointer-events:none;
+}
+.mcb.ghost{
+  background:rgba(15,18,27,.62);border-color:rgba(255,255,255,.14);color:#cfd6e6;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+}
+.mcb.ghost:hover,.mcb.ghost:focus-visible{
+  background:rgba(28,34,49,.86);border-color:rgba(255,255,255,.36);color:#fff;
+}
 
-/* ---------- title (left-docked Minecraft x F1 command panel + open 70%+ car showcase) ---------- */
-#title{align-items:flex-start;justify-content:center;padding:18px 20px 54px 22px;pointer-events:none}
-#titlePanel{pointer-events:auto;position:relative;display:flex;flex-direction:column;gap:10px;
-  width:min(348px,calc(var(--aw,100vw) * 0.42));min-width:278px;max-height:calc(var(--ah,100vh) - 72px);overflow-y:auto;
-  padding:12px 13px 13px;background:rgba(17,17,23,.88);border:2px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),inset -2px -2px 0 rgba(0,0,0,.78),6px 6px 0 rgba(0,0,0,.46);
-  backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
-#titlePanel::before{content:'';position:absolute;left:0;right:0;top:0;height:5px;
-  background:repeating-linear-gradient(90deg,var(--f1-red) 0 14px,#f4f4f4 14px 28px);border-bottom:2px solid #000}
-#logoWrap{position:relative;display:flex;flex-direction:column;align-items:center;padding:8px 2px 2px}
-#logo{width:100%;max-width:308px;height:auto;image-rendering:pixelated;filter:drop-shadow(0 5px 0 rgba(0,0,0,.55))}
-#splash{position:absolute;right:-4px;top:66%;color:var(--mc-yellow);text-shadow:2px 2px 0 #3f3f00;font-size:clamp(12px,calc(var(--aw,100vw) * 0.013),16px);white-space:nowrap;
-  transform:rotate(-13deg);animation:splash .55s ease-in-out infinite alternate;transform-origin:center;pointer-events:none}
-@keyframes splash{from{transform:rotate(-13deg) scale(1)}to{transform:rotate(-13deg) scale(1.07)}}
+/* ---------- MAIN MENU: Full-Bleed 3D Showcase (85%+ Open Canvas) ---------- */
+#title{
+  align-items:stretch;justify-content:space-between;
+  padding:18px 22px 22px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(6,8,14,.32) 0%,rgba(6,8,14,0) 24%,rgba(6,8,14,0) 74%,rgba(6,8,14,.55) 100%);
+}
+#titleTop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;width:100%}
 
-/* Quick live-preview selectors inside left command panel */
-.qsec{display:flex;flex-direction:column;gap:5px;padding:7px 8px;background:rgba(10,10,15,.65);border:2px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(0,0,0,.7),inset -1px -1px 0 rgba(255,255,255,.1)}
-.qhdr{display:flex;align-items:center;justify-content:space-between;font-size:13px;letter-spacing:.08em;color:var(--mc-gray);text-transform:uppercase}
-.qhdr b{color:var(--mc-yellow);font-weight:400}
-.qrow{display:flex;align-items:center;gap:5px}
-.qnav{width:30px;height:32px;min-width:30px;padding:0;font-size:18px}
-.qpill{flex:1;min-width:0;height:32px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 9px;
-  background:var(--obsidian-2);border:2px solid #000;color:#fff;font-size:15px;cursor:pointer;text-align:left;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.12),inset -2px -2px 0 rgba(0,0,0,.6)}
-.qpill:hover,.qpill:focus-visible{border-color:var(--mc-yellow);color:#ffffa0;outline:none}
-.qpill .qn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.qpill .qd{font-size:13px;color:var(--f1-cyan);flex:none}
-.qeras{display:flex;gap:4px}
-.qera{flex:1;height:26px;font-size:14px;color:#ccc;background:#1e1e26;border:2px solid #000;cursor:pointer;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.12),inset -2px -2px 0 rgba(0,0,0,.65)}
-.qera:hover{color:#fff;border-color:#999}
-.qera.sel{background:#9e2a25;color:#ffff55;border-color:#ffff55}
-.qcars{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
-.qcar{position:relative;height:34px;border:2px solid #000;cursor:pointer;padding:0;overflow:hidden;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.28),inset -2px -2px 0 rgba(0,0,0,.55)}
-.qcar:hover{border-color:#fff;transform:translateY(-1px)}
-.qcar.sel{border-color:var(--mc-yellow);outline:2px solid rgba(255,255,85,.35)}
-.qcar .qnum{position:absolute;right:3px;bottom:1px;font-size:13px;color:#fff;text-shadow:1px 1px 0 #000,-1px -1px 0 #000}
+/* Floating transparent top-left F1 x Minecraft emblem */
+#logoWrap{
+  position:relative;display:inline-flex;flex-direction:column;align-items:flex-start;
+  pointer-events:none;max-width:min(320px,38vw);
+}
+#logo{
+  width:100%;max-width:296px;height:auto;image-rendering:pixelated;
+  filter:drop-shadow(0 6px 14px rgba(0,0,0,.58)) drop-shadow(0 2px 0 rgba(0,0,0,.75));
+}
+#splash{
+  position:absolute;right:-14px;bottom:-8px;
+  font-family:var(--font-px);color:var(--mc-yellow);
+  text-shadow:2px 2px 0 #383800,0 4px 10px rgba(0,0,0,.75);
+  font-size:clamp(12px,1.25vw,16px);white-space:nowrap;
+  transform:rotate(-8deg);animation:splash .6s ease-in-out infinite alternate;
+  transform-origin:center;pointer-events:none;
+}
+@keyframes splash{from{transform:rotate(-8deg) scale(1)}to{transform:rotate(-8deg) scale(1.06)}}
 
-#titleBtns{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
-#titleBtns .full{grid-column:1/3}
-#titleBtns .mcb{height:38px;font-size:18px;min-width:0}
-#titleBtns .mcb.primary{height:46px;font-size:23px}
+/* Floating Bottom Command Bar */
+#titleBottom{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;pointer-events:none}
+#cmdBar{
+  pointer-events:auto;position:relative;
+  display:flex;align-items:center;gap:10px;flex-wrap:nowrap;
+  width:min(1160px,calc(var(--aw,100vw) - 32px));
+  padding:9px 12px;
+  background:rgba(10,13,20,.78);
+  border:2px solid #04060b;border-radius:6px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 14px 38px rgba(0,0,0,.55);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+#cmdBar::before{
+  content:'';position:absolute;left:10px;right:10px;top:-2px;height:3px;border-radius:2px;
+  background:repeating-linear-gradient(90deg,var(--f1-red) 0 18px,#f5f7fb 18px 36px);
+  opacity:.9;pointer-events:none;
+}
 
-/* Bottom-right floating showcase info pill & subtle uncached-model shimmer */
-#titleSel{pointer-events:auto;position:fixed;right:14px;bottom:32px;display:flex;gap:8px;align-items:center;font-size:16px;color:#f0f0f0;
-  background:rgba(18,18,24,.84);border:2px solid #000;padding:5px 11px;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),inset -2px -2px 0 rgba(0,0,0,.65),4px 4px 0 rgba(0,0,0,.4)}
-#titleSel .sw{width:15px;height:15px;border:2px solid #000;flex:none}
-#carShimmer{position:fixed;right:14px;bottom:70px;padding:4px 10px;font-size:14px;color:var(--f1-cyan);
-  background:linear-gradient(90deg,rgba(18,18,26,.85) 25%,rgba(52,66,94,.9) 50%,rgba(18,18,26,.85) 75%);
+/* Interactive Circuit Pill */
+.cmdCircuit{display:flex;align-items:center;gap:5px;flex:1.25;min-width:0}
+.qnav{
+  width:34px;height:46px;min-width:34px;padding:0;font-size:22px;font-weight:700;
+  border-radius:4px;
+}
+.cmdPill{
+  flex:1;min-width:0;height:46px;display:flex;align-items:center;gap:10px;padding:0 12px;
+  background:rgba(20,25,37,.84);border:2px solid rgba(255,255,255,.1);border-radius:4px;
+  color:#fff;cursor:pointer;text-align:left;outline:none;
+  transition:border-color .14s ease,background .14s ease,transform .12s ease;
+}
+.cmdPill:hover,.cmdPill:focus-visible{
+  border-color:rgba(255,255,255,.42);background:rgba(30,37,54,.92);transform:translateY(-1px);
+}
+.pillAccent{width:4px;height:28px;border-radius:2px;background:var(--f1-cyan);flex:none;box-shadow:0 0 10px currentColor}
+.pillText{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.pillTop{display:flex;align-items:center;gap:7px;min-width:0}
+.pillName{font-size:16px;font-weight:900;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pillBadge{
+  font-family:var(--font-px);font-size:11px;padding:1px 6px;border-radius:2px;
+  background:rgba(56,240,240,.14);color:var(--f1-cyan);border:1px solid rgba(56,240,240,.35);
+  white-space:nowrap;flex:none;
+}
+.pillMeta{font-family:var(--font-px);font-size:12px;color:var(--mc-gray);display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Interactive Car / Era Pill */
+.cmdCar{flex:1;min-width:0;display:flex}
+.cmdCar .cmdPill{width:100%}
+#selSw{
+  width:28px;height:28px;border:2px solid #000;border-radius:3px;flex:none;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3);
+}
+#qcEra{
+  font-family:var(--font-px);font-size:11px;padding:1px 6px;border-radius:2px;
+  background:rgba(255,255,255,.1);color:#e4e9f5;border:1px solid rgba(255,255,255,.18);flex:none;
+}
+
+/* Primary Race CTA & Nav Cluster */
+#bRace{height:46px;min-width:136px;padding:0 24px;font-size:20px;flex:none}
+.cmdNav{display:flex;align-items:center;gap:6px;flex:none}
+.cmdNav .mcb{height:46px;min-width:0;padding:0 13px;font-size:13px;letter-spacing:.07em}
+
+#carShimmer{
+  position:fixed;right:22px;bottom:92px;padding:5px 12px;border-radius:4px;
+  font-family:var(--font-px);font-size:13px;color:var(--f1-cyan);
+  background:linear-gradient(90deg,rgba(14,18,28,.88) 25%,rgba(34,54,74,.92) 50%,rgba(14,18,28,.88) 75%);
   background-size:220% 100%;animation:shimmer 1.1s linear infinite;border:2px solid #000;
-  box-shadow:inset 1px 1px 0 rgba(255,255,255,.18),3px 3px 0 rgba(0,0,0,.45);pointer-events:none}
+  box-shadow:0 4px 14px rgba(0,0,0,.45);pointer-events:none;
+}
 @keyframes shimmer{0%{background-position:120% 0}100%{background-position:-120% 0}}
-#ver{position:fixed;left:8px;bottom:44px;font-size:15px;opacity:.88}
-#legal{position:fixed;right:14px;bottom:6px;font-size:15px;color:#fff;text-decoration:none;pointer-events:auto}
-#legal:hover,#legal:focus-visible{color:#ffff55;text-decoration:underline;outline:none}
 
-/* ---------- dirt screens (tracks/options/controls) ---------- */
-.dirt{background:var(--dirt-bg) 0 0/64px repeat, #2a1f17;image-rendering:pixelated}
-.dirt.dark{box-shadow:inset 0 0 0 9999px rgba(0,0,0,.58)}
-.mcScreen{justify-content:flex-start}
-.mcScreen .hdr{width:100%;padding:12px 0 10px;text-align:center;font-size:25px;border-bottom:2px solid #000;background:rgba(0,0,0,.28)}
-.mcScreen .body{flex:1;width:100%;overflow-y:auto;background:rgba(0,0,0,.58);display:flex;justify-content:center;padding:14px 10px}
-.mcScreen .ftr{width:100%;padding:12px;display:flex;gap:10px;justify-content:center;border-top:2px solid #000;flex-wrap:wrap;background:rgba(0,0,0,.28)}
-.list{width:min(620px,100%);display:flex;flex-direction:column;gap:6px}
-.wrow{display:flex;gap:12px;align-items:center;padding:6px;border:2px solid #000;cursor:pointer;background:var(--obsidian);text-align:left;color:#fff;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.12),inset -2px -2px 0 rgba(0,0,0,.6)}
-.wrow:hover{background:var(--obsidian-2);border-color:#90909e}
-.wrow.sel{border-color:var(--mc-yellow);background:#252530;box-shadow:inset 2px 2px 0 rgba(255,255,85,.25),inset -2px -2px 0 rgba(0,0,0,.6)}
-.wrow canvas{width:72px;height:72px;flex:none;border:2px solid #000}
-#trackList{width:min(1100px,100%);display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));gap:8px;align-content:start}
-.wrow.card{flex-direction:column;align-items:stretch;gap:5px;padding:6px}
-.wrow.card canvas{width:100%;height:auto;aspect-ratio:1;image-rendering:auto}
-.wrow.card .n{font-size:15px;line-height:1.15}
-.wrow.card .d,.wrow.card .b{font-size:13px;margin-top:1px}
-.wrow .n{font-size:22px}
-.wrow .d{font-size:17px;color:var(--mc-gray);margin-top:2px}
-.wrow .b{font-size:17px;color:var(--f1-purple);margin-top:2px}
+#titleMetaBar{
+  width:min(1160px,calc(var(--aw,100vw) - 32px));
+  display:flex;align-items:center;justify-content:space-between;padding:0 4px;
+  font-family:var(--font-px);font-size:12px;color:rgba(225,232,245,.68);
+  text-shadow:0 1px 4px rgba(0,0,0,.85);
+}
+#legal{color:rgba(225,232,245,.75);text-decoration:none;pointer-events:auto;transition:color .14s}
+#legal:hover,#legal:focus-visible{color:var(--mc-yellow);outline:none}
+#fsBtn{position:fixed;right:18px;top:56px;height:34px;min-width:0;padding:0 12px;font-size:12px;pointer-events:auto}
 
-.optwrap{width:min(680px,100%);display:flex;flex-direction:column;align-items:center;gap:14px}
-.optsec{width:100%;display:flex;flex-direction:column;gap:8px}
-.optsec h4{font-size:17px;font-weight:400;color:var(--mc-yellow);text-shadow:2px 2px 0 #2a2a00;letter-spacing:.06em;text-transform:uppercase;
-  padding:4px 8px;background:var(--obsidian);border:2px solid #000;border-left:4px solid var(--f1-red)}
-.optgrid{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}
-.optgrid .mcb{font-size:18px;height:42px}
+/* ---------- SLEEK DARK MOTORSPORT OVERLAYS (Tracks / Options / Controls) ---------- */
+.mcScreen{
+  justify-content:flex-start;
+  background:radial-gradient(ellipse at 50% 0%,rgba(22,28,44,.78) 0%,rgba(8,10,16,.90) 100%);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
+.mcScreen .hdr{
+  width:100%;padding:16px 224px 14px 24px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  border-bottom:1px solid var(--line);background:rgba(8,10,16,.72);
+  box-shadow:0 4px 20px rgba(0,0,0,.35);
+}
+.hdrTitleGroup{display:flex;align-items:center;gap:12px}
+.hdrBar{width:5px;height:28px;background:var(--f1-red);border-radius:1px;box-shadow:0 0 12px rgba(225,6,0,.6)}
+.hdrTitle{font-size:24px;font-weight:900;font-style:italic;letter-spacing:.06em;text-transform:uppercase;line-height:1}
+.hdrCount{
+  font-family:var(--font-px);font-size:13px;padding:3px 9px;border-radius:3px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#d7dfef;
+}
+.mcScreen .body{
+  flex:1;width:100%;min-height:0;overflow-y:auto;display:flex;align-items:flex-start;justify-content:center;padding:20px 24px;
+  scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent;
+}
+.mcScreen .ftr{
+  width:100%;padding:12px 24px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  border-top:1px solid var(--line);background:rgba(8,10,16,.84);
+}
+.ftrActions{display:flex;gap:10px;align-items:center;margin-left:auto}
+
+/* ---------- CIRCUIT GALLERY (TRACKS) ---------- */
+#trackFilters{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fchip{
+  height:32px;padding:0 12px;border-radius:4px;cursor:pointer;
+  font-family:var(--font-px);font-size:13px;letter-spacing:.05em;text-transform:uppercase;
+  color:#aeb8cc;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);
+  transition:all .14s ease;
+}
+.fchip:hover{color:#fff;border-color:rgba(255,255,255,.32);background:rgba(255,255,255,.1)}
+.fchip.sel{color:#fff;background:var(--f1-red);border-color:#ff4c45;box-shadow:0 0 14px rgba(225,6,0,.4)}
+#trackSelInfo{display:flex;align-items:center;gap:10px;font-size:15px;color:#dce3f2}
+#trackSelInfo strong{font-weight:900;text-transform:uppercase;letter-spacing:.04em}
+#trackSelInfo .pxt{color:var(--f1-cyan);font-size:13px}
+
+#trackList{
+  width:min(1320px,100%);display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(256px,1fr));
+  gap:14px;align-content:start;padding-bottom:10px;
+}
+
+.tcard{
+  position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;height:auto;gap:0;padding:0;overflow:hidden;
+  text-align:left;color:#fff;cursor:pointer;border-radius:6px;
+  background:linear-gradient(180deg,rgba(20,25,38,.9) 0%,rgba(12,15,24,.96) 100%);
+  border:2px solid rgba(255,255,255,.1);
+  box-shadow:0 8px 24px rgba(0,0,0,.42);
+  transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;
+}
+.tcard:hover,.tcard:focus-visible{
+  transform:translateY(-3px);border-color:rgba(255,255,255,.38);outline:none;
+  box-shadow:0 14px 32px rgba(0,0,0,.6);
+}
+.tcard.sel{
+  border-color:var(--card-accent,var(--mc-yellow));
+  box-shadow:0 0 0 1px var(--card-accent,var(--mc-yellow)),0 14px 34px rgba(0,0,0,.65);
+}
+.tcard.featured{
+  grid-column:span 2;
+  background:linear-gradient(135deg,rgba(8,28,38,.94) 0%,rgba(11,16,28,.96) 58%,rgba(14,42,50,.92) 100%);
+  border-color:rgba(56,240,240,.52);
+  box-shadow:0 10px 34px rgba(10,180,200,.18),0 8px 24px rgba(0,0,0,.55);
+}
+.tcard.featured.sel{
+  border-color:#55ffff;
+  box-shadow:0 0 0 1px #55ffff,0 0 28px rgba(56,240,240,.34),0 14px 36px rgba(0,0,0,.65);
+}
+
+.tcard-visual{
+  position:relative;flex:none;flex-shrink:0;height:146px;min-height:146px;width:100%;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.045) 0%,rgba(4,6,11,.72) 100%);
+  border-bottom:1px solid rgba(255,255,255,.08);overflow:hidden;
+}
+.tcard.featured .tcard-visual{height:164px;min-height:164px}
+.tcard-map{width:100%;height:100%;display:block;object-fit:contain}
+
+/* Biome thumbnail swatch tucked crisply in corner of visual header */
+.tcard-thumb{
+  position:absolute;left:10px;bottom:10px;width:48px;height:48px;
+  border-radius:4px;border:2px solid #000;overflow:hidden;
+  box-shadow:0 4px 12px rgba(0,0,0,.65),inset 0 0 0 1px rgba(255,255,255,.22);
+  background:#111520;
+}
+.tcard-thumb canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+.tcard.featured .tcard-thumb{width:56px;height:56px;border-color:#28c8d4}
+
+.tcard-badge{
+  position:absolute;top:10px;left:10px;
+  font-family:var(--font-px);font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+  padding:3px 8px;border-radius:3px;border:1px solid rgba(255,255,255,.22);
+  background:rgba(8,11,18,.84);color:#e6eefc;
+}
+.tcard-badge.new{
+  background:linear-gradient(90deg,#093b44,#0d5c66);color:#6cffff;
+  border-color:#44f6f6;box-shadow:0 0 14px rgba(45,236,240,.42);
+}
+.tcard-selected-tag{
+  position:absolute;top:10px;right:10px;
+  font-family:var(--font-px);font-size:11px;padding:2px 7px;border-radius:3px;
+  background:var(--f1-red);color:#fff;border:1px solid #ff6b66;
+}
+
+.tcard-info{padding:11px 13px 12px;display:flex;flex-direction:column;gap:6px;flex:1 0 auto}
+.tcard-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.tcard-name{font-size:19px;font-weight:900;letter-spacing:.02em;text-transform:uppercase;line-height:1.1}
+.tcard.featured .tcard-name{font-size:22px;color:#ecffff}
+.tcard-km{font-family:var(--font-px);font-size:13px;color:var(--card-accent,var(--f1-cyan));flex:none}
+.tcard-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:var(--font-px);font-size:12px;color:var(--mc-gray)}
+.tcard-biome{
+  display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:3px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#d8e1f0;
+}
+.tcard-biome i{width:7px;height:7px;border-radius:1px;display:inline-block;background:var(--card-accent,#80ff20)}
+.tcard-best{color:var(--f1-purple);font-family:var(--font-px);font-size:12px}
+.tcard-best.empty{color:rgba(165,175,196,.55)}
+
+/* ---------- BRAND-NEW GARAGE: Floating Bottom Paddock Dock ---------- */
+#garage{
+  justify-content:flex-end;align-items:center;padding:18px 20px 22px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(6,8,14,.25) 0%,rgba(6,8,14,0) 35%,rgba(6,8,14,.62) 100%);
+}
+#garageDock{
+  pointer-events:auto;position:relative;
+  width:min(1120px,calc(var(--aw,100vw) - 32px));
+  background:rgba(10,13,21,.84);
+  border:2px solid #04060b;border-radius:6px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 18px 44px rgba(0,0,0,.62);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  padding:12px 16px 14px;display:flex;flex-direction:column;gap:12px;
+}
+#garageDock::before{
+  content:'';position:absolute;left:12px;right:12px;top:-2px;height:3px;border-radius:2px;
+  background:repeating-linear-gradient(90deg,var(--f1-red) 0 18px,#f5f7fb 18px 36px);
+}
+.garageHdr{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tabs{display:flex;gap:6px;align-items:center}
+.tab{
+  height:36px;padding:0 16px;border-radius:4px;cursor:pointer;
+  font-family:var(--font-ui);font-size:14px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;
+  color:#aeb8cc;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);
+  transition:all .14s ease;
+}
+.tab:hover{color:#fff;border-color:rgba(255,255,255,.32);background:rgba(255,255,255,.1)}
+.tab.sel{
+  color:#fff;background:linear-gradient(180deg,#e9160f,#b80500);
+  border-color:#ff605a;box-shadow:0 0 16px rgba(225,6,0,.42);
+}
+#chassisName{font-family:var(--font-px);font-size:14px;color:var(--mc-gray);font-weight:400;letter-spacing:.04em}
+
+.garageBody{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:stretch}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;align-content:stretch}
+.slot{
+  position:relative;min-height:84px;border-radius:5px;border:2px solid #04060b;cursor:pointer;
+  overflow:hidden;padding:10px 10px 8px;display:flex;flex-direction:column;justify-content:space-between;
+  text-align:left;color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -3px 0 rgba(0,0,0,.42);
+  transition:transform .14s ease,border-color .14s ease,box-shadow .14s ease;
+}
+.slot::after{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(0,0,0,.05) 0%,rgba(0,0,0,.58) 100%);
+  pointer-events:none;
+}
+.slot:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.7)}
+.slot.sel{
+  border-color:var(--mc-yellow);
+  box-shadow:0 0 0 1px var(--mc-yellow),0 8px 22px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.4);
+}
+.slot .snum{
+  position:relative;z-index:1;align-self:flex-end;
+  font-family:var(--font-ui);font-size:24px;font-weight:900;font-style:italic;line-height:1;
+  text-shadow:0 2px 6px rgba(0,0,0,.85);
+}
+.slot .sname{
+  position:relative;z-index:1;font-size:14px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;
+  text-shadow:0 1px 4px rgba(0,0,0,.95);
+}
+
+.garageSpecs{
+  display:flex;flex-direction:column;justify-content:space-between;gap:10px;
+  padding:11px 14px;border-radius:5px;background:rgba(16,20,31,.82);
+  border:1px solid rgba(255,255,255,.1);
+}
+.tooltip{display:flex;flex-direction:column;gap:6px;color:#fff}
+.tooltip .tnRow{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.tooltip .tn{font-size:21px;font-weight:900;text-transform:uppercase;letter-spacing:.03em;line-height:1}
+.tooltip .tb{font-family:var(--font-px);font-size:12px;color:var(--f1-cyan)}
+.tooltip .tg{font-family:var(--font-px);font-size:12px;color:var(--mc-gray);margin-top:2px}
+.statGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:2px}
+.stat{display:flex;flex-direction:column;gap:3px}
+.statLbl{display:flex;justify-content:space-between;font-family:var(--font-px);font-size:11px;color:var(--mc-gray);text-transform:uppercase}
+.statLbl b{color:#eef3ff;font-weight:400}
+.stat .bar{height:7px;background:rgba(0,0,0,.68);border:1px solid rgba(255,255,255,.14);border-radius:2px;overflow:hidden}
+.stat .bar i{display:block;height:100%;background:linear-gradient(90deg,#e10600,#ff6a2b);transition:width .24s ease}
+.garageBtns{display:flex;gap:8px;justify-content:flex-end}
+
+/* ---------- OPTIONS & CONTROLS ---------- */
+.optwrap{width:min(780px,100%);display:flex;flex-direction:column;align-items:stretch;gap:18px}
+.optsec{display:flex;flex-direction:column;gap:10px}
+.optsec h4{
+  font-family:var(--font-px);font-size:15px;font-weight:400;color:var(--mc-yellow);letter-spacing:.08em;text-transform:uppercase;
+  padding:6px 12px;background:rgba(16,20,31,.82);border:1px solid var(--line);border-left:4px solid var(--f1-red);border-radius:3px;
+}
+.optgrid{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:9px;align-content:start}
+.optgrid .mcb{font-size:14px;height:44px;justify-content:space-between;padding:0 16px}
 .optgrid .mcb.full{grid-column:1/3}
 
-/* in-race menus: the game stays visible behind a dark veil, HUD hidden */
+/* in-race menus */
 .menuopen #hud,.menuopen #touch{display:none!important}
-.ingame.mcScreen,.ingame.dirt{background:rgba(0,0,0,.62)!important;box-shadow:none!important}
-.ingame.mcScreen .body,.ingame.mcScreen .hdr,.ingame.mcScreen .ftr{background:transparent;border-color:transparent}
+.ingame.mcScreen{background:rgba(6,8,14,.74)!important}
 
-/* volume slider */
-#vol{position:absolute;left:8px;bottom:8px;z-index:30;display:flex;align-items:center;gap:6px;pointer-events:auto;touch-action:none}
-#volIco{width:30px;height:30px;padding:0;min-width:0;display:flex;align-items:center;justify-content:center}
-#volIco svg{width:18px;height:18px;fill:#e0e0e0}
+.ctrls{
+  width:min(680px,100%);display:grid;gap:10px;
+  font-size:16px;line-height:1.6;color:#d6deee;
+  padding:18px 22px;background:rgba(14,18,28,.82);border:1px solid var(--line);border-radius:6px;
+}
+.ctrlsRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.ctrlsRow:last-child{border-bottom:0}
+.ctrls kbd{
+  font-family:var(--font-px);font-size:14px;background:#202739;border:1px solid rgba(255,255,255,.22);
+  border-radius:3px;box-shadow:0 2px 0 #05070c;padding:2px 8px;color:#fff;margin-right:4px;
+}
+
+/* ---------- LOADING ---------- */
+#loading{
+  justify-content:center;gap:14px;
+  background:radial-gradient(ellipse at 50% 45%,#141a2b 0%,#07090f 100%);
+}
+#loading .lt{font-size:28px;font-weight:900;font-style:italic;letter-spacing:.06em;text-transform:uppercase}
+#loading .bar{width:min(420px,calc(var(--aw,100vw) * 0.8));height:10px;border:2px solid #000;border-radius:3px;background:#0d1018;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+#loading .fill{height:100%;width:0;background:linear-gradient(90deg,var(--f1-red),#ff5e2b);transition:width .12s linear}
+#loading .ls{font-family:var(--font-px);font-size:15px;color:var(--mc-gray)}
+
+/* ---------- VOLUME SLIDER & FPS BADGE ---------- */
+#vol{position:fixed;right:18px;top:14px;z-index:30;display:flex;align-items:center;gap:6px;pointer-events:auto;touch-action:none}
+html.racing #vol{right:auto;top:auto;left:14px;bottom:14px}
+#volIco{
+  width:32px;height:32px;padding:0;min-width:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(12,15,24,.78);border:2px solid #04060b;border-radius:4px;cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+}
+#volIco svg{width:17px;height:17px;fill:#e4eaf6}
 #vol.muted #volWave{display:none}
-#volBar{position:relative;width:166px;height:30px;background:var(--obsidian);border:2px solid #000;cursor:pointer;
-  box-shadow:inset 2px 2px 0 rgba(0,0,0,.65),inset -2px -2px 0 rgba(255,255,255,.12)}
-#volFill{position:absolute;left:0;top:0;bottom:0;background:rgba(128,255,32,.24)}
-#volKnob{position:absolute;top:-2px;bottom:-2px;width:12px;margin-left:-6px;border:2px solid #000;background:var(--btn-bg) center/48px, #8b8b8b;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.45),inset -2px -2px 0 rgba(0,0,0,.45);image-rendering:pixelated}
-#volTxt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:15px;color:#e0e0e0;text-shadow:2px 2px 0 #262626;pointer-events:none}
-#vol.muted #volTxt{color:#ff7070}
+#volBar{
+  position:relative;width:146px;height:32px;background:rgba(12,15,24,.78);border:2px solid #04060b;border-radius:4px;cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12);overflow:hidden;backdrop-filter:blur(8px);
+}
+#volFill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,rgba(225,6,0,.35),rgba(128,255,32,.32))}
+#volKnob{
+  position:absolute;top:0;bottom:0;width:8px;margin-left:-4px;background:#e4eaf6;border-left:1px solid #000;border-right:1px solid #000;
+}
+#volTxt{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-px);font-size:13px;color:#edf2fc;text-shadow:1px 1px 0 #000;pointer-events:none;
+}
+#vol.muted #volTxt{color:#ff7878}
 .touch.racing #vol{left:50%;bottom:auto;top:calc(54px + env(safe-area-inset-top));transform:translateX(-50%) scale(.9)}
-.short #vol{transform:scale(.85);transform-origin:bottom left}
+.short #vol{transform:scale(.85);transform-origin:top right}
+.short.racing #vol{transform-origin:bottom left}
 .short.touch.racing #vol{transform:translateX(-50%) scale(.8);transform-origin:top center}
-#menuBtn{position:absolute;top:12px;left:50%;transform:translateX(-50%);pointer-events:auto;height:34px;font-size:16px;padding:0 12px}
-.touch #menuBtn{display:none}
-#pause .hint{font-size:15px;color:#bbb;margin-top:4px}
-.ctrls{width:min(640px,100%);font-size:19px;line-height:1.85;color:#ddd}
-.ctrls kbd{font-family:inherit;background:#444;border:2px solid #000;box-shadow:inset -2px -2px 0 #222,inset 2px 2px 0 #777;padding:0 7px;color:#fff;margin-right:2px}
 
-/* ---------- garage (Minecraft inventory GUI) ---------- */
-#garage{flex-direction:row;align-items:center;justify-content:flex-start;padding-left:max(calc(var(--aw,100vw) * 0.03),10px)}
-.inv{background:var(--panel);border:2px solid #000;padding:10px 12px 14px;
-  box-shadow:inset 3px 3px 0 #fff,inset -3px -3px 0 #555;color:#3f3f3f;width:min(400px,calc(var(--aw,100vw) * 0.94))}
-.inv h3{font-size:21px;font-weight:400;margin:2px 2px 8px;color:#3f3f3f}
-.tabs{display:flex;gap:4px;margin:-10px -2px 8px}
-.tab{flex:1;height:40px;font-size:21px;color:#3f3f3f;background:#a8a8a8;border:2px solid #000;border-bottom:0;cursor:pointer;
-  box-shadow:inset 2px 2px 0 #dcdcdc,inset -2px 0 0 #6b6b6b;margin-top:6px}
-.tab.sel{background:var(--panel);height:46px;margin-top:0;box-shadow:inset 2px 2px 0 #fff,inset -2px 0 0 #555}
-.slots{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
-.slot{aspect-ratio:1;background:var(--slot);border:0;cursor:pointer;position:relative;box-shadow:inset 2px 2px 0 #373737,inset -2px -2px 0 #fff;padding:7px}
-.slot .car{width:100%;height:100%;border:2px solid #000;image-rendering:pixelated}
-.slot.sel{outline:3px solid #fff;outline-offset:-1px}
-.slot .num{position:absolute;right:4px;bottom:2px;font-size:18px;color:#fff;text-shadow:2px 2px 0 #3f3f3f}
-.tooltip{margin-top:10px;background:#14081a;border:2px solid #000;box-shadow:inset 0 0 0 2px #3b1278;padding:8px 10px;color:#fff;font-size:17px;line-height:1.45}
-.tooltip .tn{color:#fff;font-size:20px}
-.tooltip .tg{color:var(--mc-gray)}
-.tooltip .tb{color:#7a9aff}
-.stat{display:flex;align-items:center;gap:8px}
-.stat span{width:92px;color:var(--mc-gray)}
-.stat .bar{flex:1;height:8px;background:#000;border:1px solid #000}
-.stat .bar i{display:block;height:100%;background:linear-gradient(#80ff20,#3fa000)}
-
-/* ---------- loading ---------- */
-#loading{justify-content:center;gap:14px}
-#loading .lt{font-size:26px}
-#loading .bar{width:min(400px,calc(var(--aw,100vw) * 0.8));height:12px;border:2px solid #000;background:#111;box-shadow:inset 2px 2px 0 #000}
-#loading .fill{height:100%;width:0;background:var(--mc-green)}
-#loading .ls{font-size:18px;color:var(--mc-gray)}
-
-/* ---------- FPS badge (global, toggleable) ---------- */
-#fpsBox{position:fixed;right:14px;top:194px;z-index:25;pointer-events:none;
-  background:var(--obsidian);border:2px solid #000;padding:3px 9px;font-size:16px;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.15),inset -2px -2px 0 rgba(0,0,0,.65);
-  font-variant-numeric:tabular-nums;text-shadow:2px 2px 0 #000}
-html:not(.racing) #fpsBox{top:12px}
+#fpsBox{
+  position:fixed;right:14px;top:194px;z-index:25;pointer-events:none;
+  background:rgba(12,15,24,.84);border:2px solid #04060b;border-radius:4px;padding:3px 9px;
+  font-family:var(--font-px);font-size:15px;font-variant-numeric:tabular-nums;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14);text-shadow:1px 1px 0 #000;
+}
+html:not(.racing) #fpsBox{top:54px;right:18px}
 
 /* ---------- HUD (F1 Broadcast x Minecraft Obsidian) ---------- */
 #hud{position:fixed;inset:0;pointer-events:none}
+#hud, #hud *{font-family:var(--font-px)}
 
 /* Left F1 Timing Tower */
-#tower{position:absolute;left:14px;top:14px;width:258px;display:flex;
-  background:var(--obsidian);border:2px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.14),inset -2px -2px 0 rgba(0,0,0,.7),4px 4px 0 rgba(0,0,0,.45);
-  color:#fff;text-shadow:2px 2px 0 #000}
+#tower{
+  position:absolute;left:14px;top:14px;width:258px;display:flex;
+  background:var(--obsidian);border:2px solid #000;border-radius:3px;overflow:hidden;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.12),inset -2px -2px 0 rgba(0,0,0,.7),0 6px 20px rgba(0,0,0,.45);
+  color:#fff;text-shadow:2px 2px 0 #000;backdrop-filter:blur(6px);
+}
 #towerAccent{width:6px;flex:none;background:var(--f1-red);border-right:2px solid #000}
 #towerInner{flex:1;min-width:0;display:flex;flex-direction:column}
 #tower .sbT{display:flex;align-items:center;gap:6px;background:var(--obsidian-2);padding:5px 8px;border-bottom:2px solid #000;font-size:16px}
@@ -227,7 +493,7 @@ html:not(.racing) #fpsBox{top:12px}
 #tower .row{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;line-height:1.25;font-variant-numeric:tabular-nums}
 #tower .row span{color:var(--mc-gray)}
 #tower .row b{font-weight:400}
-#cur{font-size:32px;line-height:1.05;color:#fff;letter-spacing:.02em}
+#cur{font-size:31px;line-height:1.05;color:#fff;letter-spacing:.02em}
 #delta{min-height:20px;font-size:19px}
 #last{color:#e8e8e8}
 #best{color:var(--f1-purple)}
@@ -237,27 +503,41 @@ html:not(.racing) #fpsBox{top:12px}
 #teamRow i{width:12px;height:12px;border:2px solid #000;display:block;flex:none}
 
 /* Top-right Minecraft Map Frame */
-#mapItem{position:absolute;right:14px;top:14px;width:170px;height:170px;padding:7px;background:#c9b48a;border:2px solid #000;
-  box-shadow:inset 3px 3px 0 #e6d6b0,inset -3px -3px 0 #7a6642,4px 4px 0 rgba(0,0,0,.4)}
+#mapItem{
+  position:absolute;right:14px;top:14px;width:168px;height:168px;padding:6px;
+  background:#c9b48a;border:2px solid #000;border-radius:3px;
+  box-shadow:inset 3px 3px 0 #e6d6b0,inset -3px -3px 0 #7a6642,0 6px 18px rgba(0,0,0,.45);
+}
 #map{width:100%;height:100%;image-rendering:pixelated;border:1px solid #5a4a2c}
 
-/* Bottom F1 Telemetry x Minecraft Hotbar */
-#hotbar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px}
-#xp{width:min(490px,calc(var(--aw,100vw) * 0.88));height:16px;background:#0b0b0e;border:2px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(0,0,0,.85),inset -2px -2px 0 rgba(255,255,255,.12),3px 3px 0 rgba(0,0,0,.45);
-  display:flex;gap:2px;padding:2px}
+/* Bottom F1 Telemetry x Minecraft Hotbar + Compact G-Force Meter */
+#hotbarWrap{
+  position:absolute;left:50%;bottom:14px;transform:translateX(-50%);
+  display:flex;align-items:flex-end;gap:8px;
+}
+#hotbar{display:flex;flex-direction:column;align-items:center;gap:5px}
+#xp{
+  width:min(490px,calc(var(--aw,100vw) * 0.84));height:16px;background:#0b0b0e;border:2px solid #000;border-radius:2px;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.85),inset -2px -2px 0 rgba(255,255,255,.12),0 4px 14px rgba(0,0,0,.45);
+  display:flex;gap:2px;padding:2px;
+}
 #xp i{flex:1;background:#1f241c;border:1px solid #000}
 #xp i.on{background:linear-gradient(#a8ff4e,#49b814);box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
 #xp i.on.r{background:linear-gradient(#ff6a6a,#df1010);box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
 #xp i.on.b{background:linear-gradient(#8ec2ff,#2258ff);box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
 #xp.flash i{background:linear-gradient(#9cc4ff,#2a62ff)!important}
 
-#bar{display:flex;gap:4px;align-items:stretch;background:var(--obsidian);border:2px solid #000;padding:4px;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),inset -2px -2px 0 rgba(0,0,0,.7),4px 4px 0 rgba(0,0,0,.45)}
-.hslot{min-width:74px;height:62px;background:#111116;border:2px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(0,0,0,.7),inset -2px -2px 0 rgba(255,255,255,.12);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 8px;font-variant-numeric:tabular-nums}
-.hslot.gearSlot{min-width:68px;background:#191920}
+#bar{
+  display:flex;gap:4px;align-items:stretch;background:var(--obsidian);border:2px solid #000;border-radius:3px;padding:4px;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.14),inset -2px -2px 0 rgba(0,0,0,.7),0 6px 20px rgba(0,0,0,.5);
+  backdrop-filter:blur(6px);
+}
+.hslot{
+  min-width:74px;height:62px;background:#101218;border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.7),inset -2px -2px 0 rgba(255,255,255,.1);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 8px;font-variant-numeric:tabular-nums;
+}
+.hslot.gearSlot{min-width:68px;background:#171a24}
 #gearLvl{font-size:46px;line-height:.95;color:var(--mc-green);text-shadow:2px 2px 0 #000}
 .hslot.wide{min-width:112px}
 .hslot .v{font-size:36px;line-height:1;text-shadow:2px 2px 0 #000}
@@ -268,25 +548,62 @@ html:not(.racing) #fpsBox{top:12px}
 #thr i{background:linear-gradient(#80ff20,#38a800)}
 #brk i{background:linear-gradient(#ff5050,#d61212)}
 #modes{display:flex;flex-direction:column;gap:4px;align-items:stretch;width:100%}
-.chip{font-size:13px;padding:2px 6px;background:#1e1e26;border:2px solid #000;color:#888;text-align:center;letter-spacing:.04em}
+.chip{font-size:13px;padding:2px 6px;background:#1c202c;border:2px solid #000;color:#8892a8;text-align:center;letter-spacing:.04em}
 .chip.on{background:#2258ff;color:#fff;text-shadow:1px 1px 0 #000}
 .chip.warn{background:#ffb400;color:#111;text-shadow:none}
+
+/* Live Compact F1 G-Force Meter */
+#gBox{
+  width:76px;height:74px;background:var(--obsidian);border:2px solid #000;border-radius:3px;padding:5px;
+  display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.12),0 6px 20px rgba(0,0,0,.45);
+  backdrop-filter:blur(6px);
+}
+#gMeter{
+  position:relative;width:48px;height:48px;border-radius:50%;
+  background:radial-gradient(circle,#181e2c 0%,#0b0d14 100%);
+  border:1px solid rgba(255,255,255,.18);
+}
+#gMeter::before,#gMeter::after{content:'';position:absolute;background:rgba(255,255,255,.12)}
+#gMeter::before{left:50%;top:3px;bottom:3px;width:1px;transform:translateX(-.5px)}
+#gMeter::after{top:50%;left:3px;right:3px;height:1px;transform:translateY(-.5px)}
+#gRing{position:absolute;inset:10px;border-radius:50%;border:1px dashed rgba(255,255,255,.14)}
+#gDot{
+  position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;
+  background:var(--f1-cyan);box-shadow:0 0 8px var(--f1-cyan);transform:translate(0,0);
+}
+#gVal{font-size:12px;color:#dce4f6;letter-spacing:.04em;font-variant-numeric:tabular-nums}
 
 /* Start lights & messages */
 #lights{position:absolute;left:50%;top:12%;transform:translateX(-50%);display:flex;gap:10px;padding:10px 14px;background:#111;border:3px solid #000;box-shadow:4px 4px 0 rgba(0,0,0,.5)}
 #lights .col{display:flex;flex-direction:column;gap:6px}
 #lights .lamp{width:38px;height:38px;background:#3a1b14;border:3px solid #000;box-shadow:inset 3px 3px 0 rgba(255,255,255,.08)}
 #lights .lamp.on{background:#ff2a1a;box-shadow:0 0 18px #ff2a1a,inset 4px 4px 0 #ff9a8a}
-#msg{position:absolute;left:50%;top:28%;transform:translateX(-50%);font-size:clamp(20px,calc(var(--aw,100vw) * 0.034),34px);text-shadow:3px 3px 0 #000;opacity:0;transition:opacity .22s;text-align:center;white-space:nowrap}
+#msg{position:absolute;left:50%;top:26%;transform:translateX(-50%);font-size:clamp(20px,calc(var(--aw,100vw) * 0.034),34px);text-shadow:3px 3px 0 #000;opacity:0;transition:opacity .22s;text-align:center;white-space:nowrap}
 #msg.show{opacity:1}
-#toast{position:absolute;right:14px;top:230px;width:290px;display:flex;gap:10px;align-items:center;padding:8px 10px;background:var(--obsidian);border:2px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.18),inset -2px -2px 0 #000,4px 4px 0 rgba(0,0,0,.45);transform:translateX(340px);transition:transform .32s}
+#toast{
+  position:absolute;right:14px;top:226px;width:290px;display:flex;gap:10px;align-items:center;padding:8px 10px;
+  background:var(--obsidian);border:2px solid #000;border-radius:3px;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),0 6px 20px rgba(0,0,0,.5);
+  transform:translateX(340px);transition:transform .32s;
+}
 #toast.show{transform:none}
 #toast canvas{width:36px;height:36px;flex:none}
 #toast .a{color:var(--mc-yellow);font-size:17px}
 #toast .b{color:#fff;font-size:17px}
-#camName{position:absolute;left:14px;bottom:48px;font-size:16px;background:var(--obsidian);padding:4px 9px;border:2px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.14),inset -2px -2px 0 rgba(0,0,0,.6)}
+#camName{
+  position:absolute;left:14px;bottom:54px;font-size:15px;
+  background:var(--obsidian);padding:4px 10px;border:2px solid #000;border-radius:3px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14);color:#e4ecfc;
+}
+#menuBtn{
+  position:absolute;top:12px;left:50%;transform:translateX(-50%);pointer-events:auto;
+  height:34px;font-size:15px;padding:0 14px;border-radius:4px;
+  background:rgba(12,15,24,.78);border:2px solid #000;color:#e6edf8;cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16);
+}
+#menuBtn:hover{background:rgba(28,34,49,.92);color:#fff}
+.touch #menuBtn{display:none}
 
 /* ---------- Touch controls ---------- */
 #touch{position:fixed;inset:0;pointer-events:none;touch-action:none}
@@ -294,77 +611,79 @@ html:not(.racing) #fpsBox{top:12px}
 #steerTrack{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));width:min(230px,calc(var(--aw,100vw) * 0.3));height:58px;
   background:rgba(16,16,20,.65);border:3px solid #000;box-shadow:inset 2px 2px 0 rgba(255,255,255,.22),inset -2px -2px 0 rgba(0,0,0,.55)}
 #steerTrack::before{content:'';position:absolute;left:50%;top:6px;bottom:6px;width:2px;background:rgba(255,255,255,.35)}
-#steerKnob{position:absolute;top:5px;left:50%;width:44px;height:42px;margin-left:-22px;background:var(--btn-bg) center/48px, #8b8b8b;border:2px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.5),inset -2px -2px 0 rgba(0,0,0,.45);image-rendering:pixelated}
-#steerZone .hint{position:absolute;left:calc(22px + env(safe-area-inset-left));bottom:calc(88px + env(safe-area-inset-bottom));font-size:14px;color:#ddd;opacity:.85;transition:opacity .4s}
+#steerKnob{position:absolute;top:5px;left:50%;width:44px;height:42px;margin-left:-22px;background:#7d8598;border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.45),inset -2px -2px 0 rgba(0,0,0,.45)}
+#steerZone .hint{position:absolute;left:calc(22px + env(safe-area-inset-left));bottom:calc(88px + env(safe-area-inset-bottom));font-family:var(--font-px);font-size:14px;color:#ddd;opacity:.85;transition:opacity .4s}
 #steerZone.used .hint{opacity:0}
 #pedals{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:flex-end;pointer-events:auto;touch-action:none}
-.ped2{width:min(86px,calc(var(--aw,100vw) * 0.12));display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;font-size:17px;border:3px solid #000;
-  box-shadow:inset 3px 3px 0 rgba(255,255,255,.3),inset -3px -4px 0 rgba(0,0,0,.45);image-rendering:pixelated}
-#tB{height:min(104px,calc(var(--ah,100vh) * 0.26));background:var(--btn-bg) center/56px, #7a2a22;background-blend-mode:multiply;background-color:#c0392b}
-#tT{height:min(150px,calc(var(--ah,100vh) * 0.38));background:var(--btn-bg) center/56px, #2a7a22;background-blend-mode:multiply;background-color:#3cb371}
-.ped2.on{filter:brightness(1.35);transform:translateY(2px)}
+.ped2{width:min(86px,calc(var(--aw,100vw) * 0.12));display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;font-family:var(--font-px);font-size:17px;border:3px solid #000;
+  box-shadow:inset 3px 3px 0 rgba(255,255,255,.3),inset -3px -4px 0 rgba(0,0,0,.45)}
+#tB{height:min(104px,calc(var(--ah,100vh) * 0.26));background:#c0392b}
+#tT{height:min(150px,calc(var(--ah,100vh) * 0.38));background:#2e9e5c}
+.ped2.on{filter:brightness(1.3);transform:translateY(2px)}
 #tTop{position:absolute;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto}
-.tbtn{height:38px;min-width:52px;padding:0 10px;font-size:17px;color:#e0e0e0;border:2px solid #000;background:var(--btn-bg) center/48px, #6f6f6f;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.45),inset -2px -3px 0 rgba(0,0,0,.45);image-rendering:pixelated;touch-action:manipulation}
+.tbtn{height:38px;min-width:52px;padding:0 10px;font-family:var(--font-px);font-size:17px;color:#e0e0e0;border:2px solid #000;border-radius:4px;background:rgba(24,28,40,.85);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22);touch-action:manipulation;cursor:pointer}
 .tbtn.on{color:#ffff55;border-color:#ffff55}
-#rotate{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font-size:22px}
+#rotate{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font-size:22px;background:rgba(7,9,15,.94)}
 #rotate .ph{width:64px;height:110px;border:4px solid #fff;border-radius:8px;animation:rot 1.6s ease-in-out infinite}
 @keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
-#fsBtn{position:fixed;left:8px;top:8px;font-size:16px;height:36px;min-width:0}
 
-#pause{background:rgba(0,0,0,.64);justify-content:center;gap:10px;z-index:5}
-#pause h2{font-size:29px;font-weight:400;margin-bottom:8px}
-#pause .mcb{width:min(400px,calc(var(--aw,100vw) * 0.88))}
+#pause{
+  background:rgba(6,8,14,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  justify-content:center;gap:10px;z-index:5;
+}
+#pauseCard{
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+  padding:22px 26px;background:rgba(12,15,24,.9);border:2px solid #000;border-radius:6px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 18px 46px rgba(0,0,0,.6);
+  width:min(380px,calc(var(--aw,100vw) * 0.88));
+}
+#pause h2{font-size:28px;font-weight:900;font-style:italic;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
+#pause .mcb{width:100%}
 
+/* ---------- Responsive ---------- */
+@media (max-width:980px){
+  #cmdBar{flex-wrap:wrap;gap:8px;padding:8px 10px}
+  .cmdCircuit{flex:1 1 260px}
+  .cmdCar{flex:1 1 200px}
+  #bRace{flex:1 1 130px}
+  .cmdNav{flex:1 1 100%;justify-content:space-between}
+  .cmdNav .mcb{flex:1;height:38px}
+  .garageBody{grid-template-columns:1fr}
+}
 @media (max-width:760px){
+  #title{padding:12px 12px 14px}
+  #logoWrap{max-width:210px}
+  .tcard.featured{grid-column:span 1}
+  #trackList{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
   #mapItem{width:118px;height:118px;padding:5px}
   #fpsBox{top:140px;font-size:14px}
   #tower{width:200px} #cur{font-size:23px} #tower .row{font-size:15px}
   .hslot{min-width:56px;height:52px}.hslot .v{font-size:26px}.hslot.wide{min-width:82px}.hslot.gearSlot{min-width:52px}#gearLvl{font-size:34px}
-  #garage{padding:0;justify-content:center;align-items:flex-end}
+  #gBox{display:none}
   #toast{top:175px}
   .optgrid{grid-template-columns:1fr}
   .optgrid .mcb.full{grid-column:1/2}
-  .mcScreen .hdr{padding:10px 0 8px;font-size:22px}
-  .wrow canvas{width:56px;height:56px}
-  #trackList{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
-  .wrow.card .n{font-size:13px}.wrow.card .d,.wrow.card .b{font-size:11px}
+  .mcScreen .hdr{padding:10px 14px}
+  .mcScreen .body{padding:12px}
+  .mcScreen .ftr{padding:10px 14px}
 }
 .touch #camName{display:none}
 .touch #tower{left:calc(10px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));transform:scale(.66);transform-origin:top left}
 .touch #mapItem{right:calc(10px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top))}
-.touch #hotbar{bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%) scale(.74);transform-origin:bottom center}
+.touch #hotbarWrap{bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%) scale(.74);transform-origin:bottom center}
 .touch #lights{top:16%;transform:translateX(-50%) scale(.62);transform-origin:top center}
 .touch #toast{top:auto;bottom:calc(150px + env(safe-area-inset-bottom))}
-.touch .mcb{min-height:44px}
-.short #title{padding:8px 10px 44px 10px}
-.short #titlePanel{width:min(300px,calc(var(--aw,100vw) * 0.44));min-width:240px;padding:8px 9px 9px;gap:6px;max-height:calc(var(--ah,100vh) - 52px)}
-.short #logo{max-width:220px}
-.short .qsec{padding:4px 6px;gap:4px}
-.short .qpill,.short .qnav{height:26px;font-size:13px}
-.short .qera{height:22px;font-size:12px}
-.short .qcar{height:26px}
-.short #titleBtns{gap:4px}
-.short #titleBtns .mcb{height:30px;font-size:15px}
-.short #titleBtns .mcb.primary{height:36px;font-size:18px}
-.short #titleSel{font-size:13px;padding:3px 8px;bottom:26px}
-.short .mcb{height:36px;font-size:19px}.short .mcb.big{height:40px;font-size:21px}
-.short #ver,.short #legal{font-size:13px}
+.touch .mcb{min-height:42px}
+.short #title{padding:8px 12px 10px}
+.short #logoWrap{max-width:190px}
+.short #cmdBar{padding:6px 8px;gap:6px}
+.short .cmdPill,.short .qnav,.short #bRace,.short .cmdNav .mcb{height:38px}
+.short #garageDock{padding:8px 12px 10px;gap:8px;max-height:calc(var(--ah,100vh) * 0.62);overflow-y:auto}
+.short .slot{min-height:60px;padding:6px 8px}
 .short #mapItem{width:118px;height:118px;padding:5px}
 .short.touch #mapItem{width:110px;height:110px}
-.short #garage{align-items:center}
-.short .inv{max-height:calc(var(--ah,100vh) * 0.98);overflow-y:auto;padding:4px 10px 8px}
-.short .inv h3{font-size:17px;margin:0 2px 4px}
-.short .tab{height:32px;font-size:18px}.short .tab.sel{height:36px}
-.short .stat .bar{height:6px}
-.short .inv .mcb{height:34px}
-.short .slots{grid-template-columns:repeat(5,minmax(0,52px));justify-content:center}
-.short .tooltip{font-size:15px;padding:5px 8px;line-height:1.3}
-.short .mcScreen .hdr{padding:6px 0;font-size:20px}
-.short .mcScreen .ftr{padding:6px}
-.short .mcScreen .body{padding:8px}
-.short #loading .lt{font-size:20px}
 </style>
 </head>
 <body>
@@ -374,100 +693,153 @@ html:not(.racing) #fpsBox{top:12px}
 <!-- FPS COUNTER -->
 <div id="fpsBox" class="hidden"><span id="fpsVal">-- FPS</span></div>
 
-<!-- TITLE -->
+<!-- TITLE: Full-Bleed 3D Showcase -->
 <div id="title" class="screen">
-  <div id="titlePanel">
+  <div id="titleTop">
     <div id="logoWrap">
       <canvas id="logo" class="px"></canvas>
       <div id="splash"></div>
     </div>
-    <div class="qsec">
-      <div class="qhdr"><span>Circuit &amp; Biome</span><b id="qtBiome"></b></div>
-      <div class="qrow">
-        <button class="mcb qnav" id="qtPrev" aria-label="Previous track">&lsaquo;</button>
-        <button class="qpill" id="qtPill"><span class="qn mct" id="qtName"></span><span class="qd" id="qtDist"></span></button>
-        <button class="mcb qnav" id="qtNext" aria-label="Next track">&rsaquo;</button>
+    <button class="mcb ghost hidden" id="fsBtn">Fullscreen</button>
+  </div>
+
+  <div id="titleBottom">
+    <div id="cmdBar">
+      <div class="cmdCircuit">
+        <button class="mcb qnav" id="qtPrev" aria-label="Previous circuit">&lsaquo;</button>
+        <button class="cmdPill" id="qtPill" aria-label="Open Circuit Gallery">
+          <span class="pillAccent" id="qtAccent"></span>
+          <span class="pillText">
+            <span class="pillTop"><span class="pillName" id="qtName"></span><span class="pillBadge" id="qtBiome"></span></span>
+            <span class="pillMeta"><span id="qtDist"></span><span id="qtSub">CIRCUIT GALLERY</span></span>
+          </span>
+        </button>
+        <button class="mcb qnav" id="qtNext" aria-label="Next circuit">&rsaquo;</button>
+      </div>
+
+      <div class="cmdCar">
+        <button class="cmdPill" id="qcPill" aria-label="Open Garage">
+          <span id="selSw"></span>
+          <span class="pillText">
+            <span class="pillTop"><span class="pillName" id="selTxt"></span><span id="qcEra"></span></span>
+            <span class="pillMeta" id="qcEngine">PADDOCK GARAGE</span>
+          </span>
+        </button>
+      </div>
+
+      <button class="mcb primary" id="bRace">RACE<span class="kerb"></span></button>
+
+      <div class="cmdNav">
+        <button class="mcb ghost" id="bTracks">Tracks</button>
+        <button class="mcb ghost" id="bGarage">Garage</button>
+        <button class="mcb ghost" id="bOptions">Options</button>
+        <button class="mcb ghost" id="bControls">Controls</button>
       </div>
     </div>
-    <div class="qsec">
-      <div class="qhdr"><span>Era &amp; Car</span><b id="qtCarLbl"></b></div>
-      <div class="qeras" id="qtEras"></div>
-      <div class="qcars" id="qtCars"></div>
-    </div>
-    <div id="titleBtns">
-      <button class="mcb full primary" id="bRace">Race<span class="kerb"></span></button>
-      <button class="mcb" id="bTracks">Tracks</button>
-      <button class="mcb" id="bGarage">Garage</button>
-      <button class="mcb" id="bOptions">Graphics</button>
-      <button class="mcb" id="bControls">Controls</button>
+
+    <div id="titleMetaBar">
+      <span id="ver">F1 BUT IT'S MINECRAFT · RTX SIM</span>
+      <a id="legal" href="https://www.amsultan.site" target="_blank" rel="noopener">Built by Abdullah Sultan</a>
     </div>
   </div>
-  <div id="carShimmer" class="mct hidden">Loading car…</div>
-  <div id="titleSel" class="mct"><span class="sw" id="selSw"></span><span id="selTxt"></span></div>
-  <div id="ver" class="mct">F1 but it's Minecraft 2.0</div>
-  <button class="mcb hidden" id="fsBtn">Fullscreen</button>
-  <a id="legal" class="mct" href="https://www.amsultan.site" target="_blank" rel="noopener">Built by Abdullah Sultan</a>
+  <div id="carShimmer" class="hidden">Loading car…</div>
 </div>
 
-<!-- TRACKS -->
-<div id="tracks" class="screen mcScreen dirt hidden">
-  <div class="hdr mct">Select Track</div>
-  <div class="body"><div class="list" id="trackList"></div></div>
+<!-- TRACKS: Circuit Gallery -->
+<div id="tracks" class="screen mcScreen hidden">
+  <div class="hdr">
+    <div class="hdrTitleGroup">
+      <span class="hdrBar"></span>
+      <span class="hdrTitle">Circuit Gallery</span>
+      <span class="hdrCount" id="trackCount">14 CIRCUITS</span>
+    </div>
+    <div id="trackFilters"></div>
+  </div>
+  <div class="body"><div id="trackList"></div></div>
   <div class="ftr">
-    <button class="mcb primary" id="tRace" style="width:210px">Race Track<span class="kerb"></span></button>
-    <button class="mcb" id="tBack" style="width:180px">Done</button>
+    <div id="trackSelInfo"></div>
+    <div class="ftrActions">
+      <button class="mcb ghost" id="tBack">Back</button>
+      <button class="mcb primary" id="tRace" style="min-width:190px">RACE CIRCUIT<span class="kerb"></span></button>
+    </div>
   </div>
 </div>
 
-<!-- GARAGE -->
+<!-- GARAGE: Floating Bottom Paddock Dock -->
 <div id="garage" class="screen hidden">
-  <div class="inv">
-    <div class="tabs" id="eraTabs"></div>
-    <h3 id="chassisName">Garage</h3>
-    <div class="slots" id="teamSlots"></div>
-    <div class="tooltip" id="tip"></div>
-    <div style="display:flex;gap:8px;margin-top:10px">
-      <button class="mcb primary" id="gRace" style="flex:1;height:44px;font-size:21px">Race<span class="kerb"></span></button>
-      <button class="mcb" id="gBack" style="flex:1">Done</button>
+  <div id="garageDock">
+    <div class="garageHdr">
+      <div class="tabs" id="eraTabs"></div>
+      <h3 id="chassisName">Paddock Garage</h3>
+    </div>
+    <div class="garageBody">
+      <div class="slots" id="teamSlots"></div>
+      <div class="garageSpecs">
+        <div class="tooltip" id="tip"></div>
+        <div class="garageBtns">
+          <button class="mcb ghost" id="gBack">Back</button>
+          <button class="mcb primary" id="gRace" style="min-width:160px">RACE<span class="kerb"></span></button>
+        </div>
+      </div>
     </div>
   </div>
 </div>
 
 <!-- OPTIONS & GRAPHICS -->
-<div id="options" class="screen mcScreen dirt hidden">
-  <div class="hdr mct">Graphics &amp; Options</div>
+<div id="options" class="screen mcScreen hidden">
+  <div class="hdr">
+    <div class="hdrTitleGroup">
+      <span class="hdrBar"></span>
+      <span class="hdrTitle">Graphics &amp; Options</span>
+    </div>
+  </div>
   <div class="body"><div class="optwrap">
     <div class="optsec">
-      <h4>Graphics &amp; FPS</h4>
+      <h4>Graphics &amp; Performance</h4>
       <div class="optgrid" id="gfxGrid"></div>
     </div>
     <div class="optsec">
       <h4>Driving &amp; Audio</h4>
       <div class="optgrid" id="optGrid"></div>
     </div>
-    <button class="mcb" id="oDone" style="width:220px">Done</button>
   </div></div>
+  <div class="ftr">
+    <div class="ftrActions">
+      <button class="mcb primary" id="oDone" style="min-width:160px">Done</button>
+    </div>
+  </div>
 </div>
 
 <!-- CONTROLS -->
-<div id="controls" class="screen mcScreen dirt hidden">
-  <div class="hdr mct">Controls</div>
-  <div class="body"><div class="ctrls mct">
-    <div><kbd>W</kbd><kbd>↑</kbd> Throttle &nbsp; <kbd>S</kbd><kbd>↓</kbd> Brake / Reverse</div>
-    <div><kbd>A</kbd><kbd>D</kbd> Steer &nbsp; <kbd>C</kbd> Camera &nbsp; <kbd>R</kbd> Reset</div>
-    <div><kbd>Right-drag</kbd> Look around (chase) &nbsp; <kbd>E</kbd> DRS &nbsp; <kbd>M</kbd> Mute &nbsp; <kbd>Esc</kbd> Pause</div>
-    <div>Gamepad: RT throttle · LT brake · Left stick steer · Y camera</div>
-    <div>Touch: Slide left to steer · GAS / BRAKE on right</div>
-    <div style="color:#a0a0a0;margin-top:12px;font-size:15px">Credits: block textures from Luanti / Minetest Game &amp; Nether mod (CC BY-SA). Circuits from bacinger/f1-circuits (MIT).</div>
+<div id="controls" class="screen mcScreen hidden">
+  <div class="hdr">
+    <div class="hdrTitleGroup">
+      <span class="hdrBar"></span>
+      <span class="hdrTitle">Controls</span>
+    </div>
+  </div>
+  <div class="body"><div class="ctrls">
+    <div class="ctrlsRow"><span>Throttle / Brake</span><span><kbd>W</kbd><kbd>↑</kbd> / <kbd>S</kbd><kbd>↓</kbd><kbd>Space</kbd></span></div>
+    <div class="ctrlsRow"><span>Steer</span><span><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd></span></div>
+    <div class="ctrlsRow"><span>Camera (Chase · T-Cam · Cockpit · Nose · Far)</span><span><kbd>C</kbd></span></div>
+    <div class="ctrlsRow"><span>DRS / Reset / Mute / Pause</span><span><kbd>E</kbd><kbd>R</kbd><kbd>M</kbd><kbd>Esc</kbd></span></div>
+    <div class="ctrlsRow"><span>Look around (chase cam)</span><span><kbd>Right-drag</kbd></span></div>
+    <div class="ctrlsRow"><span>Gamepad</span><span>RT throttle · LT brake · Left stick steer · Y camera</span></div>
+    <div class="ctrlsRow"><span>Touch</span><span>Slide left to steer · GAS / BRAKE on right</span></div>
+    <div style="color:#8b95aa;margin-top:6px;font-family:var(--font-px);font-size:13px">Credits: block textures from Luanti / Minetest Game &amp; Nether mod (CC BY-SA). Circuits from bacinger/f1-circuits (MIT).</div>
   </div></div>
-  <div class="ftr"><button class="mcb" id="cDone" style="width:200px">Done</button></div>
+  <div class="ftr">
+    <div class="ftrActions">
+      <button class="mcb primary" id="cDone" style="min-width:160px">Done</button>
+    </div>
+  </div>
 </div>
 
 <!-- LOADING -->
-<div id="loading" class="screen dirt dark hidden">
+<div id="loading" class="screen hidden">
   <div class="lt mct" id="ltitle">Loading terrain</div>
   <div class="bar"><div class="fill" id="lfill"></div></div>
-  <div class="ls mct" id="lstat">Generating world…</div>
+  <div class="ls" id="lstat">Generating world…</div>
 </div>
 
 <!-- HUD -->
@@ -487,20 +859,26 @@ html:not(.racing) #fpsBox{top:12px}
     </div>
   </div>
   <div id="mapItem"><canvas id="map" width="256" height="256"></canvas></div>
-  <div id="hotbar">
-    <div id="xp"></div>
-    <div id="bar">
-      <div class="hslot ped" id="brk"><i></i></div>
-      <div class="hslot gearSlot"><div id="gearLvl">N</div><div class="u">GEAR</div></div>
-      <div class="hslot wide"><div class="v" id="spd">0</div><div class="u" id="spdUnit">KM/H</div></div>
-      <div class="hslot wide rpmSlot"><div class="v" id="rpm">0</div><div class="u">RPM</div></div>
-      <div class="hslot" style="min-width:96px"><div id="modes"></div></div>
-      <div class="hslot ped" id="thr"><i></i></div>
+  <div id="hotbarWrap">
+    <div id="hotbar">
+      <div id="xp"></div>
+      <div id="bar">
+        <div class="hslot ped" id="brk"><i></i></div>
+        <div class="hslot gearSlot"><div id="gearLvl">N</div><div class="u">GEAR</div></div>
+        <div class="hslot wide"><div class="v" id="spd">0</div><div class="u" id="spdUnit">KM/H</div></div>
+        <div class="hslot wide rpmSlot"><div class="v" id="rpm">0</div><div class="u">RPM</div></div>
+        <div class="hslot" style="min-width:96px"><div id="modes"></div></div>
+        <div class="hslot ped" id="thr"><i></i></div>
+      </div>
+    </div>
+    <div id="gBox" aria-label="G-Force meter">
+      <div id="gMeter"><div id="gRing"></div><div id="gDot"></div></div>
+      <div id="gVal">0.0G</div>
     </div>
   </div>
   <div id="lights" class="hidden"></div>
   <div id="camName" class="mct"></div>
-  <button class="tbtn mct" id="menuBtn">Menu · Esc</button>
+  <button id="menuBtn">Menu · Esc</button>
   <div id="msg" class="mct"></div>
   <div id="toast"><canvas id="toastIcon" width="16" height="16" class="px"></canvas><div><div class="a" id="toastA">Advancement Made!</div><div class="b" id="toastB"></div></div></div>
 </div>
@@ -510,18 +888,20 @@ html:not(.racing) #fpsBox{top:12px}
   <div id="pedals"><div class="ped2 mct" id="tB">BRAKE</div><div class="ped2 mct" id="tT">GAS</div></div>
   <div id="tTop"><button class="tbtn mct" id="tPause">II</button><button class="tbtn mct" id="tCam">CAM</button><button class="tbtn mct hidden" id="tDrs">DRS</button><button class="tbtn mct" id="tReset">RESET</button></div>
 </div>
-<div id="rotate" class="screen dirt dark hidden"><div class="ph"></div><div class="mct">Turn your device sideways to race</div></div>
+<div id="rotate" class="screen hidden"><div class="ph"></div><div class="mct">Turn your device sideways to race</div></div>
 
 <div id="pause" class="screen hidden">
-  <h2 class="mct">Paused</h2>
-  <button class="mcb primary" id="pResume">Back to Race<span class="kerb"></span></button>
-  <button class="mcb" id="pRestart">Restart Grid</button>
-  <button class="mcb" id="pOptions">Graphics &amp; Options</button>
-  <button class="mcb" id="pMenu">Quit to Title</button>
+  <div id="pauseCard">
+    <h2 class="mct">Paused</h2>
+    <button class="mcb primary" id="pResume">Back to Race<span class="kerb"></span></button>
+    <button class="mcb" id="pRestart">Restart Grid</button>
+    <button class="mcb" id="pOptions">Graphics &amp; Options</button>
+    <button class="mcb ghost" id="pMenu">Quit to Title</button>
+  </div>
 </div>
 
 <div id="vol" title="Volume">
-  <button class="tbtn" id="volIco" aria-label="Mute"><svg viewBox="0 0 16 16"><path d="M2 6h3l4-3v10l-4-3H2z"/><path id="volWave" d="M11 5.5c1 .8 1.5 1.6 1.5 2.5s-.5 1.7-1.5 2.5M12.8 3.8c1.5 1.2 2.2 2.6 2.2 4.2s-.7 3-2.2 4.2" fill="none" stroke="#e0e0e0" stroke-width="1.4"/></svg></button>
+  <button id="volIco" aria-label="Mute"><svg viewBox="0 0 16 16"><path d="M2 6h3l4-3v10l-4-3H2z"/><path id="volWave" d="M11 5.5c1 .8 1.5 1.6 1.5 2.5s-.5 1.7-1.5 2.5M12.8 3.8c1.5 1.2 2.2 2.6 2.2 4.2s-.7 3-2.2 4.2" fill="none" stroke="#e0e0e0" stroke-width="1.4"/></svg></button>
   <div id="volBar"><div id="volFill"></div><div id="volKnob"></div><div id="volTxt">Volume: 80%</div></div>
 </div>
 </div>

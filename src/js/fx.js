@@ -40,7 +40,7 @@ SC.fog_fragment = `#ifdef USE_FOG
   }
   vec3 fv = vFogW - cameraPosition; float fd = length(fv); vec3 fdir = fv / max(fd, 1e-3);
   #ifdef FOG_EXP2
-    float fogF = 1.0 - exp(-pow(fd * fogDensity, 1.5));
+    float fogF = 1.0 - exp(-pow(max(fd * fogDensity, 0.0), 1.5));
   #else
     float fogF = smoothstep(fogNear, fogFar, fd);
   #endif
@@ -110,176 +110,201 @@ export function makeSky() {
   return m;
 }
 
-// ---------------------------------------------------------------- post
+// ---------------------------------------------------------------- post (zero-depth-read RTX grading + selective half-res bloom)
 const GradeShader = {
   uniforms: {
-    tDiffuse: { value: null }, tDepth: { value: null }, sunPos: { value: new THREE.Vector2(0.5, 0.5) }, sunVis: { value: 0 }, sunCol: { value: new THREE.Color() },
-    sat: { value: 1.1 }, sharp: { value: 0.35 }, aoAmt: { value: 0.75 }, rays: { value: 0.38 }, aspect: { value: 1.7 }, cNear: { value: 0.1 }, cFar: { value: 3000 }, flare: { value: 0.55 },
-    shadowTint: { value: new THREE.Color(0.93, 0.97, 1.06) }, hiTint: { value: new THREE.Color(1.05, 1.0, 0.94) },
-    aoOn: { value: 0 }, tanHalf: { value: new THREE.Vector2(1, 1) }, px: { value: new THREE.Vector2(0.001, 0.001) }, aoTint: { value: new THREE.Color(0.2, 0.24, 0.34) },
+    tDiffuse: { value: null },
+    sunPos: { value: new THREE.Vector2(0.5, 0.5) },
+    sunVis: { value: 0 },
+    sunCol: { value: new THREE.Color(1, 0.96, 0.88) },
+    sat: { value: 1.12 },
+    sharp: { value: 0.30 },
+    rays: { value: 0.36 },
+    aspect: { value: 1.7 },
+    flare: { value: 0.42 },
+    contrast: { value: 1.18 },
+    shadowTint: { value: new THREE.Color(0.92, 0.96, 1.07) },
+    hiTint: { value: new THREE.Color(1.06, 1.01, 0.93) },
+    px: { value: new THREE.Vector2(0.001, 0.001) },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `#include <packing>
-    uniform sampler2D tDiffuse, tDepth; uniform vec2 sunPos; uniform float sunVis, sat, sharp, aoAmt, rays, aspect, cNear, cFar, flare, aoOn;
-    uniform vec3 sunCol, shadowTint, hiTint, aoTint; uniform vec2 tanHalf, px; varying vec2 vUv;
-    vec3 viewPos(vec2 uv) {
-      float vz = perspectiveDepthToViewZ(texture2D(tDepth, uv).x, cNear, cFar);
-      return vec3((uv * 2.0 - 1.0) * tanHalf * -vz, vz);
-    }
-    // screen-space ambient occlusion from the depth buffer (block corners, under trees, around the car)
-    float ssao(vec2 uv) {
-      vec3 P = viewPos(uv);
-      float dist = -P.z;
-      if (dist > 160.0) return 1.0;
-      vec3 Pr = viewPos(uv + vec2(px.x, 0.0)), Pl = viewPos(uv - vec2(px.x, 0.0));
-      vec3 Pu = viewPos(uv + vec2(0.0, px.y)), Pd = viewPos(uv - vec2(0.0, px.y));
-      vec3 dx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl;
-      vec3 dy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
-      vec3 N = normalize(cross(dx, dy));
-      if (dot(N, P) > 0.0) N = -N;
-      vec3 T = normalize(abs(N.y) < 0.9 ? cross(N, vec3(0.0, 1.0, 0.0)) : cross(N, vec3(1.0, 0.0, 0.0)));
-      vec3 B = cross(N, T);
-      float rad = mix(0.55, 1.6, smoothstep(4.0, 60.0, dist));
-      float jit = fract(sin(dot(uv * 1000.0, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831;
-      float occ = 0.0;
-      const int K = 8;
-      for (int i = 0; i < K; i++) {
-        float fi = float(i);
-        float a = fi * 2.39996 + jit;
-        float r = sqrt((fi + 0.5) / float(K));
-        float h = sqrt(1.0 - r * r);
-        vec3 dir = T * (cos(a) * r) + B * (sin(a) * r) + N * h;
-        float s = mix(0.25, 1.0, fract(fi * 0.618 + jit));
-        vec3 S = P + dir * rad * s + N * 0.03;
-        vec2 suv = (S.xy / (-S.z * tanHalf)) * 0.5 + 0.5;
-        if (suv.x < 0.0 || suv.y < 0.0 || suv.x > 1.0 || suv.y > 1.0) continue;
-        float sz = viewPos(suv).z;
-        float range = smoothstep(0.0, 1.0, rad / max(abs(P.z - sz), 1e-3));
-        occ += (sz >= S.z + 0.02 * dist * 0.02 + 0.015 ? 1.0 : 0.0) * range;
-      }
-      float ao = 1.0 - occ / float(K);
-      return mix(1.0, ao, 1.0 - smoothstep(70.0, 160.0, dist));
-    }
-    float skyMask(vec2 uv) {
-      float d = texture2D(tDepth, uv).x;
-      float vz = -perspectiveDepthToViewZ(d, cNear, cFar);
-      return smoothstep(1200.0, 2400.0, vz);
-    }
-    float h12(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-    void main(){
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform vec2 sunPos, px;
+    uniform float sunVis, sat, sharp, rays, aspect, flare, contrast;
+    uniform vec3 sunCol, shadowTint, hiTint;
+    varying vec2 vUv;
+    float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+    void main() {
       vec3 col = texture2D(tDiffuse, vUv).rgb;
-      // light sharpening (unsharp mask), stronger on low-contrast detail, so block edges and
-      // texture detail read crisply without halos
-      {
-        vec3 nb = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb
-                + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
-        vec3 d = col - nb * 0.25;
-        col = max(col + clamp(d, -0.08, 0.08) * sharp * 2.0, 0.0);
+      // Luminance-guarded micro-sharpen (unsharp mask) for crisp voxel edges & car decals without halos
+      if (sharp > 0.001) {
+        vec3 nb = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb
+                + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb
+                + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb
+                + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
+        vec3 detail = clamp(col - nb * 0.25, -0.065, 0.065);
+        float hiGuard = 1.0 - smoothstep(1.1, 2.6, luma(col)) * 0.65;
+        col = max(col + detail * sharp * 1.65 * hiGuard, 0.0);
       }
-      if (aoOn > 0.5) {
-        float ao = ssao(vUv);
-        ao = mix(1.0, pow(clamp(ao, 0.0, 1.0), 1.3), aoAmt);
-        col *= mix(aoTint, vec3(1.0), ao) * 0.15 + ao * 0.85;
-      }
+      // Pure color-space atmospheric sun scatter & subtle optical flare (zero depth-buffer reads)
       if (sunVis > 0.001) {
-        // god rays: march toward the sun through the depth buffer, only sky lets light through
-        const int N = 20;
-        vec2 dv = (sunPos - vUv) / float(N);
-        float jit = h12(vUv * 913.7);
-        vec2 uv = vUv + dv * jit;
-        float acc = 0.0, w = 1.0;
-        for (int i = 0; i < N; i++) {
-          vec2 suv = clamp(uv, 0.001, 0.999);
-          float sky = skyMask(suv);
-          vec2 q = (uv - sunPos) * vec2(aspect, 1.0);
-          acc += sky * w * exp(-length(q) * 3.2);
-          w *= 0.96;
-          uv += dv;
-        }
-        float shafts = acc / float(N);
         vec2 qd = (vUv - sunPos) * vec2(aspect, 1.0);
-        float near = exp(-length(qd) * 1.6);
-        col += sunCol * shafts * rays * sunVis * (0.35 + 0.9 * near);
-        // lens flare ghosts along the line through the screen centre, gated by sun visibility
-        float vis = skyMask(clamp(sunPos, 0.001, 0.999));
-        vec2 axis = vec2(0.5) - sunPos;
-        float fl = 0.0;
-        for (int k = 1; k <= 4; k++) {
-          vec2 c = sunPos + axis * (0.45 * float(k));
-          float r = 0.025 + 0.02 * float(k);
-          float d = length((vUv - c) * vec2(aspect, 1.0));
-          fl += (1.0 - smoothstep(r * 0.6, r, d)) * (0.12 / float(k));
+        float dist = length(qd);
+        float veil = (exp(-dist * 2.1) * 0.13 + exp(-dist * 6.2) * 0.16) * rays * sunVis;
+        // Sample local sky brightness around sunPos from tDiffuse to gate glare/flare behind hills/caves
+        float inFrame = smoothstep(-0.18, 0.04, sunPos.x) * smoothstep(1.18, 0.96, sunPos.x)
+                      * smoothstep(-0.18, 0.04, sunPos.y) * smoothstep(1.18, 0.96, sunPos.y);
+        float occ = 0.35;
+        if (inFrame > 0.001) {
+          vec2 sp = clamp(sunPos, 0.015, 0.985);
+          float s0 = luma(texture2D(tDiffuse, sp).rgb);
+          float s1 = luma(texture2D(tDiffuse, clamp(sp + vec2(0.014, 0.008), 0.01, 0.99)).rgb);
+          float s2 = luma(texture2D(tDiffuse, clamp(sp - vec2(0.014, 0.008), 0.01, 0.99)).rgb);
+          float sunLum = max(s0, (s1 + s2) * 0.5);
+          occ = mix(0.35, smoothstep(0.75, 2.0, sunLum), inFrame);
         }
-        float halo = smoothstep(0.03, 0.0, abs(length((vUv - sunPos) * vec2(aspect, 1.0)) - 0.32)) * 0.05;
-        col += sunCol * (fl + halo) * vis * sunVis * flare;
+        col += sunCol * veil * (0.35 + 0.65 * occ);
+        if (flare > 0.001 && inFrame > 0.01 && occ > 0.02) {
+          vec2 axis = vec2(0.5) - sunPos;
+          float fl = 0.0;
+          for (int k = 1; k <= 3; k++) {
+            float fk = float(k);
+            vec2 c = sunPos + axis * (0.48 * fk);
+            float r = 0.022 + 0.018 * fk;
+            float d = length((vUv - c) * vec2(aspect, 1.0));
+            fl += (1.0 - smoothstep(r * 0.45, r, d)) * (0.085 / fk);
+          }
+          float ring = smoothstep(0.024, 0.0, abs(dist - 0.30)) * 0.035;
+          col += sunCol * (fl + ring) * occ * inFrame * sunVis * flare;
+        }
       }
-      // split toning: cool shadows, warm highlights, then saturation & subtle filmic contrast
-      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col *= mix(shadowTint, hiTint, smoothstep(0.05, 0.9, l));
-      l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = max(mix(vec3(l), col, sat), 0.0);
-      vec2 v = (vUv - 0.5) * vec2(aspect * 0.75, 1.0);
-      col *= mix(0.72, 1.0, smoothstep(0.96, 0.28, length(v)));
+      // BSL/Complementary split toning: cool sky-tinted shadows, warm sun highlights
+      float l = luma(col);
+      col *= mix(shadowTint, hiTint, smoothstep(0.06, 0.88, l));
+      // Subtle bounded filmic S-curve contrast (preserves cave shadow floor & HDR headroom)
+      float l2 = max(luma(col), 0.0);
+      float t = clamp(l2, 0.0, 1.0);
+      float sBoost = (t * t * (3.0 - 2.0 * t) - t) * (contrast - 1.0);
+      col = max(col * (1.0 + sBoost / max(l2, 0.08)), 0.0);
+      // Vibrance-protected saturation so muted terrain pops without neon-clipping vivid liveries
+      float l3 = luma(col);
+      float cMax = max(col.r, max(col.g, col.b));
+      float cMin = min(col.r, min(col.g, col.b));
+      float curSat = (cMax - cMin) / max(cMax, 0.001);
+      float effSat = mix(sat, 1.0 + (sat - 1.0) * 0.45, smoothstep(0.45, 0.92, curSat));
+      col = max(mix(vec3(l3), col, effSat), 0.0);
+      // Gentle cinematic vignette
+      vec2 v = (vUv - 0.5) * vec2(aspect * 0.72, 1.0);
+      col *= mix(0.84, 1.0, smoothstep(1.05, 0.32, length(v)));
       gl_FragColor = vec4(col, 1.0);
     }`,
 };
 
 const BIOME_GRADE_MOODS = {
-  default:    { sh: [0.92, 0.96, 1.07], hi: [1.07, 1.01, 0.92], sat: 1.13, bloom: 1.0 },
-  cherry:     { sh: [0.95, 0.94, 1.06], hi: [1.08, 0.99, 0.98], sat: 1.15, bloom: 1.08 },
-  desert:     { sh: [0.94, 0.95, 1.04], hi: [1.10, 1.02, 0.88], sat: 1.14, bloom: 1.05 },
-  badlands:   { sh: [0.95, 0.93, 1.03], hi: [1.11, 1.00, 0.88], sat: 1.16, bloom: 1.05 },
-  arctic:     { sh: [0.88, 0.95, 1.10], hi: [1.04, 1.02, 1.00], sat: 1.08, bloom: 0.95 },
-  ocean:      { sh: [0.84, 0.98, 1.08], hi: [0.96, 1.05, 1.06], sat: 1.14, bloom: 1.15 },
-  nether:     { sh: [1.06, 0.88, 0.86], hi: [1.14, 0.96, 0.84], sat: 1.18, bloom: 1.25 },
-  deepdark:   { sh: [0.78, 0.96, 1.08], hi: [0.92, 1.08, 1.12], sat: 1.18, bloom: 1.45 },
+  default:    { sh: [0.92, 0.96, 1.07], hi: [1.06, 1.01, 0.93], sat: 1.12, bloom: 0.95, thresh: 1.14, contrast: 1.16 },
+  cherry:     { sh: [0.95, 0.94, 1.06], hi: [1.07, 0.99, 0.97], sat: 1.14, bloom: 1.02, thresh: 1.12, contrast: 1.15 },
+  desert:     { sh: [0.94, 0.95, 1.04], hi: [1.09, 1.02, 0.89], sat: 1.13, bloom: 0.98, thresh: 1.16, contrast: 1.18 },
+  badlands:   { sh: [0.95, 0.93, 1.03], hi: [1.10, 1.00, 0.89], sat: 1.15, bloom: 0.98, thresh: 1.16, contrast: 1.18 },
+  arctic:     { sh: [0.89, 0.95, 1.09], hi: [1.03, 1.02, 1.00], sat: 1.08, bloom: 0.88, thresh: 1.22, contrast: 1.14 },
+  ocean:      { sh: [0.85, 0.98, 1.08], hi: [0.97, 1.04, 1.05], sat: 1.13, bloom: 1.08, thresh: 1.10, contrast: 1.16 },
+  nether:     { sh: [1.05, 0.89, 0.87], hi: [1.12, 0.96, 0.86], sat: 1.16, bloom: 1.18, thresh: 1.02, contrast: 1.20 },
+  deepdark:   { sh: [0.82, 0.96, 1.07], hi: [0.94, 1.07, 1.11], sat: 1.15, bloom: 1.30, thresh: 1.00, contrast: 1.14 },
 };
 
 export class Post {
   constructor(renderer, scene, camera) {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
-    this.enabled = true; this.composer = null; this.q = -1;
+    this.enabled = true; this.composer = null; this.q = -1; this._samples = -1;
+    this._rt = null;
+    this.bloom = null;
+    this.grade = null;
+    this._output = null;
+    this._qualityKey = 'high';
     this._mood = BIOME_GRADE_MOODS.default;
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this._sz = new THREE.Vector2();
+    this._bloomSz = new THREE.Vector2();
   }
   setBiomeMood(style) {
     const k = typeof style === 'string' ? style.toLowerCase() : 'default';
     this._mood = BIOME_GRADE_MOODS[k] || (k === 'jeddah' || k === 'cave' ? BIOME_GRADE_MOODS.deepdark : BIOME_GRADE_MOODS.default);
     this._applyMood();
   }
-  setQuality(_q) { /* kept for compatibility with main.js */ }
-  _applyMood() {
-    if (!this.grade) return;
-    const g = this.grade.uniforms, m = this._mood;
-    g.shadowTint.value.setRGB(m.sh[0], m.sh[1], m.sh[2]);
-    g.hiTint.value.setRGB(m.hi[0], m.hi[1], m.hi[2]);
-    g.sat.value = m.sat;
-  }
-  setup(q) {
-    if (this.composer && q === this.q) return;
-    this.q = q;
-    if (this.composer) { this.composer.dispose?.(); this.composer = null; }
-    if (q === 0) { this.enabled = false; return; }
-    this.enabled = true;
-    const r = this.renderer;
-    const size = r.getDrawingBufferSize(this._sz);
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: this.msaa ?? 4 });
-    rt.depthTexture = new THREE.DepthTexture(size.x, size.y);
-    rt.depthTexture.type = THREE.UnsignedIntType;
-    const c = this.composer = new EffectComposer(r, rt);
-    // share one depth texture between both ping-pong targets so the grade pass can always read it
-    c.renderTarget2.depthTexture = rt.depthTexture;
-    c.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.52, 0.92);
-    c.addPass(this.bloom);
-    this.grade = new ShaderPass(GradeShader);
-    c.addPass(this.grade);
-    c.addPass(new OutputPass());
+  setQuality(q) {
+    if (typeof q === 'string') this._qualityKey = q.toLowerCase();
+    else if (typeof q === 'number') this._qualityKey = q >= 2 ? 'ultra' : (q === 1 ? 'high' : 'low');
     this._applyMood();
   }
-  resize(w, h) { if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); } }
+  _applyMood() {
+    const m = this._mood;
+    if (this.grade) {
+      const g = this.grade.uniforms;
+      g.shadowTint.value.setRGB(m.sh[0], m.sh[1], m.sh[2]);
+      g.hiTint.value.setRGB(m.hi[0], m.hi[1], m.hi[2]);
+      g.sat.value = m.sat;
+      g.contrast.value = m.contrast ?? 1.16;
+    }
+    if (this.bloom) {
+      this.bloom.threshold = m.thresh ?? 1.14;
+    }
+  }
+  _disposeComposer() {
+    if (this.bloom) { this.bloom.dispose?.(); this.bloom = null; }
+    if (this.grade) { this.grade.dispose?.(); this.grade = null; }
+    if (this._output) { this._output.dispose?.(); this._output = null; }
+    if (this.composer) { this.composer.dispose?.(); this.composer = null; }
+    if (this._rt) { this._rt.dispose?.(); this._rt = null; }
+  }
+  setup(q) {
+    const r = this.renderer;
+    const maxSamples = r.capabilities.isWebGL2 ? Math.min(4, r.capabilities.maxSamples || 0) : 0;
+    const samples = Math.max(0, Math.min(maxSamples, this.msaa ?? 4));
+    if (this.composer && q === this.q && samples === this._samples) return;
+    this.q = q;
+    this._samples = samples;
+    this._disposeComposer();
+    if (q === 0) { this.enabled = false; return; }
+    this.enabled = true;
+    const size = r.getDrawingBufferSize(this._sz);
+    const w = Math.max(1, size.x | 0);
+    const h = Math.max(1, size.y | 0);
+    // NEVER attach a DepthTexture to a multisampled RT or share one across ping-pong targets
+    // (doing so triggers WebGL2/Metal framebuffer feedback -> black flickering rectangles).
+    const rt = this._rt = new THREE.WebGLRenderTarget(w, h, {
+      type: THREE.HalfFloatType,
+      samples,
+    });
+    const c = this.composer = new EffectComposer(r, rt);
+    c.addPass(new RenderPass(this.scene, this.camera));
+
+    // Half-res selective bloom (capped for locked 60+ FPS on Retina/High/Ultra)
+    const maxBloomW = q >= 2 ? 1024 : 800;
+    const bw = Math.max(1, Math.min(maxBloomW, Math.round(w * 0.5)));
+    const bh = Math.max(1, Math.round(bw * (h / w)));
+    this._bloomSz.set(bw, bh);
+    this.bloom = new UnrealBloomPass(this._bloomSz, 0.20, 0.48, this._mood.thresh ?? 1.14);
+    const origSetSize = this.bloom.setSize.bind(this.bloom);
+    this.bloom.setSize = (width, height) => {
+      const tw = Math.max(1, Math.min(maxBloomW, Math.round(width * 0.5)));
+      const th = Math.max(1, Math.round(tw * (Math.max(1, height) / Math.max(1, width))));
+      origSetSize(tw, th);
+    };
+    c.addPass(this.bloom);
+
+    this.grade = new ShaderPass(GradeShader);
+    c.addPass(this.grade);
+
+    this._output = new OutputPass();
+    c.addPass(this._output);
+    this._applyMood();
+  }
+  resize(w, h) {
+    if (!this.composer) return;
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(w, h);
+  }
   render(sunDir, sunCol, night) {
     if (!this.enabled || !this.composer) { this.renderer.render(this.scene, this.camera); return; }
     const g = this.grade.uniforms;
@@ -289,19 +314,22 @@ export class Post {
     g.sunVis.value = night ? 0 : THREE.MathUtils.smoothstep(facing, -0.05, 0.5) * (p.z < 1 ? 1 : 0);
     g.sunCol.value.copy(sunCol);
     g.aspect.value = this.camera.aspect;
-    g.tDepth.value = this.composer.renderTarget1.depthTexture;
-    g.cNear.value = this.camera.near; g.cFar.value = this.camera.far;
-    const th = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
-    g.tanHalf.value.set(th * this.camera.aspect, th);
     const sz = this.renderer.getDrawingBufferSize(this._sz);
-    g.px.value.set(1 / sz.x, 1 / sz.y);
-    g.aoOn.value = this.ao ? 1 : 0;
-    g.flare.value = this.noFlare ? 0 : 0.55;
+    g.px.value.set(1 / Math.max(1, sz.x), 1 / Math.max(1, sz.y));
+    g.flare.value = this.noFlare ? 0 : 0.42;
     if (this.fx) {
-      this.bloom.strength = this.fx.bloom * (this._mood?.bloom ?? 1.0);
-      g.rays.value = this.fx.rays; g.sharp.value = this.fx.sharp; g.aoAmt.value = this.fx.aoAmt;
+      const bStr = (this.fx.bloom ?? 0) * (this._mood?.bloom ?? 1.0);
+      this.bloom.strength = bStr;
+      this.bloom.enabled = bStr > 0.002;
+      g.rays.value = this.fx.rays ?? 0.36;
+      g.sharp.value = this.fx.sharp ?? 0.30;
+    } else {
+      this.bloom.enabled = this.bloom.strength > 0.002;
     }
     this.composer.render();
+  }
+  dispose() {
+    this._disposeComposer();
   }
 }
 
@@ -322,6 +350,7 @@ export class SunShafts {
       depthTest: true,
       fog: false,
       blending: THREE.AdditiveBlending,
+      side: THREE.FrontSide,
       toneMapped: false,
       vertexShader: `
         varying vec2 vUv;
@@ -337,25 +366,29 @@ export class SunShafts {
         void main() {
           vec2 p = vUv * 2.0 - 1.0;
           float r = length(p);
-          if (r > 1.0) discard;
+          if (r >= 0.94) discard;
+          // Smooth radial envelope guaranteed to reach exact 0.0 well before quad edges
+          float edgeFade = smoothstep(0.92, 0.16, r);
+          float edgePow = edgeFade * edgeFade;
           float a = atan(p.y, p.x);
           // Soft multi-frequency volumetric sun rays slowly breathing
           float ray1 = 0.5 + 0.5 * sin(a * 7.0 + uTime * 0.14);
           float ray2 = 0.5 + 0.5 * sin(a * 13.0 - uTime * 0.09 + 1.3);
           float ray3 = 0.5 + 0.5 * cos(a * 21.0 + uTime * 0.05);
           float shafts = pow(ray1 * 0.52 + ray2 * 0.34 + ray3 * 0.14, 2.2);
-          float core = exp(-r * 6.8) * 1.15;
-          float corona = exp(-r * 2.6) * 0.42;
-          float radial = pow(1.0 - r, 2.15) * (0.28 + 0.72 * shafts);
-          float glow = (core + corona + radial * 0.62) * uIntensity;
-          vec3 col = mix(uCol, vec3(1.0, 0.97, 0.90), clamp(core * 0.7, 0.0, 1.0));
-          gl_FragColor = vec4(col * glow, clamp(glow, 0.0, 1.0));
+          float core = exp(-r * 7.2) * 1.05;
+          float corona = exp(-r * 3.1) * 0.36;
+          float radial = pow(clamp(1.0 - r / 0.92, 0.0, 1.0), 2.3) * (0.26 + 0.74 * shafts);
+          float glow = (core + corona + radial * 0.58) * edgePow * uIntensity;
+          if (glow <= 0.0005) discard;
+          vec3 col = mix(uCol, vec3(1.0, 0.97, 0.90), clamp(core * 0.65, 0.0, 1.0));
+          gl_FragColor = vec4(col * glow, 1.0);
         }`,
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -8;
-    this.mesh.scale.set(520, 520, 1);
+    this.mesh.scale.set(500, 500, 1);
     this._fwd = new THREE.Vector3();
   }
   update(camera, sunDir, sunCol, time, enabled = true) {
@@ -364,14 +397,18 @@ export class SunShafts {
     const dot = this._fwd.dot(sunDir);
     if (dot < -0.15) { this.mesh.visible = false; return; }
     this.mesh.visible = true;
-    this.mesh.position.copy(camera.position).addScaledVector(sunDir, 1280);
+    // Stay strictly inside camera.far * 0.72 and sky sphere so the billboard can never clip
+    const dist = Math.max(120, Math.min((camera.far || 2000) * 0.72, 1320));
+    const sc = dist * 0.39;
+    this.mesh.scale.set(sc, sc, 1);
+    this.mesh.position.copy(camera.position).addScaledVector(sunDir, dist);
     this.mesh.quaternion.copy(camera.quaternion);
     this.uniforms.uCol.value.copy(sunCol);
     this.uniforms.uTime.value = time;
     // Stronger warm shafts when looking toward the sun, gentler at periphery
     const vis = THREE.MathUtils.smoothstep(dot, -0.1, 0.55);
-    const elevBoost = 1.0 + (1.0 - THREE.MathUtils.clamp(sunDir.y, 0.0, 1.0)) * 0.45;
-    this.uniforms.uIntensity.value = 0.58 * vis * elevBoost;
+    const elevBoost = 1.0 + (1.0 - THREE.MathUtils.clamp(sunDir.y, 0.0, 1.0)) * 0.42;
+    this.uniforms.uIntensity.value = 0.54 * vis * elevBoost;
   }
 }
 export function createSunShafts() { return new SunShafts(); }
