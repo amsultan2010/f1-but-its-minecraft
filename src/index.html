@@ -836,10 +836,10 @@ html:not(.racing) #fpsBox{top:54px;right:18px}
 </div>
 
 <!-- LOADING -->
-<div id="loading" class="screen dirt dark hidden">
+<div id="loading" class="screen hidden">
   <div class="lt mct" id="ltitle">Loading terrain</div>
   <div class="bar"><div class="fill" id="lfill"></div></div>
-  <div class="ls mct" id="lstat">Generating world…</div>
+  <div class="ls" id="lstat">Generating world…</div>
 </div>
 
 <!-- HUD -->
@@ -859,20 +859,26 @@ html:not(.racing) #fpsBox{top:54px;right:18px}
     </div>
   </div>
   <div id="mapItem"><canvas id="map" width="256" height="256"></canvas></div>
-  <div id="hotbar">
-    <div id="xp"></div>
-    <div id="bar">
-      <div class="hslot ped" id="brk"><i></i></div>
-      <div class="hslot gearSlot"><div id="gearLvl">N</div><div class="u">GEAR</div></div>
-      <div class="hslot wide"><div class="v" id="spd">0</div><div class="u" id="spdUnit">KM/H</div></div>
-      <div class="hslot wide rpmSlot"><div class="v" id="rpm">0</div><div class="u">RPM</div></div>
-      <div class="hslot" style="min-width:96px"><div id="modes"></div></div>
-      <div class="hslot ped" id="thr"><i></i></div>
+  <div id="hotbarWrap">
+    <div id="hotbar">
+      <div id="xp"></div>
+      <div id="bar">
+        <div class="hslot ped" id="brk"><i></i></div>
+        <div class="hslot gearSlot"><div id="gearLvl">N</div><div class="u">GEAR</div></div>
+        <div class="hslot wide"><div class="v" id="spd">0</div><div class="u" id="spdUnit">KM/H</div></div>
+        <div class="hslot wide rpmSlot"><div class="v" id="rpm">0</div><div class="u">RPM</div></div>
+        <div class="hslot" style="min-width:96px"><div id="modes"></div></div>
+        <div class="hslot ped" id="thr"><i></i></div>
+      </div>
+    </div>
+    <div id="gBox" aria-label="G-Force meter">
+      <div id="gMeter"><div id="gRing"></div><div id="gDot"></div></div>
+      <div id="gVal">0.0G</div>
     </div>
   </div>
   <div id="lights" class="hidden"></div>
   <div id="camName" class="mct"></div>
-  <button class="tbtn mct" id="menuBtn">Menu · Esc</button>
+  <button id="menuBtn">Menu · Esc</button>
   <div id="msg" class="mct"></div>
   <div id="toast"><canvas id="toastIcon" width="16" height="16" class="px"></canvas><div><div class="a" id="toastA">Advancement Made!</div><div class="b" id="toastB"></div></div></div>
 </div>
@@ -882,18 +888,20 @@ html:not(.racing) #fpsBox{top:54px;right:18px}
   <div id="pedals"><div class="ped2 mct" id="tB">BRAKE</div><div class="ped2 mct" id="tT">GAS</div></div>
   <div id="tTop"><button class="tbtn mct" id="tPause">II</button><button class="tbtn mct" id="tCam">CAM</button><button class="tbtn mct hidden" id="tDrs">DRS</button><button class="tbtn mct" id="tReset">RESET</button></div>
 </div>
-<div id="rotate" class="screen dirt dark hidden"><div class="ph"></div><div class="mct">Turn your device sideways to race</div></div>
+<div id="rotate" class="screen hidden"><div class="ph"></div><div class="mct">Turn your device sideways to race</div></div>
 
 <div id="pause" class="screen hidden">
-  <h2 class="mct">Paused</h2>
-  <button class="mcb primary" id="pResume">Back to Race<span class="kerb"></span></button>
-  <button class="mcb" id="pRestart">Restart Grid</button>
-  <button class="mcb" id="pOptions">Graphics &amp; Options</button>
-  <button class="mcb" id="pMenu">Quit to Title</button>
+  <div id="pauseCard">
+    <h2 class="mct">Paused</h2>
+    <button class="mcb primary" id="pResume">Back to Race<span class="kerb"></span></button>
+    <button class="mcb" id="pRestart">Restart Grid</button>
+    <button class="mcb" id="pOptions">Graphics &amp; Options</button>
+    <button class="mcb ghost" id="pMenu">Quit to Title</button>
+  </div>
 </div>
 
 <div id="vol" title="Volume">
-  <button class="tbtn" id="volIco" aria-label="Mute"><svg viewBox="0 0 16 16"><path d="M2 6h3l4-3v10l-4-3H2z"/><path id="volWave" d="M11 5.5c1 .8 1.5 1.6 1.5 2.5s-.5 1.7-1.5 2.5M12.8 3.8c1.5 1.2 2.2 2.6 2.2 4.2s-.7 3-2.2 4.2" fill="none" stroke="#e0e0e0" stroke-width="1.4"/></svg></button>
+  <button id="volIco" aria-label="Mute"><svg viewBox="0 0 16 16"><path d="M2 6h3l4-3v10l-4-3H2z"/><path id="volWave" d="M11 5.5c1 .8 1.5 1.6 1.5 2.5s-.5 1.7-1.5 2.5M12.8 3.8c1.5 1.2 2.2 2.6 2.2 4.2s-.7 3-2.2 4.2" fill="none" stroke="#e0e0e0" stroke-width="1.4"/></svg></button>
   <div id="volBar"><div id="volFill"></div><div id="volKnob"></div><div id="volTxt">Volume: 80%</div></div>
 </div>
 </div>
