@@ -1534,6 +1534,11 @@ function syncOptionsSummary() {
   if (badge) badge.textContent = `RTX ${Q.name.toUpperCase()}`;
   const rtxTag = $('optRtxTag');
   if (rtxTag) rtxTag.textContent = Q.pbr ? (Q.postQ > 0 ? 'VIBRANT RTX + BLOOM' : 'VIBRANT SHADERS') : 'FAST VOXEL';
+  const assistTag = $('optAssistTag');
+  if (assistTag) {
+    const nAssists = (settings.tc > 0 ? 1 : 0) + (settings.abs ? 1 : 0) + (settings.steer ? 1 : 0);
+    assistTag.textContent = nAssists === 0 ? 'PRO · NO ASSISTS' : nAssists === 3 ? 'FULL ASSISTS' : `${nAssists}/3 ASSISTS`;
+  }
   const sum = $('optGfxSummary');
   if (sum) {
     const sh = SHADOW_SIZES[settings.shadows] || 0;
@@ -1554,6 +1559,12 @@ function renderOptions() {
       resize(); applyQuality(); renderOptions();
     });
     presetBtn.classList.add('full');
+    const adaptBtn = optBtn('Adaptive 60 FPS', () => (settings.adaptiveFps ? 'On' : 'Off'), () => {
+      settings.adaptiveFps = !settings.adaptiveFps;
+      store.set('adaptiveFps', settings.adaptiveFps);
+      if (!settings.adaptiveFps) resize();
+    });
+    adaptBtn.classList.add('full');
     gfx.append(
       presetBtn,
       optBtn('Shadows', () => SHADOW_LABELS[settings.shadows], () => {
@@ -1580,11 +1591,7 @@ function renderOptions() {
         settings.fps = !settings.fps;
         store.set('fps', settings.fps); applyQuality();
       }),
-      optBtn('Adaptive 60 FPS', () => (settings.adaptiveFps ? 'On' : 'Off'), () => {
-        settings.adaptiveFps = !settings.adaptiveFps;
-        store.set('adaptiveFps', settings.adaptiveFps);
-        if (!settings.adaptiveFps) resize();
-      }),
+      adaptBtn,
     );
   }
   const g = $('optGrid'); g.innerHTML = '';
