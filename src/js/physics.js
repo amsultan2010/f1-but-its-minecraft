@@ -317,7 +317,11 @@ export class Vehicle {
       const sn = Math.hypot(sx, sy) || 1e-6;
       const F = D * mf(sn);
       const fxw = F * (sx / sn) * (sx < 0 ? 1.15 : 1);
-      let fyw = -F * (sy / sn);
+      // Progressive combined-slip lateral retention: keeps realistic friction-circle rotation
+      // without collapsing lateral grip to zero during heavy throttle or braking spikes.
+      const sxLat = Math.min(Math.abs(sx), 1.9) * 0.78;
+      const snLat = Math.hypot(sxLat, sy) || 1e-6;
+      let fyw = -D * mf(snLat) * (sy / snLat);
       if (uAbs < 1.2) fyw = -vyw * m * 0.6;               // low-speed damping
       w.slip = sn; w.sy = Math.abs(sy);
       const fxb = fxw * c - fyw * s, fyb = fxw * s + fyw * c;
