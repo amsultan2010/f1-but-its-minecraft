@@ -64,18 +64,23 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.32 ? 'windmill' : r < 0.60 ? 'stone_ruin' : r < 0.82 ? 'mossy_arch' : 'boulder';
       break;
     case 'plains':
-      type = c.fluid ? null : r < 0.35 ? 'mossy_arch' : r < 0.65 ? 'fallen_giant' : 'boulder';
+      type = c.fluid ? null : r < 0.38 ? 'windmill' : r < 0.66 ? 'stone_ruin' : r < 0.86 ? 'fallen_giant' : 'boulder';
       break;
     case 'peaks':
-      type = c.fluid ? null : r < 0.48 ? 'rock_spire' : r < 0.78 ? 'ice_arch' : 'boulder';
+      type = c.fluid ? null : r < 0.42 ? 'glacial_ridge' : r < 0.72 ? 'rock_spire' : r < 0.92 ? 'ice_arch' : 'boulder';
       break;
     case 'badlands':
-      type = c.fluid ? null : r < 0.52 ? 'hoodoo' : r < 0.76 ? 'fossil' : 'boulder';
+      type = c.fluid ? null : r < 0.42 ? 'hoodoo' : r < 0.72 ? 'mesa_arch' : r < 0.88 ? 'fossil' : 'boulder';
       break;
     case 'arctic':
       type = c.top === A.ice
-        ? (r < 0.58 ? 'iceberg' : r < 0.88 ? 'ice_arch' : null)
-        : (r < 0.35 ? 'ice_arch' : r < 0.6 ? 'iceberg' : r < 0.8 ? 'igloo' : 'boulder');
+        ? (r < 0.52 ? 'iceberg' : r < 0.88 ? 'ice_arch' : null)
+        : (r < 0.34 ? 'ice_arch' : r < 0.58 ? 'iceberg' : r < 0.84 ? 'igloo' : 'boulder');
+      break;
+    case 'deepdark': {
+      const ancient = typeof world.isAncientSector === 'function' ? world.isAncientSector(c.s) : (r < 0.5);
+      if (ancient) type = r < 0.44 ? 'ancient_portal' : r < 0.82 ? 'sculk_shrine' : 'amethyst_geode';
+      else type = r < 0.56 ? 'dripstone_cluster' : r < 0.84 ? 'amethyst_geode' : 'sculk_shrine';
       break;
   }
   if (!type) return null;
