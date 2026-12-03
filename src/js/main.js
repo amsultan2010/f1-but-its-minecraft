@@ -1032,13 +1032,21 @@ function renderTracks() {
     }
 
     const best = Object.entries(bestTimes).filter(([key]) => key.startsWith(k + '|')).sort((a, b) => a[1] - b[1])[0];
-    const tx = document.createElement('div');
-    tx.innerHTML = `<div class="n mct">${B.circuit} - ${B.name}</div><div class="d">${(TRACKS[k].length * 8 / 1000).toFixed(1)} km</div>
-      <div class="b">${best ? 'Best ' + fmt(best[1]) + ' (' + best[0].split('|')[1] + ')' : 'No lap yet'}</div>`;
-    r.append(ic, tx); r.className += ' card';
+    const info = document.createElement('div'); info.className = 'tcard-info';
+    info.innerHTML = `<div class="tcard-top"><span class="tcard-name">${B.circuit}</span><span class="tcard-km">${circuitKm(k)} km</span></div>
+      <div class="tcard-meta"><span class="tcard-biome"><i></i>${featured ? 'Cave + Deep Dark' : B.name}</span><span>${circuitTurns(k)} turns</span></div>
+      <div class="tcard-best${best ? '' : ' empty'}">${best ? 'BEST ' + fmt(best[1]) + ' · ' + best[0].split('|')[1] : 'NO LAP RECORDED'}</div>`;
+
+    r.append(vis, info);
     r.onclick = () => { if (sel.biome === k) return; sel.biome = k; store.set('biome', k); renderTracks(); switchWorld(); };
     r.ondblclick = () => startRace();
     L.appendChild(r);
+  }
+
+  const selInfo = $('trackSelInfo');
+  if (selInfo) {
+    const B = BIOMES[sel.biome];
+    selInfo.innerHTML = `<strong>${B.circuit}</strong><span class="pxt">${isDeepDark(B) ? 'CAVE + DEEP DARK' : B.name.toUpperCase()} · ${circuitKm(sel.biome)} KM</span>`;
   }
 }
 async function switchWorld() {
@@ -1047,39 +1055,38 @@ async function switchWorld() {
   updateTitleSel();
 }
 
-// team swatch: the main colour with a diagonal stripe of the accent colour (pixel style)
-function carIcon(team) {
-  const c = document.createElement('canvas'); c.width = 16; c.height = 16; c.className = 'car';
-  const g = c.getContext('2d');
-  g.fillStyle = team.base; g.fillRect(0, 0, 16, 16);
-  g.fillStyle = team.accent;
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = x + y - 15; if (d >= -2 && d <= 2) g.fillRect(x, y, 1, 1); }
-  return c;
-}
 function renderGarage() {
   const tabs = $('eraTabs'); tabs.innerHTML = '';
   for (const k of ERA_ORDER) {
-    const b = document.createElement('button'); b.className = 'tab' + (sel.era === k ? ' sel' : ''); b.textContent = k;
+    const b = document.createElement('button');
+    b.className = 'tab' + (sel.era === k ? ' sel' : '');
+    b.textContent = ERA_TAB_LABELS[k] || k;
     b.onclick = async () => { sel.era = k; sel.team = 0; store.set('era', k); store.set('team', 0); renderGarage(); await ensureCar(); placeCarAt(world.track.N - 30); };
     tabs.appendChild(b);
   }
-  $('chassisName').textContent = sel.era + ' season — ' + ERAS[sel.era].sub;
+  $('chassisName').textContent = `${ERAS[sel.era].sub} · ${ERAS[sel.era].engine}`;
   const slots = $('teamSlots'); slots.innerHTML = '';
   ERAS[sel.era].teams.forEach((t, i) => {
-    const b = document.createElement('button'); b.className = 'slot' + (sel.team === i ? ' sel' : '');
-    b.appendChild(carIcon(t));
-    const n = document.createElement('span'); n.className = 'num'; n.textContent = t.num; b.appendChild(n);
-    b.title = t.name;
+    const b = document.createElement('button');
+    b.className = 'slot' + (sel.team === i ? ' sel' : '');
+    b.style.background = `linear-gradient(125deg, ${t.base} 58%, ${t.accent} 58%)`;
+    b.title = `${sel.era} ${t.name} #${t.num}`;
+    b.innerHTML = `<span class="snum">#${t.num}</span><span class="sname">${t.name}</span>`;
     b.onclick = async () => { sel.team = i; store.set('team', i); renderGarage(); await ensureCar(); placeCarAt(world.track.N - 30); };
     slots.appendChild(b);
   });
   const t = teamOf(), P = PHYS[sel.era];
   const hp = Math.round((P.powerICE + P.powerERS) / 745.7);
-  const bar = (label, v) => `<div class="stat"><span>${label}</span><div class="bar"><i style="width:${Math.round(clamp(v, 0.05, 1) * 100)}%"></i></div></div>`;
-  $('tip').innerHTML = `<div class="tn">${t.name} <span class="tg">#${t.num}</span></div>
-    <div class="tb">${sel.era} · ${ERAS[sel.era].engine}</div>
-    ${bar('Power', hp / 1100)}${bar('Downforce', P.claZ / 5)}${bar('Grip', (P.mu - 1.2) / 0.7)}${bar('Lightness', (900 - P.mass) / 330)}
-    <div class="tg">${hp} hp · ${P.mass} kg · ${P.gearsKmh.length}-speed auto · top ${P.gearsKmh[P.gearsKmh.length - 1]} km/h</div>`;
+  const topKmh = P.gearsKmh[P.gearsKmh.length - 1];
+  const bar = (label, valTxt, frac) => `<div class="stat"><div class="statLbl"><span>${label}</span><b>${valTxt}</b></div><div class="bar"><i style="width:${Math.round(clamp(frac, 0.08, 1) * 100)}%"></i></div></div>`;
+  $('tip').innerHTML = `<div class="tnRow"><span class="tn">${t.name} #${t.num}</span><span class="tb">${ERA_TAB_LABELS[sel.era] || sel.era}</span></div>
+    <div class="statGrid">
+      ${bar('Power', hp + ' HP', hp / 1080)}
+      ${bar('Downforce', P.claZ.toFixed(1) + ' Cl', P.claZ / 4.8)}
+      ${bar('Top Speed', topKmh + ' km/h', (topKmh - 270) / 95)}
+      ${bar('Weight', P.mass + ' kg', (920 - P.mass) / 360)}
+    </div>
+    <div class="tg">${P.gearsKmh.length}-speed F1 gearbox · ${ERAS[sel.era].engine}</div>`;
 }
 
 function optBtn(label, get, cycle) {
