@@ -57,14 +57,26 @@ export function computeRacingLine(track, halfW, margin = 1.35) {
   for (let i = 0; i < N; i++) {
     const f = i * M / N, j = Math.floor(f), t = f - j;
     const o0 = o[(j - 1 + M) % M], o1 = o[j % M], o2 = o[(j + 1) % M], o3 = o[(j + 2) % M];
-    const off = Math.max(-lim, Math.min(lim, 0.5 * (2 * o1 + (-o0 + o2) * t + (2 * o0 - 5 * o1 + 4 * o2 - o3) * t * t + (-o0 + 3 * o1 - 3 * o2 + o3) * t * t * t)));
-    OFF[i] = off;
+    const v = 0.5 * (2 * o1 + (-o0 + o2) * t + (2 * o0 - 5 * o1 + 4 * o2 - o3) * t * t + (-o0 + 3 * o1 - 3 * o2 + o3) * t * t * t);
+    OFF[i] = v > lim ? lim : v < -lim ? -lim : v;
+  }
+  // 2 light symmetric smoothing passes remove micro-kinks at track-edge clamps
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < N; i++) {
+      const im = i > 0 ? i - 1 : N - 1, ip = i + 1 < N ? i + 1 : 0;
+      const v = 0.25 * OFF[im] + 0.5 * OFF[i] + 0.25 * OFF[ip];
+      offTmp[i] = v > lim ? lim : v < -lim ? -lim : v;
+    }
+    OFF.set(offTmp);
+  }
+  for (let i = 0; i < N; i++) {
+    const off = OFF[i];
     X[i] = track.X[i] - track.TZ[i] * off; Z[i] = track.Z[i] + track.TX[i] * off; Y[i] = track.H[i];
   }
-  // curvature (circle through points 6 m either side) and segment lengths
-  const K = new Float32Array(N), ds = new Float32Array(N);
+  // unit tangents, curvature (circle through points 6 m either side) and segment lengths
+  const K = new Float32Array(N), ds = new Float32Array(N), TX = new Float32Array(N), TZ = new Float32Array(N);
   for (let i = 0; i < N; i++) {
-    const i1 = (i + 1) % N;
+    const im = i > 0 ? i - 1 : N - 1, i1 = i + 1 < N ? i + 1 : 0;
     ds[i] = Math.max(0.2, Math.hypot(X[i1] - X[i], Z[i1] - Z[i]));
     const a = (i - 6 + N) % N, b = (i + 6) % N;
     const ax = X[a] - X[i], az = Z[a] - Z[i], bx = X[b] - X[i], bz = Z[b] - Z[i];
