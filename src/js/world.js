@@ -1124,21 +1124,30 @@ export class World {
     }
   }
 
-  structAt(gx, gz) {
+  structAt(gx, gz, needVox = true) {
     const k = gx + ',' + gz;
-    if (this.structCache.has(k)) return this.structCache.get(k);
-    const st = pickStructure(this, gx, gz);
-    if (st) {
+    let st = this.structCache.get(k);
+    if (st === undefined) {
+      st = pickStructure(this, gx, gz);
+      if (st) {
+        st.vox = null;
+        st.ground = null;
+      }
+      this.structCache.set(k, st);
+    }
+    if (st && needVox && !st.vox) {
       st.vox = buildStructure(this, st);
       st.ground = new Map();
     }
-    this.structCache.set(k, st);
     return st;
   }
-  structsNear(x0, z0, x1, z1) {
+  structsNear(x0, z0, x1, z1, needVox = true) {
     const G = this.structGrid, out = [];
     for (let gx = Math.floor((x0 - 130) / G); gx <= Math.floor((x1 + 130) / G); gx++)
-      for (let gz = Math.floor((z0 - 130) / G); gz <= Math.floor((z1 + 130) / G); gz++) { const st = this.structAt(gx, gz); if (st) out.push(st); }
+      for (let gz = Math.floor((z0 - 130) / G); gz <= Math.floor((z1 + 130) / G); gz++) {
+        const st = this.structAt(gx, gz, needVox);
+        if (st) out.push(st);
+      }
     return out;
   }
   netherRegion(x, z) {
