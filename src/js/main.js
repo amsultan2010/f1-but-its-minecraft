@@ -964,17 +964,73 @@ function drawCircuitOutline(k, accent, isFeatured) {
 }
 
 function renderTracks() {
+  const all = orderedBiomes();
+  const countEl = $('trackCount');
+  if (countEl) countEl.textContent = `${all.length} CIRCUITS`;
+
+  const filtEl = $('trackFilters');
+  if (filtEl) {
+    filtEl.innerHTML = '';
+    for (const f of TRACK_FILTERS) {
+      const b = document.createElement('button');
+      b.className = 'fchip' + (trackFilter === f.id ? ' sel' : '');
+      const n = f.match ? all.filter((k) => f.match(k, BIOMES[k])).length : all.length;
+      b.textContent = `${f.label} (${n})`;
+      b.onclick = () => { if (trackFilter === f.id) return; trackFilter = f.id; renderTracks(); };
+      filtEl.appendChild(b);
+    }
+  }
+
+  const activeF = TRACK_FILTERS.find((f) => f.id === trackFilter) || TRACK_FILTERS[0];
+  const visible = activeF.match ? all.filter((k) => activeF.match(k, BIOMES[k])) : all;
+
   const L = $('trackList'); L.innerHTML = '';
-  for (const k of BIOME_ORDER) {
+  for (const k of visible) {
     const B = BIOMES[k];
-    const r = document.createElement('button'); r.className = 'wrow' + (sel.biome === k ? ' sel' : '');
-    const bIdx = BIOME_ORDER.indexOf(k);
+    const featured = k === 'jeddah';
+    const accent = biomeAccent(k);
+    const r = document.createElement('button');
+    r.className = 'tcard' + (featured ? ' featured' : '') + (sel.biome === k ? ' sel' : '');
+    r.style.setProperty('--card-accent', accent);
+
+    // Visual header: crisp procedural circuit outline + biome swatch thumbnail + badge
+    const vis = document.createElement('div'); vis.className = 'tcard-visual';
+    vis.appendChild(drawCircuitOutline(k, accent, featured));
+
+    const thumbWrap = document.createElement('div'); thumbWrap.className = 'tcard-thumb';
+    const tIdx = B.thumbIdx !== undefined ? B.thumbIdx : (LEGACY_THUMB_IDX[k] ?? -1);
     let ic;
-    if (thumbsOk && thumbsImg.width >= (bIdx + 1) * THUMB) {
+    if (featured && tIdx < 0) {
+      ic = drawDeepDarkBadge();
+    } else if (tIdx >= 0 && thumbsOk && thumbsImg.width >= (tIdx + 1) * THUMB) {
       ic = document.createElement('canvas'); ic.width = ic.height = THUMB;
-      ic.getContext('2d').drawImage(thumbsImg, bIdx * THUMB, 0, THUMB, THUMB, 0, 0, THUMB, THUMB);
-    } else ic = tileCanvas(A[B.icon] ?? A.stone, 4);
+      ic.getContext('2d').drawImage(thumbsImg, tIdx * THUMB, 0, THUMB, THUMB, 0, 0, THUMB, THUMB);
+    } else {
+      ic = tileCanvas(A[B.icon] ?? A.stone, 3);
+    }
     ic.className = 'px';
+    thumbWrap.appendChild(ic);
+    vis.appendChild(thumbWrap);
+
+    if (featured) {
+      const badge = document.createElement('span');
+      badge.className = 'tcard-badge new';
+      badge.textContent = B.badge || 'NEW · CAVE + DEEP DARK';
+      vis.appendChild(badge);
+    } else if (B.badge) {
+      const badge = document.createElement('span');
+      badge.className = 'tcard-badge';
+      badge.textContent = B.badge;
+      vis.appendChild(badge);
+    }
+
+    if (sel.biome === k) {
+      const selTag = document.createElement('span');
+      selTag.className = 'tcard-selected-tag';
+      selTag.textContent = 'SELECTED';
+      vis.appendChild(selTag);
+    }
+
     const best = Object.entries(bestTimes).filter(([key]) => key.startsWith(k + '|')).sort((a, b) => a[1] - b[1])[0];
     const tx = document.createElement('div');
     tx.innerHTML = `<div class="n mct">${B.circuit} - ${B.name}</div><div class="d">${(TRACKS[k].length * 8 / 1000).toFixed(1)} km</div>
