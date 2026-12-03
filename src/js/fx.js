@@ -1083,3 +1083,44 @@ export class BiomeWeather {
 export function createBiomeWeather(opts) { return new BiomeWeather(opts); }
 
 // ---------------------------------------------------------------- unified VFX manager
+export class VFXManager {
+  constructor(opts = {}) {
+    this.group = new THREE.Group();
+    this.sparks = new Sparks(opts.sparks);
+    this.smoke = new TyreSmoke(opts.smoke);
+    this.skids = new SkidMarks(opts.skids);
+    this.weather = new BiomeWeather(opts.weather);
+    this.group.add(this.skids.mesh, this.smoke.mesh, this.sparks.mesh, this.weather.mesh);
+    if (opts.quality !== undefined) this.setQuality(opts.quality);
+  }
+  setQuality(level) {
+    this.quality = resolveVfxQuality(level).key;
+    this.sparks.setQuality(level);
+    this.smoke.setQuality(level);
+    this.skids.setQuality(level);
+    this.weather.setQuality(level);
+    return this;
+  }
+  setEnabled(on) {
+    this.sparks.setEnabled(on);
+    this.smoke.setEnabled(on);
+    this.weather.setEnabled(on);
+    return this;
+  }
+  setBiome(biomeKeyOrObj) {
+    this.weather.setBiome(biomeKeyOrObj);
+    return this;
+  }
+  clear() {
+    this.sparks.clear();
+    this.smoke.clear();
+    this.skids.clear();
+  }
+  update(dt, cx = 0, cy = 0, cz = 0) {
+    this.sparks.update(dt);
+    this.smoke.update(dt);
+    this.skids.update();
+    this.weather.update(dt, cx, cy, cz);
+  }
+}
+export function createVFX(opts) { return new VFXManager(opts); }
