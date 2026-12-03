@@ -1728,7 +1728,7 @@ export class BiomeWeather {
           gl_PointSize = clamp(sz, 1.5, 22.0);
           vSeed = aSeed;
           float pulse = uGlow > 0.5 ? (0.55 + 0.45 * sin(uTime * 3.8 + aSeed * 62.83)) : 1.0;
-          vFade = smoothstep(58.0, 22.0, dist) * smoothstep(1.2, 4.0, dist) * pulse;
+          vFade = (1.0 - smoothstep(22.0, 58.0, dist)) * smoothstep(1.2, 4.0, dist) * pulse;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
