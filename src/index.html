@@ -4,35 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>F1 but it's Minecraft</title>
-<meta name="description" content="Drive real Formula 1 cars across 24 iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
-<meta name="theme-color" content="#111318">
+<meta name="description" content="Drive real Formula 1 cars across iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
+<meta name="theme-color" content="#0b0d13">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="F1 but it's Minecraft">
-<meta property="og:description" content="Drive real Formula 1 cars across 24 iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
+<meta property="og:description" content="Drive real Formula 1 cars across iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
 <meta property="og:image" content="./og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="F1 car racing on a Minecraft voxel Grand Prix circuit">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="F1 but it's Minecraft">
-<meta name="twitter:description" content="Drive real Formula 1 cars across 24 iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
+<meta name="twitter:description" content="Drive real Formula 1 cars across iconic GP circuits rebuilt in a sunlit Minecraft voxel world — right in your browser.">
 <meta name="twitter:image" content="./og-image.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Tiny5&family=Titillium+Web:ital,wght@0,600;0,700;0,900;1,900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Tiny5&family=Titillium+Web:ital,wght@0,600;0,700;0,900;1,700;1,900&display=swap" rel="stylesheet">
 <style>
 :root{
-  --mc-text:#ffffff; --mc-shadow:#262626; --mc-gray:#a8a8b2; --mc-yellow:#ffff55; --mc-green:#80ff20;
-  --f1-red:#e10600; --f1-purple:#d46eff; --f1-cyan:#55ffff;
-  --obsidian:#17171c; --obsidian-2:#22222a; --stone:#6f6f6f;
-  --panel:#c6c6c6; --slot:#8b8b8b;
+  --mc-text:#ffffff; --mc-shadow:#181a20; --mc-gray:#9aa2b4; --mc-yellow:#ffff55; --mc-green:#80ff20;
+  --f1-red:#e10600; --f1-red-hi:#ff231c; --f1-purple:#d46eff; --f1-cyan:#38f0f0;
+  --obsidian:rgba(12,14,21,.84); --obsidian-solid:#0f121b; --obsidian-2:rgba(22,26,38,.9);
+  --glass:rgba(11,14,22,.74); --glass-hi:rgba(26,31,46,.82);
+  --line:rgba(255,255,255,.12); --line-hi:rgba(255,255,255,.26);
+  --font-ui:'Titillium Web',system-ui,sans-serif;
+  --font-px:'Tiny5',monospace;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#fff;-webkit-user-select:none;user-select:none}
-body,button{font-family:'Tiny5',monospace}
+html,body{width:100%;height:100%;overflow:hidden;background:#07090f;color:#fff;-webkit-user-select:none;user-select:none}
+body,button{font-family:var(--font-ui)}
 #app{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden}
 /* phones held upright: the whole game is turned sideways so it always plays in landscape */
 #app.rot{transform-origin:0 0;transform:translateX(var(--vw)) rotate(90deg)}
