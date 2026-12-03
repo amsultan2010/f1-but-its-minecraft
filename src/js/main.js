@@ -2141,11 +2141,12 @@ function paintMap(world, W, full) {
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - 4 + i * 2, Math.round(sy) - 4 + j * 2, 2, 2); }
     return { canvas: c, xf: mapXf };
   }
-  // sector ticks every quarter lap
-  for (let k = 1; k < 4; k++) {
-    const i = Math.floor(t.N * k / 4); const [x, y] = mapXf(t.X[i], t.Z[i]);
-    g.fillStyle = '#ffff55'; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
-    g.fillStyle = '#000'; g.font = '10px Tiny5, monospace'; g.fillText('S' + k, Math.round(x) + 4, Math.round(y) - 3);
+  // F1 sector ticks at 33% (S2 start) and 66% (S3 start)
+  for (let k = 1; k <= 2; k++) {
+    const i = Math.floor(t.N * k / 3); const [x, y] = mapXf(t.X[i], t.Z[i]);
+    g.fillStyle = '#000'; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
+    g.fillStyle = SECTOR_COLS[k]; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
+    g.fillStyle = '#000'; g.font = '10px Tiny5, monospace'; g.fillText('S' + (k + 1), Math.round(x) + 4, Math.round(y) - 3);
   }
   // landmarks
   const st = world.structsNear(b.minX - 200, b.minZ - 200, b.maxX + 200, b.maxZ + 200);
