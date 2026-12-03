@@ -2911,20 +2911,20 @@ export class World {
       }
     } else if (k === 'ocean') {
       if (top === A.sand || top === A.silver_sand) {
-        if (patch > 0.3 && r < 0.09) return -3;
-        if (r < 0.18) return A.p_seagrass;
-      } else if (top === A.gravel) { if (r < 0.06) return -3; }
-      else if (top !== A.clay && r < 0.18) return r < 0.09 ? A.p_coral_a : A.p_coral_b;
+        if (patch > 0.12 && r < 0.16) return -3;
+        if (r < 0.26) return A.p_seagrass;
+      } else if (top === A.gravel) { if (r < 0.10) return -3; }
+      else if (top !== A.clay && r < 0.24) return r < 0.12 ? A.p_coral_a : A.p_coral_b;
     } else if (k === 'darkforest') {
-      if (top === A.grass && r < 0.24) return r < 0.14 ? A.p_grass : A.p_fern;
-      if (top === A.coniferous_litter && r < 0.06) return A.p_mushroom;
-      if (top === A.moss && r < 0.1) return A.p_fern;
+      if (top === A.grass && r < 0.28) return r < 0.14 ? A.p_grass : A.p_fern;
+      if (top === A.coniferous_litter && r < 0.10) return A.p_mushroom;
+      if (top === A.moss && r < 0.16) return A.p_fern;
     } else if (k === 'cherry' && top === A.grass) {
-      if (r < 0.34 + 0.22 * Math.max(0, patch)) return r < 0.24 ? A.p_petals : A.p_grass;
-      if (patch < -0.35 && r < 0.40) return A.p_grass2;
+      if (r < 0.46 + 0.24 * Math.max(0, patch)) return r < 0.36 ? A.p_petals : A.p_grass;
+      if (patch < -0.30 && r < 0.50) return A.p_grass2;
     } else if (k === 'meadow' && top === A.grass) {
-      if (r < 0.18) return r < 0.11 ? A.p_grass2 : A.p_grass;
-      if (r < 0.22 + 0.28 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
+      if (r < 0.22) return r < 0.12 ? A.p_grass2 : A.p_grass;
+      if (r < 0.30 + 0.32 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'peaks') {
       if (top === A.grass && r < 0.2) return r < 0.03 ? A.p_viola : A.p_grass;
       if (top === A.stone && r < 0.01) return A.p_dry_shrub;
@@ -3041,11 +3041,12 @@ export class GeoBuilder {
     this.uv[v2] = u; this.uv[v2 + 1] = v;
     this.tl[vi] = t;
     const ac = a > 1 ? 1 : a < 0 ? 0 : a;
-    if (this.coolAO && ac < 0.88) {
-      const sh = (0.88 - ac) * 0.14;
-      this.c[v3] = (ac * (1 - sh) * 255 + 0.5) | 0;
-      this.c[v3 + 1] = (ac * (1 - sh * 0.4) * 255 + 0.5) | 0;
-      this.c[v3 + 2] = (Math.min(1, ac * (1 + sh * 0.5)) * 255 + 0.5) | 0;
+    if (this.coolAO && ac < 0.92) {
+      // Luminous sky-bounce shadow tint (cool blue lift without crushing red/green into black)
+      const sh = (0.92 - ac) * 0.11;
+      this.c[v3] = (ac * (1 - sh * 0.65) * 255 + 0.5) | 0;
+      this.c[v3 + 1] = (ac * (1 - sh * 0.22) * 255 + 0.5) | 0;
+      this.c[v3 + 2] = (Math.min(1, ac * (1 + sh * 0.55)) * 255 + 0.5) | 0;
     } else {
       const b = (ac * 255 + 0.5) | 0;
       this.c[v3] = b; this.c[v3 + 1] = b; this.c[v3 + 2] = b;
@@ -3127,10 +3128,18 @@ export class GeoBuilder {
   box(x0, y0, z0, x1, y1, z1, t, a, ox, oz) {
     const wx = ox + x0, wz = oz + z0;
     this.top(x0, z0, x1, z1, y1, t, a, a, a, a, wx, wz);
-    this.bottom(x0, z0, x1, z1, y0, t, a * 0.65, wx, wz);
+    this.bottom(x0, z0, x1, z1, y0, t, a * 0.72, wx, wz);
     for (let d = 0; d < 4; d++) {
-      const sh = d < 2 ? a * 0.80 : a * 0.88;
-      this.side(d, x0, z0, x1, z1, y0, y1, t, sh * 0.88, wx, wz, sh * 0.88, sh, sh, sh * 0.88);
+      const sh = d < 2 ? a * 0.87 : a * 0.92;
+      this.side(d, x0, z0, x1, z1, y0, y1, t, sh * 0.90, wx, wz, sh * 0.90, sh, sh, sh * 0.90);
+    }
+  }
+  boxNoBottom(x0, y0, z0, x1, y1, z1, t, a, ox, oz) {
+    const wx = ox + x0, wz = oz + z0;
+    this.top(x0, z0, x1, z1, y1, t, a, a, a, a, wx, wz);
+    for (let d = 0; d < 4; d++) {
+      const sh = d < 2 ? a * 0.87 : a * 0.92;
+      this.side(d, x0, z0, x1, z1, y0, y1, t, sh * 0.90, wx, wz, sh * 0.90, sh, sh, sh * 0.90);
     }
   }
   cross(x, y, z, t, r) {
