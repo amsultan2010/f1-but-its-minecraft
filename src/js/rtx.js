@@ -511,6 +511,68 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     fogU.uRtxActive.value = tier >= 1 ? 1.0 : 0.0;
   }
 
+  function applyBiome(B, qualityCfg, extraMats) {
+    curBiome = B || curBiome || {
+      style: 'meadow',
+      sunElev: 34,
+      sunAz: 215,
+      sunColor: 0xfff2dc,
+      sun: 4.4,
+      zenith: 0x2c6ad2,
+      horizon: 0xcadff5,
+      fogColor: 0xcadff5,
+      fogDensity: 0.00072,
+      clouds: 0.35,
+      exposure: 1.02,
+      hemi: [0xb4d2f6, 0x6e9040, 1.0],
+      base: 64,
+      water: 56,
+    };
+    if (qualityCfg) curQualityCfg = qualityCfg;
+
+    const key = resolveBiomeKey(curBiome);
+    curProfile = BIOME_RTX[key] || BIOME_RTX.meadow;
+    isDeepDark = key === 'deepdark';
+    isNight = !!curBiome.night || isDeepDark;
+
+    // Compute sun direction & color
+    const el = THREE.MathUtils.degToRad(curBiome.sunElev ?? (isDeepDark ? 50 : 34));
+    const az = THREE.MathUtils.degToRad(curBiome.sunAz ?? 200);
+    curSunDir.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
+    curSunCol.setHex(curBiome.sunColor ?? (isDeepDark ? 0x6ce4f4 : 0xfff2dc));
+
+    // Tune directional sun & hemisphere bounce
+    const p = curProfile;
+    baseTierIdx = resolveQualityTier(curQualityCfg);
+    const pbr = curQualityCfg ? (curQualityCfg.pbr !== false) : (baseTierIdx >= 1);
+    if (sun) {
+      sun.color.copy(curSunCol);
+      const rawSun = curBiome.sun ?? (isDeepDark ? 2.4 : 4.2);
+      sun.intensity = rawSun * p.sunMul * (pbr ? 1.0 : 0.94);
+      // Clean wide-frustum shadow bias to eliminate peter-panning & voxel shadow acne
+      sun.shadow.bias = -0.00028;
+      sun.shadow.normalBias = 0.048;
+    }
+    if (hemi) {
+      const hSky = Array.isArray(curBiome.hemi) ? curBiome.hemi[0] : 0xb4d6fa;
+      const hGnd = Array.isArray(curBiome.hemi) ? curBiome.hemi[1] : 0x6e8048;
+      const hInt = Array.isArray(curBiome.hemi) ? curBiome.hemi[2] : 1.0;
+      baseHemiSky.setHex(hSky);
+      baseHemiGnd.setHex(hGnd);
+      if (!isNight && !curBiome.underwater) {
+        // Subtle cool-azure sky fill for crisp BSL/Complementary shadowed contrast
+        baseHemiSky.lerp(COOL_SKY_FILL, 0.20);
+      }
+      hemi.color.copy(baseHemiSky);
+      hemi.groundColor.copy(baseHemiGnd);
+      baseHemiInt = hInt * p.hemiMul * (pbr ? 1.0 : 1.08);
+      hemi.intensity = baseHemiInt;
+    }
+
+    // Filmic exposure tuned per biome
+    renderer.toneMappingExposure = (curBiome.exposure ?? 1.02) * p.exposureMul;
+  }
+
   function render(sceneArg, cameraArg) {
     renderer.render(sceneArg || scene, cameraArg || camera);
   }
@@ -520,6 +582,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
   }
 
   return {
+    applyBiome,
     render,
     dispose,
     post,
