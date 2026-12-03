@@ -1809,13 +1809,13 @@ export class World {
   }
 
   buildTileData(ox, oz, S) {
-    const A = this.A, n = TILE_N, W = n + 2;
-    const hg = new Float32Array(W * W), top = new Uint8Array(W * W), sideTop = new Uint8Array(W * W), sub = new Uint8Array(W * W),
-      deep = new Uint8Array(W * W), fl = new Uint8Array(W * W), sm = new Uint8Array(W * W), band = new Uint8Array(W * W), dd = new Float32Array(W * W);
+    const A = this.A, n = TILE_N, W = n + 2, CW = n + 1;
+    const bufs = this._tileBufs;
+    const { hg, top, sideTop, sub, deep, fl, sm, band, dd, ch, fmask } = bufs;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
       const c = this.column(ox + (i - 1) * S, oz + (j - 1) * S);
       const k = j * W + i;
-      hg[k] = c.smooth ? c.h : c.h; top[k] = c.top; sideTop[k] = c.sideTop; sub[k] = c.sub; deep[k] = c.deep;
+      hg[k] = c.h; top[k] = c.top; sideTop[k] = c.sideTop; sub[k] = c.sub; deep[k] = c.deep;
       fl[k] = c.fluid; sm[k] = c.smooth; band[k] = c.band; dd[k] = c.d;
     }
     // cliffs: steep columns get bare rock
@@ -1826,13 +1826,23 @@ export class World {
       const st = Math.max(Math.abs(h - hg[k - 1]), Math.abs(h - hg[k + 1]), Math.abs(h - hg[k - W]), Math.abs(h - hg[k + W])) / S;
       if (st >= 2.5 && top[k] !== A.snow) { top[k] = this.cliff; sideTop[k] = this.cliff; sub[k] = this.cliff; }
     }
-    const CW = n + 1, ch = new Float32Array(CW * CW);
     for (let j = 0; j < CW; j++) for (let i = 0; i < CW; i++) {
       const q = this.track.near(ox + i * S, oz + j * S, false);
       ch[j * CW + i] = q.d < 1e8 ? q.h : 0;
     }
-    const geo = new GeoBuilder(), plants = new GeoBuilder(), water = new GeoBuilder(), lava = new GeoBuilder();
-    const AO = [1, 0.78, 0.62, 0.48];
+    const cool = this.st !== 'nether';
+    const geo = new GeoBuilder(S === 1 ? 8192 : 4096, cool);
+    const plants = new GeoBuilder(512, cool);
+    const water = new GeoBuilder(256, false);
+    const lava = new GeoBuilder(256, false);
+    const aoStr = this.aoStrength;
+    const AO = [1, 1 - 0.24 * aoStr, 1 - 0.42 * aoStr, 1 - 0.58 * aoStr];
+    const AO_LEAF = [1, 1 - 0.14 * aoStr, 1 - 0.28 * aoStr, 1 - 0.42 * aoStr];
+    const FACE_SHADE = [0.80, 0.80, 0.88, 0.88, 1.0, 0.62];
+    const TC_BANDS = [A.tc_orange, A.tc_white, A.tc_red, A.tc_yellow, A.tc_orange, A.tc_brown, A.tc_lgray, A.tc_red];
+    let hasWater = false, hasLava = false;
+    fmask.fill(0);
+
     for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
       const k = j * W + i, h = hg[k];
       const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
@@ -1840,10 +1850,19 @@ export class World {
       const c00 = ch[(j - 1) * CW + i - 1], c10 = ch[(j - 1) * CW + i], c11 = ch[j * CW + i], c01 = ch[j * CW + i - 1];
       if (sm[k]) geo.topH(x0, z0, x1, z1, c00, c10, c11, c01, top[k], wx, wz);
       else {
-        const o = (di, dj) => (hg[(j + dj) * W + i + di] > h + 0.5 ? 1 : 0);
-        const ao = (s1, s2, c) => AO[s1 && s2 ? 3 : s1 + s2 + c];
-        const nW = o(-1, 0), nE = o(1, 0), nN = o(0, -1), nS = o(0, 1);
-        geo.top(x0, z0, x1, z1, h, top[k], ao(nW, nN, o(-1, -1)), ao(nE, nN, o(1, -1)), ao(nE, nS, o(1, 1)), ao(nW, nS, o(-1, 1)), wx, wz);
+        const th = h + 0.5;
+        const nW = hg[k - 1] > th ? 1 : 0, nE = hg[k + 1] > th ? 1 : 0;
+        const nN = hg[k - W] > th ? 1 : 0, nS = hg[k + W] > th ? 1 : 0;
+        const nNW = hg[k - W - 1] > th ? 1 : 0, nNE = hg[k - W + 1] > th ? 1 : 0;
+        const nSE = hg[k + W + 1] > th ? 1 : 0, nSW = hg[k + W - 1] > th ? 1 : 0;
+        geo.top(
+          x0, z0, x1, z1, h, top[k],
+          AO[nW && nN ? 3 : nW + nN + nNW],
+          AO[nE && nN ? 3 : nE + nN + nNE],
+          AO[nE && nS ? 3 : nE + nS + nSE],
+          AO[nW && nS ? 3 : nW + nS + nSW],
+          wx, wz,
+        );
       }
       for (let dIdx = 0; dIdx < 4; dIdx++) {
         const di = dIdx === 0 ? 1 : dIdx === 1 ? -1 : 0, dj = dIdx === 2 ? 1 : dIdx === 3 ? -1 : 0;
