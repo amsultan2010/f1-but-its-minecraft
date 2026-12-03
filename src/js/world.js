@@ -174,7 +174,7 @@ export class Track {
   _nearWin(x, z, i0, out) {
     const N = this.N, X = this.X, Z = this.Z;
     let best = 1e18, bi = i0;
-    for (let k = -170; k <= 170; k++) { const i = (i0 + k + N) % N, dx = x - X[i], dz = z - Z[i], d2 = dx * dx + dz * dz; if (d2 < best) { best = d2; bi = i; } }
+    for (let k = -200; k <= 200; k++) { const i = (i0 + k + N) % N, dx = x - X[i], dz = z - Z[i], d2 = dx * dx + dz * dz; if (d2 < best) { best = d2; bi = i; } }
     return this._proj(x, z, bi, out);
   }
   _nearAround(x, z, i0, out) {
@@ -998,7 +998,7 @@ export class World {
     if (need > 0) {
       let down = Math.min(need * 0.4, Math.max(0, t.H[ia] - minH - 0.5)), up = need - down;
       const bump = (i0, amp) => {
-        const W = Math.max(140, 28 * amp);
+        const W = Math.max(200, 34 * amp);
         for (let k = -Math.ceil(W); k <= Math.ceil(W); k++) { const i = (i0 + k + N) % N; t.H[i] += amp * 0.5 * (1 + Math.cos(Math.PI * k / W)); }
       };
       bump(ib, up); if (down > 0) bump(ia, -down);
@@ -2203,10 +2203,17 @@ export class World {
     }
     const c = t.cross;
     if (c && Math.abs(x - c.x) < 60 && Math.abs(z - c.z) < 60) {
+      // Only report bridge ceiling when the car is on the LOWER pass (never clamp camera when driving OVER the bridge!)
+      if (t.hint != null) {
+        const N = t.N;
+        const dLow = Math.min(Math.abs(t.hint - c.iLow), N - Math.abs(t.hint - c.iLow));
+        const dUp = Math.min(Math.abs(t.hint - c.iUp), N - Math.abs(t.hint - c.iUp));
+        if (dUp < dLow) return null;
+      }
       const a = t._nearWin(x, z, c.iLow, t.qa);
       if (a.d <= c.R + 1.5) {
         const b = t._nearWin(x, z, c.iUp, t.qb);
-        if (b.d <= this.hw + 1.4) return Math.round(b.h) - 3;
+        if (b.d <= this.hw + 1.6) return Math.floor(b.h - 0.35) - 2.0;
       }
     }
     return null;
