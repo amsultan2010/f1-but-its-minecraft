@@ -901,10 +901,11 @@ function biomeSurfaceTag(k, B) {
 let trackFilter = 'all';
 const TRACK_FILTERS = [
   { id: 'all', label: 'All' },
-  { id: 'night', label: 'Cave & Night', match: (k, B) => isDeepDark(B) || !!B.night },
-  { id: 'coast', label: 'Water & Ice', match: (k, B) => ['shore', 'ocean', 'arctic', 'peaks'].includes(B.style || k) || !!B.underwater || !!B.ice },
-  { id: 'forest', label: 'Forest & Hills', match: (k, B) => ['cherry', 'darkforest', 'taiga', 'jungle', 'meadow', 'plains'].includes(B.style || k) },
-  { id: 'desert', label: 'Desert & Mesa', match: (k, B) => ['badlands', 'desert'].includes(B.style || k) },
+  { id: 'caves', label: 'Caves & Nether', match: (k, B) => isDeepDark(B) || B.style === 'nether' || !!B.night },
+  { id: 'coastal', label: 'Coastal & Ocean', match: (k, B) => ['shore', 'ocean'].includes(B.style || k) || !!B.underwater },
+  { id: 'forest', label: 'Forests & Meadows', match: (k, B) => ['cherry', 'darkforest', 'taiga', 'jungle', 'meadow', 'plains'].includes(B.style || k) },
+  { id: 'mountain', label: 'Mountains & Ice', match: (k, B) => ['peaks', 'arctic'].includes(B.style || k) || !!B.ice },
+  { id: 'desert', label: 'Deserts & Mesa', match: (k, B) => ['badlands', 'desert'].includes(B.style || k) },
 ];
 
 function drawDeepDarkBadge() {
