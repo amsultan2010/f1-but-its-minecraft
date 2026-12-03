@@ -264,8 +264,8 @@ export class Vehicle {
       const sy = Math.tan(w.alpha) / tanPk;
       // implicit wheel-spin update
       const k0 = (w.w * w.R - vxw) / ve;
-      const [fx0] = force(k0);
-      const [fx1] = force(k0 + 0.002);
+      const fx0 = tyreFx(k0, kappaPk, sy, D);
+      const fx1 = tyreFx(k0 + 0.002, kappaPk, sy, D);
       const K = Math.max(0, (fx1 - fx0) / 0.002);
       let wn = w.w + (Tin[i] - fx0 * w.R) / (Iw[i] / dt + K * w.R * w.R / ve);
       const bd = bWheel[i] * dt / Iw[i];
@@ -273,7 +273,11 @@ export class Vehicle {
       if (bWheel[i] > 0 && uAbs < 0.3 && Math.abs(Tin[i]) < bWheel[i]) wn = 0;
       w.w = wn;
       w.kappa = (wn * w.R - vxw) / ve;
-      let [fxw, fyw, sn] = force(w.kappa);
+      const sx = w.kappa / kappaPk;
+      const sn = Math.hypot(sx, sy) || 1e-6;
+      const F = D * mf(sn);
+      const fxw = F * (sx / sn) * (sx < 0 ? 1.15 : 1);
+      let fyw = -F * (sy / sn);
       if (uAbs < 1.2) fyw = -vyw * m * 0.6;               // low-speed damping
       w.slip = sn; w.sy = Math.abs(sy);
       const fxb = fxw * c - fyw * s, fyb = fxw * s + fyw * c;
@@ -284,7 +288,8 @@ export class Vehicle {
     this.slipF = maxSF; this.slipR = maxSR; this.kappaF = kapF; this.kappaR = kapR;
     this.wf = (W[0].w + W[1].w) / 2; this.wr = (W[2].w + W[3].w) / 2;
 
-    const offDrag = (surfF.drag + surfR.drag) * 0.5 * m * (0.6 + 0.0025 * this.u * this.u);
+    const speedFactor = uAbs < 12 ? 0.35 + 0.25 * (uAbs / 12) : 0.6 + 0.003 * this.u * this.u;
+    const offDrag = (surfF.drag + surfR.drag) * 0.5 * m * speedFactor;
     const resist = (drag + 0.011 * m * G + offDrag) * Math.sign(this.u) * Math.min(1, uAbs / 0.5);
     const ax = (Fx - resist - m * G * slope) / m;
     const ay = Fy / m;
