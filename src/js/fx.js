@@ -278,11 +278,26 @@ export class Post {
     });
     const c = this.composer = new EffectComposer(r, rt);
     c.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.22, 0.52, 0.92);
+
+    // Half-res selective bloom (capped for locked 60+ FPS on Retina/High/Ultra)
+    const maxBloomW = q >= 2 ? 1024 : 800;
+    const bw = Math.max(1, Math.min(maxBloomW, Math.round(w * 0.5)));
+    const bh = Math.max(1, Math.round(bw * (h / w)));
+    this._bloomSz.set(bw, bh);
+    this.bloom = new UnrealBloomPass(this._bloomSz, 0.20, 0.48, this._mood.thresh ?? 1.14);
+    const origSetSize = this.bloom.setSize.bind(this.bloom);
+    this.bloom.setSize = (width, height) => {
+      const tw = Math.max(1, Math.min(maxBloomW, Math.round(width * 0.5)));
+      const th = Math.max(1, Math.round(tw * (Math.max(1, height) / Math.max(1, width))));
+      origSetSize(tw, th);
+    };
     c.addPass(this.bloom);
+
     this.grade = new ShaderPass(GradeShader);
     c.addPass(this.grade);
-    c.addPass(new OutputPass());
+
+    this._output = new OutputPass();
+    c.addPass(this._output);
     this._applyMood();
   }
   resize(w, h) { if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); } }
