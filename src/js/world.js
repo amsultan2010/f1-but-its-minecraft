@@ -3383,10 +3383,10 @@ export class World {
       if ((top === A.crimson_nylium || top === A.warped_nylium) && r < 0.08) return A.p_mushroom;
       if (r < 0.012) return A.p_mushroom;
     } else if (k === 'plains' && top === A.grass) {
-      // sunflower plains: tall grass everywhere, big drifts of yellow flowers
-      if (patch > 0.25 && r < 0.3) return r < 0.22 ? A.p_dandelion : A.p_grass2;
-      if (r < 0.22) return r < 0.14 ? A.p_grass : A.p_grass2;
-      if (patch < -0.4 && r < 0.38) return [A.p_rose, A.p_tulip, A.p_viola, A.p_dandelion][Math.floor(r * 1000) & 3];
+      // sunflower plains: tall grass everywhere, vibrant drifts of golden dandelions & wildflowers
+      if (patch > 0.18 && r < 0.38) return r < 0.26 ? A.p_dandelion : A.p_grass2;
+      if (r < 0.26) return r < 0.15 ? A.p_grass : A.p_grass2;
+      if (patch < -0.32 && r < 0.44) return [A.p_rose, A.p_tulip, A.p_viola, A.p_dandelion][Math.floor(r * 1000) & 3];
     } else if (k === 'shore') {
       if (h < this.water - 0.5) {
         if (top === A.sand && r < 0.14) return A.p_seagrass;
