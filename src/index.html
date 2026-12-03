@@ -493,7 +493,7 @@ html:not(.racing) #fpsBox{top:54px;right:18px}
 #tower .row{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;line-height:1.25;font-variant-numeric:tabular-nums}
 #tower .row span{color:var(--mc-gray)}
 #tower .row b{font-weight:400}
-#cur{font-size:32px;line-height:1.05;color:#fff;letter-spacing:.02em}
+#cur{font-size:31px;line-height:1.05;color:#fff;letter-spacing:.02em}
 #delta{min-height:20px;font-size:19px}
 #last{color:#e8e8e8}
 #best{color:var(--f1-purple)}
@@ -503,27 +503,41 @@ html:not(.racing) #fpsBox{top:54px;right:18px}
 #teamRow i{width:12px;height:12px;border:2px solid #000;display:block;flex:none}
 
 /* Top-right Minecraft Map Frame */
-#mapItem{position:absolute;right:14px;top:14px;width:170px;height:170px;padding:7px;background:#c9b48a;border:2px solid #000;
-  box-shadow:inset 3px 3px 0 #e6d6b0,inset -3px -3px 0 #7a6642,4px 4px 0 rgba(0,0,0,.4)}
+#mapItem{
+  position:absolute;right:14px;top:14px;width:168px;height:168px;padding:6px;
+  background:#c9b48a;border:2px solid #000;border-radius:3px;
+  box-shadow:inset 3px 3px 0 #e6d6b0,inset -3px -3px 0 #7a6642,0 6px 18px rgba(0,0,0,.45);
+}
 #map{width:100%;height:100%;image-rendering:pixelated;border:1px solid #5a4a2c}
 
-/* Bottom F1 Telemetry x Minecraft Hotbar */
-#hotbar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px}
-#xp{width:min(490px,calc(var(--aw,100vw) * 0.88));height:16px;background:#0b0b0e;border:2px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(0,0,0,.85),inset -2px -2px 0 rgba(255,255,255,.12),3px 3px 0 rgba(0,0,0,.45);
-  display:flex;gap:2px;padding:2px}
+/* Bottom F1 Telemetry x Minecraft Hotbar + Compact G-Force Meter */
+#hotbarWrap{
+  position:absolute;left:50%;bottom:14px;transform:translateX(-50%);
+  display:flex;align-items:flex-end;gap:8px;
+}
+#hotbar{display:flex;flex-direction:column;align-items:center;gap:5px}
+#xp{
+  width:min(490px,calc(var(--aw,100vw) * 0.84));height:16px;background:#0b0b0e;border:2px solid #000;border-radius:2px;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.85),inset -2px -2px 0 rgba(255,255,255,.12),0 4px 14px rgba(0,0,0,.45);
+  display:flex;gap:2px;padding:2px;
+}
 #xp i{flex:1;background:#1f241c;border:1px solid #000}
 #xp i.on{background:linear-gradient(#a8ff4e,#49b814);box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
 #xp i.on.r{background:linear-gradient(#ff6a6a,#df1010);box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
 #xp i.on.b{background:linear-gradient(#8ec2ff,#2258ff);box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
 #xp.flash i{background:linear-gradient(#9cc4ff,#2a62ff)!important}
 
-#bar{display:flex;gap:4px;align-items:stretch;background:var(--obsidian);border:2px solid #000;padding:4px;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),inset -2px -2px 0 rgba(0,0,0,.7),4px 4px 0 rgba(0,0,0,.45)}
-.hslot{min-width:74px;height:62px;background:#111116;border:2px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(0,0,0,.7),inset -2px -2px 0 rgba(255,255,255,.12);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 8px;font-variant-numeric:tabular-nums}
-.hslot.gearSlot{min-width:68px;background:#191920}
+#bar{
+  display:flex;gap:4px;align-items:stretch;background:var(--obsidian);border:2px solid #000;border-radius:3px;padding:4px;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.14),inset -2px -2px 0 rgba(0,0,0,.7),0 6px 20px rgba(0,0,0,.5);
+  backdrop-filter:blur(6px);
+}
+.hslot{
+  min-width:74px;height:62px;background:#101218;border:2px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(0,0,0,.7),inset -2px -2px 0 rgba(255,255,255,.1);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 8px;font-variant-numeric:tabular-nums;
+}
+.hslot.gearSlot{min-width:68px;background:#171a24}
 #gearLvl{font-size:46px;line-height:.95;color:var(--mc-green);text-shadow:2px 2px 0 #000}
 .hslot.wide{min-width:112px}
 .hslot .v{font-size:36px;line-height:1;text-shadow:2px 2px 0 #000}
@@ -534,9 +548,31 @@ html:not(.racing) #fpsBox{top:54px;right:18px}
 #thr i{background:linear-gradient(#80ff20,#38a800)}
 #brk i{background:linear-gradient(#ff5050,#d61212)}
 #modes{display:flex;flex-direction:column;gap:4px;align-items:stretch;width:100%}
-.chip{font-size:13px;padding:2px 6px;background:#1e1e26;border:2px solid #000;color:#888;text-align:center;letter-spacing:.04em}
+.chip{font-size:13px;padding:2px 6px;background:#1c202c;border:2px solid #000;color:#8892a8;text-align:center;letter-spacing:.04em}
 .chip.on{background:#2258ff;color:#fff;text-shadow:1px 1px 0 #000}
 .chip.warn{background:#ffb400;color:#111;text-shadow:none}
+
+/* Live Compact F1 G-Force Meter */
+#gBox{
+  width:76px;height:74px;background:var(--obsidian);border:2px solid #000;border-radius:3px;padding:5px;
+  display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.12),0 6px 20px rgba(0,0,0,.45);
+  backdrop-filter:blur(6px);
+}
+#gMeter{
+  position:relative;width:48px;height:48px;border-radius:50%;
+  background:radial-gradient(circle,#181e2c 0%,#0b0d14 100%);
+  border:1px solid rgba(255,255,255,.18);
+}
+#gMeter::before,#gMeter::after{content:'';position:absolute;background:rgba(255,255,255,.12)}
+#gMeter::before{left:50%;top:3px;bottom:3px;width:1px;transform:translateX(-.5px)}
+#gMeter::after{top:50%;left:3px;right:3px;height:1px;transform:translateY(-.5px)}
+#gRing{position:absolute;inset:10px;border-radius:50%;border:1px dashed rgba(255,255,255,.14)}
+#gDot{
+  position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;
+  background:var(--f1-cyan);box-shadow:0 0 8px var(--f1-cyan);transform:translate(0,0);
+}
+#gVal{font-size:12px;color:#dce4f6;letter-spacing:.04em;font-variant-numeric:tabular-nums}
 
 /* Start lights & messages */
 #lights{position:absolute;left:50%;top:12%;transform:translateX(-50%);display:flex;gap:10px;padding:10px 14px;background:#111;border:3px solid #000;box-shadow:4px 4px 0 rgba(0,0,0,.5)}
