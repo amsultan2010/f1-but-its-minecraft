@@ -1682,6 +1682,54 @@ if (vfx) {
   skid.mesh.visible = false;
 }
 
+// ---------------------------------------------------------------- Spectral Minecraft Ghost Car & Sector Splits
+const ghostSys = (() => {
+  const uniforms = {
+    uTime: { value: 0 },
+    uOpacity: { value: 1 },
+    uColor: { value: new THREE.Color(0x38f4ff) },
+    uRim: { value: new THREE.Color(0xd8ffff) },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    vertexShader: `varying vec3 vN; varying vec3 vW; varying vec3 vV;
+      void main(){
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vW = w.xyz;
+        vN = normalize(mat3(modelMatrix) * normal);
+        vV = normalize(cameraPosition - w.xyz);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `uniform float uTime, uOpacity; uniform vec3 uColor, uRim;
+      varying vec3 vN, vW, vV;
+      void main(){
+        float ndv = abs(dot(normalize(vN), normalize(vV)));
+        float fres = pow(1.0 - clamp(ndv, 0.0, 1.0), 2.1);
+        float scan = 0.84 + 0.16 * step(0.45, fract(vW.y * 7.0 - uTime * 2.4));
+        float grid = 0.90 + 0.10 * step(0.14, fract(vW.x * 4.0)) * step(0.14, fract(vW.z * 4.0));
+        vec3 col = mix(uColor, uRim, fres * 0.85) * scan * grid;
+        float alpha = clamp(0.24 + fres * 0.62, 0.0, 0.88) * uOpacity;
+        gl_FragColor = vec4(col, alpha);
+      }`,
+  });
+  const edgeMat = new THREE.MeshBasicMaterial({
+    color: 0x70ffff, transparent: true, opacity: 0.55, depthWrite: false, wireframe: true,
+  });
+
+  const root = new THREE.Group();
+  root.rotation.order = 'YXZ';
+  root.visible = false;
+  const body = new THREE.Group();
+  root.add(body);
+  scene.add(root);
+
+  const pose = { active: false, x: 0, y: 0, z: 0, yaw: 0 };
+  return { root, pose };
+})();
+
 // ---------------------------------------------------------------- race flow
 const lap = { n: 0, start: 0, armed: false, prevS: null, last: null, valid: true, splits: [], bestSplits: null, off: 0, curS: 0 };
 let raceTime = 0, lights = null;
