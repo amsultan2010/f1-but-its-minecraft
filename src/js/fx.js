@@ -25,6 +25,11 @@ export const fogU = {
   uRtxGroundBounce: { value: new THREE.Color(0.08, 0.07, 0.05) },
   uRtxEmissive: { value: 1.28 },
   uRtxSpecBoost: { value: 0.68 },
+  uRtxRoadSheen: { value: 0.34 },
+  // Seamless outer-frustum radial shadow fade + horizon-wide baked shadow contract
+  uShadowCenter: { value: new THREE.Vector3(0, 0, 0) },
+  uShadowRadius: { value: 168.0 },
+  uShadowFarAmt: { value: 1.0 },
 };
 const SC = THREE.ShaderChunk;
 SC.fog_pars_vertex = '#ifdef USE_FOG\nvarying float vFogDepth;\nvarying vec3 vFogW;\n#endif';
@@ -85,6 +90,62 @@ SC.fog_fragment = `#ifdef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, clamp(fogF, 0.0, 0.96));
 #endif`;
 
+// Patch directional shadow lookup once globally (strictly guarded by #ifdef RTX_FAR_SHADOW)
+// so fogPatch materials get a smooth outer-22% radial frustum fade into permanent horizon-wide
+// baked sun-slope + cavity/height AO shadows with ZERO shadow pop-in boundary.
+const _DIR_SHADOW_ORIG = `		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+		directionalLightShadow = directionalLightShadows[ i ];
+		directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+		#endif`;
+if (SC.lights_fragment_begin && SC.lights_fragment_begin.includes(_DIR_SHADOW_ORIG)) {
+  SC.lights_fragment_begin = SC.lights_fragment_begin.replace(_DIR_SHADOW_ORIG, `		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+		directionalLightShadow = directionalLightShadows[ i ];
+		{
+			float rtxSh = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+			#if defined( RTX_FAR_SHADOW ) && defined( USE_FOG )
+			if ( directLight.visible && receiveShadow && uShadowFarAmt > 0.001 ) {
+				vec3 scProj = vDirectionalShadowCoord[ i ].xyz / max( vDirectionalShadowCoord[ i ].w, 1e-5 );
+				vec2 scD = abs( scProj.xy - 0.5 ) * 2.0;
+				float scEdge = max( max( scD.x, scD.y ), length( scD ) * 0.94 );
+				float zEdge = max( smoothstep( 0.94, 1.0, scProj.z ), 1.0 - smoothstep( 0.0, 0.04, scProj.z ) );
+				float shFade = max( smoothstep( 0.76, 0.98, scEdge ), zEdge );
+				if ( shFade > 0.001 ) {
+					float rtxNdl = max( dot( geometryNormal, directLight.direction ), 0.0 );
+					float slopeSh = smoothstep( 0.03, 0.36, rtxNdl );
+					float cavAo = 1.0;
+					#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+						float vLum = dot( vColor.rgb, vec3( 0.30, 0.59, 0.11 ) );
+						cavAo = smoothstep( 0.24, 0.80, vLum );
+					#endif
+					float relH = vFogW.y - uFogBase;
+					float valleySh = mix( 0.74, 1.0, smoothstep( -20.0, -1.5, relH ) );
+					float ridgeMod = 0.92 + 0.08 * sin( vFogW.x * 0.016 + vFogW.z * 0.012 ) * cos( vFogW.x * 0.011 - vFogW.z * 0.018 );
+					float farSh = mix( 1.0, clamp( slopeSh * mix( 0.38, 1.0, cavAo ) * valleySh * ridgeMod, 0.24, 1.0 ), uShadowFarAmt );
+					rtxSh = mix( rtxSh, farSh, shFade );
+				}
+			}
+			#endif
+			directLight.color *= rtxSh;
+		}
+		#else
+		#if defined( RTX_FAR_SHADOW ) && defined( USE_FOG )
+		if ( directLight.visible && uShadowFarAmt > 0.001 ) {
+			float rtxNdl = max( dot( geometryNormal, directLight.direction ), 0.0 );
+			float slopeSh = smoothstep( 0.03, 0.36, rtxNdl );
+			float cavAo = 1.0;
+			#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+				float vLum = dot( vColor.rgb, vec3( 0.30, 0.59, 0.11 ) );
+				cavAo = smoothstep( 0.24, 0.80, vLum );
+			#endif
+			float relH = vFogW.y - uFogBase;
+			float valleySh = mix( 0.74, 1.0, smoothstep( -20.0, -1.5, relH ) );
+			float farSh = mix( 1.0, clamp( slopeSh * mix( 0.42, 1.0, cavAo ) * valleySh, 0.28, 1.0 ), uShadowFarAmt );
+			directLight.color *= farSh;
+		}
+		#endif
+		#endif`);
+}
+
 function bindFogUniforms(sh) {
   sh.uniforms.uFogSun = fogU.uFogSun;
   sh.uniforms.uFogSunCol = fogU.uFogSunCol;
@@ -103,6 +164,10 @@ function bindFogUniforms(sh) {
   sh.uniforms.uRtxGroundBounce = fogU.uRtxGroundBounce;
   sh.uniforms.uRtxEmissive = fogU.uRtxEmissive;
   sh.uniforms.uRtxSpecBoost = fogU.uRtxSpecBoost;
+  sh.uniforms.uRtxRoadSheen = fogU.uRtxRoadSheen;
+  sh.uniforms.uShadowCenter = fogU.uShadowCenter;
+  sh.uniforms.uShadowRadius = fogU.uShadowRadius;
+  sh.uniforms.uShadowFarAmt = fogU.uShadowFarAmt;
 }
 
 export function fogPatch(mat, extra) {
@@ -118,8 +183,11 @@ export function fogPatch(mat, extra) {
       sh.fragmentShader = sh.fragmentShader.replace(
         '#include <common>',
         `#include <common>
-        uniform float uRtxTime, uRtxActive, uRtxEmissive, uRtxSpecBoost;
-        uniform vec3 uRtxSunWarm, uRtxSkyBounce, uRtxGroundBounce;`
+        #define RTX_FAR_SHADOW 1
+        uniform float uRtxTime, uRtxActive, uRtxEmissive, uRtxSpecBoost, uRtxRoadSheen;
+        uniform vec3 uRtxSunWarm, uRtxSkyBounce, uRtxGroundBounce;
+        uniform vec3 uShadowCenter;
+        uniform float uShadowRadius, uShadowFarAmt;`
       );
       const rtxChunk = isPbr ? `#include <aomap_fragment>
         if (uRtxActive > 0.5) {
@@ -157,7 +225,7 @@ export function fogPatch(mat, extra) {
     }
   };
   const prevKey = mat.customProgramCacheKey;
-  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '|rtxfog2';
+  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '|rtxfog3';
   return mat;
 }
 
