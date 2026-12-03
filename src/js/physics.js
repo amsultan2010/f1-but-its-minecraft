@@ -240,21 +240,24 @@ export class Vehicle {
     let locked = true;
     if ((this.gear === 1 || this.gear === -1) && wheelRpm < clutchLock) {
       locked = false;
-      // Crisp launch spool & modulated clutch bite for explosive, planted starts off the line
+      // Crisp F1 launch clutch: explosive forward drive calibrated to rear mechanical grip
       const tgt = lerp(P.rpmIdle + 500, P.rpmLaunch, clamp(thr * 1.25, 0, 1));
-      this.rpm += (Math.max(tgt, wheelRpm) - this.rpm) * Math.min(1, dt * 15);
-      const bite = clamp(thr * 4.5, 0, 1);
-      Tdrive = (this.powerAt(this.rpm) / (this.rpm * RPM_TO_RAD)) * thrEff * gearR * 0.95 * bite;
+      this.rpm += (Math.max(tgt, wheelRpm) - this.rpm) * Math.min(1, dt * 18);
+      const bite = clamp(thr * 4.8, 0, 1);
+      const rawT = (this.powerAt(this.rpm) / (this.rpm * RPM_TO_RAD)) * thrEff * gearR * gearMap * 0.95 * bite;
+      // Soft clutch slip limit matches rear tyre capacity (prevents 1st-gear kappa=17 spikes)
+      const gripCap = (W[2].Fz + W[3].Fz) * P.mu * this.tune.rearMu * this.Rr * (this.assist.tc > 0 ? 1.12 : 1.38);
+      Tdrive = clamp(rawT, -gripCap, gripCap);
       this.clutchSlip = 1 - wheelRpm / Math.max(1, this.rpm);
     }
     if (locked) {
       this.clutchSlip = 0;
-      this.rpm += (Math.max(wheelRpm, P.rpmIdle) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 28 : 65));
+      this.rpm += (Math.max(wheelRpm, P.rpmIdle) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 34 : 72));
       this.limiter = this.rpm > P.rpmLimit;
-      const Te = this.limiter ? 0 : this.powerAt(this.rpm) / (Math.max(this.rpm, P.rpmIdle) * RPM_TO_RAD) * thrEff;
-      let Teb = thr < 0.05 ? -P.engBrake * (P.powerICE / (P.rpmMax * RPM_TO_RAD)) * (this.rpm / P.rpmMax) * (1 - 0.7 * brk) : 0;
+      const Te = this.limiter ? 0 : (this.powerAt(this.rpm) / (Math.max(this.rpm, P.rpmIdle) * RPM_TO_RAD)) * thrEff * gearMap;
+      let Teb = thr < 0.05 ? -P.engBrake * (P.powerICE / (P.rpmMax * RPM_TO_RAD)) * (this.rpm / P.rpmMax) * (1 - 0.72 * brk) : 0;
       if (this.assist.tc > 0) Teb *= clamp(1.8 - this.slipR, 0, 1);
-      Tdrive = (Te + Teb) * gearR * 0.94;
+      Tdrive = (Te + Teb) * gearR * 0.95;
     }
 
     // ---- brakes (per wheel), progressive hydraulics, ABS & trail-braking balance
