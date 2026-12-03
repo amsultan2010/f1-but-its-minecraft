@@ -2423,9 +2423,17 @@ export class World {
       };
       this._preloadCb = () => {
         if (settled) return;
-        this._drainUploads(6, 8);
+        this._drainUploads(10, 16);
+        // Immediately top up idle workers with the next urgent tiles
+        if (this.pool && this.pool.ok && this.want) {
+          for (const [k, w] of this.want) {
+            if (this.tiles.has(k) || this.inflight.has(k)) continue;
+            if (!this.pool.request(this, k, w.ox, w.oz, w.S)) break;
+            this.inflight.add(k);
+          }
+        }
         const done = countDone();
-        if (progressCb) progressCb(done, total);
+        if (cb) cb(done, total);
         if (done >= total) finish();
       };
       step();
@@ -2447,12 +2455,14 @@ export class World {
   buildTileData(ox, oz, S) {
     const A = this.A, n = TILE_N, W = n + 2, CW = n + 1;
     const bufs = this._tileBufs;
-    const { hg, top, sideTop, sub, deep, fl, sm, band, dd, ch, fmask } = bufs;
+    const { hg, top, sideTop, sub, deep, fl, sm, band, dd, ch, fmask, tmask } = bufs;
+    let anySmooth = false;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
       const c = this.column(ox + (i - 1) * S, oz + (j - 1) * S);
       const k = j * W + i;
       hg[k] = c.h; top[k] = c.top; sideTop[k] = c.sideTop; sub[k] = c.sub; deep[k] = c.deep;
       fl[k] = c.fluid; sm[k] = c.smooth; band[k] = c.band; dd[k] = c.d;
+      if (c.smooth) anySmooth = true;
     }
     // cliffs: steep columns get bare rock
     for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
@@ -2462,9 +2472,12 @@ export class World {
       const st = Math.max(Math.abs(h - hg[k - 1]), Math.abs(h - hg[k + 1]), Math.abs(h - hg[k - W]), Math.abs(h - hg[k + W])) / S;
       if (st >= 2.5 && top[k] !== A.snow) { top[k] = this.cliff; sideTop[k] = this.cliff; sub[k] = this.cliff; }
     }
-    for (let j = 0; j < CW; j++) for (let i = 0; i < CW; i++) {
-      const q = this.track.near(ox + i * S, oz + j * S, false);
-      ch[j * CW + i] = q.d < 1e8 ? q.h : 0;
+    // Only sample smooth track corner heights when this tile actually touches the road/verge (saves 1089 queries on ~85% of tiles!)
+    if (anySmooth) {
+      for (let j = 0; j < CW; j++) for (let i = 0; i < CW; i++) {
+        const q = this.track.near(ox + i * S, oz + j * S, false);
+        ch[j * CW + i] = q.d < 1e8 ? q.h : 0;
+      }
     }
     const cool = this.st !== 'nether';
     const geo = this._geoSolid; geo.reset(cool);
@@ -2472,9 +2485,10 @@ export class World {
     const water = this._geoWater; water.reset(false);
     const lava = this._geoLava; lava.reset(false);
     const aoStr = this.aoStrength;
-    const AO = [1, 1 - 0.24 * aoStr, 1 - 0.42 * aoStr, 1 - 0.58 * aoStr];
-    const AO_LEAF = [1, 1 - 0.14 * aoStr, 1 - 0.28 * aoStr, 1 - 0.42 * aoStr];
-    const FACE_SHADE = [0.80, 0.80, 0.88, 0.88, 1.0, 0.62];
+    // Raised baked voxel AO floor (>=0.54) & lifted directional face shading for luminous BSL/Complementary readability
+    const AO = [1, 1 - 0.16 * aoStr, 1 - 0.30 * aoStr, Math.max(0.54, 1 - 0.44 * aoStr)];
+    const AO_LEAF = [1, 1 - 0.10 * aoStr, 1 - 0.20 * aoStr, Math.max(0.66, 1 - 0.30 * aoStr)];
+    const FACE_SHADE = [0.88, 0.86, 0.93, 0.91, 1.0, 0.72];
     const TC_BANDS = [A.tc_orange, A.tc_white, A.tc_red, A.tc_yellow, A.tc_orange, A.tc_brown, A.tc_lgray, A.tc_red];
     let hasWater = false, hasLava = false;
     fmask.fill(0);
