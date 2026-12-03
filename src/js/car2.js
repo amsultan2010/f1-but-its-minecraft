@@ -218,11 +218,11 @@ export function buildCar(gltf) {
       const spin = new THREE.Group(); steer.add(spin);
       // keep the node's own transform (mesh quantization); offset it so the axle is the pivot
       const off = new THREE.Group(); off.position.copy(ax).negate(); off.add(n); spin.add(off);
-      chassis.add(steer); prep(n);
+      chassis.add(steer); prep(n, true);
       const r = n.userData?.radius || 0.33;
       wheels.push({ steer, spin, front: tag[0] === 'F', side: tag[1] === 'L' ? -1 : 1, r, base: steer.position.clone() });
     } else {
-      body.add(n); prep(n);
+      body.add(n); prep(n, false);
       box.expandByObject(n);
     }
   }
