@@ -650,13 +650,18 @@ export function buildCar(gltf) {
   const halfWB = (front[0].base.z - rear[0].base.z) / 2;
   const halfW = Math.max(...wheels.map((w) => Math.abs(w.base.x))) + 0.18;
 
-  // Rear FIA rain-light (blinks on braking / ERS harvest, steady glow at night)
-  const rainMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3a0505), toneMapped: false });
+  // Rear FIA rain-light (crisp localized emitter; blinks on braking / ERS harvest, steady marker at night)
+  const rainMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x3a0505), fog: true, toneMapped: false });
   const rainGlowMat = new THREE.MeshBasicMaterial({
     map: getSoftGlowTexture(),
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     color: new THREE.Color(0xff1414),
@@ -668,7 +673,7 @@ export function buildCar(gltf) {
   fxMeshes.add(rainLight);
 
   const rainGlow = new THREE.Mesh(sharedGlowPlaneGeo, rainGlowMat);
-  rainGlow.scale.set(0.36, 0.42, 1);
+  rainGlow.scale.set(0.18, 0.22, 1);
   rainGlow.rotation.y = Math.PI;
   rainGlow.position.set(0, 0.34, box.min.z - 0.032);
   rainGlow.renderOrder = 4;
@@ -676,12 +681,17 @@ export function buildCar(gltf) {
   body.add(rainGlow);
   fxMeshes.add(rainGlow);
 
-  // Rear central exhaust heat glow (scales with throttle & ERS)
+  // Rear central exhaust heat glow (compact localized tailpipe core; scales with throttle & ERS)
   const exhaustCoreMat = new THREE.MeshBasicMaterial({
     map: getSoftGlowTexture(),
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     color: new THREE.Color(0xff7a1a),
@@ -692,6 +702,11 @@ export function buildCar(gltf) {
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     color: new THREE.Color(0xff4400),
