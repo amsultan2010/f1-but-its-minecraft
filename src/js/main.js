@@ -1885,8 +1885,13 @@ function setGhostEnabled(on) {
 }
 
 // ---------------------------------------------------------------- race flow
-const lap = { n: 0, start: 0, armed: false, prevS: null, last: null, valid: true, splits: [], bestSplits: null, off: 0, curS: 0 };
-let raceTime = 0, lights = null;
+const lap = {
+  n: 0, start: 0, armed: false, prevS: null, last: null, valid: true,
+  splits: [], bestSplits: null, off: 0, curS: 0,
+  secDone: [false, false, false], curSec: [null, null, null],
+  secColor: [null, null, null], lastSec: [null, null, null],
+};
+let raceTime = 0, lights = null, sectorPopT = 0;
 const bestKey = () => sel.biome + '|' + sel.era;
 
 async function startRace() {
