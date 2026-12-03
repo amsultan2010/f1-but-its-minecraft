@@ -12,6 +12,7 @@ The built files are still in `docs/` if you want to run a copy locally (`npx ser
 
 | Circuit | Biome |
 |---|---|
+| Jeddah | Dripstone Caves + Deep Dark + Lush Caves |
 | Monaco | Shore |
 | Austin | Badlands |
 | Silverstone | Plains |
