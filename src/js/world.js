@@ -291,13 +291,20 @@ export function makePbrTexture(img, A) {
   const R = (n) => {
     if (/ice/.test(n)) return [0.06, 0.6];
     if (n === 'glass') return [0.05, 0.3];
+    if (n === 'amethyst') return [0.10, 1.9];
+    if (n === 'soul_lantern') return [0.16, 1.3];
     if (n === 'obsidian') return [0.12, 1.4];
+    if (n === 'calcite') return [0.34, 1.1];
+    if (n === 'sculk' || n === 'sculk_catalyst') return [0.42, 1.5];
+    if (/deepslate/.test(n)) return [0.48, 1.7];
+    if (n === 'dripstone') return [0.72, 1.6];
+    if (n === 'glow_berries') return [0.52, 1.2];
     if (/_block|brick/.test(n)) return [0.38, 1.6];
     if (/stone|cobble|basalt|netherrack|permafrost/.test(n)) return [0.6, 1.7];
     if (/wool/.test(n)) return [0.95, 0.8];
     if (/snow/.test(n)) return [0.42, 0.9];
     if (/leaves|needles|wart|vine|cactus/.test(n)) return [0.5, 1.8];
-    if (/grass|litter|nylium|lily/.test(n)) return [0.7, 1.3];
+    if (/grass|litter|nylium|lily|moss/.test(n)) return [0.7, 1.3];
     if (/sand|gravel|dirt|clay|soil/.test(n)) return [0.92, 0.5];
     if (/tree|planks|stem|pine|aspen|acacia/.test(n)) return [0.62, 2.2];
     if (/^p_/.test(n)) return [0.6, 0.6];
