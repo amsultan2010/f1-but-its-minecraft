@@ -31,19 +31,19 @@ const isPhone = isTouch && Math.min(window.screen.width, window.screen.height) <
 const DPR = window.devicePixelRatio || 1;
 const QUALITY = [
   // Low: ultra-fast direct render, no post-processing, lightweight shadows
-  { key: 'low', name: 'Low', pr: isTouch ? Math.min(DPR, 1.1) : 1, range: 420, detail: 0.72, shadow: 1, clouds: false, particles: false, dist: 0, resScale: 1, budget: 3, probe: false, pbr: false, ao: false, vox: 1, msaa: 0, postQ: 0, fx: null },
+  { key: 'low', name: 'Low', pr: isTouch ? Math.min(DPR, 1.0) : 1, range: 420, detail: 0.72, shadow: 1, clouds: false, particles: false, dist: 0, resScale: 1, budget: 3, probe: false, pbr: false, ao: false, vox: 1, msaa: 0, postQ: 0, fx: null },
   // Medium: Vibrant BSL/Complementary Minecraft Shaders direct render (60-120fps)
-  { key: 'medium', name: 'Medium', pr: isTouch ? Math.min(DPR, 1.5) : Math.min(DPR, 1.25), range: 620, detail: 0.86, shadow: 2, clouds: true, particles: true, dist: 1, resScale: 2, budget: 4, probe: false, pbr: true, ao: false, vox: 1, msaa: 0, postQ: 0, fx: { bloom: 0, rays: 0, sharp: 0, aoAmt: 0, bump: 0.65, env: 0.50 } },
-  // High: full Luminous RTX Shaders + bloom + sun god rays + crisp 2048 shadows + 850m horizon
-  { key: 'high', name: 'High', pr: isTouch ? Math.min(DPR, 1.75) : DPR >= 1.75 ? 1.5 : 1, range: 850, detail: 0.94, shadow: 3, clouds: true, particles: true, dist: 2, resScale: 2, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: 2, postQ: 1, fx: { bloom: 0.22, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.75, env: 0.54 } },
+  { key: 'medium', name: 'Medium', pr: Math.min(DPR, 1.25), range: 620, detail: 0.86, shadow: 2, clouds: true, particles: true, dist: 1, resScale: 2, budget: 4, probe: false, pbr: true, ao: false, vox: 1, msaa: 0, postQ: 0, fx: { bloom: 0, rays: 0, sharp: 0, aoAmt: 0, bump: 0.65, env: 0.50 } },
+  // High: full Luminous RTX Shaders + bloom + sun god rays + crisp 2048 shadows + 850m horizon (DPR capped <= 1.5 for crisp Retina perf)
+  { key: 'high', name: 'High', pr: Math.min(DPR, 1.5), range: 850, detail: 0.94, shadow: 3, clouds: true, particles: true, dist: 2, resScale: 2, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: 2, postQ: 1, fx: { bloom: 0.22, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.75, env: 0.54 } },
   // Ultra: massive 1100m vista draw distance + full shaders + high-detail voxel flora
-  { key: 'ultra', name: 'Ultra', pr: isTouch ? Math.min(DPR, 2) : DPR >= 1.75 ? 1.75 : 1.25, range: 1100, detail: 1.0, shadow: 3, clouds: true, particles: true, dist: 3, resScale: 3, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: 4, postQ: 2, fx: { bloom: 0.26, rays: 0.42, sharp: 0.34, aoAmt: 0.85, bump: 0.85, env: 0.58 } },
+  { key: 'ultra', name: 'Ultra', pr: Math.min(DPR, 1.75), range: 1100, detail: 1.0, shadow: 3, clouds: true, particles: true, dist: 3, resScale: 3, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: 4, postQ: 2, fx: { bloom: 0.26, rays: 0.42, sharp: 0.34, aoAmt: 0.85, bump: 0.85, env: 0.58 } },
 ];
 const SHADOW_SIZES = [0, 512, 1024, 2048];
 const SHADOW_LABELS = ['Off', 'Low', 'Medium', 'High'];
 const DIST_RANGES = [420, 620, 850, 1100];
 const DIST_LABELS = ['420m · Near', '620m · Normal', '850m · Far', '1100m · Ultra'];
-const RES_SCALES = [0.5, 0.75, 1.0, Math.min(DPR, 2)];
+const RES_SCALES = [0.5, 0.75, 1.0, Math.min(DPR, 1.75)];
 const RES_LABELS = ['50%', '75%', '100%', 'Native'];
 
 const defaultQ = isTouch ? 0 : 2;
@@ -72,12 +72,20 @@ function applyPreset(idx) {
 function getBaseDPR() {
   const Q = QUALITY[settings.q];
   return settings.resScale === 3
-    ? Math.min(DPR, 2)
-    : Math.max(0.5, Math.min(Q.pr, 2) * RES_SCALES[settings.resScale]);
+    ? Math.min(DPR, 1.75)
+    : Math.max(0.5, Math.min(Q.pr, 1.75) * RES_SCALES[settings.resScale]);
 }
+// Reusable quality config object (zero per-frame GC allocations in frame())
+const _qCfg = {};
 function getQualityCfg() {
   const Q = QUALITY[settings.q];
-  return { ...Q, shadow: settings.shadows, shadows: SHADOW_SIZES[settings.shadows] || 0 };
+  _qCfg.key = Q.key; _qCfg.name = Q.name; _qCfg.pr = Q.pr; _qCfg.range = Q.range;
+  _qCfg.detail = Q.detail; _qCfg.shadow = settings.shadows; _qCfg.shadows = SHADOW_SIZES[settings.shadows] || 0;
+  _qCfg.clouds = settings.clouds; _qCfg.particles = settings.particles; _qCfg.dist = settings.dist;
+  _qCfg.resScale = settings.resScale; _qCfg.budget = Q.budget; _qCfg.probe = Q.probe;
+  _qCfg.pbr = Q.pbr; _qCfg.ao = Q.ao; _qCfg.vox = Q.vox; _qCfg.msaa = Q.msaa;
+  _qCfg.postQ = Q.postQ; _qCfg.fx = Q.fx; _qCfg.baseDpr = getBaseDPR(); _qCfg.minResScale = 0.92;
+  return _qCfg;
 }
 function getRenderRange() { return DIST_RANGES[settings.dist] || QUALITY[settings.q].range; }
 
@@ -264,7 +272,7 @@ const cloudLayer = (() => {
     sy[i] = 4.5 + Math.floor(rnd() * 2) * 2.0;
   }
   const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), quat = new THREE.Quaternion();
-  let alt = 155, activeCount = N;
+  let alt = 155, activeCount = N, lastUpd = -99, lastCamX = 1e9, lastCamZ = 1e9;
   return {
     mesh,
     uniforms,
@@ -291,6 +299,9 @@ const cloudLayer = (() => {
     update(t, camX, camZ) {
       if (!mesh.visible) return;
       uniforms.uCam.value.set(camX, alt, camZ);
+      // Clouds drift slowly (2.4 m/s across 1560m): throttle instance matrix rebuilds to ~20 Hz
+      if (t - lastUpd < 0.05 && Math.abs(camX - lastCamX) < 12 && Math.abs(camZ - lastCamZ) < 12) return;
+      lastUpd = t; lastCamX = camX; lastCamZ = camZ;
       const driftX = t * 2.4, driftZ = t * 0.7;
       for (let i = 0; i < activeCount; i++) {
         let x = cx[i] + driftX - camX;
@@ -466,8 +477,9 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
   carLightU.uCarSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunScale);
   carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.28 + 0.38 * shadowFactor));
   carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.52);
-  car?.setWorldLighting?.({ envMul, shadowFactor, ambientTint, lightScale, groundBounce });
+  car?.setWorldLighting?.((_worldLightOpts.envMul = envMul, _worldLightOpts.shadowFactor = shadowFactor, _worldLightOpts.ambientTint = ambientTint, _worldLightOpts.lightScale = lightScale, _worldLightOpts.groundBounce = groundBounce, _worldLightOpts));
 }
+const _worldLightOpts = { envMul: 0.14, shadowFactor: 1, ambientTint: null, lightScale: 0.76, groundBounce: 0.22 };
 
 function updateGroundedCarLighting(dt, inTunnel = false) {
   if (!car || !curBiome) return;
@@ -2400,6 +2412,7 @@ function computeTileColors() {
 function drawMapBase() {
   const m = paintMap(world, mapCv.width, true);
   mapBase = m.canvas; mapXf = m.xf;
+  mapDirty = true;
 }
 // also used for the track-menu thumbnails (full = false: no sector ticks or landmarks)
 function paintMap(world, W, full) {
@@ -2576,24 +2589,36 @@ async function makeThumbs(size = 160) {
   }
   return out.toDataURL('image/png');
 }
+let mapDirty = true, mapLastKey = '';
 function drawMap() {
+  if (!mapBase || !mapXf || !veh) return;
+  const pt = mapXf(veh.x, veh.z);
+  const px = Math.round(pt[0]), py = Math.round(pt[1]);
+  const pyaw = Math.round(veh.yaw * 28);
+  const ga = ghostSys.pose.active ? 1 : 0;
+  let gx = 0, gy = 0, gyaw = 0;
+  if (ga) {
+    const gp = mapXf(ghostSys.pose.x, ghostSys.pose.z);
+    gx = Math.round(gp[0]); gy = Math.round(gp[1]); gyaw = Math.round(ghostSys.pose.yaw * 20);
+  }
+  const key = `${px},${py},${pyaw},${ga},${gx},${gy},${gyaw}`;
+  if (!mapDirty && key === mapLastKey) return;
+  mapDirty = false; mapLastKey = key;
   mapCtx.clearRect(0, 0, mapCv.width, mapCv.height);
   mapCtx.drawImage(mapBase, 0, 0);
-  if (ghostSys.pose.active) {
-    const [gx, gy] = mapXf(ghostSys.pose.x, ghostSys.pose.z);
-    mapCtx.save(); mapCtx.translate(Math.round(gx), Math.round(gy)); mapCtx.rotate(-ghostSys.pose.yaw + Math.PI);
+  if (ga) {
+    mapCtx.save(); mapCtx.translate(gx, gy); mapCtx.rotate(-ghostSys.pose.yaw + Math.PI);
     mapCtx.beginPath(); mapCtx.moveTo(0, -7); mapCtx.lineTo(5, 5); mapCtx.lineTo(0, 2); mapCtx.lineTo(-5, 5); mapCtx.closePath();
     mapCtx.fillStyle = 'rgba(85, 255, 255, 0.85)'; mapCtx.fill(); mapCtx.lineWidth = 1.5; mapCtx.strokeStyle = '#002228'; mapCtx.stroke();
     mapCtx.restore();
   }
-  const [x, y] = mapXf(veh.x, veh.z);
-  mapCtx.save(); mapCtx.translate(Math.round(x), Math.round(y)); mapCtx.rotate(-veh.yaw + Math.PI);
+  mapCtx.save(); mapCtx.translate(px, py); mapCtx.rotate(-veh.yaw + Math.PI);
   mapCtx.beginPath(); mapCtx.moveTo(0, -9); mapCtx.lineTo(6, 7); mapCtx.lineTo(0, 3); mapCtx.lineTo(-6, 7); mapCtx.closePath();
   const tm = teamOf();
   mapCtx.fillStyle = tm.base; mapCtx.fill(); mapCtx.lineWidth = 2; mapCtx.strokeStyle = '#fff'; mapCtx.stroke();
   mapCtx.restore();
 }
-let hudAcc = 0, mapAcc = 0, vmax = 0;
+let hudAcc = 0, mapAcc = 0, curClockAcc = 0, vmax = 0;
 const hudPrev = {};
 let hudDom = null, chipModeEl = null, chipTcEl = null;
 function initHudRefs() {
@@ -2603,6 +2628,7 @@ function initHudRefs() {
       gear: $('gearLvl'), rpm: $('rpm'), thr: $('thr').firstElementChild, brk: $('brk').firstElementChild,
       xp: $('xp'), modes: $('modes'), lapN: $('lapN'), cur: $('cur'), last: $('last'), best: $('best'),
       delta: $('delta'), msg: $('msg'), toast: $('toast'), gDot: $('gDot'), gVal: $('gVal'),
+      sectorPop: $('sectorPop'),
     };
   }
   hudDom.modes.innerHTML = '';
@@ -2610,21 +2636,32 @@ function initHudRefs() {
   chipTcEl = document.createElement('span'); chipTcEl.className = 'chip';
   hudDom.modes.append(chipModeEl, chipTcEl);
   for (const k in hudPrev) delete hudPrev[k];
-  mapAcc = 1;
+  mapAcc = 1; curClockAcc = 1; mapDirty = true;
 }
 function setText(key, el, val) { if (hudPrev[key] !== val) { hudPrev[key] = val; el.textContent = val; } }
 function updateHud(dt) {
   if (!hudDom) initHudRefs();
-  hudAcc += dt; mapAcc += dt;
-  vmax = Math.max(vmax, Math.abs(veh.u));
+  hudAcc += dt; mapAcc += dt; curClockAcc += dt;
+  const absU = Math.abs(veh.u);
+  if (absU > vmax) vmax = absU;
   const isKmh = settings.units === 'kmh', mul = isKmh ? 3.6 : 2.237;
-  setText('vmax', hudDom.vmax, Math.round(vmax * mul) + (isKmh ? ' km/h' : ' mph'));
+  const vmaxInt = Math.round(vmax * mul);
+  const vmaxKey = vmaxInt * 2 + (isKmh ? 1 : 0);
+  if (hudPrev.vmaxKey !== vmaxKey) {
+    hudPrev.vmaxKey = vmaxKey;
+    hudDom.vmax.textContent = vmaxInt + (isKmh ? ' km/h' : ' mph');
+  }
   const P = veh.P;
-  setText('spd', hudDom.spd, String(Math.round(Math.abs(veh.u) * mul)));
+  const spdInt = Math.round(absU * mul);
+  if (hudPrev.spdInt !== spdInt) { hudPrev.spdInt = spdInt; hudDom.spd.textContent = String(spdInt); }
   if (hudDom.spdUnit) setText('unit', hudDom.spdUnit, isKmh ? 'KM/H' : 'MPH');
-  const gearStr = veh.gear === -1 ? 'R' : (Math.abs(veh.u) < 0.5 && inp.thr < 0.05 && inp.brk < 0.05 ? 'N' : String(veh.gear));
-  setText('gear', hudDom.gear, gearStr);
-  setText('rpm', hudDom.rpm, String(Math.round(veh.rpm / 10) * 10));
+  const gearCode = veh.gear === -1 ? -1 : (absU < 0.5 && inp.thr < 0.05 && inp.brk < 0.05 ? 0 : veh.gear);
+  if (hudPrev.gearCode !== gearCode) {
+    hudPrev.gearCode = gearCode;
+    hudDom.gear.textContent = gearCode === -1 ? 'R' : gearCode === 0 ? 'N' : String(gearCode);
+  }
+  const rpm10 = Math.round(veh.rpm / 10) * 10;
+  if (hudPrev.rpm10 !== rpm10) { hudPrev.rpm10 = rpm10; hudDom.rpm.textContent = String(rpm10); }
   const thrPct = Math.round(inp.thr * 100), brkPct = Math.round(inp.brk * 100);
   if (hudPrev.thr !== thrPct) { hudPrev.thr = thrPct; hudDom.thr.style.height = thrPct + '%'; }
   if (hudPrev.brk !== brkPct) { hudPrev.brk = brkPct; hudDom.brk.style.height = brkPct + '%'; }
@@ -2639,20 +2676,30 @@ function updateHud(dt) {
   let mTxt = 'V8', mCls = 'chip on';
   if (P.mode === 'active') { mTxt = veh.aeroMode > 0.5 ? 'X-MODE' : 'Z-MODE'; mCls = veh.aeroMode > 0.5 ? 'chip on' : 'chip'; }
   else if (P.mode === 'drs') { mTxt = 'DRS'; mCls = veh.drs ? 'chip on' : veh.drsReq ? 'chip warn' : 'chip'; }
-  else if (P.mode === 'turbo') { mTxt = 'BOOST ' + Math.round(veh.boost * 100); mCls = veh.boost > 0.7 ? 'chip on' : 'chip'; }
+  else if (P.mode === 'turbo') {
+    const bp = Math.round(veh.boost * 100);
+    if (hudPrev.boostPct !== bp) { hudPrev.boostPct = bp; hudPrev.boostTxt = 'BOOST ' + bp; }
+    mTxt = hudPrev.boostTxt || 'BOOST 0';
+    mCls = veh.boost > 0.7 ? 'chip on' : 'chip';
+  }
   setText('mTxt', chipModeEl, mTxt);
   if (hudPrev.mCls !== mCls) { hudPrev.mCls = mCls; chipModeEl.className = mCls; }
-  const tcTxt = 'TC ' + (settings.tc ? (settings.tc === 1 ? 'MED' : 'HI') : 'OFF');
+  const tcTxt = settings.tc === 0 ? 'TC OFF' : settings.tc === 1 ? 'TC MED' : 'TC HI';
   const tcCls = veh.tcCut > 0.05 ? 'chip warn' : 'chip';
   setText('tcTxt', chipTcEl, tcTxt);
   if (hudPrev.tcCls !== tcCls) { hudPrev.tcCls = tcCls; chipTcEl.className = tcCls; }
-  setText('lapN', hudDom.lapN, lap.n ? String(lap.n) : '–');
+  if (hudPrev.lapNum !== lap.n) { hudPrev.lapNum = lap.n; hudDom.lapN.textContent = lap.n ? String(lap.n) : '–'; curClockAcc = 1; }
   const cur = lap.n ? raceTime - lap.start : 0;
-  setText('cur', hudDom.cur, fmt(lap.n ? cur : 0));
+  // Throttle live millisecond clock DOM writes to ~30 Hz (silky smooth, half the DOM churn)
+  if (curClockAcc >= 0.033) {
+    curClockAcc = 0;
+    setText('cur', hudDom.cur, fmt(lap.n ? cur : 0));
+  }
   const curCol = lap.valid ? '#fff' : '#ff6b6b';
   if (hudPrev.curCol !== curCol) { hudPrev.curCol = curCol; hudDom.cur.style.color = curCol; }
-  setText('last', hudDom.last, fmt(lap.last));
-  setText('best', hudDom.best, fmt(bestTimes[bestKey()]));
+  if (hudPrev.lastVal !== lap.last) { hudPrev.lastVal = lap.last; hudDom.last.textContent = fmt(lap.last); }
+  const bestVal = bestTimes[bestKey()];
+  if (hudPrev.bestVal !== bestVal) { hudPrev.bestVal = bestVal; hudDom.best.textContent = fmt(bestVal); }
   if (lap.n && lap.bestSplits && hudAcc >= 0.08) {
     hudAcc = 0;
     const fIdx = lap.curS / 10;
@@ -2675,19 +2722,21 @@ function updateHud(dt) {
     const latG = veh.latG != null ? veh.latG : clamp((veh.ay || 0) / 9.81, -6, 6);
     const longG = veh.longG != null ? veh.longG : clamp((veh.ax || 0) / 9.81, -6, 6);
     const gMag = Math.hypot(latG, longG);
-    const gx = clamp(-latG / 5.5, -1, 1) * 18;
-    const gy = clamp(longG / 5.5, -1, 1) * 18;
-    const gKey = Math.round(gx) + ',' + Math.round(gy);
+    const gx = Math.round(clamp(-latG / 5.5, -1, 1) * 18);
+    const gy = Math.round(clamp(longG / 5.5, -1, 1) * 18);
+    const gKey = gx * 64 + gy;
     if (hudPrev.gKey !== gKey) {
       hudPrev.gKey = gKey;
-      hudDom.gDot.style.transform = `translate(${gx.toFixed(1)}px, ${gy.toFixed(1)}px)`;
+      hudDom.gDot.style.transform = `translate(${gx}px, ${gy}px)`;
     }
-    setText('gVal', hudDom.gVal, gMag.toFixed(1) + 'G');
+    const gMag10 = Math.round(gMag * 10);
+    if (hudPrev.gMag10 !== gMag10) { hudPrev.gMag10 = gMag10; hudDom.gVal.textContent = (gMag10 / 10).toFixed(1) + 'G'; }
   }
-  if (mapAcc >= 0.04) { mapAcc = 0; drawMap(); }
+  // Throttle minimap canvas redraws to ~16.7 Hz (0.06s) instead of 60 Hz
+  if (mapAcc >= 0.06) { mapAcc = 0; drawMap(); }
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) hudDom.msg.classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) hudDom.toast.classList.remove('show'); }
-  if (sectorPopT > 0) { sectorPopT -= dt; if (sectorPopT <= 0) $('sectorPop')?.classList.add('hidden'); }
+  if (sectorPopT > 0) { sectorPopT -= dt; if (sectorPopT <= 0) hudDom.sectorPop?.classList.add('hidden'); }
 }
 
 // ---------------------------------------------------------------- simulation
@@ -2802,6 +2851,7 @@ function simulate(dt) {
   }
   veh.events.length = 0;
 }
+const _audioOpts = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0.9, lp: 0.7, speed: 0, windMul: 0.6, slip: 0, onPath: true, offroad: false, kerb: 0, onKerb: false, inTunnel: false };
 function pushAudio(I) {
   if (!audio.ready) return;
   const spd = Math.abs(veh.u);
@@ -2810,12 +2860,23 @@ function pushAudio(I) {
   const onboard = settings.cam >= 1 && settings.cam <= 3;
   const tun = curBiome?.tunnel;
   const inTunnel = !!(tun && lap.curS >= tun[0] && lap.curS <= tun[1]);
-  audio.update({
-    rpm: veh.rpm, load: clamp(I.thr * (1 - veh.tcCut) * (veh.shiftT > 0 ? 0.3 : 1), 0, 1), boost: veh.boost, lim: veh.limiter,
-    gwF: Math.abs(veh.wr) / (2 * Math.PI) * gR * 28, gwA: (sel.era === '2026' ? 0.012 : 0.016) * Math.min(1, spd / 15),
-    vol: 0.9, lp: onboard ? 1.0 : 0.7, speed: spd, windMul: onboard ? 1 : 0.6, slip: veh.slipRatio ?? Math.max(veh.slipF, veh.slipR),
-    onPath: sC.path !== false, offroad, kerb: veh.kerbIntensity || 0, onKerb: !!veh.onKerb, inTunnel,
-  });
+  _audioOpts.rpm = veh.rpm;
+  _audioOpts.load = clamp(I.thr * (1 - veh.tcCut) * (veh.shiftT > 0 ? 0.3 : 1), 0, 1);
+  _audioOpts.boost = veh.boost;
+  _audioOpts.lim = veh.limiter;
+  _audioOpts.gwF = Math.abs(veh.wr) / (2 * Math.PI) * gR * 28;
+  _audioOpts.gwA = (sel.era === '2026' ? 0.012 : 0.016) * Math.min(1, spd / 15);
+  _audioOpts.vol = 0.9;
+  _audioOpts.lp = onboard ? 1.0 : 0.7;
+  _audioOpts.speed = spd;
+  _audioOpts.windMul = onboard ? 1 : 0.6;
+  _audioOpts.slip = veh.slipRatio ?? Math.max(veh.slipF, veh.slipR);
+  _audioOpts.onPath = sC.path !== false;
+  _audioOpts.offroad = offroad;
+  _audioOpts.kerb = veh.kerbIntensity || 0;
+  _audioOpts.onKerb = !!veh.onKerb;
+  _audioOpts.inTunnel = inTunnel;
+  audio.update(_audioOpts);
 }
 // points along the track ahead of the car: the next ~4 s of driving (160-360 m)
 const aheadArr = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]];
@@ -2866,6 +2927,8 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   }
 }
 
+const _wheelOpts = { wf: 0, wr: 0, steer: 0, speed: 0, dt: 0 };
+const _carLightsOpts = { braking: false, ers: false, throttle: 0, night: false, time: 0 };
 function syncCarTransform(dt) {
   const sy = Math.sin(veh.yaw), cy = Math.cos(veh.yaw), rx = -cy, rz = sy;
   const cg = car.halfWB - veh.a;
@@ -2911,7 +2974,8 @@ function syncCarTransform(dt) {
     const rearAng = (veh.wheelAngle && typeof veh.wheelAngle === 'object') ? veh.wheelAngle.rear : veh.wheelAngle;
 
     if (typeof car.updateWheels === 'function') {
-      car.updateWheels({ wf, wr, steer: steerAng, speed: spd, dt });
+      _wheelOpts.wf = wf; _wheelOpts.wr = wr; _wheelOpts.steer = steerAng; _wheelOpts.speed = spd; _wheelOpts.dt = dt;
+      car.updateWheels(_wheelOpts);
     } else if (typeof car.setWheelSpin === 'function') {
       car.setWheelSpin(wf, wr, steerAng, dt);
     } else {
@@ -2947,20 +3011,20 @@ function syncCarTransform(dt) {
     const ersHarvest = (P.mode === 'active' || P.powerERS > 0) && brkAmt > 0.15;
     const rainFlash = ersHarvest && ((performance.now() & 128) === 0);
     car.setBrakeGlow?.(synthBrakeHeat, dt);
-    car.setCarLights?.({
-      braking: brkAmt > 0.1,
-      ers: ersHarvest,
-      throttle: clamp(thrAmt + (shiftFlashT > 0 ? 0.35 : 0), 0, 1),
-      night: darkScene,
-      time: performance.now() / 1000,
-    });
+    _carLightsOpts.braking = brkAmt > 0.1;
+    _carLightsOpts.ers = ersHarvest;
+    _carLightsOpts.throttle = clamp(thrAmt + (shiftFlashT > 0 ? 0.35 : 0), 0, 1);
+    _carLightsOpts.night = darkScene;
+    _carLightsOpts.time = performance.now() / 1000;
+    car.setCarLights?.(_carLightsOpts);
     updateDynamicCarLights(darkScene, deepDark, brkAmt, rainFlash);
   } else {
     synthBrakeHeat = 0; shiftFlashT = 0;
     updateGroundedCarLighting(0, false);
     car.chassis.position.y = 0; car.chassis.rotation.set(0, 0, 0);
     if (typeof car.updateWheels === 'function') {
-      car.updateWheels({ wf: 0, wr: 0, steer: 0, speed: 0, dt: 0 });
+      _wheelOpts.wf = 0; _wheelOpts.wr = 0; _wheelOpts.steer = 0; _wheelOpts.speed = 0; _wheelOpts.dt = 0;
+      car.updateWheels(_wheelOpts);
     } else {
       for (const w of car.wheels) { w.spin.rotation.x = 0; w.steer.rotation.y = 0; }
     }
@@ -3073,14 +3137,14 @@ const camState = {
   yaw: 0, yawVel: 0, look: new THREE.Vector3(),
   fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0, shake: 0, shakeT: 0,
 };
-// Onboard mount points relative to car chassis: [TV Pod (T-Cam), Cockpit / Halo, Nose]
+// Onboard mount points relative to car chassis: [TV Pod (T-Cam), Cockpit / Halo, Nose] (reused tuple — zero GC per frame)
+const _onboardPts = [[0, 1.44, 0], [0, 0.88, 0], [0, 0.62, 0]];
 function onboardPos(c) {
   const cz = c.frontAxleZ - (sel.era === '2026' ? 1.46 : 1.32);
-  return [
-    [0, Math.max(1.44, c.height + 0.16), cz - 0.22], // 1: TV Pod (iconic F1 broadcast T-Cam above airbox/halo)
-    [0, 0.88, cz + 0.08],                            // 2: Cockpit / Halo eye-level
-    [0, 0.62, c.frontAxleZ + 0.36],                  // 3: Nose cam
-  ];
+  _onboardPts[0][1] = Math.max(1.44, c.height + 0.16); _onboardPts[0][2] = cz - 0.22;
+  _onboardPts[1][2] = cz + 0.08;
+  _onboardPts[2][2] = c.frontAxleZ + 0.36;
+  return _onboardPts;
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 const camUpTmp = new THREE.Vector3();
@@ -3264,7 +3328,9 @@ function menuCamera(dt) {
   const darkScene = deepDark || !!curBiome?.night;
   const pulse = 0.5 + 0.5 * Math.sin(menuT * 2.4);
   updateGroundedCarLighting(dt, false);
-  car.setCarLights?.({ braking: false, ers: true, throttle: 0.08, night: darkScene, time: menuT });
+  _carLightsOpts.braking = false; _carLightsOpts.ers = true; _carLightsOpts.throttle = 0.08;
+  _carLightsOpts.night = darkScene; _carLightsOpts.time = menuT;
+  car.setCarLights?.(_carLightsOpts);
   car.setBrakeGlow?.(0);
   updateDynamicCarLights(darkScene, deepDark, 0, pulse > 0.55);
 }
@@ -3302,6 +3368,8 @@ function tickFps(rawDt) {
     el.style.color = f >= 50 ? '#80ff20' : f >= 30 ? '#ffff55' : '#ff5555';
   }
 }
+const _rtxCarVel = { x: 0, z: 0 };
+const _rtxOpts = { carPos: null, carVel: null, sunDir, biome: null, shadowFactor: 1, elapsed: 0, qualityCfg: null, mats: null };
 function frame(now) {
   requestAnimationFrame(frame);
   const rawDt = (now - last) / 1000;
@@ -3311,6 +3379,12 @@ function frame(now) {
   watchPerf(clampedRaw);
   if (settings.adaptiveFps && !window.__noPerf && screen !== 'loading' && !paused) {
     rtx.stepAdaptiveFPS(clampedRaw, qCfg);
+    // Safeguard: never let adaptive scaling drop canvas DPR into blurry driving pixelation (< 92% base)
+    const minPr = qCfg.baseDpr * 0.92;
+    if (renderer.getPixelRatio() < minPr - 0.005) {
+      renderer.setPixelRatio(minPr);
+      rtx.resize(view.w, view.h, minPr);
+    }
   }
   tickFps(clampedRaw);
   const t = now / 1000;
@@ -3345,16 +3419,15 @@ function frame(now) {
   if (window.__camHook) window.__camHook(camera, car);
   // the loading screen covers the view: skip drawing so all the time goes into building terrain
   if (screen === 'loading') return;
-  rtx.update(dt, {
-    carPos: focus,
-    carVel: veh ? { x: veh.vx, z: veh.vz } : undefined,
-    sunDir,
-    biome: curBiome,
-    shadowFactor: deepDark ? 0.62 : (1 - carOccSmooth),
-    elapsed: t,
-    qualityCfg: qCfg,
-    mats,
-  });
+  if (veh) { _rtxCarVel.x = veh.vx; _rtxCarVel.z = veh.vz; _rtxOpts.carVel = _rtxCarVel; }
+  else _rtxOpts.carVel = undefined;
+  _rtxOpts.carPos = focus;
+  _rtxOpts.biome = curBiome;
+  _rtxOpts.shadowFactor = deepDark ? 0.62 : (1 - carOccSmooth);
+  _rtxOpts.elapsed = t;
+  _rtxOpts.qualityCfg = qCfg;
+  _rtxOpts.mats = mats;
+  rtx.update(dt, _rtxOpts);
   rtx.render(scene, camera);
 }
 
