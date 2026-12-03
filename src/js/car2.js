@@ -283,27 +283,27 @@ function getBrakeGlowTexture() {
   const g = c.getContext('2d');
   g.clearRect(0, 0, sz, sz);
 
-  // Hot carbon-carbon rotor track: brightest on outer swept ring, reaches exact 0 well inside quad
-  const rg = g.createRadialGradient(half, half, half * 0.32, half, half, half * 0.88);
-  rg.addColorStop(0.0, 'rgba(80,10,0,0)');
-  rg.addColorStop(0.32, 'rgba(180,30,0,0.22)');
-  rg.addColorStop(0.55, 'rgba(255,95,12,0.88)');
-  rg.addColorStop(0.76, 'rgba(255,195,70,0.96)');
-  rg.addColorStop(0.90, 'rgba(255,70,8,0.65)');
+  // Hot carbon-ceramic rotor track: sharp inner hat cutout, molten outer swept ring, zero edge bleed
+  const rg = g.createRadialGradient(half, half, half * 0.34, half, half, half * 0.90);
+  rg.addColorStop(0.0, 'rgba(60,6,0,0)');
+  rg.addColorStop(0.28, 'rgba(195,28,0,0.30)');
+  rg.addColorStop(0.50, 'rgba(255,105,12,0.94)');
+  rg.addColorStop(0.74, 'rgba(255,215,92,1.0)');
+  rg.addColorStop(0.89, 'rgba(255,78,8,0.72)');
   rg.addColorStop(1.0, 'rgba(180,15,0,0)');
   g.fillStyle = rg;
   g.beginPath();
-  g.arc(half, half, half * 0.88, 0, Math.PI * 2);
+  g.arc(half, half, half * 0.90, 0, Math.PI * 2);
   g.fill();
 
-  // Subtle radial cooling-vane modulation
+  // Crisp radial cooling-vane modulation + inner caliper shadow bite
   g.save();
   g.translate(half, half);
   g.globalCompositeOperation = 'multiply';
-  for (let i = 0; i < 32; i++) {
-    g.rotate((Math.PI * 2) / 32);
-    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,1)' : 'rgba(215,195,185,1)';
-    g.fillRect(half * 0.34, -2, half * 0.52, 4);
+  for (let i = 0; i < 36; i++) {
+    g.rotate((Math.PI * 2) / 36);
+    g.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,1)' : 'rgba(205,180,168,1)';
+    g.fillRect(half * 0.35, -1.6, half * 0.54, 3.2);
   }
   g.restore();
 
