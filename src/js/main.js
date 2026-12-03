@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { inject } from '@vercel/analytics';
 import * as fx from './fx.js';
 const { fogU, fogPatch, skyU, Post, EnvProbe } = fx;
 import { ERAS, ERA_ORDER, PHYS, BIOMES, BIOME_ORDER, TRACK_WIDTH, SPLASHES } from './data.js';
@@ -2471,6 +2472,7 @@ function frame(now) {
 
 // ---------------------------------------------------------------- boot
 (async function boot() {
+  try { inject(); } catch { /* ignore */ }
   resize();
   await atlasReady;
   cssTiles();
