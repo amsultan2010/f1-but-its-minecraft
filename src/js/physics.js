@@ -214,29 +214,31 @@ export class Vehicle {
       thrEff *= 1 - this.tcCut;
     } else this.tcCut = 0;
     this.sinceShift += dt;
-    if (this.shiftT > 0) { this.shiftT -= dt; thrEff *= P.mode === 'turbo' ? 0 : 0.4; }
+    if (this.shiftT > 0) { this.shiftT -= dt; thrEff *= P.mode === 'turbo' ? 0 : 0.45; }
 
     let Tdrive = 0;
-    const clutchLock = P.rpmLaunch * 0.92;
+    const clutchLock = P.rpmLaunch * 0.94;
     let locked = true;
     if ((this.gear === 1 || this.gear === -1) && wheelRpm < clutchLock) {
       locked = false;
-      const tgt = lerp(P.rpmIdle + 400, P.rpmLaunch, clamp(thr * 1.15, 0, 1));
-      this.rpm += (Math.max(tgt, wheelRpm) - this.rpm) * Math.min(1, dt * 7);
-      Tdrive = this.powerAt(this.rpm) / (this.rpm * RPM_TO_RAD) * thrEff * gearR * 0.93 * clamp(thr * 3, 0, 1);
+      // Crisp launch spool & modulated clutch bite for explosive, planted starts off the line
+      const tgt = lerp(P.rpmIdle + 500, P.rpmLaunch, clamp(thr * 1.25, 0, 1));
+      this.rpm += (Math.max(tgt, wheelRpm) - this.rpm) * Math.min(1, dt * 15);
+      const bite = clamp(thr * 4.5, 0, 1);
+      Tdrive = (this.powerAt(this.rpm) / (this.rpm * RPM_TO_RAD)) * thrEff * gearR * 0.95 * bite;
       this.clutchSlip = 1 - wheelRpm / Math.max(1, this.rpm);
     }
     if (locked) {
       this.clutchSlip = 0;
-      this.rpm += (Math.max(wheelRpm, P.rpmIdle) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 25 : 60));
+      this.rpm += (Math.max(wheelRpm, P.rpmIdle) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 28 : 65));
       this.limiter = this.rpm > P.rpmLimit;
       const Te = this.limiter ? 0 : this.powerAt(this.rpm) / (Math.max(this.rpm, P.rpmIdle) * RPM_TO_RAD) * thrEff;
       let Teb = thr < 0.05 ? -P.engBrake * (P.powerICE / (P.rpmMax * RPM_TO_RAD)) * (this.rpm / P.rpmMax) * (1 - 0.7 * brk) : 0;
       if (this.assist.tc > 0) Teb *= clamp(1.8 - this.slipR, 0, 1);
-      Tdrive = (Te + Teb) * gearR * 0.93;
+      Tdrive = (Te + Teb) * gearR * 0.94;
     }
 
-    // ---- brakes (per wheel), ABS
+    // ---- brakes (per wheel), progressive hydraulics, ABS & trail-braking balance
     const d0 = this.delta;
     const bTot = brk * P.brakeTq * 2;
     const bWheel = this._bWheel;
