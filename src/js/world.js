@@ -1427,6 +1427,7 @@ export class World {
   terrainRaw(x, z, d) {
     const n = this.noise, n2 = this.noise2, n3 = this.noise3, B = this.B, b = B.base;
     const away = smoothstep(28, 210, d);
+    const nearSide = smoothstep(this.hw + 11, this.hw + 26, d);
     const wx = x + 55 * n3.n2(x / 340 + 7.1, z / 340 - 3.3), wz = z + 55 * n3.n2(x / 340 - 11.7, z / 340 + 5.9);
     let h;
     switch (this.st) {
@@ -1435,19 +1436,24 @@ export class World {
         const mask = smoothstep(-0.55, 0.15, n2.fbm(x / 1500 + 3, z / 1500, 3));
         const mount = 190 * Math.pow(n.ridge(wx / 600, wz / 600, 5), 2.1) * mask * (0.15 + 0.85 * away);
         h = b + hills + mount;
-        const rv = Math.abs(n2.n2(wx / 900, wz / 900));
-        const river = (1 - smoothstep(0.02, 0.07, rv)) * (0.3 + 0.7 * away);
-        h = lerp(h, this.water - 4, river * smoothstep(this.water - 6, this.water + 30, h));
+        const rv = Math.abs(n2.n2(wx / 720, wz / 720));
+        const river = (1 - smoothstep(0.025, 0.08, rv)) * nearSide;
+        const lake = smoothstep(0.28, 0.44, n2.fbm(wx / 240, wz / 240, 2)) * nearSide * (1 - smoothstep(130, 260, d));
+        const wb = Math.max(river, lake);
+        h = lerp(h, this.water - 5, wb * smoothstep(this.water - 6, this.water + 34, h));
         break;
       }
       case 'jungle': {
-        const hills = 34 * n.fbm(wx / 380, wz / 380, 4) + 14 * n.fbm(wx / 120, wz / 120, 3) + 4 * n.fbm(wx / 40, wz / 40, 2);
+        const hills = 30 * n.fbm(wx / 380, wz / 380, 4) + 12 * n.fbm(wx / 120, wz / 120, 3) + 4 * n.fbm(wx / 40, wz / 40, 2);
         const kmask = smoothstep(0.0, 0.45, n2.fbm(x / 800, z / 800, 2));
         const karst = 85 * Math.pow(n.ridge(wx / 170, wz / 170, 3), 4) * kmask * (0.2 + 0.8 * away);
         h = b + hills + karst;
-        const rv = Math.abs(n2.n2(wx / 700, wz / 700));
-        const river = (1 - smoothstep(0.03, 0.09, rv));
-        h = lerp(h, this.water - 5, river * 0.95);
+        // Interlagos ("between the lakes"): shimmering tropical lagoons & winding emerald rainforest rivers right beside the circuit
+        const rv = Math.abs(n2.n2(wx / 620, wz / 620));
+        const river = (1 - smoothstep(0.025, 0.085, rv)) * nearSide;
+        const lagoon = smoothstep(0.20, 0.36, n2.fbm(wx / 220, wz / 220, 2)) * nearSide;
+        const wb = Math.max(river, lagoon);
+        h = lerp(h, this.water - 5.5, wb * 0.96);
         break;
       }
       case 'desert': {
@@ -1456,12 +1462,15 @@ export class World {
         let mesa = smoothstep(0.12, 0.2, m) * (34 + 22 * n.fbm(x / 170, z / 170, 2));
         mesa = Math.floor(mesa / 6) * 6 + smoothstep(0, 1, (mesa % 6) / 6) * 0.0;
         h = b + dunes + mesa * (0.1 + 0.9 * away);
+        // Shimmering desert oasis lagoons nestled between dunes near the circuit
+        const oasis = smoothstep(0.28, 0.44, n2.fbm(wx / 200 + 3.1, wz / 200 - 2.4, 2)) * nearSide * (1 - smoothstep(0.06, 0.15, m));
+        h = lerp(h, this.water - 4.2, oasis);
         break;
       }
       case 'arctic': {
         const land = b + 4 + 14 * n.fbm(wx / 300, wz / 300, 4) + 4 * n.fbm(wx / 60, wz / 60, 2);
         const lake = b - 9 + 3 * n.fbm(wx / 90, wz / 90, 3);
-        const island = 1 - smoothstep(70, 210, d + 60 * n2.n2(x / 300, z / 300));
+        const island = 1 - smoothstep(42, 130, d + 48 * n2.n2(x / 260, z / 260));
         const mask = smoothstep(-0.1, 0.4, n2.fbm(x / 1300, z / 1300, 3));
         const mount = 170 * Math.pow(n.ridge(wx / 520, wz / 520, 5), 2.5) * mask * smoothstep(260, 620, d);
         h = lerp(lake, land, island) + mount;
@@ -1479,10 +1488,11 @@ export class World {
         break;
       }
       case 'darkforest': {
-        // flat royal-park ground under a closed canopy, a few ponds
+        // royal-park ground with tranquil woodland lakes & clearings beside the circuit
         h = b + 4 * n.fbm(wx / 520, wz / 520, 3) + 2 * n.fbm(wx / 120, wz / 120, 2) + 30 * Math.pow(n.ridge(wx / 900, wz / 900, 3), 2.5) * smoothstep(300, 800, d);
-        const pond = smoothstep(0.42, 0.55, n2.fbm(x / 160, z / 160, 2)) * smoothstep(40, 90, d);
-        h = lerp(h, this.water - 3, pond);
+        const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 185, wz / 185, 2)) * nearSide;
+        const stream = (1 - smoothstep(0.02, 0.065, Math.abs(n3.n2(wx / 680, wz / 680)))) * nearSide;
+        h = lerp(h, this.water - 4.2, Math.max(pond, stream));
         break;
       }
       case 'cherry': {
@@ -1490,16 +1500,22 @@ export class World {
         const mask = smoothstep(-0.4, 0.2, n2.fbm(x / 1300, z / 1300, 3));
         const mount = 150 * Math.pow(n.ridge(wx / 560, wz / 560, 5), 2.2) * mask * (0.1 + 0.9 * away);
         h = b + hills + mount;
-        const rv = Math.abs(n2.n2(wx / 800, wz / 800));
-        h = lerp(h, this.water - 3, (1 - smoothstep(0.02, 0.06, rv)) * smoothstep(50, 120, d));
+        const cr = this.track && this.track.cross;
+        const awayCross = cr ? smoothstep(65, 110, Math.hypot(x - cr.x, z - cr.z)) : 1;
+        const rv = Math.abs(n2.n2(wx / 720, wz / 720));
+        const river = (1 - smoothstep(0.025, 0.075, rv)) * nearSide * awayCross;
+        const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 210, wz / 210, 2)) * nearSide * awayCross * (1 - smoothstep(120, 240, d));
+        h = lerp(h, this.water - 4.5, Math.max(river, pond));
         break;
       }
       case 'peaks': {
-        // a high plateau ringed by jagged, snow-capped peaks that rise right behind the verge
+        // a high plateau ringed by jagged, snow-capped peaks + crystal glacial alpine lakes in the valley beside the track
         const plat = b + 5 * n.fbm(wx / 400, wz / 400, 3) + 3 * n.fbm(wx / 110, wz / 110, 2);
         const big = 300 * Math.pow(n.ridge(wx / 420, wz / 420, 5), 1.9) * smoothstep(70, 420, d);
         const jag = 90 * Math.pow(n.ridge(wx / 150, wz / 150, 3), 3) * smoothstep(60, 240, d);
         h = plat + big + jag;
+        const alpineLake = smoothstep(0.26, 0.42, n2.fbm(wx / 210 + 4.2, wz / 210 - 1.7, 2)) * nearSide * (1 - smoothstep(115, 220, d));
+        h = lerp(h, this.water - 5.5, alpineLake);
         break;
       }
       case 'ocean': {
@@ -1528,15 +1544,22 @@ export class World {
         const mask = smoothstep(-0.55, 0.15, n2.fbm(x / 1500 + 3, z / 1500, 3));
         const mount = 200 * Math.pow(n.ridge(wx / 600, wz / 600, 5), 2.1) * mask * (0.12 + 0.88 * away);
         h = b + hills + mount;
+        // Sparkling Styrian alpine lakes & mountain brooks right beside the meadow slopes
+        const rv = Math.abs(n2.n2(wx / 700, wz / 700));
+        const brook = (1 - smoothstep(0.025, 0.085, rv)) * nearSide;
+        const lake = smoothstep(0.22, 0.38, n2.fbm(wx / 220 - 2.3, wz / 220 + 5.1, 2)) * nearSide * (1 - smoothstep(130, 260, d));
+        h = lerp(h, this.water - 5, Math.max(brook, lake) * smoothstep(this.water - 6, this.water + 34, h));
         break;
       }
       case 'plains': {
-        // gently rolling English countryside with a few low ridges far off
+        // gently rolling English countryside with winding streams & scenic wildflower ponds near the track
         const roll = 7 * n.fbm(wx / 650, wz / 650, 3) + 3 * n.fbm(wx / 180, wz / 180, 2);
         const ridge = 60 * Math.pow(n.ridge(wx / 900, wz / 900, 4), 2.4) * smoothstep(380, 900, d);
         h = b + roll + ridge;
-        const rv = Math.abs(n2.n2(wx / 1100, wz / 1100));
-        h = lerp(h, this.water - 3, (1 - smoothstep(0.015, 0.05, rv)) * smoothstep(60, 140, d));
+        const rv = Math.abs(n2.n2(wx / 760, wz / 760));
+        const stream = (1 - smoothstep(0.02, 0.07, rv)) * nearSide;
+        const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 215 + 1.9, wz / 215 - 3.7, 2)) * nearSide;
+        h = lerp(h, this.water - 4.2, Math.max(stream, pond));
         break;
       }
       case 'nether': {
@@ -1917,6 +1940,10 @@ export class World {
     // Bring rich biome trees & formations right up to the track shoulders while keeping clear road & camera lanes
     const clearance = k === 'darkforest' || k === 'cherry' || k === 'jungle' ? 4.2 : k === 'deepdark' || k === 'ocean' || k === 'arctic' || k === 'nether' ? 4.6 : k === 'plains' ? 7.0 : 5.5;
     if (c.d < this.hw + clearance + 3.2 * hash2(cx, cz, seed + 6) || c.fluid || c.smooth) return null;
+    // Naturally open lakeside/riverbank sightlines along water-facing banks so sparkling water is unmistakably visible
+    const nearBank = !this.under && this.water > -100 && c.d < 62 && c.h <= this.water + 5.5
+      && (k === 'jungle' || k === 'darkforest' || k === 'taiga' || k === 'cherry' || k === 'meadow' || k === 'plains' || k === 'peaks');
+    if (nearBank && hash2(cx, cz, seed + 19) > (k === 'jungle' || k === 'darkforest' ? 0.16 : 0.28)) return null;
     const cr = this.track.cross;
     if (cr && Math.abs(x - cr.x) < 60 && Math.abs(z - cr.z) < 60) {
       if (this.track._nearWin(x + 0.5, z + 0.5, cr.iUp, this.track.qb).d < this.hw + clearance + 2.5) return null;
@@ -1929,6 +1956,7 @@ export class World {
       else type = rr < 0.18 ? 'oak' : rr < 0.32 ? 'birch' : rr < 0.66 ? 'tallspruce' : rr < 0.88 ? 'spruce' : rr < 0.94 ? 'bigoak' : 'bush';
     } else if (k === 'jungle') {
       if (c.top === A.stone || c.top === A.clay) type = null;
+      else if (nearBank) type = rr < 0.55 ? 'palm' : 'bush';
       else type = rr < 0.34 ? 'giant' : rr < 0.72 ? 'jungle' : rr < 0.92 ? 'bush' : 'oak';
     } else if (k === 'desert') type = c.band ? null : c.h < this.water + 5 ? (rr < 0.85 ? 'palm' : null) : rr < 0.80 ? 'cactus' : rr < 0.92 ? 'acacia' : 'deadbush';
     else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.16 ? 'spike' : null) : c.top === A.stone ? null : rr < 0.38 ? 'tallspruce' : rr < 0.72 ? 'spruce' : 'spike';
