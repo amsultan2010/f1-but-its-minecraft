@@ -48,6 +48,7 @@ export class Track {
     this.bounds = { minX, maxX, minZ, maxZ };
     this._buildGrid();
     this.q = { d: 1e9, s: 0, i: 0, lat: 0, h: 0 };
+    this._q2 = { d: 1e9, s: 0, i: 0, lat: 0, h: 0 };
   }
   // signed curvature, corner kerb masks (+lat / -lat), and rubbered-in racing line offset
   _computeCurvature() {
@@ -127,14 +128,18 @@ export class Track {
     this.H.set(h);
   }
   _buildGrid() {
-    const G = 4, M = 360, R = 340;
-    const b = this.bounds;
+    const G = 4, M = 360, R = 340, R2 = 48 * 48;
+    const b = this.bounds, N = this.N;
     this.gx0 = Math.floor(b.minX - M); this.gz0 = Math.floor(b.minZ - M);
     this.gw = Math.ceil((b.maxX - b.minX + 2 * M) / G); this.gh = Math.ceil((b.maxZ - b.minZ + 2 * M) / G);
-    const idx = this.gIdx = new Int32Array(this.gw * this.gh).fill(-1);
-    const dist = this.gDist = new Float32Array(this.gw * this.gh).fill(1e18);
+    const sz = this.gw * this.gh;
+    const idx = this.gIdx = new Int32Array(sz).fill(-1);
+    const idx2 = this.gIdx2 = new Int32Array(sz).fill(-1);
+    const dist = this.gDist = new Float32Array(sz).fill(1e18);
+    const dist2 = new Float32Array(sz).fill(1e18);
     const rc = Math.ceil(R / G);
-    for (let i = 0; i < this.N; i += 4) {
+    const nonAdj = (a, c) => { const d = Math.abs(a - c); return Math.min(d, N - d) > 36; };
+    for (let i = 0; i < N; i += 2) {
       const x = this.X[i], z = this.Z[i];
       const cx = Math.floor((x - this.gx0) / G), cz = Math.floor((z - this.gz0) / G);
       for (let dz = -rc; dz <= rc; dz++) {
@@ -146,7 +151,15 @@ export class Track {
           const wx = this.gx0 + (xx + 0.5) * G - x;
           const d2 = wx * wx + wz2;
           const k = zz * this.gw + xx;
-          if (d2 < dist[k]) { dist[k] = d2; idx[k] = i; }
+          if (d2 < dist[k]) {
+            const prev = idx[k];
+            if (prev >= 0 && dist[k] < R2 && nonAdj(i, prev) && dist[k] < dist2[k]) {
+              dist2[k] = dist[k]; idx2[k] = prev;
+            }
+            dist[k] = d2; idx[k] = i;
+          } else if (d2 < R2 && d2 < dist2[k] && idx[k] >= 0 && nonAdj(i, idx[k])) {
+            dist2[k] = d2; idx2[k] = i;
+          }
         }
       }
     }
@@ -164,22 +177,35 @@ export class Track {
     for (let k = -170; k <= 170; k++) { const i = (i0 + k + N) % N, dx = x - X[i], dz = z - Z[i], d2 = dx * dx + dz * dz; if (d2 < best) { best = d2; bi = i; } }
     return this._proj(x, z, bi, out);
   }
+  _nearAround(x, z, i0, out) {
+    const N = this.N, X = this.X, Z = this.Z;
+    let best = 1e18, bi = i0;
+    for (let k = -10; k <= 10; k++) {
+      const i = (i0 + k + N) % N;
+      const dx = x - X[i], dz = z - Z[i], d2 = dx * dx + dz * dz;
+      if (d2 < best) { best = d2; bi = i; }
+    }
+    return this._proj(x, z, bi, out);
+  }
   // useHint: the car's own queries follow the pass it is on; terrain prefers the lower road
   near(x, z, useHint = true) {
     const c = this.cross;
-    if (c && Math.abs(x - c.x) < 110 && Math.abs(z - c.z) < 110) {
-      const a = this._nearWin(x, z, c.iLow, this.qa), b = this._nearWin(x, z, c.iUp, this.qb);
-      let pick;
-      if (useHint && this.hint != null) {
-        const N = this.N, da = Math.min(Math.abs(a.s - this.hint), N - Math.abs(a.s - this.hint)), db = Math.min(Math.abs(b.s - this.hint), N - Math.abs(b.s - this.hint));
-        pick = da <= db ? a : b;
-      } else pick = a.d < c.R ? a : b.d < a.d ? b : a;
-      const q = this.q; q.d = pick.d; q.s = pick.s; q.i = pick.i; q.lat = pick.lat; q.h = pick.h;
-      return q;
+    if (c) {
+      const cdx = x - c.x, cdz = z - c.z;
+      if (cdx * cdx + cdz * cdz < 85 * 85) {
+        const a = this._nearWin(x, z, c.iLow, this.qa), b = this._nearWin(x, z, c.iUp, this.qb);
+        let pick;
+        if (useHint && this.hint != null) {
+          const N = this.N, da = Math.min(Math.abs(a.s - this.hint), N - Math.abs(a.s - this.hint)), db = Math.min(Math.abs(b.s - this.hint), N - Math.abs(b.s - this.hint));
+          pick = da <= db ? a : b;
+        } else pick = a.d < c.R ? a : b.d < a.d ? b : a;
+        const q = this.q; q.d = pick.d; q.s = pick.s; q.i = pick.i; q.lat = pick.lat; q.h = pick.h;
+        return q;
+      }
     }
-    return this._near(x, z);
+    return this._near(x, z, useHint);
   }
-  _near(x, z) {
+  _near(x, z, useHint = false) {
     const q = this.q;
     const cx = Math.floor((x - this.gx0) / this.G), cz = Math.floor((z - this.gz0) / this.G);
     if (cx < 0 || cz < 0 || cx >= this.gw || cz >= this.gh) { q.d = 1e9; return q; }
@@ -191,13 +217,19 @@ export class Track {
       q.d = Math.hypot(x - X[i0], z - Z[i0]); q.s = i0; q.i = i0; q.h = this.H[i0]; q.lat = 0;
       return q;
     }
-    let best = 1e18, bi = i0;
-    for (let k = -10; k <= 10; k++) {
-      const i = (i0 + k + N) % N;
-      const dx = x - X[i], dz = z - Z[i], d2 = dx * dx + dz * dz;
-      if (d2 < best) { best = d2; bi = i; }
+    this._nearAround(x, z, i0, q);
+    const i2 = this.gIdx2[k0];
+    if (i2 >= 0) {
+      const q2 = this._nearAround(x, z, i2, this._q2);
+      let use2 = q2.d < q.d;
+      if (useHint && this.hint != null && q.d < 14 && q2.d < 14) {
+        const d1 = Math.min(Math.abs(q.s - this.hint), N - Math.abs(q.s - this.hint));
+        const d2 = Math.min(Math.abs(q2.s - this.hint), N - Math.abs(q2.s - this.hint));
+        use2 = d2 < d1;
+      }
+      if (use2) { q.d = q2.d; q.s = q2.s; q.i = q2.i; q.lat = q2.lat; q.h = q2.h; }
     }
-    return this._proj(x, z, bi, q);
+    return q;
   }
   _proj(x, z, bi, q) {
     const N = this.N, X = this.X, Z = this.Z;
