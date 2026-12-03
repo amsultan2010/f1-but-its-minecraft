@@ -246,13 +246,11 @@ export class Vehicle {
       Tdrive = (Te + Teb) * gearR * 0.94;
     }
 
-    // ---- brakes (per wheel), progressive hydraulics, ABS & trail-braking balance
+    // ---- brakes (per wheel), immediate response, smooth ABS & trail-braking balance
     const d0 = this.delta;
-    const brkCurve = brk * (0.62 + 0.38 * brk);
-    const brkRate = brkCurve > this._brkEff ? 28 : 36;
-    this._brkEff += (brkCurve - this._brkEff) * Math.min(1, dt * brkRate);
-    const brkEff = this._brkEff;
-    const bTot = brkEff * P.brakeTq * 1.85;
+    const brkEff = brk;
+    this._brkEff = brkEff;
+    const bTot = brkEff * P.brakeTq * 2.0;
     const bWheel = this._bWheel;
     bWheel[0] = bTot * P.brakeFront * 0.5;
     bWheel[1] = bWheel[0];
