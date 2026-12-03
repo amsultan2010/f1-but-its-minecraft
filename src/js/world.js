@@ -291,14 +291,15 @@ export function makePbrTexture(img, A) {
   const R = (n) => {
     if (/ice/.test(n)) return [0.06, 0.6];
     if (n === 'glass') return [0.05, 0.3];
-    if (n === 'amethyst') return [0.10, 1.9];
-    if (n === 'soul_lantern') return [0.16, 1.3];
+    if (n === 'amethyst' || n === 'amethyst_cluster') return [0.09, 1.9];
+    if (n === 'soul_lantern' || n === 'soul_fire') return [0.14, 1.2];
     if (n === 'obsidian') return [0.12, 1.4];
     if (n === 'calcite') return [0.34, 1.1];
     if (n === 'sculk' || n === 'sculk_catalyst') return [0.42, 1.5];
-    if (/deepslate/.test(n)) return [0.48, 1.7];
-    if (n === 'dripstone') return [0.72, 1.6];
+    if (/deepslate|tuff/.test(n)) return [0.50, 1.7];
+    if (/dripstone/.test(n)) return [0.70, 1.6];
     if (n === 'glow_berries') return [0.52, 1.2];
+    if (n === 'azalea_leaves') return [0.52, 1.6];
     if (/_block|brick/.test(n)) return [0.38, 1.6];
     if (/stone|cobble|basalt|netherrack|permafrost/.test(n)) return [0.6, 1.7];
     if (/wool/.test(n)) return [0.95, 0.8];
@@ -347,7 +348,7 @@ export const sharedUniforms = { uTime: { value: 0 }, uBump: { value: 0.7 }, uDee
 // highlights, sky reflections from the environment map, leaf translucency.
 export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, alphaTest: opts.alphaTest ?? 0.5, side: opts.side || THREE.FrontSide, metalness: 0, roughness: 0.7 });
-  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : [])];
+  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
   const leafy = [...wave, A.leaves_o, A.jungleleaves_o, A.pine_needles_o, A.aspen_leaves_o, A.acacia_leaves_o, A.cherry_leaves_o, A.darkoak_leaves_o, ...plants];
   m.onBeforeCompile = (sh) => {
@@ -409,9 +410,17 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
           totalEmissiveRadiance += texel.rgb * flame * vec3(0.35, 1.65, 1.95);
         }` : ''}
+        ${A.soul_fire != null ? `if (abs(L - ${A.soul_fire}.0) < 0.5) {
+          float flick = 0.85 + 0.25 * sin(uTime * 7.5 + vTUV.y * 5.0);
+          totalEmissiveRadiance += texel.rgb * vec3(0.45, 2.05, 2.35) * flick;
+        }` : ''}
         ${A.amethyst != null ? `if (abs(L - ${A.amethyst}.0) < 0.5) {
           float glint = smoothstep(0.58, 0.88, max(texel.r, texel.b));
-          totalEmissiveRadiance += texel.rgb * (0.42 + glint * 1.15) * vec3(0.95, 0.42, 1.35);
+          totalEmissiveRadiance += texel.rgb * (0.38 + glint * 1.15) * vec3(0.95, 0.42, 1.35);
+        }` : ''}
+        ${A.amethyst_cluster != null ? `if (abs(L - ${A.amethyst_cluster}.0) < 0.5) {
+          float glint = smoothstep(0.52, 0.88, max(texel.r, texel.b));
+          totalEmissiveRadiance += texel.rgb * (0.75 + glint * 1.45) * vec3(1.15, 0.55, 1.55);
         }` : ''}
         if (uDeepDark > 0.5) {
           float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
@@ -451,7 +460,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
 
 export function makeBlockMaterial(tex, A, opts = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: opts.alphaTest ?? 0.5, side: opts.side || THREE.FrontSide });
-  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : [])];
+  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tArr = { value: tex };
@@ -494,9 +503,17 @@ export function makeBlockMaterial(tex, A, opts = {}) {
           float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
           totalEmissiveRadiance += texel.rgb * flame * vec3(0.32, 1.50, 1.80);
         }` : ''}
+        ${A.soul_fire != null ? `if (abs(L - ${A.soul_fire}.0) < 0.5) {
+          float flick = 0.85 + 0.25 * sin(uTime * 7.5 + vTUV.y * 5.0);
+          totalEmissiveRadiance += texel.rgb * vec3(0.40, 1.90, 2.20) * flick;
+        }` : ''}
         ${A.amethyst != null ? `if (abs(L - ${A.amethyst}.0) < 0.5) {
           float glint = smoothstep(0.58, 0.88, max(texel.r, texel.b));
-          totalEmissiveRadiance += texel.rgb * (0.38 + glint * 1.0) * vec3(0.92, 0.40, 1.30);
+          totalEmissiveRadiance += texel.rgb * (0.36 + glint * 1.0) * vec3(0.92, 0.40, 1.30);
+        }` : ''}
+        ${A.amethyst_cluster != null ? `if (abs(L - ${A.amethyst_cluster}.0) < 0.5) {
+          float glint = smoothstep(0.52, 0.88, max(texel.r, texel.b));
+          totalEmissiveRadiance += texel.rgb * (0.68 + glint * 1.30) * vec3(1.10, 0.50, 1.45);
         }` : ''}
         if (uDeepDark > 0.5) {
           float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
@@ -3746,18 +3763,21 @@ export class GeoBuilder {
     }
   }
   cross(x, y, z, t, r) {
+    this.crossScaled(x, y, z, t, r, 0.45, 1.0, 0.82, 1.0);
+  }
+  crossScaled(x, y, z, t, r, s = 0.45, h = 1.0, aBot = 0.84, aTop = 1.0) {
     if (this.vCount + 8 > this._cap || this.iCount + 12 > this.ix.length) this._grow(this.vCount + 8, this.iCount + 12);
-    const s = 0.45, h = 1, ang = r * Math.PI;
+    const ang = r * Math.PI;
     const ca = Math.cos(ang) * s, sa = Math.sin(ang) * s;
-    this._v(x - ca, y, z - sa, 0, 1, 0, 0, 0, t, 0.82);
-    this._v(x - ca, y + h, z - sa, 0, 1, 0, 0, 0.999, t, 1);
-    this._v(x + ca, y + h, z + sa, 0, 1, 0, 0.999, 0.999, t, 1);
-    this._v(x + ca, y, z + sa, 0, 1, 0, 0.999, 0, t, 0.82);
+    this._v(x - ca, y, z - sa, 0, 1, 0, 0, 0, t, aBot);
+    this._v(x - ca, y + h, z - sa, 0, 1, 0, 0, 0.999, t, aTop);
+    this._v(x + ca, y + h, z + sa, 0, 1, 0, 0.999, 0.999, t, aTop);
+    this._v(x + ca, y, z + sa, 0, 1, 0, 0.999, 0, t, aBot);
     this._q(false);
-    this._v(x + sa, y, z - ca, 0, 1, 0, 0, 0, t, 0.82);
-    this._v(x + sa, y + h, z - ca, 0, 1, 0, 0, 0.999, t, 1);
-    this._v(x - sa, y + h, z + ca, 0, 1, 0, 0.999, 0.999, t, 1);
-    this._v(x - sa, y, z + ca, 0, 1, 0, 0.999, 0, t, 0.82);
+    this._v(x + sa, y, z - ca, 0, 1, 0, 0, 0, t, aBot);
+    this._v(x + sa, y + h, z - ca, 0, 1, 0, 0, 0.999, t, aTop);
+    this._v(x - sa, y + h, z + ca, 0, 1, 0, 0.999, 0.999, t, aTop);
+    this._v(x - sa, y, z + ca, 0, 1, 0, 0.999, 0, t, aBot);
     this._q(false);
   }
   // plain typed arrays (transferable from a worker)
