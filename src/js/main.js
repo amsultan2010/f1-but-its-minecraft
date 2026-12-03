@@ -1932,6 +1932,30 @@ function showSectorPopup(idx, secTime, color, delta) {
   pop.classList.remove('hidden');
   sectorPopT = 2.4;
 }
+function recordSector(idx, secTime) {
+  if (secTime <= 0 || !Number.isFinite(secTime)) return;
+  lap.secDone[idx] = true;
+  lap.curSec[idx] = secTime;
+  const key = bestKey();
+  const entry = bestSectors[key] || { best: [null, null, null], pb: [null, null, null] };
+  const prevBest = entry.best[idx];
+  const prevLast = lap.lastSec[idx];
+  let color = 'yellow';
+  if (lap.valid && (prevBest == null || secTime < prevBest)) {
+    color = 'purple';
+    entry.best[idx] = +secTime.toFixed(3);
+    bestSectors[key] = entry;
+    store.set('sectors', bestSectors);
+  } else if (prevLast != null && secTime < prevLast) {
+    color = 'green';
+  }
+  const ref = prevBest != null ? prevBest : prevLast;
+  const delta = ref != null ? secTime - ref : null;
+  lap.secColor[idx] = color;
+  syncSectorBoxes();
+  showSectorPopup(idx, secTime, color, delta);
+  audio.sectorChime?.(color);
+}
 
 async function startRace() {
   audio.init().then(() => { audio.setVolume(settings.vol); audio.setMuted(!settings.sound); audio.setEra(sel.era, PHYS[sel.era]); });
