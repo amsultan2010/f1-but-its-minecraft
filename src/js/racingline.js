@@ -263,8 +263,9 @@ export function calibrate(P, geo) {
       c.step(dt, { thr, brk: 0, steer: 1, pad: false }, surf, surf, 0);
       if (k >= 320) { sumAy += Math.abs(c.ay); cnt++; }
     }
-    for (let b = 0; b < VS.length; b++) acc[b] = n[b] ? Math.max(0.15, sum[b] / n[b]) : 0.15;
+    lat[b] = cnt ? sumAy / cnt : 0;
   }
+
   const look = (arr, v) => {
     const f = Math.max(0, Math.min(VS.length - 1.001, (v - 10) / 5));
     const i = Math.floor(f), t = f - i;
@@ -274,8 +275,8 @@ export function calibrate(P, geo) {
     lat: (v) => look(lat, v),
     brk: (v) => look(brk, v),
     acc: (v) => look(acc, v),
-    vTop: Math.min(vTop + 1.5, P.gearsKmh[P.gearsKmh.length - 1] / 3.6),
-    table: { VS, lat, brk: Array.from(brk), acc: Array.from(acc) },
+    vTop: Math.min(vTop, P.gearsKmh[P.gearsKmh.length - 1] / 3.6),
+    table: { VS, lat: Array.from(lat), brk: Array.from(brk), acc: Array.from(acc) },
   };
   calCache.set(key, cal);
   return cal;
@@ -285,7 +286,7 @@ export function calibrate(P, geo) {
 // Forward/backward passes with friction ellipse, elevation grade, and midpoint integration.
 // Produces both discrete ph (0=green, 1=yellow, 2=red) for backwards compatibility and
 // continuous heat (0..1: green -> yellow lift/coast -> orange trail-brake -> red heavy brake).
-export function racingPhases(rl, P, geo, k = 0.96) {
+export function racingPhases(rl, P, geo, k = 0.94) {
   const { K, ds, Y, N } = rl;
   const cal = calibrate(P, geo);
   const VTOP = cal.vTop || 95;
@@ -333,7 +334,7 @@ export function racingPhases(rl, P, geo, k = 0.96) {
       if (vNext < v[i1]) v[i1] = vNext;
     }
   }
-  // Backward (braking) pass with midpoint velocity & grade (uphill stops shorter, downhill earlier)
+  // Backward (braking) pass calibrated to real F1 stopping distance with driver turn-in margin
   for (let pass = 0; pass < 2; pass++) {
     for (let i = N - 1; i >= 0; i--) {
       const i1 = i + 1 < N ? i + 1 : 0;
