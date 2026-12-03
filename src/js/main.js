@@ -2380,7 +2380,10 @@ function tickFps(rawDt) {
   fpsState.acc = 0; fpsState.n = 0;
   const el = fpsState.el || (fpsState.el = $('fpsVal'));
   if (!el) return;
-  const s = f + ' FPS';
+  const st = rtx.getStats?.();
+  const tier = st?.rtxTier ? ` · RTX ${String(st.rtxTier).toUpperCase()}` : '';
+  const sc = st?.resScale != null ? ` · ${Math.round(st.resScale * 100)}%` : '';
+  const s = `${f} FPS${tier}${sc}`;
   if (fpsState.lastStr !== s) {
     fpsState.lastStr = s;
     el.textContent = s;
