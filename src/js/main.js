@@ -1296,11 +1296,11 @@ function buildShowcaseMap(k) {
     if (x < minX) minX = x; if (x > maxX) maxX = x;
     if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
   }
-  const padX = 38, padY = 30;
+  const padX = 44, padY = 34;
   const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
   const sc = Math.min((W - padX * 2) / spanX, (H - padY * 2) / spanZ);
   const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
-  const ox = W * 0.5, oy = H * 0.5 - 4;
+  const ox = W * 0.5, oy = H * 0.5;
 
   // Authentic Minecraft biome terrain background underneath the F1 circuit layout
   paintBiomeTerrainBg(g, W, H, k, B, pts, cx, cz, sc, ox, oy, 4);
