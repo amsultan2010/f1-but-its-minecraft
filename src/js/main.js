@@ -1507,7 +1507,8 @@ function pushAudio(I) {
   audio.update({
     rpm: veh.rpm, load: clamp(I.thr * (1 - veh.tcCut) * (veh.shiftT > 0 ? 0.3 : 1), 0, 1), boost: veh.boost, lim: veh.limiter,
     gwF: Math.abs(veh.wr) / (2 * Math.PI) * gR * 28, gwA: (sel.era === '2026' ? 0.012 : 0.016) * Math.min(1, spd / 15),
-    vol: 0.9, lp: onboard ? 1.0 : 0.7, speed: spd, windMul: onboard ? 1 : 0.6, slip: Math.max(veh.slipF, veh.slipR), onPath: sC.path !== false, offroad,
+    vol: 0.9, lp: onboard ? 1.0 : 0.7, speed: spd, windMul: onboard ? 1 : 0.6, slip: veh.slipRatio ?? Math.max(veh.slipF, veh.slipR),
+    onPath: sC.path !== false, offroad, kerb: veh.kerbIntensity || 0, onKerb: !!veh.onKerb,
   });
 }
 // points along the track ahead of the car: the next ~4 s of driving (160-360 m)
@@ -1608,12 +1609,24 @@ function barrier(dt) {
     veh.u = vx * s + vz * c; veh.v = -vx * c + vz * s;
     veh.rho *= 0.6;
     veh.wf = veh.u / veh.Rf; veh.wr = veh.u / veh.Rr;
-    if (vn > 2.5 && raceTime - lastHit > 0.3) { audio.thump(Math.min(1.2, vn / 14)); lastHit = raceTime; }
+    if (vn > 2.5 && raceTime - lastHit > 0.3) {
+      audio.thump(Math.min(1.2, vn / 14)); lastHit = raceTime;
+      if (vfx && settings.particles) vfx.sparks.emitScrape(veh.x + nx * car.halfW, carY + 0.35, veh.z + nz * car.halfW, veh.vx, veh.vz, -nx, -nz, clamp(vn / 14, 0.3, 1.5));
+    }
   }
 }
+const colPts = new Float32Array(16);
 function collide(ox, oz, sy, cy, rx, rz) {
-  const pts = [[0, car.nose - 0.15], [car.halfW - 0.05, car.frontAxleZ], [-car.halfW + 0.05, car.frontAxleZ], [car.halfW - 0.05, car.rearAxleZ], [-car.halfW + 0.05, car.rearAxleZ], [0, car.tail + 0.15], [0.55, 0], [-0.55, 0]];
-  for (const [lx, lz] of pts) {
+  colPts[0] = 0; colPts[1] = car.nose - 0.15;
+  colPts[2] = car.halfW - 0.05; colPts[3] = car.frontAxleZ;
+  colPts[4] = -car.halfW + 0.05; colPts[5] = car.frontAxleZ;
+  colPts[6] = car.halfW - 0.05; colPts[7] = car.rearAxleZ;
+  colPts[8] = -car.halfW + 0.05; colPts[9] = car.rearAxleZ;
+  colPts[10] = 0; colPts[11] = car.tail + 0.15;
+  colPts[12] = 0.55; colPts[13] = 0;
+  colPts[14] = -0.55; colPts[15] = 0;
+  for (let p = 0; p < 16; p += 2) {
+    const lx = colPts[p], lz = colPts[p + 1];
     const px = ox + sy * lz - rx * lx, pz = oz + cy * lz - rz * lx;
     const hit = world.obstacle(px, pz, carY);
     if (hit == null) continue;
@@ -1637,9 +1650,8 @@ function collide(ox, oz, sy, cy, rx, rz) {
 }
 
 // ---------------------------------------------------------------- camera
-const camState = { init: false, pos: new THREE.Vector3(), yaw: 0, look: new THREE.Vector3(), fov: 60 };
-// onboard cameras per model: T-cam, cockpit, helmet, nose, rear wing
-// onboard cameras from the car's own dimensions: T-cam, cockpit, helmet, nose, rear wing
+const camState = { init: false, pos: new THREE.Vector3(), yaw: 0, look: new THREE.Vector3(), fov: 60, acc: 0, apex: 0, shake: 0, shakeT: 0 };
+// onboard cameras from the car's own dimensions: T-cam, cockpit, nose, rear wing
 function onboardPos(c) {
   const cz = c.frontAxleZ - (sel.era === '2026' ? 1.48 : 1.32);
   return [[0, c.height - 0.03, cz - 0.18], [0, 0.8, cz + 0.02], [0, 0.78, c.frontAxleZ + 0.1], [0, c.height + 0.1, c.tail + 0.02]];
