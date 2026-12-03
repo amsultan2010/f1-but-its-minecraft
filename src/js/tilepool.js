@@ -3,6 +3,7 @@
 export class TilePool {
   constructor(url, n) {
     this.ok = false; this.workers = []; this.gen = 0; this.world = null; this.jobs = new Map();
+    this.opts = {};
     try {
       for (let i = 0; i < n; i++) {
         const w = new Worker(url);
@@ -25,6 +26,7 @@ export class TilePool {
   init(world, biome, track, A, opts = {}) {
     if (!this.ok) return;
     this.gen++; this.world = world;
+    this.opts = { ...this.opts, ...opts };
     this.jobs.clear();
     for (const w of this.workers) { w.busy = 0; w.postMessage({ type: 'init', gen: this.gen, biome, track, A, opts }); }
   }
