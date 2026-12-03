@@ -122,6 +122,153 @@ sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 const sky = makeShaderSky();
 scene.add(sky);
+
+function makeShaderSky() {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1500, 40, 20), new THREE.ShaderMaterial({
+    uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }',
+    fragmentShader: `uniform vec3 zen, hor, sunDir, sunCol, camPos; uniform float cover, time, night; varying vec3 vD;
+      float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main(){
+        vec3 d = normalize(vD);
+        float y = d.y;
+        vec3 sd = normalize(sunDir);
+        float mu = max(dot(d, sd), 0.0);
+        // Vibrant Minecraft Shaders sky gradient + warm horizon scatter
+        vec3 c = mix(hor, zen, pow(clamp(y, 0.0, 1.0), 0.46));
+        float horBand = exp(-max(y, 0.0) * 7.5);
+        c = mix(c, hor * 1.12 + sunCol * 0.14 * (1.0 - night), horBand * 0.62);
+        c += sunCol * (pow(mu, 4.0) * 0.22 + pow(mu, 24.0) * 0.45) * (1.0 - night);
+        if (y < 0.0) c = mix(hor * 0.94, hor * 0.56, clamp(-y * 3.2, 0.0, 1.0));
+        // Crisp blocky Minecraft sun / moon disc projected onto sunDir tangent plane
+        vec3 refUp = abs(sd.y) > 0.96 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+        vec3 sR = normalize(cross(refUp, sd));
+        vec3 sU = cross(sd, sR);
+        float dDot = dot(d, sd);
+        if (dDot > 0.0) {
+          vec2 uv = vec2(dot(d, sR), dot(d, sU)) / dDot;
+          float sq = max(abs(uv.x), abs(uv.y));
+          if (night < 0.5) {
+            float halo = exp(-sq * 8.5) * 0.65;
+            float rim = 1.0 - smoothstep(0.064, 0.072, sq);
+            float core = 1.0 - smoothstep(0.044, 0.050, sq);
+            c += sunCol * halo + mix(sunCol * 2.2, vec3(1.0, 0.99, 0.94) * 5.5, core) * rim;
+          } else {
+            float moonRim = 1.0 - smoothstep(0.052, 0.058, sq);
+            float moonCore = 1.0 - smoothstep(0.036, 0.042, sq);
+            c += mix(vec3(0.75, 0.82, 0.95) * 0.9, vec3(1.0, 0.98, 0.92) * 1.8, moonCore) * moonRim;
+          }
+        }
+        // Subtle blocky pixel stars & nether glow when night > 0.5
+        if (night > 0.5) {
+          c += vec3(0.52, 0.09, 0.02) * exp(-abs(y) * 4.2) * 0.62;
+          if (y > 0.08) {
+            vec2 sg = floor(d.xz / (y + 0.12) * 34.0);
+            float st = step(0.993, h21(sg));
+            float tw = 0.65 + 0.35 * sin(time * 2.4 + h21(sg + 7.1) * 6.283);
+            c += vec3(1.0, 0.94, 0.85) * st * tw * smoothstep(0.08, 0.25, y) * 0.9;
+          }
+        }
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  }));
+  m.renderOrder = -10; m.frustumCulled = false;
+  return m;
+}
+
+// Drifting blocky Minecraft cloud layer (single-draw-call InstancedMesh, zero per-frame allocations)
+const cloudLayer = (() => {
+  const N = 110, SPAN = 920, HALF = SPAN * 0.5;
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const uniforms = {
+    uTop: { value: new THREE.Color(0xffffff) },
+    uSide: { value: new THREE.Color(0xe6eef8) },
+    uBot: { value: new THREE.Color(0xb8c8dc) },
+    uSunDir: skyU.sunDir,
+    uFogCol: { value: new THREE.Color(0xcfe2f4) },
+    uCam: { value: new THREE.Vector3() },
+    uAlpha: { value: 0.88 },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, fog: false,
+    vertexShader: `varying vec3 vN; varying vec3 vW;
+      void main(){
+        vN = normalize(mat3(instanceMatrix) * normal);
+        vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        vW = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `uniform vec3 uTop, uSide, uBot, uSunDir, uFogCol, uCam; uniform float uAlpha;
+      varying vec3 vN; varying vec3 vW;
+      void main(){
+        vec3 col = vN.y > 0.5 ? uTop : (vN.y < -0.5 ? uBot : mix(uSide, uTop, max(dot(vN, normalize(uSunDir)), 0.0) * 0.45));
+        float d = length(vW.xz - uCam.xz);
+        float fade = 1.0 - smoothstep(230.0, 450.0, d);
+        col = mix(uFogCol, col, 0.35 + 0.65 * fade);
+        gl_FragColor = vec4(col, uAlpha * fade);
+      }`,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, N);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -5;
+  // deterministic blocky cloud layout
+  const cx = new Float32Array(N), cz = new Float32Array(N), cy = new Float32Array(N);
+  const sx = new Float32Array(N), sy = new Float32Array(N), sz = new Float32Array(N);
+  let seed = 1337;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let i = 0; i < N; i++) {
+    cx[i] = (rnd() - 0.5) * SPAN;
+    cz[i] = (rnd() - 0.5) * SPAN;
+    cy[i] = (rnd() - 0.5) * 6.0;
+    // quantized to 4m Minecraft cloud block grid
+    sx[i] = (5 + Math.floor(rnd() * 10)) * 4;
+    sz[i] = (4 + Math.floor(rnd() * 9)) * 4;
+    sy[i] = 4.5 + Math.floor(rnd() * 2) * 2.0;
+  }
+  const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), quat = new THREE.Quaternion();
+  let alt = 155, activeCount = N;
+  return {
+    mesh,
+    uniforms,
+    configure(B, enabled) {
+      const show = !!enabled && !B.underwater && !B.night && (B.clouds || 0) > 0.01;
+      mesh.visible = show;
+      if (!show) return;
+      alt = (B.base || 64) + 92;
+      activeCount = Math.max(18, Math.min(N, Math.round(N * clamp((B.clouds || 0.35) * 1.45, 0.25, 1.0))));
+      mesh.count = activeCount;
+      const st = B.style || B.key;
+      if (st === 'cherry') {
+        uniforms.uTop.value.setHex(0xfff6fa); uniforms.uSide.value.setHex(0xf8dce8); uniforms.uBot.value.setHex(0xdcb8cc);
+      } else if (st === 'badlands' || st === 'desert') {
+        uniforms.uTop.value.setHex(0xfff7ea); uniforms.uSide.value.setHex(0xf4dec4); uniforms.uBot.value.setHex(0xcfb298);
+      } else if (st === 'arctic') {
+        uniforms.uTop.value.setHex(0xfff4f0); uniforms.uSide.value.setHex(0xe2e4f0); uniforms.uBot.value.setHex(0xb8c0d8);
+      } else {
+        uniforms.uTop.value.setHex(0xffffff); uniforms.uSide.value.setHex(0xe8f0fa); uniforms.uBot.value.setHex(0xb5c6dc);
+      }
+      uniforms.uFogCol.value.setHex(B.fogColor ?? B.horizon);
+      uniforms.uAlpha.value = clamp(0.76 + (B.clouds || 0.3) * 0.2, 0.78, 0.94);
+    },
+    update(t, camX, camZ) {
+      if (!mesh.visible) return;
+      uniforms.uCam.value.set(camX, alt, camZ);
+      const driftX = t * 2.4, driftZ = t * 0.7;
+      for (let i = 0; i < activeCount; i++) {
+        let x = cx[i] + driftX - camX;
+        let z = cz[i] + driftZ - camZ;
+        x = ((x + HALF) % SPAN + SPAN) % SPAN - HALF + camX;
+        z = ((z + HALF) % SPAN + SPAN) % SPAN - HALF + camZ;
+        pos.set(x, alt + cy[i], z);
+        scl.set(sx[i], sy[i], sz[i]);
+        m4.compose(pos, quat, scl);
+        mesh.setMatrixAt(i, m4);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+})();
+scene.add(cloudLayer.mesh);
 // the underside of the sea surface (only on the sea-floor track): rippling light, brightest overhead
 const seaTop = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 1, 1), new THREE.ShaderMaterial({
   uniforms: { t: { value: 0 }, fogC: { value: new THREE.Color() }, dens: { value: 0.005 } },
@@ -153,16 +300,17 @@ function applyBiomeLook(B) {
   sunCol.setHex(B.sunColor);
   skyU.zen.value.setHex(B.zenith); skyU.hor.value.setHex(B.horizon); skyU.sunDir.value.copy(sunDir);
   skyU.sunCol.value.copy(sunCol); skyU.cover.value = B.clouds; skyU.night.value = B.night ? 1 : 0;
-  scene.fog.color.setHex(B.fogColor ?? B.horizon); scene.fog.density = B.fogDensity;
+  scene.fog.color.setHex(B.fogColor ?? B.horizon);
   seaTop.visible = !!B.underwater; seaTop.position.y = B.water; seaTop.material.uniforms.fogC.value.copy(scene.fog.color); seaTop.material.uniforms.dens.value = B.fogDensity;
-  fogU.uCaus.value = B.underwater ? 0.4 : 0; fogU.uCausTop.value = B.water; post.noFlare = !!B.underwater;
-  fogU.uFogSun.value.copy(sunDir); fogU.uFogSunCol.value.copy(sunCol).multiplyScalar(B.night ? 0 : 0.6); fogU.uFogBase.value = B.base;
+  fogU.uCaus.value = B.underwater ? 0.42 : 0; fogU.uCausTop.value = B.water; post.noFlare = !!B.underwater;
+  fogU.uFogSun.value.copy(sunDir); fogU.uFogSunCol.value.copy(sunCol).multiplyScalar(B.night ? 0 : 0.68); fogU.uFogBase.value = B.base;
   hemi.color.setHex(B.hemi[0]); hemi.groundColor.setHex(B.hemi[1]);
   sun.color.copy(sunCol);
-  renderer.toneMappingExposure = B.exposure;
-  scene.fog.density = B.fogDensity * (QUALITY[settings.q].pbr ? 0.62 : 1);
+  applyFogDensity();
   applyLightLevels();
   buildSkyEnv();
+  cloudLayer.configure(B, settings.clouds);
+  audio.setBiome?.(B.style || B.key);
   if (mats) {
     const w = mats.water.uniforms;
     w.zen.value.setHex(B.zenith); w.hor.value.setHex(B.horizon); w.sunDir.value.copy(sunDir); w.sunCol.value.copy(sunCol);
