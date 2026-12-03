@@ -103,6 +103,48 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-3, 18, -2.8, 3, 20, 2.8, soulT);
       return true;
     }
+    case 'torii_shrine':
+      box(-5, -2, -1, -3, 10, 1, A.crimson_stem);
+      box(3, -2, -1, 5, 10, 1, A.crimson_stem);
+      box(-6.5, 8.5, -1.2, 6.5, 11, 1.2, A.crimson_stem);
+      return true;
+    case 'hoodoo': {
+      const H = 12 + Math.floor(st.r * 10);
+      box(-3, -2, -3, 3, H * 0.45, 3, A.tc_orange);
+      box(-1.8, H * 0.45, -1.8, 1.8, H * 0.78, 1.8, A.tc_red);
+      box(-3.2, H * 0.78, -3.2, 3.2, H + 1, 3.2, A.tc_yellow);
+      return true;
+    }
+    case 'mesa_arch': case 'sandstone_arch': case 'ice_arch': case 'coral_arch': case 'prismarine_arch': {
+      const span = 6 + Math.floor(st.r * 3), H = 8 + Math.floor(st.r * 5);
+      const t = st.type === 'mesa_arch' ? A.tc_orange
+        : st.type === 'sandstone_arch' ? A.sandstone_block
+        : st.type === 'ice_arch' ? A.packed_ice
+        : st.type === 'coral_arch' ? A.coral_pink : A.prismarine;
+      box(-span - 1, -2, -1.5, -span + 1.5, H, 1.5, t);
+      box(span - 1.5, -2, -1.5, span + 1, H, 1.5, t);
+      box(-span, H - 2.5, -1.5, span, H + 1, 1.5, t);
+      return true;
+    }
+    case 'glacial_ridge': case 'iceberg': case 'ice_spire_cluster': {
+      const H = 12 + Math.floor(st.r * 14);
+      box(-6, -2, -4, 6, H * 0.55, 4, A.packed_ice);
+      box(-3.5, H * 0.55, -2.5, 3.5, H, 2.5, A.blue_ice);
+      box(-2, H, -1.5, 2, H + 2, 1.5, A.snow);
+      return true;
+    }
+    case 'rock_spire': case 'sea_stack': {
+      const H = 10 + Math.floor(st.r * 12);
+      box(-4, -3, -4, 4, H * 0.55, 4, A.stone);
+      box(-2.4, H * 0.55, -2.4, 2.4, H, 2.4, st.type === 'sea_stack' ? A.grass : world.st === 'peaks' ? A.snow : A.stone);
+      return true;
+    }
+    case 'waterfall_cliff': case 'lush_waterfall': {
+      const H = 14 + Math.floor(st.r * 8);
+      box(-5.5, -2, -4, 5.5, H, 0.5, st.type === 'lush_waterfall' ? A.moss : A.stone);
+      box(-1.5, 0, 0.4, 1.5, H, 1.6, A.water);
+      return true;
+    }
     case 'dripstone_cluster': {
       const dripT = A.dripstone ?? A.tc_brown;
       box(-5, -2, -5, 5, 6, 5, dripT);
@@ -112,6 +154,15 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     case 'amethyst_geode':
       box(-6, -1, -6, 6, 11, 6, A.deepslate ?? A.basalt);
       box(-4, 1, -4, 4, 9, 4, A.amethyst ?? A.coral_purple);
+      return true;
+    case 'shroom_grove':
+      box(-1, 0, -1, 1, 7, 1, A.mush_stem);
+      box(-3, 7, -3, 3, 9.5, 3, A.mush_red);
+      box(2, 5, 0, 6, 7, 4, A.mush_brown);
+      return true;
+    case 'sailboat':
+      box(-6, 0, -2, 6, 2, 2, A.planks);
+      box(0, 2, -0.5, 4.5, 11, 0.8, A.wool_white);
       return true;
     case 'bridge':
       box(-2.5, 4, -36, 2.5, 7, 36, A.nether_brick);
