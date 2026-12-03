@@ -339,7 +339,7 @@ function polishMaterial(mat, isWheel) {
   mat.fog = true;
   mat.toneMapped = true;
   if (mat.transparent) mat.depthWrite = false;
-  // alpha-tested decal sheets sit on top of the paint: nudge them forward in depth
+  // Alpha-tested decal sheets sit on top of the paint: nudge them forward in depth
   if (mat.alphaTest > 0) {
     mat.polygonOffset = true;
     mat.polygonOffsetFactor = -1;
@@ -349,18 +349,44 @@ function polishMaterial(mat, isWheel) {
     if (mat[k]) mat[k].anisotropy = 16;
   }
 
-  // Clear any baked self-illumination on body/wings/tyres so shadows & dark biomes truly darken the car
+  // Strip ALL baked self-illumination on exterior body/wing/halo/tyre/carbon/metal parts
+  // so shadows and dark biomes genuinely darken the car just like adjacent voxel blocks.
   if (mat.emissive) {
     if (RE_DISPLAY.test(name)) {
-      mat.emissiveIntensity = Math.min(mat.emissiveIntensity ?? 1, 0.7);
+      mat.emissiveIntensity = Math.min(mat.emissiveIntensity ?? 0.3, 0.32);
     } else {
       mat.emissive.setRGB(0, 0, 0);
       mat.emissiveIntensity = 0;
+      if (mat.emissiveMap) mat.emissiveMap = null;
+    }
+  }
+  if (mat.aoMap) {
+    mat.aoMapIntensity = Math.max(mat.aoMapIntensity ?? 1.0, 1.0);
+  }
+
+  // Clamp over-bright KHR_materials_specular factors (some GLBs export specularColor up to [5,5,5]!)
+  // and remove grazing sheen so shadowed sides never glow like neon chrome.
+  const isGlass = RE_GLASS.test(name) || mat.transparent;
+  const isTyre = !isGlass && RE_TYRE.test(name);
+  const isMetal = !isGlass && !isTyre && RE_METAL.test(name);
+  const isCarbon = !isGlass && !isTyre && !isMetal && RE_CARBON.test(name);
+  const isPaint = !isGlass && !isTyre && !isMetal && !isCarbon && !isWheel && (RE_PAINT.test(name) || mat.alphaTest === 0);
+
+  if (mat.isMeshPhysicalMaterial) {
+    mat.sheen = 0;
+    if (mat.specularColor) {
+      const spCap = isGlass || isMetal ? 0.85 : 0.72;
+      mat.specularColor.setRGB(
+        Math.min(mat.specularColor.r, spCap),
+        Math.min(mat.specularColor.g, spCap),
+        Math.min(mat.specularColor.b, spCap)
+      );
     }
   }
 
-  let baseEnv = 0.6;
-  const hasRoughMap = !!mat.roughnessMap;
+  let baseEnv = 0.22;
+  const curRough = mat.roughness !== undefined ? mat.roughness : 0.5;
+  const curMetal = mat.metalness !== undefined ? mat.metalness : 0;
 
   if (RE_GLASS.test(name) || mat.transparent) {
     if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(mat.roughness, 0.16);
