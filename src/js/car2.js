@@ -760,6 +760,12 @@ export function buildCar(gltf) {
   fxMeshes.add(shMesh);
   ownedDisposables.push(shMat);
 
+  // Exclude additive FX quads and contact shadow plane from directional shadow passes
+  for (const fxm of fxMeshes) {
+    fxm.castShadow = false;
+    fxm.receiveShadow = false;
+  }
+
   // Stateful thermal, animation, and grounded world-lighting cache (zero allocations per frame)
   let brakeHeat = 0;
   let blurPhase = 0;
