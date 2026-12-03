@@ -500,22 +500,32 @@ export function buildCar(gltf) {
     });
   };
 
-  // Shared per-car FX materials (updated without allocations in hot render loop)
+  // Shared per-car FX materials (polygonOffset prevents z-fighting; zero allocations in hot loop)
   const rimBlurMat = new THREE.MeshBasicMaterial({
     map: getRimBlurTexture(),
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    color: new THREE.Color(0xd8e4f5),
-    toneMapped: false,
+    color: new THREE.Color(0xc8d4e6),
+    toneMapped: true,
   });
   const brakeDiscMat = new THREE.MeshBasicMaterial({
     map: getBrakeGlowTexture(),
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     color: new THREE.Color(0xff4400),
@@ -526,6 +536,11 @@ export function buildCar(gltf) {
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: true,
+    fog: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     color: new THREE.Color(0xff5500),
@@ -608,7 +623,7 @@ export function buildCar(gltf) {
 
       // Subtle fiery bloom halo peeking through the spokes under heavy braking
       const brakeHalo = new THREE.Mesh(sharedGlowPlaneGeo, brakeHaloMat);
-      brakeHalo.scale.set(r * 1.28, r * 1.28, 1);
+      brakeHalo.scale.set(r * 1.06, r * 1.06, 1);
       brakeHalo.rotation.y = side * (Math.PI / 2);
       brakeHalo.position.set(side * (width * 0.24), 0, 0);
       brakeHalo.renderOrder = 3;
