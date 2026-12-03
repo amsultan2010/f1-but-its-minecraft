@@ -40,7 +40,7 @@ SC.fog_fragment = `#ifdef USE_FOG
   }
   vec3 fv = vFogW - cameraPosition; float fd = length(fv); vec3 fdir = fv / max(fd, 1e-3);
   #ifdef FOG_EXP2
-    float fogF = 1.0 - exp(-pow(fd * fogDensity, 1.5));
+    float fogF = 1.0 - exp(-pow(max(fd * fogDensity, 0.0), 1.5));
   #else
     float fogF = smoothstep(fogNear, fogFar, fd);
   #endif
@@ -110,13 +110,22 @@ export function makeSky() {
   return m;
 }
 
-// ---------------------------------------------------------------- post
+// ---------------------------------------------------------------- post (zero-depth-read RTX grading + selective half-res bloom)
 const GradeShader = {
   uniforms: {
-    tDiffuse: { value: null }, tDepth: { value: null }, sunPos: { value: new THREE.Vector2(0.5, 0.5) }, sunVis: { value: 0 }, sunCol: { value: new THREE.Color() },
-    sat: { value: 1.1 }, sharp: { value: 0.35 }, aoAmt: { value: 0.75 }, rays: { value: 0.38 }, aspect: { value: 1.7 }, cNear: { value: 0.1 }, cFar: { value: 3000 }, flare: { value: 0.55 },
-    shadowTint: { value: new THREE.Color(0.93, 0.97, 1.06) }, hiTint: { value: new THREE.Color(1.05, 1.0, 0.94) },
-    aoOn: { value: 0 }, tanHalf: { value: new THREE.Vector2(1, 1) }, px: { value: new THREE.Vector2(0.001, 0.001) }, aoTint: { value: new THREE.Color(0.2, 0.24, 0.34) },
+    tDiffuse: { value: null },
+    sunPos: { value: new THREE.Vector2(0.5, 0.5) },
+    sunVis: { value: 0 },
+    sunCol: { value: new THREE.Color(1, 0.96, 0.88) },
+    sat: { value: 1.12 },
+    sharp: { value: 0.30 },
+    rays: { value: 0.36 },
+    aspect: { value: 1.7 },
+    flare: { value: 0.42 },
+    contrast: { value: 1.18 },
+    shadowTint: { value: new THREE.Color(0.92, 0.96, 1.07) },
+    hiTint: { value: new THREE.Color(1.06, 1.01, 0.93) },
+    px: { value: new THREE.Vector2(0.001, 0.001) },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: `#include <packing>
