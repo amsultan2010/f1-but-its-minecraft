@@ -883,14 +883,15 @@ export function buildCar(gltf) {
   function setWorldLighting({ envMul, shadowFactor, ambientTint, lightScale } = {}) {
     const sf = shadowFactor !== undefined
       ? THREE.MathUtils.clamp(Number(shadowFactor) || 0, 0, 1)
-      : (envMul !== undefined ? THREE.MathUtils.clamp(((Number(envMul) || 0) - 0.04) / 0.14, 0, 1) : 1);
+      : (envMul !== undefined ? THREE.MathUtils.clamp(((Number(envMul) || 0) - 0.04) / 0.18, 0, 1) : 1);
+    // Allow crisp biome-sky clearcoat reflections in sunlight while clamping dark caves/tunnels tight
     const envTarget = envMul !== undefined
-      ? THREE.MathUtils.clamp(Number(envMul) || 0, 0.01, 0.22)
-      : (0.03 + 0.14 * sf);
-    // Match the voxel world's baked-AO diffuse exposure so the car never pops out or glows in shade/caves
+      ? THREE.MathUtils.clamp(Number(envMul) || 0, 0.015, 0.36)
+      : (0.04 + 0.22 * sf);
+    // Match the voxel world's baked-AO diffuse exposure so the car sits grounded in sun, shade, and caves
     const lsTarget = lightScale !== undefined
-      ? THREE.MathUtils.clamp(Number(lightScale) || 0, 0.20, 0.92)
-      : (0.30 + 0.46 * sf);
+      ? THREE.MathUtils.clamp(Number(lightScale) || 0, 0.22, 0.96)
+      : (0.34 + 0.50 * sf);
 
     let hasTint = false;
     if (ambientTint !== undefined && ambientTint !== null) {
@@ -913,8 +914,8 @@ export function buildCar(gltf) {
     lastEnvMul = envTarget;
     lastShadowF = sf;
     lastLightScale = lsTarget;
-    const ccScale = 0.15 + 0.85 * sf;
-    const tintBlend = hasTint ? (0.28 + (1 - sf) * 0.42) : 0;
+    const ccScale = 0.18 + 0.82 * sf;
+    const tintBlend = hasTint ? (0.24 + (1 - sf) * 0.40) : 0;
 
     for (const m of mats) {
       if (envChanged) {
@@ -926,9 +927,9 @@ export function buildCar(gltf) {
       if ((lsChanged || tintChanged || sfChanged) && m.userData._baseColor && m.color) {
         const bc = m.userData._baseColor;
         if (hasTint) {
-          const tr = THREE.MathUtils.clamp(tmpTint.r, 0.22, 1.05);
-          const tg = THREE.MathUtils.clamp(tmpTint.g, 0.22, 1.05);
-          const tb = THREE.MathUtils.clamp(tmpTint.b, 0.22, 1.05);
+          const tr = THREE.MathUtils.clamp(tmpTint.r, 0.22, 1.08);
+          const tg = THREE.MathUtils.clamp(tmpTint.g, 0.22, 1.08);
+          const tb = THREE.MathUtils.clamp(tmpTint.b, 0.22, 1.08);
           m.color.setRGB(
             bc.r * lsTarget * (1 - tintBlend + tr * tintBlend),
             bc.g * lsTarget * (1 - tintBlend + tg * tintBlend),
