@@ -159,13 +159,15 @@ export class Vehicle {
     let target = ins.steer * lock;
     if (this.assist.steer && uAbs > 8) { // progressive automatic catch of a sliding rear
       const rearSlide = Math.atan2(this.v - this.b * this.rho, uAbs);
-      const lim = this.alphaPk * (brk > 0.35 ? 0.72 : 1.02);
-      if (Math.abs(rearSlide) > lim) target += clamp(rearSlide - Math.sign(rearSlide) * lim, -0.26, 0.26) * (uAbs > 50 ? 0.85 : 0.62);
+      const lim = this.alphaPk * (brk > 0.3 ? 0.65 : 0.96);
+      if (Math.abs(rearSlide) > lim) {
+        target += clamp(rearSlide - Math.sign(rearSlide) * lim, -0.28, 0.28) * (uAbs > 48 ? 0.95 : 0.72);
+        target = clamp(target, -P.steerLock, P.steerLock);
+      }
     }
-    const baseRate = ins.pad ? 4.4 : 2.6 + 2.6 / (1 + uAbs / 22);
-    // crisper return-to-center on corner exit without making turn-in twitchy
+    const baseRate = ins.pad ? 5.0 : 3.1 + 2.6 / (1 + uAbs / 24);
     const returning = Math.abs(target) < Math.abs(this.delta) || target * this.delta < 0;
-    const rate = returning ? baseRate * 1.32 : baseRate;
+    const rate = returning ? baseRate * 1.35 : baseRate;
     this.delta += clamp(target - this.delta, -rate * dt, rate * dt);
     const d = this.delta;
 
