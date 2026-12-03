@@ -193,28 +193,38 @@ export function computeRacingLine(track, halfW, margin = 1.35) {
 }
 
 // ---------------------------------------------------------------- what the car can do
-// Measure the actual car with the game's own physics: cornering grip (with the steering
-// assist, at full lock), braking and acceleration, each as a function of speed.
+// Measure the actual car with the game's own physics at exact game timestep (dt = 0.002):
+// sustainable cornering grip (with steering assist), true dv/dt braking, and acceleration.
 const calCache = new Map();
 export function calibrate(P, geo) {
   const key = [P.mass, P.claZ, P.cdaZ, P.cdaX, P.mu, P.powerICE, P.powerERS, P.brakeTq, P.mode, geo.halfWB.toFixed(3)].join('|');
   if (calCache.has(key)) return calCache.get(key);
-  const surf = { grip: 1, drag: 0, path: true }, dt = 0.004, VS = [];
-  for (let v = 10; v <= 105; v += 5) VS.push(v);
+  const surf = { grip: 1, drag: 0, path: true, smooth: true }, dt = 0.002, VS = [];
+  for (let v = 10; v <= 100; v += 5) VS.push(v);
   const mk = () => { const c = new Vehicle(P, geo); c.assist = { tc: 1, abs: true, steer: true }; return c; };
   const setSpeed = (c, v) => {
-    c.u = v;
-    for (const w of c.W) w.w = v / w.R;
+    c.u = v; c.v = 0; c.rho = 0;
+    for (const w of c.W) { w.w = v / w.R; w.alpha = 0; w.kappa = 0; }
     const gi = P.gearsKmh.findIndex((g) => g / 3.6 > v * 1.04);
     c.gear = gi < 0 ? P.gearsKmh.length : gi + 1;
-    c.rpm = P.rpmMax * 0.8;
+    c.rpm = Math.max(P.rpmIdle, (v / c.Rr) * c.ratios[c.gear - 1] * 60 / (2 * Math.PI));
   };
-  const lat = VS.map((v) => {
-    const c = mk(); setSpeed(c, v); let best = 0;
-    for (let k = 0; k < 400; k++) {
-      const thr = Math.max(0, Math.min(1, (v - c.u) * 0.6 + 0.3));
-      c.step(dt, { thr, brk: 0, steer: 1, pad: false }, surf, surf, 0);
-      if (k > 250) best = Math.max(best, Math.abs(c.ay));
+
+  // 1. Acceleration & exact top speed (dv/dt measured directly, no low-pass lag)
+  const acc = new Float32Array(VS.length);
+  let vTop = 85;
+  {
+    const c = mk(); setSpeed(c, 8); c.gear = 1;
+    const sum = new Float32Array(VS.length), n = new Float32Array(VS.length);
+    let stall = 0;
+    for (let k = 0; k < 10000; k++) {
+      const u0 = c.u;
+      c.step(dt, { thr: 1, brk: 0, steer: 0, pad: false }, surf, surf, 0);
+      const aInst = (c.u - u0) / dt;
+      if (c.u > vTop) vTop = c.u;
+      const b = Math.round((c.u - 10) / 5);
+      if (b >= 0 && b < VS.length && k > 15) { sum[b] += Math.max(0, aInst); n[b]++; }
+      if (k > 2000 && aInst < 0.06) { if (++stall > 80) break; } else stall = 0;
     }
     return best;
   });
