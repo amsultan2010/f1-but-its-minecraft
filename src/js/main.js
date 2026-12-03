@@ -859,7 +859,24 @@ function stepBiome(dir) {
   switchWorld();
 }
 const fmt = (t) => { if (t == null) return '–:––.–––'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); };
+const fmtSec = (t) => (t == null ? '–.––' : t.toFixed(2) + 's');
 const bestTimes = store.get('best', {});
+const bestSectors = store.get('sectors', {});
+
+function hasTrackGhost(k) {
+  try { return localStorage.getItem('pixelprix.ghost.' + k) != null; } catch { return false; }
+}
+function getTrackBest(k) {
+  const entry = Object.entries(bestTimes).filter(([key]) => key.startsWith(k + '|')).sort((a, b) => a[1] - b[1])[0];
+  const sec = entry ? (bestSectors[entry[0]] || bestSectors[k]) : bestSectors[k];
+  return {
+    time: entry ? entry[1] : null,
+    era: entry ? entry[0].split('|')[1] : null,
+    sectors: sec?.pb || sec?.best || [null, null, null],
+    bestSectors: sec?.best || [null, null, null],
+    hasGhost: hasTrackGhost(k),
+  };
+}
 
 let trackFilter = 'all';
 const TRACK_FILTERS = [
