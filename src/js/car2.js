@@ -316,25 +316,26 @@ function getSoftGlowTexture() {
   rg.addColorStop(0.62, 'rgba(255,255,255,0.14)');
   rg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
   g.fillStyle = rg;
-  g.fillRect(0, 0, sz, sz);
+  g.beginPath();
+  g.arc(half, half, half * 0.86, 0, Math.PI * 2);
+  g.fill();
   sharedGlowTex = new THREE.CanvasTexture(c);
   sharedGlowTex.colorSpace = THREE.SRGBColorSpace;
+  sharedGlowTex.wrapS = THREE.ClampToEdgeWrapping;
+  sharedGlowTex.wrapT = THREE.ClampToEdgeWrapping;
   return sharedGlowTex;
 }
 
-const RE_TYRE = /tread|sidewall|tyre|tire|rubber/i;
-const RE_METAL = /chrome|metal|rim|hub|disc|brake|alloy|exhaust|susp/i;
+const RE_TYRE = /tread|thread|sidewall|tyre|tire|rubber|^side(?:\.\d+)?$/i;
+const RE_METAL = /chrome|metal|rim|hub|disc|disk|brake|calliper|alloy|exhaust|susp|spoke|argent|silver/i;
 const RE_CARBON = /carbon|carbfbd|floor|diffuser|plank/i;
-const RE_GLASS = /glass|visor|windscreen|mirror/i;
-const RE_PAINT = /paint|body|wing|chassis|livery|nose|sidepod|halo|helmet/i;
-const RE_DISPLAY = /lcd|rev|screen|dash|display|led/i;
+const RE_GLASS = /glass|wglass|window|visor|windscreen|mirror|lens/i;
+const RE_PAINT = /paint|body|wccarbody|wing|wcwing|wcextra|chassis|livery|nose|sidepod|halo|helmet/i;
+const RE_DISPLAY = /lcd|rev|screen|dash|display|rpmbar|speedbk|gearsbk|digi|indicator|clearled/i;
 
 function polishMaterial(mat, isWheel) {
-  if (mat.userData._carPrepped) return;
-  mat.userData._carPrepped = true;
-
   const name = mat.name || '';
-  // Participate fully in world fog, tone mapping, and scene lighting
+  // Participate fully in world fog, tone mapping, and real scene directional/shadow lighting
   mat.fog = true;
   mat.toneMapped = true;
   if (mat.transparent) mat.depthWrite = false;
