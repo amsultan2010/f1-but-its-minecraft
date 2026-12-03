@@ -1,12 +1,29 @@
-// Biome landmark structures (pyramids, temples, cabins, igloos, icebergs, nether bridges, lava spires).
+// Biome landmark structures & natural formations (temples, pyramids, ice arches, coral reefs,
+// basalt clusters, lava spires, terracotta hoodoos, mossy arches, mushroom groves — zero grandstands/pit buildings).
 import { hash2 } from './noise.js';
 
 export const vkey = (dx, dy, dz) => ((dy + 64) << 16) | ((dz + 128) << 8) | (dx + 128);
 export const vdec = (k) => [(k & 255) - 128, (k >> 16) - 64, ((k >> 8) & 255) - 128];
 
+const SPAWN_CHANCE = {
+  desert: 0.62,
+  jungle: 0.65,
+  taiga: 0.58,
+  nether: 0.72,
+  arctic: 0.68,
+  shore: 0.68,
+  plains: 0.45,
+  darkforest: 0.58,
+  cherry: 0.58,
+  peaks: 0.62,
+  ocean: 0.72,
+  badlands: 0.58,
+  meadow: 0.48,
+};
+
 export function pickStructure(world, gx, gz) {
   const B = world.B, A = world.A, G = world.structGrid, seed = B.seed + 77;
-  if (hash2(gx, gz, seed) > ({ desert: 0.4, jungle: 0.5, taiga: 0.5, nether: 0.65, arctic: 0.6, shore: 0.6, plains: 0.35, darkforest: 0.4, cherry: 0.35, peaks: 0.45, ocean: 0.6, badlands: 0.3, meadow: 0.3 }[world.st])) return null;
+  if (hash2(gx, gz, seed) > (SPAWN_CHANCE[world.st] ?? 0.5)) return null;
   const x = Math.floor(gx * G + G * 0.15 + hash2(gx, gz, seed + 1) * G * 0.7);
   const z = Math.floor(gz * G + G * 0.15 + hash2(gx, gz, seed + 2) * G * 0.7);
   const c = world.column(x, z);
