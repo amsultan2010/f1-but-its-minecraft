@@ -1410,8 +1410,22 @@ export class World {
         break;
       }
       case 'cactus': {
-        const h = 2 + Math.floor(r * 3);
+        const h = 3 + Math.floor(r * 4);
         for (let i = 0; i < h; i++) put(x, y + i, z, A.cactus);
+        // iconic saguaro side arms on taller cacti
+        if (h >= 5) {
+          const ax = t.h2 < 0.5 ? 1 : 0, az = ax ? 0 : 1;
+          const ay1 = y + 2;
+          put(x + ax, ay1, z + az, A.cactus);
+          put(x + ax * 2, ay1, z + az * 2, A.cactus);
+          put(x + ax * 2, ay1 + 1, z + az * 2, A.cactus);
+          if (h >= 6) {
+            const ay2 = y + 3;
+            put(x - ax, ay2, z - az, A.cactus);
+            put(x - ax * 2, ay2, z - az * 2, A.cactus);
+            put(x - ax * 2, ay2 + 1, z - az * 2, A.cactus);
+          }
+        }
         break;
       }
       case 'deadbush': put(x, y, z, A.acacia); break;
@@ -1435,17 +1449,23 @@ export class World {
         break;
       }
       case 'spike': {
-        const h = 8 + Math.floor(r * r * 26);
+        const h = 9 + Math.floor(r * r * 26);
         for (let i = 0; i < h; i++) {
-          const w = i < h * 0.3 ? 1 : 0;
-          for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) if (Math.abs(a) + Math.abs(b) <= w) put(x + a, y + i, z + b, A.packed_ice);
+          const w = i < h * 0.35 ? 1 : 0;
+          for (let a = -w; a <= w; a++) for (let b = -w; b <= w; b++) {
+            if (Math.abs(a) + Math.abs(b) > w) continue;
+            const tile = (a === 0 && b === 0 && i < h - 2) ? A.blue_ice : i === h - 1 ? A.snow : A.packed_ice;
+            put(x + a, y + i, z + b, tile);
+          }
         }
         break;
       }
       case 'pillar': {
-        const h = 4 + Math.floor(r * r * 22), w = r > 0.55 ? 2 : 1;
-        for (let i = 0; i < h; i++) for (let a = 0; a < w; a++) for (let b = 0; b < w; b++) put(x + a, y + i, z + b, i === h - 1 ? A.basalt_top : A.basalt);
-        if (t.h2 < 0.4) blob(x, y + h, z, 1.6, 1.2, A.glowstone, 0.8);
+        const h = 5 + Math.floor(r * r * 22), w = r > 0.55 ? 2 : 1;
+        for (let i = 0; i < h; i++) for (let a = 0; a < w; a++) for (let b = 0; b < w; b++) {
+          put(x + a, y + i, z + b, i === h - 1 ? A.basalt_top : (i > 1 && hash2(x + a, y + i, z + b) < 0.07 ? A.shroomlight : A.basalt));
+        }
+        if (t.h2 < 0.45) blob(x, y + h, z, 1.6, 1.2, A.glowstone, 0.8);
         break;
       }
       case 'spire': {
