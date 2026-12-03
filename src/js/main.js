@@ -952,6 +952,100 @@ function makeTrackThumb(k, B) {
   return ic;
 }
 
+const SECTOR_COLS = ['#55ffff', '#ffff55', '#e879f9'];
+const showcaseAnim = { key: null, base: null, pts: null, phase: 0 };
+
+function buildShowcaseMap(k) {
+  const pts = TRACKS[k];
+  const W = 400, H = 208;
+  const base = document.createElement('canvas'); base.width = W; base.height = H;
+  const g = base.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  if (!pts || pts.length < 4) return { base, pts: [] };
+
+  // Subtle Minecraft blueprint grid
+  g.strokeStyle = 'rgba(255,255,255,0.045)'; g.lineWidth = 1;
+  for (let x = 16; x < W; x += 24) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); g.stroke(); }
+  for (let y = 16; y < H; y += 24) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); g.stroke(); }
+
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const x = pts[i][0], z = pts[i][1];
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  const padX = 34, padY = 26;
+  const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
+  const sc = Math.min((W - padX * 2) / spanX, (H - padY * 2) / spanZ);
+  const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
+  const ox = W * 0.5, oy = H * 0.5 - 4;
+  const mapped = [];
+  const step = pts.length > 480 ? 2 : 1;
+  for (let i = 0; i < pts.length; i += step) {
+    mapped.push([ox + (pts[i][0] - cx) * sc, oy + (pts[i][1] - cz) * sc]);
+  }
+  const M = mapped.length;
+  const s1Idx = Math.floor(M / 3), s2Idx = Math.floor((2 * M) / 3);
+
+  // Dark outer casing
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  g.beginPath();
+  for (let i = 0; i < M; i++) { if (i === 0) g.moveTo(mapped[i][0], mapped[i][1]); else g.lineTo(mapped[i][0], mapped[i][1]); }
+  g.closePath();
+  g.strokeStyle = '#000000'; g.lineWidth = 9; g.stroke();
+  g.strokeStyle = '#2a2a36'; g.lineWidth = 6.5; g.stroke();
+
+  // Sector-colored track segments (S1 cyan, S2 yellow, S3 magenta)
+  const ranges = [[0, s1Idx, SECTOR_COLS[0]], [s1Idx, s2Idx, SECTOR_COLS[1]], [s2Idx, M, SECTOR_COLS[2]]];
+  for (const [a, b, col] of ranges) {
+    g.beginPath();
+    for (let i = a; i <= b; i++) {
+      const pt = mapped[i % M];
+      if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]);
+    }
+    g.strokeStyle = col; g.lineWidth = 3.2; g.stroke();
+  }
+
+  // Sector 1 & 2 boundary pips
+  const drawMarker = (idx, label, col) => {
+    const p = mapped[idx % M];
+    g.fillStyle = '#000'; g.fillRect(Math.round(p[0]) - 4, Math.round(p[1]) - 4, 8, 8);
+    g.fillStyle = col; g.fillRect(Math.round(p[0]) - 3, Math.round(p[1]) - 3, 6, 6);
+    g.font = '12px Tiny5, monospace';
+    const lx = p[0] > W * 0.72 ? Math.round(p[0]) - 22 : Math.round(p[0]) + 7;
+    const ly = p[1] < 24 ? Math.round(p[1]) + 13 : Math.round(p[1]) - 5;
+    g.fillStyle = '#000'; g.fillText(label, lx + 1, ly + 1);
+    g.fillStyle = col; g.fillText(label, lx, ly);
+  };
+  drawMarker(s1Idx, 'S2', SECTOR_COLS[1]);
+  drawMarker(s2Idx, 'S3', SECTOR_COLS[2]);
+
+  // Start / Finish chequered tick perpendicular to start tangent
+  const p0 = mapped[0], p1 = mapped[Math.min(2, M - 1)];
+  const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dl = Math.hypot(dx, dy) || 1;
+  g.save();
+  g.translate(p0[0], p0[1]);
+  g.rotate(Math.atan2(dy / dl, dx / dl));
+  for (let r = -2; r < 2; r++) for (let col = 0; col < 2; col++) {
+    g.fillStyle = (r + col) & 1 ? '#111' : '#fff';
+    g.fillRect(col * 3 - 3, r * 3, 3, 3);
+  }
+  g.restore();
+
+  // Direction chevron ahead of start
+  const aIdx = Math.min(Math.max(4, Math.floor(M * 0.04)), M - 2);
+  const pa = mapped[aIdx], pb = mapped[aIdx + 1];
+  g.save();
+  g.translate(pa[0], pa[1]);
+  g.rotate(Math.atan2(pb[1] - pa[1], pb[0] - pa[0]));
+  g.beginPath(); g.moveTo(6, 0); g.lineTo(-4, -4); g.lineTo(-1.5, 0); g.lineTo(-4, 4); g.closePath();
+  g.fillStyle = '#ffffff'; g.fill();
+  g.lineWidth = 1; g.strokeStyle = '#000'; g.stroke();
+  g.restore();
+
+  return { base, pts: mapped };
+}
+
 function drawCircuitOutline(k, accent, isFeatured) {
   const pts = TRACKS[k];
   const W = isFeatured ? 520 : 280, H = isFeatured ? 184 : 156;
