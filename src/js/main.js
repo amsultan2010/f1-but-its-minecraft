@@ -3325,15 +3325,15 @@ function menuCamera(dt) {
     camera.lookAt(p.x, p.y - 0.42, p.z);
     camera.fov = 39;
   } else {
-    // Classic Minecraft title panorama: car sits cleanly in lower half below logo & stone buttons
+    // Classic Minecraft title panorama: car sits cleanly in lower viewport below enlarged logo & track selector
     const a = Math.atan2(sunDir.x * 0.6 + fx, sunDir.z * 0.6 + fz) + Math.sin(menuT * 0.07) * 0.65;
-    const r = 8.4, h = 2.0 + Math.sin(menuT * 0.18) * 0.2;
+    const r = 9.0, h = 2.15 + Math.sin(menuT * 0.18) * 0.2;
     const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
     const gy = world.surface(cx, cz, sW).y;
     let cy = Math.max(p.y + h, gy + 1.0);
     if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
     camera.position.set(cx, cy, cz);
-    camera.lookAt(p.x, p.y + 2.7, p.z);
+    camera.lookAt(p.x, p.y + 3.05, p.z);
     camera.fov = 54;
   }
   camera.updateProjectionMatrix();
