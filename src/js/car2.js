@@ -847,8 +847,9 @@ export function buildCar(gltf) {
       : (night ? 0.48 : 0.0);
 
     if (rainPower > 0.02) {
-      rainMat.color.setRGB(0.28 + rainPower * 1.25, rainPower * 0.05, rainPower * 0.03);
-      rainGlowMat.opacity = rainPower * (night ? 0.62 : 0.46);
+      // Crisp HDR ruby peak triggers selective RTX bloom cleanly when flashing
+      rainMat.color.setRGB(0.32 + rainPower * 1.65, rainPower * 0.06, rainPower * 0.04);
+      rainGlowMat.opacity = rainPower * (night ? 0.68 : 0.52);
       rainGlow.visible = true;
     } else {
       rainMat.color.setRGB(0.20, 0.02, 0.02);
