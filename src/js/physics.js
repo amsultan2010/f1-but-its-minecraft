@@ -60,6 +60,26 @@ export class Vehicle {
     this.slipF = 0; this.slipR = 0; this.kappaR = 0; this.kappaF = 0;
     this.events = [];
     this.limiter = false; this.tcCut = 0; this.absOn = false;
+    // internal surface / telemetry state
+    this._gripF = 1; this._gripR = 1;
+    this._kerbPhase = 0; this._prevSlope = 0; this._lastShiftDir = 0;
+    // read-only telemetry for VFX, audio, camera dynamics, and HUD
+    this.speedKmh = 0;
+    this.slipRatio = 0;
+    this.onKerb = false;
+    this.kerbIntensity = 0;
+    this.offTrack = false;
+    this.airborne = false;
+    this.justShifted = false;
+    this.shiftDir = 0;
+    this.latG = 0;
+    this.longG = 0;
+    this.bottoming = 0;
+    this.surface = 'asphalt';
+    this.throttle = 0;
+    this.brake = 0;
+    this.steer = 0;
+    this.rpmNorm = 0;
   }
   speed() { return Math.hypot(this.u, this.v); }
 
@@ -94,8 +114,8 @@ export class Vehicle {
     const gripAcc = P.mu * (m * G + qd) / m;
     const geoLock = this.L * gripAcc / Math.max(this.u * this.u, 1);
     let want = geoLock * this.tune.lockK + this.alphaPk * (ins.pad ? this.tune.lockA + 0.1 : this.tune.lockA);
-    // braking uses up tyre grip: ask for less lock so a full turn-in under braking doesn't spin it
-    if (uAbs > 25) want *= 1 - 0.35 * brk * Math.min(1, (uAbs - 25) / 30);
+    // braking uses up tyre grip: taper lock smoothly so light trail-braking still bites while full braking stays planted
+    if (uAbs > 25) want *= 1 - 0.32 * brk * (0.35 + 0.65 * brk) * Math.min(1, (uAbs - 25) / 30);
     let lock = Math.min(P.steerLock, this.assist.steer ? want : want * 1.5);
     let target = ins.steer * lock;
     if (this.assist.steer && uAbs > 8) { // gentle automatic catch of a sliding rear
@@ -103,7 +123,10 @@ export class Vehicle {
       const lim = this.alphaPk * (brk > 0.3 ? 0.6 : 1);
       if (Math.abs(rearSlide) > lim) target += clamp(rearSlide - Math.sign(rearSlide) * lim, -0.25, 0.25) * (uAbs > 50 ? 0.9 : 0.6);
     }
-    const rate = ins.pad ? 4.0 : 2.4 + 2.0 / (1 + uAbs / 25);
+    const baseRate = ins.pad ? 4.0 : 2.4 + 2.0 / (1 + uAbs / 25);
+    // crisper return-to-center on corner exit without making turn-in twitchy
+    const returning = Math.abs(target) < Math.abs(this.delta) || target * this.delta < 0;
+    const rate = returning ? baseRate * 1.28 : baseRate;
     this.delta += clamp(target - this.delta, -rate * dt, rate * dt);
     const d = this.delta;
 
@@ -120,6 +143,23 @@ export class Vehicle {
     }
     const cla = lerp(P.claZ, P.claX, this.aeroMode), cda = lerp(P.cdaZ, P.cdaX, this.aeroMode);
     const down = q * cla, drag = q * cda;
+
+    // ---- surface classification & smooth grip transition
+    const airF = isAirSurf(surfF), airR = isAirSurf(surfR);
+    const kerbF = !airF && isKerbSurf(surfF), kerbR = !airR && isKerbSurf(surfR);
+    const offF = isOffTrackSurf(surfF, kerbF, airF), offR = isOffTrackSurf(surfR, kerbR, airR);
+    const airborne = airF && airR;
+    const onKerb = kerbF || kerbR;
+    const offTrack = offF || offR;
+    const gBlend = Math.min(1, dt * 28);
+    this._gripF = airF ? surfF.grip : this._gripF + (surfF.grip - this._gripF) * gBlend;
+    this._gripR = airR ? surfR.grip : this._gripR + (surfR.grip - this._gripR) * gBlend;
+    if (onKerb && uAbs > 1) {
+      this._kerbPhase += uAbs * dt * (Math.PI * 2 / 2.2);
+      if (this._kerbPhase > Math.PI * 200) this._kerbPhase -= Math.PI * 200;
+    }
+    const kerbScale = onKerb ? clamp(uAbs / 45, 0, 1) : 0;
+    const kerbWave = onKerb && uAbs > 2 ? Math.sin(this._kerbPhase) : 0;
 
     // ---- wheel loads
     const h = P.cgH, L = this.L;
