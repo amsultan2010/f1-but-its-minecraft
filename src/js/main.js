@@ -2257,33 +2257,33 @@ function raceCamera(dt) {
     let ty = root.position.y + hgt + d0 * Math.sin(look.pitch);
     const ground = world.surface(tx, tz, sW).y;
     const blockTop = world.obstacle(tx, tz, ty - 0.6);
-    ty = Math.max(ty, ground + 0.78, blockTop != null ? blockTop + 0.55 : -1e9);
+    ty = Math.max(ty, ground + 0.85, blockTop != null ? blockTop + 0.6 : -1e9);
     // Cave ceiling clearance so Jeddah Deep Dark cavern rock never clips the chase camera
     if (typeof world.ceiling === 'function') {
       const ceil = world.ceiling(tx, tz);
-      if (ceil != null) ty = Math.min(ty, ceil - 1.1);
+      if (ceil != null) ty = Math.min(ty, ceil - 1.15);
     } else if (isDeepDark(curBiome)) {
-      ty = Math.min(ty, root.position.y + 5.2);
+      ty = Math.min(ty, root.position.y + 5.0);
     }
 
     if (camState.pos.lengthSq() === 0 || camState.pos.distanceToSquared(root.position) > 400) {
       camState.pos.set(tx, ty, tz);
       camState.posVel.set(0, 0, 0);
     } else {
-      // Critically damped spring on Y, crisp responsive spring on XZ
-      const kXZ = Math.min(1, cdt * (cm === 0 ? 22 : 16));
+      const kXZ = Math.min(1, cdt * (isFar ? 15 : 21));
       camState.pos.x = lerp(camState.pos.x, tx, kXZ);
       camState.pos.z = lerp(camState.pos.z, tz, kXZ);
       const yErr = ty - camState.pos.y;
-      camState.posVel.y += (yErr * 120 - camState.posVel.y * 20) * cdt;
+      camState.posVel.y += (yErr * 125 - camState.posVel.y * 20.5) * cdt;
       camState.pos.y += camState.posVel.y * cdt;
     }
-    camera.position.set(camState.pos.x + shX * 0.042, camState.pos.y + shY * 0.036, camState.pos.z);
-    const la = (cm === 0 ? 5.2 : 6.0) * Math.max(0, Math.cos(look.yaw));
-    const lookYaw = camState.yaw + camState.apex * 0.36;
+    camera.position.set(camState.pos.x + shX * 0.045, camState.pos.y + shY * 0.038, camState.pos.z);
+    // Look far down the track (~16m ahead) so upcoming corners & apexes are crystal clear
+    const la = (isFar ? 18.5 : 16.0) * Math.max(0, Math.cos(look.yaw));
+    const lookYaw = camState.yaw + camState.apex * 0.34;
     camState.look.set(
       root.position.x + Math.sin(lookYaw) * la,
-      root.position.y + 0.86 - camState.dive * 0.14 + shY * 0.02,
+      root.position.y + (isFar ? 1.15 : 1.05) - camState.dive * 0.22 + shY * 0.025,
       root.position.z + Math.cos(lookYaw) * la,
     );
     camera.up.set(Math.sin(camState.rollLag), Math.cos(camState.rollLag), 0);
