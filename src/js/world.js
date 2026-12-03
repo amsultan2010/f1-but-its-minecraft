@@ -2171,19 +2171,25 @@ export class World {
     }
   }
 
-  // Stony Shore: the sea cave the road runs through (natural rock only)
+  // Stony Shore: the sea cave the road runs through (natural rock + recessed warm tunnel lights)
   buildStreet(ox, oz, size, put) {
     const A = this.A, n = this.noise3;
     for (let z = oz - 1; z <= oz + size; z++) for (let x = ox - 1; x <= ox + size; x++) {
       const q = this.track.near(x + 0.5, z + 0.5, false);
-      const R = this.runoff(x, z);
-      if (q.d > R + 6) continue;
-      const tun = this.inTunnel(q.s), s = q.s, h = q.h, rr = hash2(x, z, 71);
+      const R = this.runoff(x + 0.5, z + 0.5);
+      if (q.d > R + 6.5) continue;
+      const tun = this.inTunnel(q.s), h = q.h, rr = hash2(x, z, 71);
       if (tun) {
-        // rough rock vault: jagged ceiling, thick walls, glowing lichen here and there
-        const yb = Math.round(h) + 8 + Math.round(1.6 * n.n2(x / 7, z / 7) + (q.d / (R + 6)) ** 2 * -3);
+        // rough coastal sea-cave vault: 10m center clearance (never clips Far Chase camera), walls strictly outside kerbs
+        const yb = Math.round(h) + 10 + Math.round(1.6 * n.n2(x / 7, z / 7) + (q.d / (R + 6.5)) ** 2 * -3.2);
         const rock = (y) => (hash2(x * 3 + y, z * 5 - y, 72) < 0.18 ? A.cobble : hash2(x, z * 7 + y, 73) < 0.12 ? A.gravel : A.stone);
-        if (q.d >= R) for (let y = Math.floor(h) - 1; y <= yb + 2; y++) put(x, y, z, rock(y));
+        const wallStart = R + 0.6;
+        if (q.d >= wallStart) {
+          const isLight = q.d < wallStart + 1.2 && (((q.s % 18) + 18) % 18) < 1.2;
+          for (let y = Math.floor(h) - 1; y <= yb + 2; y++) {
+            put(x, y, z, (isLight && y === Math.round(h) + 4) ? A.glowstone : rock(y));
+          }
+        }
         put(x, yb, z, rock(yb));
         for (let y = yb + 1; y <= yb + 3 + Math.floor(rr * 2); y++) put(x, y, z, rock(y));
         if (rr > 0.6 && q.d > 2) put(x, yb + 4, z, A.grass);
@@ -2271,8 +2277,8 @@ export class World {
     if (this.st === 'shore' && this.B.tunnel) {
       const q = t.near(x, z, false);
       const R = this.runoff(x, z);
-      if (this.inTunnel(q.s) && q.d <= R + 6) {
-        return Math.round(q.h) + 8 + Math.round(1.6 * this.noise3.n2(x / 7, z / 7) + (q.d / (R + 6)) ** 2 * -3) - 0.5;
+      if (this.inTunnel(q.s) && q.d <= R + 6.5) {
+        return Math.round(q.h) + 10 + Math.round(1.6 * this.noise3.n2(x / 7, z / 7) + (q.d / (R + 6.5)) ** 2 * -3.2) - 0.5;
       }
     }
     const c = t.cross;
