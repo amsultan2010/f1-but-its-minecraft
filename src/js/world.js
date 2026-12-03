@@ -2271,20 +2271,25 @@ export class World {
         }
       }
 
-      // 3. Track-side glowing soul-fire braziers (Ancient City) & warm cave lanterns (Cave) for razor-sharp corner sightlines
-      if (q.d >= hw + 2.4 && q.d <= hw + 3.8) {
-        const sLantern = ((q.s % 22) + 22) % 22;
-        if (sLantern < 1.1) {
-          if (ancient) {
-            put(x, h, z, A.obsidian);
-            put(x, h + 1, z, A.dark_prismarine);
-            put(x, h + 2, z, A.basalt);
-            put(x, h + 3, z, A.blue_ice); // glowing cyan soul-fire lantern!
-            put(x, h + 4, z, A.obsidian);
+      // 3. Track-side atmospheric sightline lanterns (cleanly outside kerbs & smooth verge)
+      if (q.d >= hw + 2.6 && q.d <= hw + 3.9) {
+        const sLantern = ((q.s % 26) + 26) % 26;
+        if (sLantern < 1.15) {
+          if (zone === 'deepdark') {
+            put(x, h, z, brickT);
+            put(x, h + 1, z, sculkT);
+            put(x, h + 2, z, brickT);
+            put(x, h + 3, z, soulT);
+            put(x, h + 4, z, deepT);
+          } else if (zone === 'dripstone') {
+            put(x, h, z, dripT);
+            put(x, h + 1, z, dripT);
+            put(x, h + 2, z, A.shroomlight);
+            put(x, h + 3, z, dripT);
           } else {
-            put(x, h, z, A.mossycobble);
-            put(x, h + 1, z, A.tc_brown);
-            put(x, h + 2, z, A.shroomlight); // warm amber cave lantern!
+            put(x, h, z, A.moss);
+            put(x, h + 1, z, A.mossycobble);
+            put(x, h + 2, z, A.glowstone);
             put(x, h + 3, z, A.moss);
           }
         }
