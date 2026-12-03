@@ -13,7 +13,6 @@ function applyOpts(w, opts) {
   } else if (opts.voxTreeMaxS != null) {
     w.voxTreeMaxS = opts.voxTreeMaxS;
   }
-  if (opts.voxTreeMaxS != null) w.voxTreeMaxS = opts.voxTreeMaxS;
 }
 
 self.onmessage = (e) => {
