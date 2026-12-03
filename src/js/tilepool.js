@@ -53,6 +53,45 @@ export class TilePool {
   setQuality(level) {
     this.setOptions(typeof level === 'string' ? { quality: level } : level);
   }
+  // Replace pending queue with freshly prioritized urgent tiles and immediately saturate idle workers.
+  syncQueue(world, todoList) {
+    if (!this.ok || world !== this.world) return 0;
+    this._pending.length = 0;
+    this._pendingKeys.clear();
+    const inflight = world.inflight;
+    for (let i = 0; i < todoList.length; i++) {
+      const entry = todoList[i];
+      const key = entry[0], w = entry[1];
+      if (inflight.has(key)) continue;
+      this._pending.push({ key, ox: w.ox, oz: w.oz, S: w.S, prio: w.dist });
+      this._pendingKeys.add(key);
+    }
+    return this._pump();
+  }
+  _pump() {
+    if (!this.ok || !this.world || !this._pending.length) return 0;
+    const lim = this.maxInflightPerWorker;
+    const world = this.world, want = world.want, inflight = world.inflight;
+    let dispatched = 0;
+    let cursor = 0;
+    while (cursor < this._pending.length) {
+      let best = null;
+      for (let i = 0; i < this.workers.length; i++) {
+        const w = this.workers[i];
+        if (w.busy < lim && (!best || w.busy < best.busy)) best = w;
+      }
+      if (!best) break;
+      const job = this._pending[cursor++];
+      this._pendingKeys.delete(job.key);
+      if (inflight.has(job.key) || world.tiles.has(job.key) || (want && !want.has(job.key))) continue;
+      best.busy++;
+      inflight.add(job.key);
+      best.postMessage({ type: 'job', gen: this.gen, key: job.key, ox: job.ox, oz: job.oz, S: job.S });
+      dispatched++;
+    }
+    if (cursor > 0) this._pending.splice(0, cursor);
+    return dispatched;
+  }
   request(world, key, ox, oz, S) {
     if (!this.ok || world !== this.world) return false;
     let best = null;
@@ -74,5 +113,7 @@ export class TilePool {
     w.busy = Math.max(0, w.busy - 1);
     if (m.gen !== this.gen || !this.world) return;
     this.world.receive(m.key, m.ox, m.oz, m.S, m.parts);
+    // Immediately feed the freed worker with the next highest-priority tile without waiting for rAF!
+    if (this._pending.length) this._pump();
   }
 }
