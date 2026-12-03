@@ -385,7 +385,7 @@ function polishMaterial(mat, isWheel) {
   if (mat.isMeshPhysicalMaterial) {
     mat.sheen = 0;
     if (mat.specularColor) {
-      const spCap = isGlass || isMetal ? 0.55 : 0.42;
+      const spCap = isGlass || isMetal ? 0.68 : 0.48;
       mat.specularColor.setRGB(
         Math.min(mat.specularColor.r, spCap),
         Math.min(mat.specularColor.g, spCap),
@@ -394,8 +394,8 @@ function polishMaterial(mat, isWheel) {
     }
   }
 
-  let baseEnv = 0.12;
-  const curRough = mat.roughness !== undefined ? mat.roughness : 0.6;
+  let baseEnv = 0.16;
+  const curRough = mat.roughness !== undefined ? mat.roughness : 0.56;
   const curMetal = mat.metalness !== undefined ? mat.metalness : 0;
 
   if (isGlass) {
