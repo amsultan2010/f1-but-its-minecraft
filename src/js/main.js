@@ -7,7 +7,6 @@ import { ERAS, ERA_ORDER, PHYS, BIOMES, BIOME_ORDER, TRACK_WIDTH, SPLASHES } fro
 import { World, makeBlockTexture, makeBlockMaterial, makePbrTexture, makePbrBlockMaterial, makeWaterMaterial, sharedUniforms } from './world.js';
 import * as car2 from './car2.js';
 const { buildCar, carLightU } = car2;
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Vehicle } from './physics.js';
 import { Audio } from './audio.js';
 import { TilePool } from './tilepool.js';
@@ -66,10 +65,13 @@ function applyPreset(idx) {
   store.set('q4', q); store.set('shadows', settings.shadows); store.set('clouds', settings.clouds);
   store.set('particles', settings.particles); store.set('dist', settings.dist); store.set('resScale', settings.resScale);
 }
+let adaptiveDpr = 1.0;
 function getEffectiveDPR() {
   const Q = QUALITY[settings.q];
-  if (settings.resScale === 3) return Math.min(DPR, isTouch ? 2 : 2);
-  return Math.max(0.5, Math.min(Q.pr, 2) * RES_SCALES[settings.resScale]);
+  const base = settings.resScale === 3
+    ? Math.min(DPR, isTouch ? 2 : 2)
+    : Math.max(0.5, Math.min(Q.pr, 2) * RES_SCALES[settings.resScale]);
+  return Math.max(0.5, base * adaptiveDpr);
 }
 function getRenderRange() { return DIST_RANGES[settings.dist] || QUALITY[settings.q].range; }
 
@@ -80,6 +82,18 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Detect slow/software WebGL renderers (e.g. SwiftShader/llvmpipe) so initial startup is snappy
+const isSlowGpu = (() => {
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : String(gl.getParameter(gl.RENDERER) || '');
+    return /swiftshader|llvmpipe|software|microsoft basic|subzero/i.test(name);
+  } catch { return false; }
+})();
+if (isSlowGpu && store.get('q4', null) === null) {
+  settings.q = 1; settings.shadows = 1; settings.dist = 0; settings.resScale = 1;
+}
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 3000);
 const post = new Post(renderer, scene, camera);
@@ -118,10 +132,18 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 3);
 sun.castShadow = true;
 const SCAM = sun.shadow.camera; SCAM.left = -52; SCAM.right = 52; SCAM.top = 52; SCAM.bottom = -52; SCAM.near = 25; SCAM.far = 480;
-sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.04;
+sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.035;
 scene.add(sun, sun.target);
 const sky = makeShaderSky();
 scene.add(sky);
+const sunShafts = typeof fx.createSunShafts === 'function' ? fx.createSunShafts() : null;
+if (sunShafts) scene.add(sunShafts.mesh);
+
+// Dynamic car lighting for Deep Dark / cave / night circuits (headlamp beam + cyan sculk / brake tail bounce)
+const carHeadLight = new THREE.PointLight(0xfff4de, 0, 34, 1.5);
+const carTailLight = new THREE.PointLight(0xff2414, 0, 12, 1.8);
+const carSculkLight = new THREE.PointLight(0x16e8e0, 0, 18, 1.6);
+scene.add(carHeadLight, carTailLight, carSculkLight);
 
 function makeShaderSky() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1500, 40, 20), new THREE.ShaderMaterial({
@@ -159,14 +181,21 @@ function makeShaderSky() {
             c += mix(vec3(0.75, 0.82, 0.95) * 0.9, vec3(1.0, 0.98, 0.92) * 1.8, moonCore) * moonRim;
           }
         }
-        // Subtle blocky pixel stars & nether glow when night > 0.5
+        // Subtle blocky pixel stars & nether/deepdark glow when night > 0.5
         if (night > 0.5) {
-          c += vec3(0.52, 0.09, 0.02) * exp(-abs(y) * 4.2) * 0.62;
-          if (y > 0.08) {
-            vec2 sg = floor(d.xz / (y + 0.12) * 34.0);
-            float st = step(0.993, h21(sg));
-            float tw = 0.65 + 0.35 * sin(time * 2.4 + h21(sg + 7.1) * 6.283);
-            c += vec3(1.0, 0.94, 0.85) * st * tw * smoothstep(0.08, 0.25, y) * 0.9;
+          if (night > 1.5) {
+            // Deep Dark cavern dome: moody obsidian-teal gradient + glowing sculk mist veins
+            c = mix(vec3(0.012, 0.024, 0.036), vec3(0.02, 0.07, 0.09), exp(-abs(y) * 3.8));
+            float vein = smoothstep(0.62, 0.92, sin(d.x * 11.0 + time * 0.15) * cos(d.z * 11.0 - time * 0.12));
+            c += vec3(0.03, 0.28, 0.30) * vein * smoothstep(0.05, 0.6, abs(y)) * 0.45;
+          } else {
+            c += vec3(0.52, 0.09, 0.02) * exp(-abs(y) * 4.2) * 0.62;
+            if (y > 0.08) {
+              vec2 sg = floor(d.xz / (y + 0.12) * 34.0);
+              float st = step(0.993, h21(sg));
+              float tw = 0.65 + 0.35 * sin(time * 2.4 + h21(sg + 7.1) * 6.283);
+              c += vec3(1.0, 0.94, 0.85) * st * tw * smoothstep(0.08, 0.25, y) * 0.9;
+            }
           }
         }
         gl_FragColor = vec4(c, 1.0);
@@ -293,9 +322,13 @@ const sunDir = new THREE.Vector3();
 const sunCol = new THREE.Color();
 let curBiome = null;
 
+const isDeepDark = (B) => !!(B && (B.style === 'deepdark' || B.key === 'jeddah' || B.cave));
+
 function applyBiomeLook(B) {
   curBiome = B;
-  const el = THREE.MathUtils.degToRad(B.sunElev), az = THREE.MathUtils.degToRad(B.sunAz);
+  const deepDark = isDeepDark(B);
+  const el = THREE.MathUtils.degToRad(B.sunElev ?? (deepDark ? 36 : 32));
+  const az = THREE.MathUtils.degToRad(B.sunAz ?? 200);
   sunDir.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
   sunCol.setHex(B.sunColor);
   skyU.zen.value.setHex(B.zenith); skyU.hor.value.setHex(B.horizon); skyU.sunDir.value.copy(sunDir);
