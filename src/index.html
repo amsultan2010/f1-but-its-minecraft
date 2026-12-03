@@ -9,8 +9,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Tiny5&family=Titillium+Web:ital,wght@0,600;0,700;0,900;1,900&display=swap" rel="stylesheet">
 <style>
 :root{
-  --mc-text:#ffffff; --mc-shadow:#3f3f3f; --mc-gray:#a0a0a0; --mc-yellow:#ffff55; --mc-green:#80ff20;
-  --f1-red:#e10600; --panel:#c6c6c6; --slot:#8b8b8b;
+  --mc-text:#ffffff; --mc-shadow:#262626; --mc-gray:#a8a8b2; --mc-yellow:#ffff55; --mc-green:#80ff20;
+  --f1-red:#e10600; --f1-purple:#d46eff; --f1-cyan:#55ffff;
+  --obsidian:#17171c; --obsidian-2:#22222a; --stone:#6f6f6f;
+  --panel:#c6c6c6; --slot:#8b8b8b;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#fff;-webkit-user-select:none;user-select:none}
@@ -24,20 +26,22 @@ canvas#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center}
 img,canvas.px{image-rendering:pixelated}
 
-/* ---------- Minecraft button ---------- */
+/* ---------- Minecraft beveled button ---------- */
 .mcb{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;height:44px;min-width:120px;padding:0 14px;
-  font-size:23px;color:#e0e0e0;text-shadow:2px 2px 0 #383838;cursor:pointer;border:2px solid #000;outline:none;
-  background:var(--btn-bg) center/64px repeat, #6f6f6f;image-rendering:pixelated;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.45),inset -2px -3px 0 rgba(0,0,0,.45)}
-.mcb:hover,.mcb:focus-visible{color:#ffffa0;border-color:#fff;background-color:#7b86b8;background-blend-mode:multiply}
-.mcb:active{transform:translateY(1px)}
+  font-size:21px;color:#ececec;text-shadow:2px 2px 0 #2b2b2b;cursor:pointer;border:2px solid #000;outline:none;
+  background:var(--btn-bg) center/64px repeat, var(--stone);image-rendering:pixelated;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.42),inset -2px -3px 0 rgba(0,0,0,.48)}
+.mcb:hover,.mcb:focus-visible{color:#ffffa0;border-color:#fff;background-color:#7480b8;background-blend-mode:multiply}
+.mcb:active{transform:translateY(1px);box-shadow:inset 2px 2px 0 rgba(0,0,0,.45),inset -2px -2px 0 rgba(255,255,255,.25)}
 .mcb.sel{color:#ffff55;border-color:#ffff55}
 .mcb[disabled]{color:#a0a0a0;filter:brightness(.6);cursor:default}
-.mcb .kerb{position:absolute;left:0;right:0;bottom:-2px;height:5px;background:repeating-linear-gradient(90deg,#e10600 0 12px,#fff 12px 24px);border:1px solid #000;border-top:0}
+.mcb.primary{background-color:#9e2a25;background-blend-mode:multiply;color:#fff;font-size:24px;height:48px}
+.mcb.primary:hover,.mcb.primary:focus-visible{background-color:#c6342c;color:#ffffa0}
+.mcb .kerb{position:absolute;left:0;right:0;bottom:0;height:5px;background:repeating-linear-gradient(90deg,var(--f1-red) 0 12px,#f4f4f4 12px 24px);border-top:2px solid #000}
 .mcb.big{height:52px;font-size:26px}
 
 /* ---------- title ---------- */
-#title{justify-content:flex-start;padding-top:max(calc(var(--ah,100vh) * 0.05),24px)}
+#title{justify-content:flex-start;padding-top:max(calc(var(--ah,100vh) * 0.05),22px)}
 #logoWrap{position:relative;display:flex;flex-direction:column;align-items:center}
 #logo{width:min(640px,calc(var(--aw,100vw) * 0.8));height:auto;image-rendering:pixelated;filter:drop-shadow(0 8px 14px rgba(0,0,0,.45))}
 #splash{position:absolute;right:0;top:72%;color:var(--mc-yellow);text-shadow:2px 2px 0 #3f3f00;font-size:clamp(14px,calc(var(--aw,100vw) * 0.022),22px);white-space:nowrap;
