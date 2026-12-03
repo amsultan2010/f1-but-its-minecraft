@@ -29,7 +29,8 @@ const MAJOR_STRUCTS = new Set([
   'lush_waterfall', 'dripstone_cluster', 'amethyst_geode', 'shroom_grove',
   'coral_arch', 'prismarine_arch', 'sandstone_arch', 'ice_arch', 'ice_spire_cluster',
   'rock_spire', 'sea_stack', 'sailboat', 'bridge',
-  'plains_cottage', 'woodland_tower', 'taiga_cabin', 'coastal_villa',
+  'plains_cottage', 'woodland_tower', 'taiga_cabin', 'cherry_pagoda',
+  'coastal_villa',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
 
@@ -179,6 +180,12 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-4.5, -2, -4.5, 4.5, 11, 4.5, A.darkoak);
       box(-5.5, 11, -5.5, 5.5, 14, 5.5, A.cobble);
       return true;
+    case 'cherry_pagoda':
+      box(-5, -2, -5, 5, 5, 5, A.crimson_stem);
+      box(-6.5, 5, -6.5, 6.5, 7, 6.5, A.darkoak);
+      box(-3.5, 7, -3.5, 3.5, 12, 3.5, A.cherry_leaves_o);
+      box(-4.5, 12, -4.5, 4.5, 14, 4.5, A.darkoak);
+      return true;
   }
   return false;
 }
@@ -224,7 +231,7 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.38 ? 'shroom_grove' : r < 0.66 ? 'woodland_tower' : r < 0.86 ? 'mossy_arch' : 'fallen_giant';
       break;
     case 'cherry':
-      type = c.fluid ? null : r < 0.36 ? 'torii_shrine' : r < 0.64 ? 'cherry_pond' : r < 0.84 ? 'waterfall_cliff' : 'mossy_arch';
+      type = c.fluid ? null : r < 0.30 ? 'torii_shrine' : r < 0.56 ? 'cherry_pagoda' : r < 0.78 ? 'cherry_pond' : 'waterfall_cliff';
       break;
     case 'meadow':
       type = c.fluid ? null : r < 0.32 ? 'windmill' : r < 0.58 ? 'plains_cottage' : r < 0.80 ? 'waterfall_cliff' : 'stone_ruin';
@@ -252,7 +259,7 @@ export function pickStructure(world, gx, gz) {
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower') && c.d < 36) return null;
+  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower' || type === 'cherry_pagoda') && c.d < 36) return null;
   if (type === 'bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
@@ -1205,6 +1212,26 @@ export function buildStructure(world, st) {
           put(a, 12 + r, b, r === 0 ? A.cobble : A.darkoak);
         }
       }
+      break;
+    }
+    case 'cherry_pagoda': {
+      // Multi-tiered Japanese Minecraft Cherry Grove pagoda with crimson pillars, dark eaves & shroomlight lanterns
+      box(-5, -3, -5, 5, 0, 5, A.stone_brick);
+      const tiers = [[4, 1, 4], [3, 6, 4], [2, 11, 3]];
+      for (const [rad, y0, hh] of tiers) {
+        for (let y = y0; y < y0 + hh; y++) {
+          for (const sx of [-rad, rad]) for (const sz of [-rad, rad]) put(sx, y, sz, A.crimson_stem);
+          if (y === y0 + 1) put(0, y, 0, A.shroomlight);
+        }
+        // Flared curved roof eaves
+        const er = rad + 2;
+        for (let a = -er; a <= er; a++) for (let b = -er; b <= er; b++) {
+          if (Math.max(Math.abs(a), Math.abs(b)) < rad) continue;
+          const corner = Math.abs(a) === er && Math.abs(b) === er;
+          put(a, y0 + hh + (corner ? 1 : 0), b, corner ? A.cherry_leaves : A.darkoak);
+        }
+      }
+      put(0, 15, 0, A.shroomlight); put(0, 16, 0, A.crimson_stem);
       break;
     }
   }
