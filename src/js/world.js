@@ -2009,26 +2009,32 @@ export class World {
             put(x, h, z, A.obsidian);
             put(x, h + 1, z, A.dark_prismarine);
             put(x, h + 2, z, A.basalt);
-            put(x, h + 3, z, A.blue_ice); // glowing soul-fire lantern!
-            put(x, h + 4, z, A.dark_prismarine);
+            put(x, h + 3, z, A.blue_ice); // glowing cyan soul-fire lantern!
+            put(x, h + 4, z, A.obsidian);
           } else {
-            put(x, h, z, A.cobble);
+            put(x, h, z, A.mossycobble);
             put(x, h + 1, z, A.tc_brown);
-            put(x, h + 2, z, A.shroomlight);
+            put(x, h + 2, z, A.shroomlight); // warm amber cave lantern!
             put(x, h + 3, z, A.moss);
           }
         }
       }
 
-      // 4. Rugged cavern side walls & lava waterfalls outside the shoulders
-      if (q.d >= wallStart && q.d <= wallStart + 6) {
-        const isLavaFall = !ancient && ((Math.floor(q.s / 95) * 95 + 40) <= q.s && q.s <= (Math.floor(q.s / 95) * 95 + 42.2)) && q.d <= wallStart + 1.8;
+      // 4. Sculpted terraced cavern side walls: glowing magma fissures, cascading lavafalls, ore veins & Ancient pillars
+      if (q.d >= wallStart && q.d <= wallStart + 7) {
+        const lavaSlot = ((q.s % 72) + 72) % 72;
+        const isLavaFall = !ancient && lavaSlot >= 28 && lavaSlot <= 30.8 && q.d <= wallStart + 2.2;
         if (isLavaFall) {
           for (let y = h - 1; y <= ceilY - 1; y++) put(x, y, z, A.lava);
-        } else if (ancient && (((q.s % 28) + 28) % 28) < 2.2 && q.d <= wallStart + 2.5) {
-          // Massive Ancient City deepslate brick pillars supporting the cavern vault
+        } else if (ancient && (((q.s % 22) + 22) % 22) < 2.6 && q.d <= wallStart + 2.8) {
+          // Massive Ancient City reinforced-deepslate pillars with recessed cyan soul-fire alcoves
           for (let y = h - 1; y <= ceilY; y++) {
-            put(x, y, z, y % 5 === 0 ? A.dark_prismarine : (y % 2 === 0 ? A.stone_brick : A.obsidian));
+            const alcove = (y === h + 4 || y === h + 10) && q.d < wallStart + 1.2;
+            const wt = alcove ? A.blue_ice
+              : y <= h + 1 ? A.warped_nylium
+              : y % 4 === 0 ? A.dark_prismarine
+              : (y % 2 === 0 ? A.stone_brick : A.obsidian);
+            put(x, y, z, wt);
           }
         } else if (rr < 0.35 && q.d >= wallStart + 2.5) {
           // Rugged ore-veined cavern wall ribs
