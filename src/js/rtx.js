@@ -571,6 +571,37 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
 
     // Filmic exposure tuned per biome
     renderer.toneMappingExposure = (curBiome.exposure ?? 1.02) * p.exposureMul;
+
+    // Sync shared fogU & RTX voxel shader uniforms
+    fogU.uFogSun.value.copy(curSunDir);
+    fogU.uFogSunCol.value.copy(curSunCol).multiplyScalar(isDeepDark ? 0.36 : (isNight ? 0.14 : 0.78));
+    fogU.uFogBase.value = curBiome.base ?? 64;
+    fogU.uFogHazeCol.value.setHex(p.hazeCol);
+    fogU.uFogHazeAmt.value = p.hazeAmt;
+    fogU.uRtxSunWarm.value.setRGB(p.sunWarm[0], p.sunWarm[1], p.sunWarm[2]);
+    fogU.uRtxSkyBounce.value.setRGB(p.skyBounce[0], p.skyBounce[1], p.skyBounce[2]);
+    fogU.uRtxGroundBounce.value.setRGB(p.groundBounce[0], p.groundBounce[1], p.groundBounce[2]);
+    fogU.uRtxEmissive.value = p.emissive;
+    fogU.uRtxSpecBoost.value = p.specBoost;
+
+    // Caustics: underwater Miami Ocean + localized cave pools in Jeddah Lush Caves (aligns to B.water=56)
+    fogU.uCaus.value = curBiome.underwater ? (p.oceanCaus ?? 0.56) : 0;
+    fogU.uCausTop.value = curBiome.water ?? 72;
+    fogU.uCaveCaus.value = p.caveCaus ?? 0;
+    const hasCaveWater = typeof curBiome.water === 'number' && curBiome.water > -100;
+    fogU.uCaveWaterY.value = hasCaveWater ? curBiome.water : (curBiome.base ?? 64) - 4;
+
+    // Sync skyU cleanly so sky & reflection probes stay cohesive
+    skyU.sunDir.value.copy(curSunDir);
+    skyU.sunCol.value.copy(curSunCol);
+
+    configurePostForQuality(curQualityCfg);
+    applyEffectiveResolution();
+
+    waterScanPending = true;
+    waterScanTicks = 0;
+    waterScanAttempts = 0;
+    findAndUpgradeWater(extraMats?.water || curQualityCfg?.waterMat);
   }
 
   function render(sceneArg, cameraArg) {
