@@ -714,6 +714,19 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       waterMat.uniforms.uTime.value = t;
     }
 
+    // Dynamic ambient fill response (e.g. entering Monaco sea cave / deep shadow canopy)
+    if (typeof state.shadowFactor === 'number' && !Number.isNaN(state.shadowFactor)) {
+      const targetSf = THREE.MathUtils.clamp(state.shadowFactor, 0, 1);
+      smoothShadowFactor += (targetSf - smoothShadowFactor) * Math.min(1, cdt * 6.0);
+      if (hemi && !isDeepDark && !isNight) {
+        // Slightly deepen ambient fill in tunnels/deep shade while keeping cool bounce legible
+        hemi.intensity = baseHemiInt * (0.74 + 0.26 * smoothShadowFactor);
+      }
+    }
+
+    // Wide texel-snapped directional shadow frustum
+    updateShadowFrustum(state.carPos, state.carVel);
+
     // Keep sky camera uniform synced for volumetric horizon accuracy
     skyU.camPos.value.copy(camera.position);
   }
