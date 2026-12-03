@@ -292,8 +292,15 @@ export function makePbrTexture(img, A) {
     if (/ice/.test(n)) return [0.06, 0.6];
     if (n === 'glass') return [0.05, 0.3];
     if (n === 'amethyst' || n === 'amethyst_cluster') return [0.09, 1.9];
-    if (n === 'soul_lantern' || n === 'soul_fire') return [0.14, 1.2];
-    if (n === 'obsidian') return [0.12, 1.4];
+    if (n === 'soul_lantern' || n === 'soul_fire' || n === 'lantern' || n === 'sea_lantern') return [0.14, 1.2];
+    if (n === 'obsidian' || n === 'gilded_blackstone') return [0.16, 1.5];
+    if (n === 'blackstone' || n === 'magma') return [0.48, 1.8];
+    if (n === 'prismarine_bricks' || n === 'prismarine' || n === 'dark_prismarine') return [0.34, 1.5];
+    if (n === 'coral_red' || n === 'coral_pink' || n === 'coral_blue' || n === 'coral_yellow' || n === 'coral_purple') return [0.64, 1.9];
+    if (n === 'turtle_shell' || n === 'dolphin_skin' || n === 'clownfish') return [0.36, 1.0];
+    if (n === 'chest_front') return [0.54, 1.8];
+    if (n === 'chain') return [0.28, 1.4];
+    if (n === 'weeping_vines' || n === 'sea_pickle' || n === 'bubbles') return [0.46, 1.1];
     if (n === 'calcite') return [0.34, 1.1];
     if (n === 'sculk' || n === 'sculk_catalyst') return [0.42, 1.5];
     if (/deepslate|tuff/.test(n)) return [0.50, 1.7];
@@ -348,7 +355,7 @@ export const sharedUniforms = { uTime: { value: 0 }, uBump: { value: 0.7 }, uDee
 // highlights, sky reflections from the environment map, leaf translucency.
 export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, alphaTest: opts.alphaTest ?? 0.5, side: opts.side || THREE.FrontSide, metalness: 0, roughness: 0.7 });
-  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : [])];
+  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : []), ...(A.weeping_vines != null ? [A.weeping_vines] : []), ...(A.bubbles != null ? [A.bubbles] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
   const leafy = [...wave, A.leaves_o, A.jungleleaves_o, A.pine_needles_o, A.aspen_leaves_o, A.acacia_leaves_o, A.cherry_leaves_o, A.darkoak_leaves_o, ...plants];
   m.onBeforeCompile = (sh) => {
@@ -397,7 +404,27 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 1.85 : 2.6);
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.4 : 3.0);
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.4 : 3.2);
+        ${A.magma != null ? `if (abs(L - ${A.magma}.0) < 0.5) {
+          float crack = smoothstep(0.28, 0.72, texel.r - texel.b * 0.65);
+          float pulse = 0.86 + 0.18 * sin(uTime * 2.6 + vTUV.x * 4.0);
+          totalEmissiveRadiance += texel.rgb * crack * vec3(2.4, 1.45, 0.55) * pulse;
+        }` : ''}
+        ${A.lantern != null ? `if (abs(L - ${A.lantern}.0) < 0.5) {
+          float flame = smoothstep(0.30, 0.68, texel.r - texel.b * 0.45);
+          totalEmissiveRadiance += texel.rgb * flame * vec3(2.4, 1.75, 0.65);
+        }` : ''}
+        ${A.sea_lantern != null ? `if (abs(L - ${A.sea_lantern}.0) < 0.5) {
+          float core = smoothstep(0.58, 0.92, texel.g);
+          totalEmissiveRadiance += texel.rgb * (0.85 + core * 1.35) * vec3(0.75, 1.35, 1.42);
+        }` : ''}
+        ${A.sea_pickle != null ? `if (abs(L - ${A.sea_pickle}.0) < 0.5) {
+          float tip = smoothstep(0.52, 0.85, texel.g) * smoothstep(0.42, 0.80, texel.r);
+          totalEmissiveRadiance += texel.rgb * tip * vec3(1.65, 1.95, 0.75);
+        }` : ''}
+        ${A.bubbles != null ? `if (abs(L - ${A.bubbles}.0) < 0.5) {
+          totalEmissiveRadiance += texel.rgb * vec3(0.45, 0.82, 0.95) * 0.65;
+        }` : ''}
         ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5 || abs(L - ${A.sculk_catalyst}.0) < 0.5) {
           float cyanSpeck = smoothstep(0.16, 0.52, texel.b - texel.r * 0.85);
           totalEmissiveRadiance += texel.rgb * cyanSpeck * vec3(0.28, 1.35, 1.55) * (0.86 + 0.18 * sin(uTime * 2.2));
@@ -460,7 +487,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
 
 export function makeBlockMaterial(tex, A, opts = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: opts.alphaTest ?? 0.5, side: opts.side || THREE.FrontSide });
-  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : [])];
+  const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : []), ...(A.weeping_vines != null ? [A.weeping_vines] : []), ...(A.bubbles != null ? [A.bubbles] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tArr = { value: tex };
@@ -490,7 +517,23 @@ export function makeBlockMaterial(tex, A, opts = {}) {
         diffuseColor *= texel;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 1.65 : 2.3);
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.1 : 2.7);
+        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.1 : 2.8);
+        ${A.magma != null ? `if (abs(L - ${A.magma}.0) < 0.5) {
+          float crack = smoothstep(0.28, 0.72, texel.r - texel.b * 0.65);
+          totalEmissiveRadiance += texel.rgb * crack * vec3(2.2, 1.35, 0.50);
+        }` : ''}
+        ${A.lantern != null ? `if (abs(L - ${A.lantern}.0) < 0.5) {
+          float flame = smoothstep(0.30, 0.68, texel.r - texel.b * 0.45);
+          totalEmissiveRadiance += texel.rgb * flame * vec3(2.2, 1.65, 0.60);
+        }` : ''}
+        ${A.sea_lantern != null ? `if (abs(L - ${A.sea_lantern}.0) < 0.5) {
+          float core = smoothstep(0.58, 0.92, texel.g);
+          totalEmissiveRadiance += texel.rgb * (0.75 + core * 1.2) * vec3(0.72, 1.28, 1.35);
+        }` : ''}
+        ${A.sea_pickle != null ? `if (abs(L - ${A.sea_pickle}.0) < 0.5) {
+          float tip = smoothstep(0.52, 0.85, texel.g) * smoothstep(0.42, 0.80, texel.r);
+          totalEmissiveRadiance += texel.rgb * tip * vec3(1.5, 1.8, 0.7);
+        }` : ''}
         ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5 || abs(L - ${A.sculk_catalyst}.0) < 0.5) {
           float cyanSpeck = smoothstep(0.16, 0.52, texel.b - texel.r * 0.85);
           totalEmissiveRadiance += texel.rgb * cyanSpeck * vec3(0.28, 1.25, 1.45) * (0.86 + 0.18 * sin(uTime * 2.2));
