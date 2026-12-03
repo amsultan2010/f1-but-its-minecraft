@@ -1134,90 +1134,6 @@ function renderTrackShowcase(k) {
   tickTrackShowcase(0);
 }
 
-function drawCircuitOutline(k, accent, isFeatured) {
-  const pts = TRACKS[k];
-  const W = isFeatured ? 520 : 280, H = isFeatured ? 184 : 156;
-  const c = document.createElement('canvas'); c.width = W; c.height = H; c.className = 'tcard-map';
-  const g = c.getContext('2d');
-  if (!pts || pts.length < 4) return c;
-
-  // Subtle blueprint grid
-  g.strokeStyle = 'rgba(255,255,255,0.035)'; g.lineWidth = 1;
-  for (let x = 20; x < W; x += 28) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
-  for (let y = 20; y < H; y += 28) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (let i = 0; i < pts.length; i++) {
-    const x = pts[i][0], z = pts[i][1];
-    if (x < minX) minX = x; if (x > maxX) maxX = x;
-    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
-  }
-  const padX = isFeatured ? 42 : 28, padY = isFeatured ? 26 : 24;
-  const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
-  const sc = Math.min((W - padX * 2) / spanX, (H - padY * 2) / spanZ);
-  const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
-  const ox = W * 0.5 + (isFeatured ? 18 : 10), oy = H * 0.5;
-  const px = (p) => ox + (p[0] - cx) * sc;
-  const py = (p) => oy + (p[1] - cz) * sc;
-
-  const trace = () => {
-    g.beginPath();
-    const step = pts.length > 500 ? 2 : 1;
-    for (let i = 0; i < pts.length; i += step) {
-      const x = px(pts[i]), y = py(pts[i]);
-      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-    }
-    g.closePath();
-  };
-
-  g.lineJoin = 'miter'; g.lineCap = 'square';
-  // Crisp Minecraft pixel-style track casing + biome accent border (zero neon blur)
-  trace();
-  g.strokeStyle = '#000000';
-  g.lineWidth = isFeatured ? 7 : 6;
-  g.stroke();
-
-  trace();
-  g.strokeStyle = accent;
-  g.lineWidth = isFeatured ? 4.5 : 4;
-  g.stroke();
-
-  trace();
-  g.strokeStyle = '#f0f0f0';
-  g.lineWidth = isFeatured ? 2.2 : 1.8;
-  g.stroke();
-
-  // Start / finish chequered tick perpendicular to segment 0->1
-  const x0 = px(pts[0]), y0 = py(pts[0]);
-  const x1 = px(pts[Math.min(3, pts.length - 1)]), y1 = py(pts[Math.min(3, pts.length - 1)]);
-  const dx = x1 - x0, dy = y1 - y0, dl = Math.hypot(dx, dy) || 1;
-  const tx = dx / dl, ty = dy / dl, nx = -ty, ny = tx;
-  g.save();
-  g.translate(x0, y0);
-  g.rotate(Math.atan2(ty, tx));
-  for (let r = -2; r < 2; r++) for (let col = 0; col < 2; col++) {
-    g.fillStyle = (r + col) & 1 ? '#111' : '#fff';
-    g.fillRect(col * 3 - 3, r * 3, 3, 3);
-  }
-  g.restore();
-
-  // Directional arrow slightly ahead of start line
-  const aIdx = Math.min(Math.max(8, Math.floor(pts.length * 0.03)), pts.length - 2);
-  const ax = px(pts[aIdx]), ay = py(pts[aIdx]);
-  const ax2 = px(pts[aIdx + 1]), ay2 = py(pts[aIdx + 1]);
-  const ang = Math.atan2(ay2 - ay, ax2 - ax);
-  g.save();
-  g.translate(ax + nx * 0, ay + ny * 0);
-  g.rotate(ang);
-  g.beginPath();
-  g.moveTo(6, 0); g.lineTo(-4, -4.5); g.lineTo(-1.5, 0); g.lineTo(-4, 4.5); g.closePath();
-  g.fillStyle = accent; g.fill();
-  g.lineWidth = 1; g.strokeStyle = '#05070c'; g.stroke();
-  g.restore();
-
-  return c;
-}
-
 function renderTracks() {
   const all = orderedBiomes();
   const countEl = $('trackCount');
@@ -1244,64 +1160,35 @@ function renderTracks() {
     const B = BIOMES[k];
     const featured = k === 'jeddah';
     const accent = biomeAccent(k);
+    const pb = getTrackBest(k);
     const r = document.createElement('button');
     r.className = 'tcard' + (featured ? ' featured' : '') + (sel.biome === k ? ' sel' : '');
     r.style.setProperty('--card-accent', accent);
 
-    // Visual header: crisp procedural circuit outline + biome swatch thumbnail + badge
-    const vis = document.createElement('div'); vis.className = 'tcard-visual';
-    vis.appendChild(drawCircuitOutline(k, accent, featured));
-
     const thumbWrap = document.createElement('div'); thumbWrap.className = 'tcard-thumb';
-    const tIdx = B.thumbIdx !== undefined ? B.thumbIdx : (LEGACY_THUMB_IDX[k] ?? -1);
-    let ic;
-    if (featured && tIdx < 0) {
-      ic = drawDeepDarkBadge();
-    } else if (tIdx >= 0 && thumbsOk && thumbsImg.width >= (tIdx + 1) * THUMB) {
-      ic = document.createElement('canvas'); ic.width = ic.height = THUMB;
-      ic.getContext('2d').drawImage(thumbsImg, tIdx * THUMB, 0, THUMB, THUMB, 0, 0, THUMB, THUMB);
-    } else {
-      ic = tileCanvas(A[B.icon] ?? A.stone, 3);
-    }
-    ic.className = 'px';
-    thumbWrap.appendChild(ic);
-    vis.appendChild(thumbWrap);
+    thumbWrap.appendChild(makeTrackThumb(k, B));
 
-    if (featured) {
-      const badge = document.createElement('span');
-      badge.className = 'tcard-badge new';
-      badge.textContent = B.badge || 'NEW · CAVE + DEEP DARK';
-      vis.appendChild(badge);
-    } else if (B.badge) {
-      const badge = document.createElement('span');
-      badge.className = 'tcard-badge';
-      badge.textContent = B.badge;
-      vis.appendChild(badge);
-    }
+    const tagHtml = sel.biome === k
+      ? '<span class="tcard-tag selTag">ACTIVE</span>'
+      : (featured ? '<span class="tcard-tag">NEW</span>' : '');
 
-    if (sel.biome === k) {
-      const selTag = document.createElement('span');
-      selTag.className = 'tcard-selected-tag';
-      selTag.textContent = 'SELECTED';
-      vis.appendChild(selTag);
-    }
-
-    const best = Object.entries(bestTimes).filter(([key]) => key.startsWith(k + '|')).sort((a, b) => a[1] - b[1])[0];
     const info = document.createElement('div'); info.className = 'tcard-info';
-    info.innerHTML = `<div class="tcard-top"><span class="tcard-name">${B.circuit}</span><span class="tcard-km">${circuitKm(k)} km</span></div>
-      <div class="tcard-meta"><span class="tcard-biome"><i></i>${featured ? 'Cave + Deep Dark' : B.name}</span><span>${circuitTurns(k)} turns</span></div>
-      <div class="tcard-best${best ? '' : ' empty'}">${best ? 'BEST ' + fmt(best[1]) + ' · ' + best[0].split('|')[1] : 'NO LAP RECORDED'}</div>`;
+    info.innerHTML = `<div class="tcard-top"><span class="tcard-name">${B.circuit}</span>${tagHtml}</div>
+      <div class="tcard-meta"><span class="tcard-biome"><i></i>${biomeCardName(k, B)}</span></div>
+      <div class="tcard-foot"><span>${circuitKm(k)} km · ${circuitTurns(k)}T</span><span class="tcard-best${pb.time != null ? '' : ' empty'}">${pb.time != null ? fmt(pb.time) : 'NO PB'}</span></div>`;
 
-    r.append(vis, info);
+    r.append(thumbWrap, info);
     r.onclick = () => { if (sel.biome === k) return; sel.biome = k; store.set('biome', k); renderTracks(); switchWorld(); };
     r.ondblclick = () => startRace();
     L.appendChild(r);
   }
 
+  renderTrackShowcase(sel.biome);
+
   const selInfo = $('trackSelInfo');
   if (selInfo) {
     const B = BIOMES[sel.biome];
-    selInfo.innerHTML = `<strong>${B.circuit}</strong><span class="pxt">${isDeepDark(B) ? 'CAVE + DEEP DARK' : B.name.toUpperCase()} · ${circuitKm(sel.biome)} KM</span>`;
+    selInfo.innerHTML = `<strong>${B.circuit}</strong><span class="pxt">${biomeDisplayName(sel.biome, B).toUpperCase()} · ${circuitKm(sel.biome)} KM</span>`;
   }
 }
 async function switchWorld() {
