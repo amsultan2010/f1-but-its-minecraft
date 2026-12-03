@@ -571,6 +571,48 @@ export function buildStructure(world, st) {
       put(0, 1, 2, A.shroomlight); // warm accent lantern at geode mouth
       break;
     }
+    case 'lush_waterfall': {
+      // Lush Caves mossy terraced cliff with cascading turquoise waterfall, pool, hanging amber glow-berries & inlaid amethyst!
+      const deepT = A.deepslate ?? A.stone, dripT = A.dripstone ?? A.tc_brown;
+      const gbT = A.glow_berries ?? A.vine, ameT = A.amethyst ?? A.coral_purple, calT = A.calcite ?? A.tc_white;
+      const H = 16 + Math.floor(st.r * 8), W = 6;
+      for (let y = -2; y <= H; y++) {
+        const depth = Math.max(2, Math.round(5 - (y / (H + 2)) * 2.2));
+        for (let a = -W; a <= W; a++) {
+          if (Math.abs(a) === W && y > H * 0.7) continue;
+          for (let b = -depth; b <= 0; b++) {
+            const [px, pz] = rot(a, b);
+            const v = h(a, y, b);
+            const isGeode = a >= 3 && y >= 4 && y <= 9 && b === 0;
+            const t = isGeode ? ((a === 3 || a === 5 || y === 4 || y === 9) ? calT : ameT)
+              : y === H ? A.moss
+              : v < 0.36 ? A.moss : v < 0.56 ? A.mossycobble : v < 0.78 ? dripT : deepT;
+            put(px, y, pz, t);
+          }
+        }
+      }
+      // Cascading turquoise waterfall curtain & glowing spring basin
+      for (let y = 0; y <= H; y++) {
+        for (let a = -1; a <= 1; a++) {
+          const [wx, wz] = rot(a, 1);
+          put(wx, y, wz, A.water);
+        }
+      }
+      for (let a = -5; a <= 5; a++) for (let b = 1; b <= 6; b++) {
+        const d2 = a * a + (b - 3) * (b - 3);
+        if (d2 > 18) continue;
+        const [px, pz] = rot(a, b);
+        put(px, -1, pz, d2 <= 4 ? A.prismarine : A.clay);
+        put(px, 0, pz, d2 <= 9 ? A.water : (h(a, b, 4) < 0.6 ? A.moss : A.mossycobble));
+      }
+      // Draping warm amber glow-berry vines from the mossy overhang!
+      for (const a of [-W + 1, -3, -2, 2, 4, W - 1]) {
+        const [fx, fz] = rot(a, 1);
+        const len = 4 + Math.floor(h(a, 7, 9) * 6);
+        for (let k = 0; k < len; k++) put(fx, H - k, fz, gbT);
+      }
+      break;
+    }
     // ---- 110% BIOME LANDMARKS (ZERO GRANDSTANDS/PIT BUILDINGS) ----
     case 'lighthouse': {
       // Classic red-and-white striped Minecraft coastal lighthouse with glowing beacon
