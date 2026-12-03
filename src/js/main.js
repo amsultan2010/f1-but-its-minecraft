@@ -1763,6 +1763,23 @@ window.addEventListener('keydown', (e) => {
       }
       return;
     }
+    if (screen === 'garage' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) {
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        const teams = ERAS[sel.era].teams;
+        sel.team = (sel.team + (e.code === 'ArrowRight' ? 1 : -1) + teams.length) % teams.length;
+        store.set('team', sel.team);
+        renderGarage();
+        ensureCar().then(() => placeCarAt(world.track.N - 30));
+      } else {
+        const ei = ERA_ORDER.indexOf(sel.era);
+        sel.era = ERA_ORDER[(ei + (e.code === 'ArrowDown' ? 1 : -1) + ERA_ORDER.length) % ERA_ORDER.length];
+        sel.team = 0;
+        store.set('era', sel.era); store.set('team', 0);
+        renderGarage();
+        ensureCar().then(() => placeCarAt(world.track.N - 30));
+      }
+      return;
+    }
     return;
   }
   // in race: Esc opens the menu; inside the menu it steps back (options -> menu -> race)
