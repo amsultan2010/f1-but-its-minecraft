@@ -210,14 +210,15 @@ export class Vehicle {
     this.boost += (thr - this.boost) * Math.min(1, dt / Math.max(0.01, bt));
     let thrEff = thr * (P.mode === 'turbo' ? 0.35 + 0.65 * this.boost : 0.92 + 0.08 * this.boost);
     if (this.assist.tc > 0 && this.gear !== -1) {
-      // Progressive anti-bog TC: modulates smoothly around peak rear tyre slip without slamming power off
-      const kLim = this.assist.tc === 2 ? this.kappaPk * 0.72 : this.kappaPk * 0.98;
+      // Crisp anti-bog TC: holds rear tyres right at peak longitudinal traction while allowing
+      // punchy corner exits; only trims for lateral oversteer when the rear genuinely steps out.
+      const kLim = this.assist.tc === 2 ? this.kappaPk * 0.78 : this.kappaPk * 0.96;
       const kap = Math.max(W[2].kappa, W[3].kappa);
-      const latOver = Math.max(0, this.slipR - (this.assist.tc === 2 ? 1.02 : 1.18)) * 0.09;
+      const rearSlideAbs = uAbs > 4 ? Math.abs(Math.atan2(this.v - this.b * this.rho, uAbs)) : 0;
+      const slideLim = this.alphaPk * (this.assist.tc === 2 ? 1.05 : 1.25);
+      const latOver = Math.max(0, rearSlideAbs - slideLim) * 0.45 + Math.max(0, this.slipR - (this.assist.tc === 2 ? 1.15 : 1.38)) * 0.06;
       const over = Math.max(kap - kLim, latOver);
-      const targetCut = over > 0 ? clamp(over * 6.5, 0, 0.84) : 0;
-      const tcRate = targetCut > this.tcCut ? 42 : 15;
-      this.tcCut += (targetCut - this.tcCut) * Math.min(1, dt * tcRate);
+      this.tcCut = clamp(this.tcCut + (over > 0 ? over * 440 : -9.5) * dt, 0, 0.88);
       thrEff *= 1 - this.tcCut;
     } else this.tcCut = 0;
     this.sinceShift += dt;
