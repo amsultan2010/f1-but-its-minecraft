@@ -609,6 +609,11 @@ export class World {
     this.uploadBudgetMs = 2.5;
     this.maxUploadsPerFrame = 4;
     this._preloadCb = null;
+    this._prevCx = null;
+    this._prevCz = null;
+    this._fwdX = t.TX[0];
+    this._fwdZ = t.TZ[0];
+    this._lookPath = [];
     if (mats && mats.solid) sharedUniforms.uDeepDark.value = this.st === 'deepdark' ? 1 : 0;
     // preallocated scratch buffers reused across buildTileData calls (zero per-tile GC)
     const W = TILE_N + 2, CW = TILE_N + 1;
@@ -2561,6 +2566,23 @@ export class World {
       this.backdropMesh.position.z = cz;
       this.backdropMesh.updateMatrix();
     }
+    // Track smooth velocity direction so chunks along the car's forward vector AND upcoming track spline arc stream first!
+    let hasVel = false;
+    if (this._prevCx !== null) {
+      const mvx = cx - this._prevCx, mvz = cz - this._prevCz;
+      const mv = Math.hypot(mvx, mvz);
+      if (mv > 0.15 && mv < 60) {
+        const nx = mvx / mv, nz = mvz / mv;
+        this._fwdX = this._fwdX * 0.68 + nx * 0.32;
+        this._fwdZ = this._fwdZ * 0.68 + nz * 0.32;
+        const fl = Math.hypot(this._fwdX, this._fwdZ) || 1;
+        this._fwdX /= fl; this._fwdZ /= fl;
+        hasVel = true;
+      }
+    }
+    this._prevCx = cx; this._prevCz = cz;
+    const fx = this._fwdX, fz = this._fwdZ;
+
     const want = new Map();
     const path = [[cx, cz], ...(ahead || [])];
     this.want = want;
