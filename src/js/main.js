@@ -1687,6 +1687,29 @@ function aheadPts(speed) {
   }
   return aheadArr;
 }
+let synthBrakeHeat = 0, shiftFlashT = 0;
+function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
+  if (!car) return;
+  const p = car.root.position;
+  const sy = Math.sin(veh ? veh.yaw : 0), cy = Math.cos(veh ? veh.yaw : 0);
+  if (darkScene) {
+    carHeadLight.position.set(p.x + sy * 4.4, p.y + 1.15, p.z + cy * 4.4);
+    carHeadLight.intensity = deepDark ? 7.5 : 4.2;
+    carSculkLight.position.set(p.x, p.y + 1.6, p.z);
+    carSculkLight.intensity = deepDark ? 3.2 : 0;
+  } else {
+    carHeadLight.intensity = 0;
+    carSculkLight.intensity = 0;
+  }
+  const tailBoost = (brakeAmt > 0.12 ? brakeAmt * 2.2 : 0) + (darkScene ? 1.4 : (rainLight ? 0.45 : 0));
+  if (tailBoost > 0.05) {
+    carTailLight.position.set(p.x - sy * 2.5, p.y + 0.72, p.z - cy * 2.5);
+    carTailLight.intensity = tailBoost;
+  } else {
+    carTailLight.intensity = 0;
+  }
+}
+
 function syncCarTransform(dt) {
   const sy = Math.sin(veh.yaw), cy = Math.cos(veh.yaw), rx = -cy, rz = sy;
   const cg = car.halfWB - veh.a;
@@ -1716,18 +1739,78 @@ function syncCarTransform(dt) {
   car.root.rotation.set(-gTilt.p, veh.yaw, gTilt.r);
   if (dt > 0) {
     const P = veh.P;
+    const spd = Math.abs(veh.u);
     const dn = 0.5 * 1.2 * veh.u * veh.u * lerp(P.claZ, P.claX, veh.aeroMode);
     car.chassis.position.y += ((-dn / 900000) - car.chassis.position.y) * Math.min(1, dt * 10);
-    car.chassis.rotation.x += (clamp(-veh.ax * 0.0008, -0.015, 0.015) - car.chassis.rotation.x) * Math.min(1, dt * 5);
-    // body roll: an F1 car barely rolls (stiff suspension), so keep it subtle and slow
-    car.chassis.rotation.z += (clamp(-veh.ay * 0.00035, -0.007, 0.007) - car.chassis.rotation.z) * Math.min(1, dt * 3.5);
-    for (const w of car.wheels) {
-      w.spin.rotation.x += (w.front ? veh.wf : veh.wr) * dt;
-      if (w.front) w.steer.rotation.y = -veh.delta;
+    const tgtPitch = veh.pitch != null ? clamp(veh.pitch, -0.03, 0.03) : clamp(-veh.ax * 0.0008, -0.015, 0.015);
+    const tgtRoll = veh.roll != null ? clamp(veh.roll, -0.02, 0.02) : clamp(-veh.ay * 0.00035, -0.007, 0.007);
+    car.chassis.rotation.x += (tgtPitch - car.chassis.rotation.x) * Math.min(1, dt * 6);
+    car.chassis.rotation.z += (tgtRoll - car.chassis.rotation.z) * Math.min(1, dt * 4.5);
+
+    // Wheel spin & steering from physics telemetry (supports both new car2.js hooks & legacy wheels)
+    const steerAng = veh.steerAngle != null ? veh.steerAngle : veh.delta;
+    const wf = (veh.wheelOmega && typeof veh.wheelOmega === 'object') ? (veh.wheelOmega.front ?? veh.wf) : (veh.wheelOmega ?? veh.wf);
+    const wr = (veh.wheelOmega && typeof veh.wheelOmega === 'object') ? (veh.wheelOmega.rear ?? veh.wr) : (veh.wheelOmega ?? veh.wr);
+    const frontAng = (veh.wheelAngle && typeof veh.wheelAngle === 'object') ? veh.wheelAngle.front : veh.wheelAngle;
+    const rearAng = (veh.wheelAngle && typeof veh.wheelAngle === 'object') ? veh.wheelAngle.rear : veh.wheelAngle;
+
+    if (typeof car.updateWheels === 'function') {
+      car.updateWheels({ wf, wr, steer: steerAng, speed: spd, dt });
+    } else if (typeof car.setWheelSpin === 'function') {
+      car.setWheelSpin(wf, wr, steerAng, dt);
+    } else {
+      for (const w of car.wheels) {
+        if (w.front && frontAng != null) w.spin.rotation.x = frontAng;
+        else if (!w.front && rearAng != null) w.spin.rotation.x = rearAng;
+        else w.spin.rotation.x += (w.front ? wf : wr) * dt;
+        if (w.front) w.steer.rotation.y = -steerAng;
+      }
     }
+
+    // Cherry-hot glowing carbon brake discs & rear rain/tail light + exhaust glow
+    const brkAmt = veh.brake != null ? veh.brake : inp.brk;
+    const thrAmt = veh.throttle != null ? veh.throttle : inp.thr;
+    if (veh.brakeTemp != null) {
+      synthBrakeHeat = clamp(veh.brakeTemp, 0, 1);
+    } else {
+      const heatIn = brkAmt * clamp(spd / 42, 0, 1.5) * 1.45;
+      const cool = (0.28 + spd * 0.012) * synthBrakeHeat;
+      synthBrakeHeat = clamp(synthBrakeHeat + (heatIn - cool) * dt, 0, 1);
+    }
+    if (veh.justShifted) {
+      shiftFlashT = 0.14;
+      if ((veh.shiftDir ?? 1) > 0) camState.shiftKick = Math.min(1.0, camState.shiftKick + 0.75);
+    } else if (shiftFlashT > 0) {
+      shiftFlashT = Math.max(0, shiftFlashT - dt);
+    }
+    const deepDark = isDeepDark(curBiome);
+    const darkScene = deepDark || !!curBiome?.night;
+    const tun = curBiome?.tunnel;
+    const inTunnel = !!(tun && lap.curS >= tun[0] && lap.curS <= tun[1]);
+    const targetShade = inTunnel ? 0.42 : (deepDark ? 0.85 : 1.0);
+    carShadeMul += (targetShade - carShadeMul) * Math.min(1, dt * 6);
+    carStudio(carShadeMul);
+    const ersHarvest = (P.mode === 'active' || P.powerERS > 0) && brkAmt > 0.15;
+    const rainFlash = ersHarvest && ((performance.now() & 128) === 0);
+    car.setBrakeGlow?.(synthBrakeHeat, dt);
+    car.setCarLights?.({
+      braking: brkAmt > 0.1,
+      ers: ersHarvest,
+      throttle: clamp(thrAmt + (shiftFlashT > 0 ? 0.35 : 0), 0, 1),
+      night: darkScene,
+      time: performance.now() / 1000,
+    });
+    updateDynamicCarLights(darkScene, deepDark, brkAmt, rainFlash);
   } else {
+    synthBrakeHeat = 0; shiftFlashT = 0; carShadeMul = 1.0;
+    carStudio(1.0);
     car.chassis.position.y = 0; car.chassis.rotation.set(0, 0, 0);
-    for (const w of car.wheels) { w.spin.rotation.x = 0; w.steer.rotation.y = 0; }
+    if (typeof car.updateWheels === 'function') {
+      car.updateWheels({ wf: 0, wr: 0, steer: 0, speed: 0, dt: 0 });
+    } else {
+      for (const w of car.wheels) { w.spin.rotation.x = 0; w.steer.rotation.y = 0; }
+    }
+    car.setBrakeGlow?.(0);
   }
   car.root.updateMatrixWorld(true);
 }
@@ -1813,8 +1896,12 @@ function collide(ox, oz, sy, cy, rx, rz) {
   }
 }
 
-// ---------------------------------------------------------------- camera
-const camState = { init: false, pos: new THREE.Vector3(), yaw: 0, look: new THREE.Vector3(), fov: 60, acc: 0, apex: 0, shake: 0, shakeT: 0 };
+// ---------------------------------------------------------------- camera (spring-damper Chase/Far/T-Cam/Cockpit)
+const camState = {
+  init: false, pos: new THREE.Vector3(), posVel: new THREE.Vector3(),
+  yaw: 0, yawVel: 0, look: new THREE.Vector3(),
+  fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, shake: 0, shakeT: 0,
+};
 // onboard cameras from the car's own dimensions: T-cam, cockpit, nose, rear wing
 function onboardPos(c) {
   const cz = c.frontAxleZ - (sel.era === '2026' ? 1.48 : 1.32);
@@ -1822,15 +1909,20 @@ function onboardPos(c) {
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 function raceCamera(dt) {
+  const cdt = Math.min(dt, 0.05);
   const yaw = veh.yaw, spd = Math.abs(veh.u), cm = settings.cam, root = car.root;
-  look.idle = look.drag ? 0 : look.idle + dt;
-  if (look.idle > 0.25) { const k = Math.min(1, dt * 3); look.yaw -= look.yaw * k; look.pitch -= look.pitch * k; }
+  look.idle = look.drag ? 0 : look.idle + cdt;
+  if (look.idle > 0.25) { const k = Math.min(1, cdt * 3.2); look.yaw -= look.yaw * k; look.pitch -= look.pitch * k; }
 
-  // Smooth apex/steering lookahead & suspension/kerb vibration
-  const spdNorm = clamp(spd / 92, 0, 1);
-  const steerTarget = clamp(-veh.delta * 2.2, -0.45, 0.45) * clamp(spd / 22, 0, 1);
-  camState.apex = lerp(camState.apex, steerTarget, Math.min(1, dt * 6.5));
-  const kerbAmt = veh.kerbIntensity != null ? veh.kerbIntensity : ((sC.kerb || sF.kerb || (sC.path && sC.d != null && sC.d > world.hw - 1.4 && sC.d < world.hw + 1.4)) ? clamp(spd / 30, 0, 1) : 0);
+  // Smooth corner apex look-in (blends steering angle + lateral G)
+  const spdNorm = clamp(spd / 94, 0, 1);
+  const steerAng = veh.steerAngle != null ? veh.steerAngle : veh.delta;
+  const latG = veh.latG != null ? veh.latG : clamp(veh.ay / 9.81, -5, 5);
+  const steerTarget = clamp(-steerAng * 2.15 + latG * 0.045, -0.52, 0.52) * clamp(spd / 18, 0, 1);
+  camState.apex = lerp(camState.apex, steerTarget, Math.min(1, cdt * 7.2));
+
+  // Nuanced kerb rib rumble, off-track chatter & high-speed aero buffeting
+  const kerbAmt = veh.kerbIntensity != null ? veh.kerbIntensity : ((sC.kerb || sF.kerb || (sC.path && sC.d != null && sC.d > world.hw - 1.4 && sC.d < world.hw + 1.4)) ? clamp(spd / 28, 0, 1) : 0);
   const offTrack = veh.offTrack != null ? veh.offTrack : (sC.path === false);
   const targetShake = kerbAmt * 0.62
     + (offTrack ? 0.85 : 0) * clamp(spd / 24, 0, 1)
