@@ -2772,33 +2772,130 @@ export class World {
     }
   }
 
+  // Lush Moss River Cavern (14%) & Glow-Berry Waterfall Grotto (9%) = 23% of Jeddah!
+  // Organic arched stone/tuff/clay caverns with stepped mossy ledges, DELICATE sparse crossed-quad
+  // hanging glow-berry vines (NO solid cube walls!), warm skylight vents & plunging turquoise waterfalls!
   _vaultLush(x, z, h, ceilY, u, q, sub, wallStart, rr, patch, put, cPut, putCross, S) {
-    const A = this.A, hw = this.hw;
+    const A = this.A, hw = this.hw, n = this.noise3;
     const gbT = A.glow_berries ?? A.vine;
+    const azaT = A.azalea_leaves ?? A.moss;
     const tuffT = A.tuff ?? A.stone;
     const deepT = A.deepslate ?? A.basalt;
-    // Sparse delicate crossed-quad hanging glow-berry vines (expanded in lush commit!)
-    if (putCross && S <= 2 && patch > -0.10 && rr < 0.055) {
-      const maxLen = Math.min(10, Math.max(2, ceilY - (h + 15)));
-      const vlen = 2 + Math.floor(hash2(x, z, 85) * maxLen);
-      for (let k = 1; k <= vlen; k++) putCross(x, ceilY - k, z, gbT, hash2(x, z + k, 85), 0.40, 1.0);
+    const dripT = A.dripstone ?? A.tc_brown;
+    const isFalls = sub === 'lush_waterfall';
+    const safeMinY = q.d < hw + 3 ? h + 15 : h + 11;
+
+    // 1. Organic mossy stone overhang pockets & warm golden skylight shafts in the arched ceiling
+    const skySlot = ((q.s % 52) + 52) % 52;
+    if (skySlot >= 20 && skySlot <= 27 && u < 0.36) {
+      // Recessed warm daylight-style cave skylight fissure framed by moss & flowering azalea
+      const sd = Math.hypot((skySlot - 23.5) * 0.9, q.d * 0.32);
+      if (sd < 3.2) {
+        cPut(x, ceilY + 1, z, A.glowstone);
+        cPut(x, ceilY, z, sd < 1.8 ? A.shroomlight : A.moss);
+      }
+    } else if (patch > 0.24 && rr < 0.14) {
+      // Organic 1-2 block mossy stalactite pocket on stone ceiling
+      cPut(x, ceilY - 1, z, rr < 0.05 ? azaT : A.moss);
+      if (rr < 0.04 && ceilY > safeMinY + 3) cPut(x, ceilY - 2, z, A.moss);
     }
-    if (q.d >= wallStart && q.d <= wallStart + 10 && rr < 0.42 && q.d >= wallStart + 2.5) {
-      for (let y = h - 2; y < ceilY; y++) {
-        const ov = hash2(x * 3 + y, z * 5 - y, 86);
-        put(x, y, z, y <= h + 7 && ov < 0.55 ? A.moss : ov < 0.60 ? tuffT : deepT);
+
+    // 2. Delicate SPARSE crossed-quad hanging glow-berry vines of varied lengths (NEVER solid green walls!)
+    if (putCross && S <= 2) {
+      const vineProb = q.d > hw + 1 ? (isFalls ? 0.068 : 0.052) : (isFalls ? 0.036 : 0.026);
+      if ((patch > -0.15 || q.d > hw + 3) && rr < vineProb && ceilY > safeMinY + 2) {
+        const maxLen = Math.min(isFalls ? 12 : 10, Math.max(2, ceilY - safeMinY));
+        // Varied organic curtain silhouette: some short 2-3m tendrils, some graceful 8-12m strands
+        const vlen = 2 + Math.floor(Math.pow(hash2(x, z, 85), 1.35) * maxLen);
+        for (let k = 1; k <= vlen; k++) {
+          putCross(x, ceilY - k, z, gbT, hash2(x, z + k, 85), 0.38, 1.0);
+        }
+      }
+    }
+
+    // 3. Sculpted mossy stone & clay cavern walls with plunging 30m turquoise underground waterfalls!
+    if (q.d >= wallStart && q.d <= wallStart + 10) {
+      const wfPeriod = isFalls ? 34 : 62;
+      const wfSlot = ((q.s % wfPeriod) + wfPeriod) % wfPeriod;
+      if (wfSlot >= 10 && wfSlot <= (isFalls ? 15.2 : 13.8) && q.d <= wallStart + 2.4) {
+        // Cascading turquoise waterfall plunging down terraced stone/moss cliff into the turquoise river!
+        for (let y = h - 5; y <= ceilY - 1; y++) put(x, y, z, A.water);
+        // Subtle glowing prismarine/shroomlight reflection rim behind waterfall base
+        if (q.d >= wallStart + 1.4) {
+          put(x, h - 1, z, A.prismarine);
+          put(x, h, z, A.clay);
+        }
+      } else if (rr < 0.44 && q.d >= wallStart + 2.4) {
+        // Terraced stone, clay, tuff & mossy ledges (clean warm natural cave palette — zero purple clutter!)
+        for (let y = h - 3; y < ceilY; y++) {
+          const ov = hash2(x * 3 + y, z * 5 - y, 86);
+          const ledge = Math.sin(y * 0.34 + n.n2(x / 11, z / 11) * 2.0);
+          let wt;
+          if (y <= h + 2 && ov < 0.62) wt = ov < 0.34 ? A.clay : A.moss;
+          else if (ledge > 0.48) wt = ov < 0.62 ? A.moss : ov < 0.82 ? azaT : A.mossycobble;
+          else if (ledge < -0.52) wt = ov < 0.45 ? A.clay : dripT;
+          else wt = ov < 0.42 ? tuffT : ov < 0.74 ? A.stone : deepT;
+          put(x, y, z, wt);
+        }
       }
     }
   }
 
+  // Calcite & Amethyst Geode Sanctuary (14% of Jeddah!):
+  // Sculpted dark basalt & tuff cavern with crisp white calcite arch ribs and dramatic cracked-open
+  // giant Amethyst Geodes brimming with sparkling purple crystal clusters!
   _vaultAmethyst(x, z, h, ceilY, u, q, wallStart, rr, patch, put, cPut, putCross, S) {
-    const A = this.A;
+    const A = this.A, n = this.noise3;
+    const ameT = A.amethyst ?? A.coral_purple;
+    const clusT = A.amethyst_cluster;
+    const calT = A.calcite ?? A.tc_white;
     const tuffT = A.tuff ?? A.stone;
     const deepT = A.deepslate ?? A.basalt;
-    if (q.d >= wallStart && q.d <= wallStart + 10 && rr < 0.42 && q.d >= wallStart + 2.5) {
-      for (let y = h - 2; y < ceilY; y++) {
-        const ov = hash2(x * 3 + y, z * 5 - y, 86);
-        put(x, y, z, ov < 0.50 ? deepT : tuffT);
+
+    // 1. Crisp white calcite mineral arch ribs curving overhead every 48m + glinting crystal clusters
+    const ribSlot = ((q.s % 48) + 48) % 48;
+    if (ribSlot < 2.2) {
+      cPut(x, ceilY - 1, z, calT);
+      if (ribSlot < 1.1 && rr < 0.45) cPut(x, ceilY - 2, z, rr < 0.16 ? ameT : calT);
+    } else if (patch > 0.46 && rr < 0.045 && putCross && clusT != null && S <= 2) {
+      // Sparkling crystal shard pockets hanging from white calcite ceiling veins
+      cPut(x, ceilY - 1, z, calT);
+      putCross(x, ceilY - 2.3, z, clusT, rr, 0.46, 1.3);
+    }
+
+    // 2. Giant cracked-open Amethyst Geodes inlaid into the cavern cliffs every 50m!
+    if (q.d >= wallStart && q.d <= wallStart + 10) {
+      const gSlot = ((q.s % 50) + 50) % 50;
+      if (gSlot >= 16 && gSlot <= 30 && q.d <= wallStart + 5.2) {
+        const gy = h + 10;
+        const gs = gSlot - 23;
+        const gd = q.d - (wallStart + 1.2);
+        for (let y = h + 1; y <= h + 19; y++) {
+          const dy = y - gy;
+          const gr = Math.hypot(gs, dy, gd * 0.72);
+          if (gr > 7.4) continue;
+          if (gr > 6.1) {
+            // Outer smooth basalt/deepslate geode shell
+            put(x, y, z, hash2(x, y + z, 88) < 0.65 ? A.basalt : A.obsidian);
+          } else if (gr > 4.9) {
+            // Crisp white calcite lining ring
+            put(x, y, z, calT);
+          } else if (q.d >= wallStart + 2.2 || gr > 3.7) {
+            // Hollow sparkling faceted purple amethyst crystal bowl!
+            put(x, y, z, ameT);
+          } else if (putCross && clusT != null && S <= 2 && gr >= 2.8 && hash2(x + y, z, 89) < 0.24) {
+            putCross(x, y, z, clusT, rr, 0.48, 1.25);
+          }
+        }
+      } else if (rr < 0.42 && q.d >= wallStart + 2.5) {
+        // Dark sculpted basalt/tuff cliffs with clean thin white calcite mineral seams (NO flat purple wall!)
+        for (let y = h - 3; y < ceilY; y++) {
+          const ov = hash2(x * 3 + y, z * 5 - y, 86);
+          const vein = n.n2((x + y * 1.3) / 9, (z - y * 1.1) / 9);
+          const wt = vein > 0.64 ? (ov < 0.75 ? calT : ameT)
+            : ov < 0.42 ? deepT : ov < 0.78 ? tuffT : A.basalt;
+          put(x, y, z, wt);
+        }
       }
     }
   }
