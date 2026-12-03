@@ -2351,24 +2351,25 @@ function menuCamera(dt) {
     camera.lookAt(p.x, p.y - 0.12, p.z);
     camera.fov = 40;
   } else {
-    // Cinematic slow-orbiting low-angle car showcase inside the live biome
-    const startAngle = Math.atan2(fx, fz) + 0.58;
-    const a = startAngle + menuT * 0.16;
-    const r = 5.75 + Math.sin(menuT * 0.22) * 0.45;
-    const h = 1.18 + Math.sin(menuT * 0.31) * 0.28;
+    // Full-bleed centered hero showcase: sweeping low-angle orbit over the live biome
+    const startAngle = Math.atan2(fx, fz) + 0.56;
+    const a = startAngle + menuT * 0.15;
+    const r = 5.85 + Math.sin(menuT * 0.2) * 0.45;
+    const h = 1.24 + Math.sin(menuT * 0.28) * 0.24;
     const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
     const gy = world.surface(cx, cz, sW).y;
-    camera.position.set(cx, Math.max(p.y + h, gy + 0.85), cz);
-    camera.lookAt(p.x, p.y + 0.52, p.z);
-    // Offset car cleanly into the open right 70% showcase area away from the left command panel
-    camera.translateX(view.w > 760 ? -1.18 : (view.w > 520 ? -0.65 : 0));
+    let cy = Math.max(p.y + h, gy + 0.85);
+    if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
+    camera.position.set(cx, cy, cz);
+    camera.lookAt(p.x, p.y + 0.36, p.z);
     camera.fov = 44;
   }
   camera.updateProjectionMatrix();
-  // Keep showcase car lights & dynamic cavern glow alive on the menu
+  // Keep showcase car lights & grounded biome lighting alive on the menu
   const deepDark = isDeepDark(curBiome);
   const darkScene = deepDark || !!curBiome?.night;
   const pulse = 0.5 + 0.5 * Math.sin(menuT * 2.4);
+  updateGroundedCarLighting(dt, false);
   car.setCarLights?.({ braking: false, ers: true, throttle: 0.08, night: darkScene, time: menuT });
   car.setBrakeGlow?.(0);
   updateDynamicCarLights(darkScene, deepDark, 0, pulse > 0.55);
@@ -2471,7 +2472,7 @@ function frame(now) {
     if (settings.particles) { debris.update(paused ? 0 : dt); if (!vfx) smoke.update(paused ? 0 : dt); }
   } else if (screen !== 'loading') {
     menuCamera(dt);
-    world.update(car.root.position.x, car.root.position.z, Math.min(perf.tileBudget + 1, Q.budget + 2), Math.min(range, 700), Q.detail);
+    world.update(car.root.position.x, car.root.position.z, Math.min(perf.tileBudget + 1, Q.budget + 2), Math.min(range, 920), Q.detail);
   }
   if (vfx) vfx.update(paused ? 0 : dt, camera.position.x, camera.position.y, camera.position.z);
   else if (settings.particles) weather.update(dt, camera.position.x, camera.position.y, camera.position.z);
@@ -2504,10 +2505,12 @@ function frame(now) {
   await ensureWorld();
   await ensureCar();
   placeCarAt(world.track.N - 30);
+  const bootRange = Math.min(getRenderRange(), 480);
+  world.preloadTrackTiles?.(null, { range: bootRange, detail: QUALITY[settings.q].detail });
   let total = null;
   await new Promise((resolve) => {
     const tick = () => {
-      const left = world.update(car.root.position.x, car.root.position.z, 40, 300, QUALITY[settings.q].detail);
+      const left = world.update(car.root.position.x, car.root.position.z, 40, bootRange, QUALITY[settings.q].detail);
       if (total === null) total = Math.max(1, left);
       $('lfill').style.width = (10 + 90 * (1 - left / total)).toFixed(0) + '%';
       if (left <= 0) resolve(); else requestAnimationFrame(tick);
