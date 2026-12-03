@@ -298,10 +298,10 @@ export class Vehicle {
     const Tin = this._Tin;
     Tin[0] = 0; Tin[1] = 0; Tin[2] = Tdrive * 0.5 - lsd; Tin[3] = Tdrive * 0.5 + lsd;
     const Iw = this._Iw;
-    const rearIw = 1.1 + (locked ? 0.045 * gearR * gearR : 0);
+    const rearIw = 1.15 + (locked ? 0.048 * gearR * gearR : 0);
     Iw[0] = 1.1; Iw[1] = 1.1; Iw[2] = rearIw; Iw[3] = rearIw;
 
-    // ---- tyres
+    // ---- tyres (high-stiffness F1 slicks with progressive combined-slip carcass retention)
     let Fx = 0, Fy = 0, Mz = 0;
     const tanPk = Math.tan(this.alphaPk);
     const kappaPk = this.kappaPk;
@@ -313,9 +313,9 @@ export class Vehicle {
       const c = w.front ? Math.cos(dd) : 1, s = w.front ? Math.sin(dd) : 0;
       const vxw = vxb * c + vyb * s, vyw = -vxb * s + vyb * c;
       const ve = Math.max(Math.abs(vxw), 2.0);
-      // slip angle with relaxation length
+      // Crisp F1 sidewall relaxation length (instant turn-in bite)
       const aT = Math.atan2(vyw, ve);
-      const relax = Math.min(1, (Math.abs(vxw) + 3) * dt / 0.16);
+      const relax = Math.min(1, (Math.abs(vxw) + 4) * dt / 0.085);
       w.alpha += (aT - w.alpha) * relax;
       const effGrip = w.front ? this._gripF : this._gripR;
       const mu = P.mu * clamp(1 - 0.08 * (w.Fz / 3500 - 1), 0.75, 1.1) * effGrip * (w.front ? 1 : this.tune.rearMu);
