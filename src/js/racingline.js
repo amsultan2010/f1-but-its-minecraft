@@ -453,15 +453,15 @@ export function racingPhases(rl, P, geo, k = 0.94) {
   // Backwards-compatible discrete phase array (0=green, 1=yellow/coast, 2=brake)
   const ph = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
-    ph[i] = heatS[i] >= 0.56 ? 2 : heatS[i] >= 0.22 ? 1 : 0;
+    ph[i] = heatS[i] >= 0.58 ? 2 : heatS[i] >= 0.22 ? 1 : 0;
   }
-  // Drop discrete flickers shorter than 4 m
+  // Drop discrete flickers shorter than 6 m
   for (let i = 0; i < N; i++) {
     const p0 = ph[(i - 1 + N) % N];
     if (ph[i] !== p0) {
       let run = 0;
-      while (run < 4 && ph[(i + run) % N] === ph[i]) run++;
-      if (run < 4) for (let q = 0; q < run; q++) ph[(i + q) % N] = p0;
+      while (run < 6 && ph[(i + run) % N] === ph[i]) run++;
+      if (run < 6) for (let q = 0; q < run; q++) ph[(i + q) % N] = p0;
     }
   }
   // Attach continuous heat onto ph so racingLineMesh(rl, ph, fogPatch) gets full gradients
@@ -503,13 +503,13 @@ export function sampleRacingLine(rl, prof, s, lateralOffset = 0, out = {}) {
   return out;
 }
 
-// 4-stop F1 racing-line color ramp: green -> yellow -> orange -> red
+// 4-stop F1 racing-line color ramp: electric green -> vivid yellow -> trail-brake orange -> braking red
 const RAMP_STOPS = [0.0, 0.34, 0.66, 1.0];
 const RAMP_COLS = [
-  new THREE.Color('#1fe04b'), // full throttle green
-  new THREE.Color('#ffd81c'), // lift / coast / apex yellow
-  new THREE.Color('#ff7a14'), // trail-brake orange
-  new THREE.Color('#f01d18'), // heavy braking red
+  new THREE.Color('#16f050'), // full throttle green
+  new THREE.Color('#ffe218'), // lift / coast / apex yellow
+  new THREE.Color('#ff7008'), // trail-brake orange
+  new THREE.Color('#ff1412'), // heavy braking red
 ];
 const _tmpCol = new THREE.Color();
 
