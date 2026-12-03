@@ -1942,14 +1942,15 @@ export class World {
           else lava.top(x0, z0, x1, z1, this.lava - 0.12, A.lava, 1, 1, 1, 1, ox + x0, oz + z0);
         }
       }
-      if (S === 1 && fl[k] === 1 && (this.st === 'jungle' || this.st === 'taiga') && hash2(wx, wz, 91) < 0.045) plants.top(x0, z0, x1, z1, this.water - 0.09, A.waterlily, 1, 1, 1, 1, wx, wz);
     }
-    // trees
+
+    // trees & voxel decor
     const G = this.treeGrid, pad = 7, size = n * S;
     const c0x = Math.floor((ox - pad) / G), c1x = Math.floor((ox + size + pad) / G);
     const c0z = Math.floor((oz - pad) / G), c1z = Math.floor((oz + size + pad) / G);
     if (S <= this.voxTreeMaxS) {
-      const vox = new Map();
+      const vox = this._voxMap;
+      vox.clear();
       const put = (x, y, z, tile, leaf = false, snowCap = false) => {
         const lx = x - ox, lz = z - oz;
         if (lx < -1 || lz < -1 || lx > size || lz > size || y < 0 || y > 255) return;
@@ -1974,12 +1975,22 @@ export class World {
       if (this.st === 'shore') this.buildStreet(ox, oz, size, put);
       if (this.track.cross) this.buildBridge(ox, oz, size, put);
       const opaqueOf = { [A.leaves]: A.leaves_o, [A.jungleleaves]: A.jungleleaves_o, [A.pine_needles]: A.pine_needles_o, [A.aspen_leaves]: A.aspen_leaves_o, [A.acacia_leaves]: A.acacia_leaves_o, [A.cherry_leaves]: A.cherry_leaves_o, [A.darkoak_leaves]: A.darkoak_leaves_o };
+      // 3D occupancy check for baked per-vertex Minecraft AO (includes terrain contact AO)
+      const occ = (px, py, pz) => {
+        if (py < 0) return 1;
+        if (py < hAt(px, pz) - 0.01) return 1;
+        if (px < -1 || pz < -1 || px > size || pz > size || py > 255) return 0;
+        const vv = vox.get((py << 16) | ((pz + 1) << 8) | (px + 1));
+        return vv !== undefined ? 1 : 0;
+      };
+      const ao4 = (s1, s2, c, tbl) => tbl[s1 && s2 ? 3 : s1 + s2 + c];
       for (const [key, v] of vox) {
         const lx = (key & 255) - 1, lz = ((key >> 8) & 255) - 1, y = key >> 16;
         if (lx < 0 || lz < 0 || lx >= size || lz >= size) continue;
         if (y < hAt(lx, lz) - 0.01) continue;
         let tile = v & 255; const leaf = !!(v & 256);
         if (leaf && S > 1) tile = opaqueOf[tile] ?? tile;
+        const tbl = leaf ? AO_LEAF : AO;
         for (let f = 0; f < 6; f++) {
           const nx = lx + (f === 0 ? 1 : f === 1 ? -1 : 0), ny = y + (f === 4 ? 1 : f === 5 ? -1 : 0), nz = lz + (f === 2 ? 1 : f === 3 ? -1 : 0);
           const nv = vox.get((ny << 16) | ((nz + 1) << 8) | (nx + 1));
