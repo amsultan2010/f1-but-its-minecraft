@@ -1901,6 +1901,8 @@ async function startRace() {
   audio.setEra(sel.era, PHYS[sel.era]);
   placeCarAt(world.track.N - 30);
   lap.n = 0; lap.armed = false; lap.prevS = null; lap.last = null; lap.valid = true; lap.splits = []; lap.bestSplits = store.get('splits.' + bestKey(), null);
+  ghostSys.load(sel.biome);
+  ghostSys.resetRec();
   raceTime = 0; lap.start = 0;
   if (vfx) vfx.clear(); else skid.clear();
   camState.init = false;
@@ -1949,6 +1951,7 @@ function backToTitle() {
   $('options').classList.remove('ingame');
   $('pause').classList.add('hidden');
   $('lights').classList.add('hidden');
+  ghostSys.hide();
   placeCarAt(world.track.N - 30);
   showScreen('title');
   if (audio.ready) audio.update({ rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0, lp: 1, speed: 0, windMul: 0, slip: 0, onPath: true, offroad: false });
@@ -2258,6 +2261,8 @@ function simulate(dt) {
       if (ds < -N / 2) {
         if (lap.n > 0 && lap.armed) completeLap();
         lap.n++; lap.start = raceTime; lap.armed = false; lap.valid = true; lap.splits = []; lap.off = 0;
+        ghostSys.resetRec();
+        ghostSys.sampleRec(0, car.root.position.x, carY, car.root.position.z, veh.yaw, -gTilt.p, gTilt.r, true);
       } else if (ds > N / 2) lap.armed = false;
       if (s > N * 0.45 && s < N * 0.55) lap.armed = true;
       const k = Math.floor(s / 10);
@@ -2265,6 +2270,13 @@ function simulate(dt) {
     }
     lap.prevS = s;
     if (q.d > world.hw + car.halfW + 1.0) { lap.off += dt; if (lap.off > 0.6 && lap.valid && lap.n) { lap.valid = false; flash('Track limits · lap invalidated', 1.6, '#ffb400'); } }
+  }
+  if (lap.n > 0) {
+    const lapT = raceTime - lap.start;
+    ghostSys.sampleRec(lapT, car.root.position.x, carY, car.root.position.z, veh.yaw, -gTilt.p, gTilt.r);
+    ghostSys.update(lapT, dt, performance.now() / 1000, car.root.position.x, car.root.position.z);
+  } else {
+    ghostSys.hide();
   }
   const spd = Math.abs(veh.u), B = world.B;
   const activeSkid = vfx ? vfx.skids : skid;
@@ -2467,9 +2479,14 @@ function completeLap() {
   const t = raceTime - lap.start;
   lap.last = t;
   const key = bestKey(), prev = bestTimes[key];
+  const prevTrackBest = getTrackBest(sel.biome).time;
   if (lap.valid && (prev == null || t < prev)) {
     bestTimes[key] = t; store.set('best', bestTimes);
     lap.bestSplits = lap.splits.slice(); store.set('splits.' + key, lap.bestSplits);
+    if (prevTrackBest == null || t <= prevTrackBest) {
+      ghostSys.sampleRec(t, car.root.position.x, carY, car.root.position.z, veh.yaw, -gTilt.p, gTilt.r, true);
+      ghostSys.saveRec(sel.biome, sel.era, t, [null, null, null]);
+    }
     toast('Advancement Made!', 'Purple Lap  ' + fmt(t), A.glowstone);
     flash('Lap ' + fmt(t), 2, '#c37bff');
   } else flash((lap.valid ? 'Lap ' : 'Invalid lap ') + fmt(t), 2, lap.valid ? '#fff' : '#ff6b6b');
