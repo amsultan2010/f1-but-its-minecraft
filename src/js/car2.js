@@ -363,21 +363,21 @@ function polishMaterial(mat, isWheel) {
   } else if (RE_CARBON.test(name)) {
     if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.45), 0.68);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = Math.max(mat.clearcoat || 0, 0.25);
-      mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.32, 0.3);
+      mat.clearcoat = Math.min(mat.clearcoat || 0.15, 0.2);
+      mat.clearcoatRoughness = Math.max(mat.clearcoatRoughness ?? 0.35, 0.32);
     }
-    baseEnv = 0.85;
+    baseEnv = 0.45;
   } else if (!isWheel && (RE_PAINT.test(name) || mat.alphaTest === 0)) {
-    // Crisp glossy F1 livery clearcoat that pops under PMREM shader environment maps
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(mat.roughness, 0.46);
+    // Realistic F1 automotive PBR with restrained clearcoat so dark biomes & shadows stay grounded
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.min(Math.max(mat.roughness, 0.32), 0.52);
     if (mat.isMeshPhysicalMaterial) {
-      mat.clearcoat = Math.max(mat.clearcoat || 0, 0.6);
-      mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness ?? 0.16, 0.14);
+      mat.clearcoat = Math.min(Math.max(mat.clearcoat || 0, 0.32), 0.45);
+      mat.clearcoatRoughness = Math.min(Math.max(mat.clearcoatRoughness ?? 0.18, 0.14), 0.24);
     }
-    baseEnv = 1.15;
+    baseEnv = 0.65;
   } else if (isWheel) {
-    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.max(mat.roughness, 0.55);
-    baseEnv = 0.7;
+    if (!hasRoughMap && mat.roughness !== undefined) mat.roughness = Math.max(mat.roughness, 0.6);
+    baseEnv = 0.4;
   }
 
   mat.userData._baseEnv = baseEnv;
