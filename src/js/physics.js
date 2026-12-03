@@ -198,11 +198,12 @@ export class Vehicle {
     const kerbScale = onKerb ? clamp(uAbs / 45, 0, 1) : 0;
     const kerbWave = onKerb && uAbs > 2 ? Math.sin(this._kerbPhase) : 0;
 
-    // ---- wheel loads
+    // ---- wheel loads (balanced front aero + dynamic dive front-wing bite under braking)
     const h = P.cgH, L = this.L;
     const dLong = m * this.ax * h / L;
-    const axleF = m * G * this.b / L + down * P.aeroFront - dLong;
-    const axleR = m * G * this.a / L + down * (1 - P.aeroFront) + dLong;
+    const aeroFrontEff = clamp(P.aeroFront + 0.025 + clamp(-this.ax / 55, 0, 1) * 0.018, 0.40, 0.47);
+    const axleF = m * G * this.b / L + down * aeroFrontEff - dLong;
+    const axleR = m * G * this.a / L + down * (1 - aeroFrontEff) + dLong;
     const rollF = this.tune.rollF; // front share of lateral load transfer
     const dLatF = m * this.ay * h * rollF / this.tF, dLatR = m * this.ay * h * (1 - rollF) / this.tR;
     const kRippleF = kerbF ? 1 + 0.045 * kerbScale * kerbWave : 1;
@@ -211,13 +212,15 @@ export class Vehicle {
     W[2].Fz = (axleR * 0.5 + dLatR) * kRippleR; W[3].Fz = (axleR * 0.5 - dLatR) * kRippleR;
     for (let i = 0; i < 4; i++) W[i].Fz = Math.max(60, W[i].Fz);
 
-    // ---- drivetrain
+    // ---- drivetrain (gear-mapped F1 torque delivery + progressive TC + seamless shifts)
     const gearR = this.gear === -1 ? -this.ratios[0] * 0.9 : this.ratios[this.gear - 1];
     const wRear = (W[2].w + W[3].w) * 0.5;
     const wheelRpm = Math.abs(wRear * gearR * RAD_TO_RPM);
-    const bt = thr > this.boost ? P.turboLag : 0.10;
+    const bt = thr > this.boost ? P.turboLag : 0.08;
     this.boost += (thr - this.boost) * Math.min(1, dt / Math.max(0.01, bt));
-    let thrEff = thr * (P.mode === 'turbo' ? 0.35 + 0.65 * this.boost : 0.92 + 0.08 * this.boost);
+    let thrEff = thr * (P.mode === 'turbo' ? 0.35 + 0.65 * this.boost : 0.94 + 0.06 * this.boost);
+    // Authentic F1 gear-specific torque map (smooths 1st/2nd wheelspin without muting punch)
+    const gearMap = this.gear === 1 ? 0.84 : this.gear === 2 ? 0.94 : 1.0;
     if (this.assist.tc > 0 && this.gear !== -1) {
       // Progressive anti-bog TC: modulates smoothly around peak rear tyre slip without slamming power off
       const kLim = this.assist.tc === 2 ? this.kappaPk * 0.72 : this.kappaPk * 0.98;
