@@ -743,6 +743,61 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     post.render(curSunDir, curSunCol, isNight || isDeepDark);
   }
 
+  function stepAdaptiveFPS(dt, qualityCfg) {
+    if (qualityCfg && qualityCfg !== curQualityCfg) {
+      curQualityCfg = qualityCfg;
+      configurePostForQuality(curQualityCfg);
+      applyEffectiveResolution();
+    }
+    const rawDt = Number(dt);
+    if (!Number.isFinite(rawDt) || rawDt <= 0.001 || rawDt > 0.25) return getStats();
+
+    const ms = rawDt * 1000;
+    emaMs += (ms - emaMs) * 0.08;
+    winTime += rawDt;
+    winFrames++;
+
+    if (winTime >= 0.5) {
+      measuredFps = Math.round(winFrames / winTime);
+      winTime = 0;
+      winFrames = 0;
+    }
+
+    if (typeof window !== 'undefined' && window.__noPerf) return getStats();
+
+    if (cooldown > 0) {
+      cooldown -= rawDt;
+      return getStats();
+    }
+
+    // Hysteresis step-down: only engage when frame time stays above 20.5ms (< ~49 FPS) for 1.8s
+    if (emaMs > 20.5) {
+      highFpsHold = 0;
+      lowFpsHold += rawDt;
+      if (lowFpsHold >= 1.8 && adaptLevel < ADAPTIVE_LEVELS.length - 1) {
+        adaptLevel++;
+        lowFpsHold = 0;
+        cooldown = 2.2;
+        applyEffectiveResolution();
+      }
+    } else if (emaMs < 17.2 && adaptLevel > 0) {
+      // Hysteresis step-up: only recover after rock-solid >= 58 FPS for 4.5s (prevents flickering)
+      lowFpsHold = 0;
+      highFpsHold += rawDt;
+      if (highFpsHold >= 4.5) {
+        adaptLevel--;
+        highFpsHold = 0;
+        cooldown = 2.5;
+        applyEffectiveResolution();
+      }
+    } else {
+      lowFpsHold = Math.max(0, lowFpsHold - rawDt * 0.5);
+      highFpsHold = 0;
+    }
+
+    return getStats();
+  }
+
   function dispose() {
     post.dispose();
   }
@@ -751,6 +806,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     applyBiome,
     update,
     render,
+    stepAdaptiveFPS,
     dispose,
     post,
     upgradeWater: (m) => findAndUpgradeWater(m),
