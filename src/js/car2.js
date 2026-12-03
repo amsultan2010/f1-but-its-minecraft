@@ -408,13 +408,14 @@ function polishMaterial(mat, isWheel) {
     }
     baseEnv = 0.34;
   } else if (isTyre) {
-    if (mat.roughness !== undefined) mat.roughness = Math.max(curRough, 0.90);
+    // Crisp realistic motorsport rubber: deep matte tread & sidewall without shiny plastic sheen
+    if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(Math.max(curRough, 0.86), 0.86, 0.94);
     if (mat.metalness !== undefined) mat.metalness = 0;
     if (mat.isMeshPhysicalMaterial) {
       mat.clearcoat = 0;
-      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.14, 0.14);
+      mat.specularIntensity = Math.min(mat.specularIntensity ?? 0.18, 0.18);
     }
-    baseEnv = 0.04;
+    baseEnv = 0.06;
   } else if (isMetal) {
     if (mat.roughness !== undefined) mat.roughness = THREE.MathUtils.clamp(curRough, 0.38, 0.56);
     if (mat.metalness !== undefined) mat.metalness = THREE.MathUtils.clamp(curMetal, 0.35, 0.62);
