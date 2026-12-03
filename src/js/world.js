@@ -638,6 +638,7 @@ export class World {
     this.noise3 = new Simplex(biome.seed + 2000);
     this.water = biome.water; this.lava = biome.lava ?? -999;
     this.hw = (biome.width || TRACK_WIDTH) / 2;   // half width of the road
+    this.roadY = 0.048;                            // rendered asphalt ribbon height above track centerline H
     this.flat = this.hw + 5;                       // max half width of the smooth (exact-height) zone
     if (biome.sea) this._coastSetup(biome);
     this.track = new Track(trackPts);
@@ -3001,7 +3002,8 @@ export class World {
     const onKerb = q.d >= this.hw - 0.14 && q.d <= this.hw + 1.24 && ((q.lat >= 0 ? this.track.kerbP[q.i] : this.track.kerbM[q.i]) === 1);
     out.kerb = onKerb ? 1 : 0;
     if (q.d < this.flat && q.d < this.runoff(x, z)) {
-      out.y = q.h + (onKerb ? 0.08 : 0); out.path = q.d < this.hw; out.fluid = 0; out.smooth = true;
+      out.path = q.d <= this.hw;
+      out.y = q.h + (onKerb ? 0.12 : out.path ? this.roadY : 0); out.fluid = 0; out.smooth = true;
       out.grip = out.path ? 1 : onKerb ? 0.90 : Math.max(0.84, this.B.offGrip);
       out.drag = out.path ? 0 : onKerb ? 0.04 : this.B.offDrag * 0.3;
       return out;
@@ -3710,7 +3712,14 @@ export class World {
           emitWall(hn, hh - 4, deep[k]);
         }
       }
-      if (fl[k] === 1 && this.water > h) { fmask[(j - 1) * n + (i - 1)] = 1; hasWater = true; }
+      if (fl[k] === 1 && this.water > h) {
+        // Mark shallow/near-shore cells (3) for smooth per-corner depth UVs; deep open ocean (1) stays 2D greedy-meshed
+        const deepCell = (this.water - h >= 14.0)
+          && (this.water - hg[k - 1] >= 14.0) && (this.water - hg[k + 1] >= 14.0)
+          && (this.water - hg[k - W] >= 14.0) && (this.water - hg[k + W] >= 14.0);
+        fmask[(j - 1) * n + (i - 1)] = deepCell ? 1 : 3;
+        hasWater = true;
+      }
       else if (fl[k] === 2 && this.lava > h) { fmask[(j - 1) * n + (i - 1)] = 2; hasLava = true; }
       if (S === 1 && (!fl[k] || (fl[k] === 1 && this.st === 'shore')) && !sm[k]) {
         const p = this.plantFor(wx, wz, top[k], h);
@@ -3765,12 +3774,32 @@ export class World {
       }
     }
 
-    // 2D greedy meshing for water & lava surfaces (10-30x fewer triangles on lakes/oceans/lava seas)
-    if (hasWater || hasLava) {
+    // 2D greedy meshing for water & lava surfaces + smooth corner-interpolated shoreline depth UVs
+    if (this.under) {
+      // Shimmering overhead sunlit ocean surface (Snell's Window) for underwater circuits like Miami (2 tris/tile)
+      water.flat(0, 0, n * S, n * S, this.water - 0.12, 1.0, 0.0);
+    } else if (hasWater || hasLava) {
+      const wy = this.water - 0.12;
+      const cornerDepthUV = (ci, cj) => {
+        // Average 4 surrounding column heights at grid corner (ci, cj) in 1..n+1 space
+        const hAvg = 0.25 * (hg[(cj - 1) * W + (ci - 1)] + hg[(cj - 1) * W + ci] + hg[cj * W + (ci - 1)] + hg[cj * W + ci]);
+        const dep = Math.max(0, this.water - hAvg);
+        return [clamp(dep / 14.0, 0.0, 1.0), clamp(1.0 - dep / 2.2, 0.0, 1.0)];
+      };
       for (let j = 0; j < n; j++) {
         for (let i = 0; i < n; i++) {
           const kind = fmask[j * n + i];
           if (!kind) continue;
+          if (kind === 3) {
+            fmask[j * n + i] = 0;
+            const x0 = i * S, z0 = j * S, x1 = x0 + S, z1 = z0 + S;
+            const [u00, v00] = cornerDepthUV(i + 1, j + 1);
+            const [u10, v10] = cornerDepthUV(i + 2, j + 1);
+            const [u11, v11] = cornerDepthUV(i + 2, j + 2);
+            const [u01, v01] = cornerDepthUV(i + 1, j + 2);
+            water.waterQuad(x0, z0, x1, z1, wy, u00, v00, u10, v10, u11, v11, u01, v01);
+            continue;
+          }
           let w = 1;
           while (i + w < n && fmask[j * n + i + w] === kind) w++;
           let h = 1;
@@ -3784,7 +3813,7 @@ export class World {
             for (let dx = 0; dx < w; dx++) fmask[row + dx] = 0;
           }
           const x0 = i * S, z0 = j * S, x1 = (i + w) * S, z1 = (j + h) * S;
-          if (kind === 1) water.flat(x0, z0, x1, z1, this.water - 0.12);
+          if (kind === 1) water.flat(x0, z0, x1, z1, wy, 1.0, 0.0);
           else lava.top(x0, z0, x1, z1, this.lava - 0.12, A.lava, 1, 1, 1, 1, ox + x0, oz + z0);
         }
       }
@@ -4276,10 +4305,18 @@ export class GeoBuilder {
     this._v(x1, y, z0, 0, 1, 0, wx + du, wz, t, a10);
     this._q(a00 + a11 < a01 + a10);
   }
-  flat(x0, z0, x1, z1, y) {
+  flat(x0, z0, x1, z1, y, u = 1.0, v = 0.0) {
     if (this.vCount + 4 > this._cap || this.iCount + 6 > this.ix.length) this._grow(this.vCount + 4, this.iCount + 6);
-    this._v(x0, y, z0, 0, 1, 0, 0, 0, 0, 1); this._v(x0, y, z1, 0, 1, 0, 0, 0, 0, 1);
-    this._v(x1, y, z1, 0, 1, 0, 0, 0, 0, 1); this._v(x1, y, z0, 0, 1, 0, 0, 0, 0, 1);
+    this._v(x0, y, z0, 0, 1, 0, u, v, 0, 1); this._v(x0, y, z1, 0, 1, 0, u, v, 0, 1);
+    this._v(x1, y, z1, 0, 1, 0, u, v, 0, 1); this._v(x1, y, z0, 0, 1, 0, u, v, 0, 1);
+    this._q(false);
+  }
+  waterQuad(x0, z0, x1, z1, y, u00, v00, u10, v10, u11, v11, u01, v01) {
+    if (this.vCount + 4 > this._cap || this.iCount + 6 > this.ix.length) this._grow(this.vCount + 4, this.iCount + 6);
+    this._v(x0, y, z0, 0, 1, 0, u00, v00, 0, 1);
+    this._v(x0, y, z1, 0, 1, 0, u01, v01, 0, 1);
+    this._v(x1, y, z1, 0, 1, 0, u11, v11, 0, 1);
+    this._v(x1, y, z0, 0, 1, 0, u10, v10, 0, 1);
     this._q(false);
   }
   topH(x0, z0, x1, z1, y00, y10, y11, y01, t, wx, wz) {
