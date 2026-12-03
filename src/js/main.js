@@ -330,24 +330,39 @@ function applyBiomeLook(B) {
   const el = THREE.MathUtils.degToRad(B.sunElev ?? (deepDark ? 36 : 32));
   const az = THREE.MathUtils.degToRad(B.sunAz ?? 200);
   sunDir.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
-  sunCol.setHex(B.sunColor);
-  skyU.zen.value.setHex(B.zenith); skyU.hor.value.setHex(B.horizon); skyU.sunDir.value.copy(sunDir);
-  skyU.sunCol.value.copy(sunCol); skyU.cover.value = B.clouds; skyU.night.value = B.night ? 1 : 0;
-  scene.fog.color.setHex(B.fogColor ?? B.horizon);
+  sunCol.setHex(deepDark ? (B.sunColor ?? 0x32d6dc) : B.sunColor);
+  skyU.zen.value.setHex(deepDark ? (B.zenith ?? 0x050b12) : B.zenith);
+  skyU.hor.value.setHex(deepDark ? (B.horizon ?? 0x0a1c24) : B.horizon);
+  skyU.sunDir.value.copy(sunDir);
+  skyU.sunCol.value.copy(sunCol);
+  skyU.cover.value = deepDark ? 0 : B.clouds;
+  skyU.night.value = deepDark ? 2 : (B.night ? 1 : 0);
+  scene.fog.color.setHex(deepDark ? (B.fogColor ?? 0x07151c) : (B.fogColor ?? B.horizon));
   seaTop.visible = !!B.underwater; seaTop.position.y = B.water; seaTop.material.uniforms.fogC.value.copy(scene.fog.color); seaTop.material.uniforms.dens.value = B.fogDensity;
-  fogU.uCaus.value = B.underwater ? 0.42 : 0; fogU.uCausTop.value = B.water; post.noFlare = !!B.underwater;
-  fogU.uFogSun.value.copy(sunDir); fogU.uFogSunCol.value.copy(sunCol).multiplyScalar(B.night ? 0 : 0.68); fogU.uFogBase.value = B.base;
-  hemi.color.setHex(B.hemi[0]); hemi.groundColor.setHex(B.hemi[1]);
+  fogU.uCaus.value = B.underwater ? 0.42 : 0; fogU.uCausTop.value = B.water;
+  post.noFlare = !!(B.underwater || deepDark || B.night);
+  post.setBiomeMood?.(deepDark ? 'deepdark' : (B.style || B.key));
+  fogU.uFogSun.value.copy(sunDir);
+  fogU.uFogSunCol.value.copy(sunCol).multiplyScalar(deepDark ? 0.35 : (B.night ? 0 : 0.72));
+  fogU.uFogBase.value = B.base;
+  if (deepDark) {
+    hemi.color.setHex(B.hemi?.[0] ?? 0x1b7c8a);
+    hemi.groundColor.setHex(B.hemi?.[1] ?? 0x07131a);
+  } else {
+    hemi.color.setHex(B.hemi[0]); hemi.groundColor.setHex(B.hemi[1]);
+  }
   sun.color.copy(sunCol);
   applyFogDensity();
   applyLightLevels();
   buildSkyEnv();
-  cloudLayer.configure(B, settings.clouds);
-  audio.setBiome?.(B.style || B.key);
+  cloudLayer.configure(B, settings.clouds && !deepDark);
+  audio.setBiome?.(B);
   if (mats) {
     const w = mats.water.uniforms;
-    w.zen.value.setHex(B.zenith); w.hor.value.setHex(B.horizon); w.sunDir.value.copy(sunDir); w.sunCol.value.copy(sunCol);
-    w.deep.value.setHex({ jungle: 0x0f3b2c, desert: 0x0e5a5a, shore: 0x08788c, plains: 0x2a4a44, darkforest: 0x1f3a30, cherry: 0x2a5a6a, peaks: 0x14506e, badlands: 0x3a5a5a, meadow: 0x1e4a5a }[B.style || B.key] ?? 0x0b3550); w.cover.value = B.clouds;
+    w.zen.value.setHex(deepDark ? 0x050e16 : B.zenith); w.hor.value.setHex(deepDark ? 0x0b222c : B.horizon);
+    w.sunDir.value.copy(sunDir); w.sunCol.value.copy(sunCol);
+    w.deep.value.setHex({ jungle: 0x0f3b2c, desert: 0x0e5a5a, shore: 0x08788c, plains: 0x2a4a44, darkforest: 0x1f3a30, cherry: 0x2a5a6a, peaks: 0x14506e, badlands: 0x3a5a5a, meadow: 0x1e4a5a, deepdark: 0x041e28 }[B.style || B.key] ?? 0x0b3550);
+    w.cover.value = deepDark ? 0 : B.clouds;
   }
 }
 function applyFogDensity() {
@@ -357,44 +372,58 @@ function applyFogDensity() {
   scene.fog.density = curBiome.fogDensity * pbrMul * clamp(distScale, 0.72, 1.35);
 }
 
-// studio + subtle biome-tinted reflections so the F1 car paint pops in every biome
-let studioEnv = null;
-const tmpCarCol = new THREE.Color();
-function carStudio() {
-  const B = curBiome; if (!B) return;
-  const k = 1 / (B.exposure * (QUALITY[settings.q].pbr ? 1.0 : 0.96));
-  tmpCarCol.setHex(B.sunColor);
-  const wr = lerp(1.0, tmpCarCol.r, 0.22), wg = lerp(1.0, tmpCarCol.g, 0.22), wb = lerp(1.0, tmpCarCol.b, 0.22);
-  carLightU.uCarSun.value.setRGB(5.35 * k * wr, 5.15 * k * wg, 4.95 * k * wb);
-  tmpCarCol.setHex(B.hemi[0]);
-  carLightU.uCarSky.value.setRGB(0.68 * k * lerp(1, tmpCarCol.r, 0.25), 0.7 * k * lerp(1, tmpCarCol.g, 0.25), 0.74 * k * lerp(1, tmpCarCol.b, 0.25));
-  carLightU.uCarGround.value.setRGB(0.18 * k, 0.18 * k, 0.18 * k);
-  if (car) car.setEnvIntensity(0.78 * k);
+// Biome-matched car lighting & PMREM reflections so the F1 car sits naturally in world light, shadows, and caves
+let carShadeMul = 1.0;
+function carBaseEnvIntensity(B) {
+  if (!B) return 0.58;
+  if (isDeepDark(B)) return 0.22;
+  if (B.night || B.style === 'nether') return 0.34;
+  if (B.underwater || B.style === 'ocean') return 0.46;
+  const st = B.style || B.key;
+  if (st === 'darkforest' || st === 'taiga' || st === 'jungle') return 0.54;
+  if (st === 'shore' || st === 'arctic' || st === 'peaks') return 0.68;
+  return 0.62;
 }
-function getStudioEnv() {
-  if (!studioEnv) studioEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  return studioEnv;
+function carStudio(shadeMul = carShadeMul) {
+  const B = curBiome; if (!B) return;
+  const deepDark = isDeepDark(B);
+  const sunScale = (deepDark ? 0.55 : (B.night ? 0.65 : 1.0)) * shadeMul;
+  carLightU.uCarSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunScale);
+  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.45 + 0.55 * shadeMul));
+  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.75);
+  car?.setEnvIntensity?.(carBaseEnvIntensity(B) * shadeMul);
+}
+function getBiomeEnv() {
+  if (!skyEnv) buildSkyEnv();
+  return skyEnv ? skyEnv.texture : null;
 }
 function applyLightLevels() {
   const B = curBiome; if (!B) return;
   const pbr = QUALITY[settings.q].pbr;
   const st = B.style || B.key;
+  const deepDark = isDeepDark(B);
   // Lift daytime hemisphere shadow fill so shadowed F1 asphalt keeps visible grain & white lines
-  const shadowBoost = !B.night && (st === 'cherry' || st === 'darkforest' || st === 'taiga' || st === 'jungle') ? 1.24 : 1.08;
-  hemi.intensity = B.hemi[2] * (B.night ? (pbr ? 0.65 : 0.88) : (pbr ? 0.96 : 1.08) * shadowBoost);
-  sun.intensity = B.sun * (pbr ? 1.12 : 1.06);
-  renderer.toneMappingExposure = B.exposure * (pbr ? 1.0 : 0.96);
-  if (matsP) for (const k of ['solid', 'plant', 'lava']) matsP[k].envMapIntensity = (B.night ? 0.8 : 1) * (QUALITY[settings.q].fx?.env ?? 0.55);
+  const shadowBoost = !B.night && !deepDark && (st === 'cherry' || st === 'darkforest' || st === 'taiga' || st === 'jungle') ? 1.24 : 1.08;
+  hemi.intensity = deepDark
+    ? (B.hemi?.[2] ?? 0.95) * (pbr ? 1.05 : 1.2)
+    : B.hemi[2] * (B.night ? (pbr ? 0.65 : 0.88) : (pbr ? 0.96 : 1.08) * shadowBoost);
+  sun.intensity = deepDark ? (B.sun ?? 1.65) * (pbr ? 1.1 : 1.0) : B.sun * (pbr ? 1.15 : 1.08);
+  renderer.toneMappingExposure = (B.exposure || 1.0) * (deepDark ? 1.12 : (pbr ? 1.02 : 0.97));
+  if (matsP) {
+    const envBase = QUALITY[settings.q].fx?.env ?? 0.58;
+    for (const k of ['solid', 'plant', 'lava']) {
+      matsP[k].envMapIntensity = (deepDark ? 1.15 : (B.night ? 0.82 : 1.06)) * envBase;
+    }
+  }
   carStudio();
 }
-// sky -> prefiltered environment map, used for block reflections and sky light
+// sky -> prefiltered environment map matching each biome's actual palette & brightness (used for blocks & car)
 const pmrem = new THREE.PMREMGenerator(renderer);
 let skyEnv = null;
 const envScene = new THREE.Scene(); envScene.add(makeShaderSky());
 function buildSkyEnv() {
-  if (!matsP) return;
   const saved = skyU.camPos.value.clone(); skyU.camPos.value.set(0, 0, 0);
-  const rt = pmrem.fromScene(envScene, 0.035, 0.1, 2000);
+  const rt = pmrem.fromScene(envScene, 0.04, 0.1, 2000);
   skyU.camPos.value.copy(saved);
   if (skyEnv) skyEnv.dispose();
   skyEnv = rt;
