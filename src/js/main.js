@@ -68,13 +68,15 @@ function applyPreset(idx) {
   store.set('q4', q); store.set('shadows', settings.shadows); store.set('clouds', settings.clouds);
   store.set('particles', settings.particles); store.set('dist', settings.dist); store.set('resScale', settings.resScale);
 }
-let adaptiveDpr = 1.0;
-function getEffectiveDPR() {
+function getBaseDPR() {
   const Q = QUALITY[settings.q];
-  const base = settings.resScale === 3
-    ? Math.min(DPR, isTouch ? 2 : 2)
+  return settings.resScale === 3
+    ? Math.min(DPR, 2)
     : Math.max(0.5, Math.min(Q.pr, 2) * RES_SCALES[settings.resScale]);
-  return Math.max(0.5, base * adaptiveDpr);
+}
+function getQualityCfg() {
+  const Q = QUALITY[settings.q];
+  return { ...Q, shadow: settings.shadows, shadows: SHADOW_SIZES[settings.shadows] || 0 };
 }
 function getRenderRange() { return DIST_RANGES[settings.dist] || QUALITY[settings.q].range; }
 
@@ -120,7 +122,7 @@ const appX = (e) => (view.rot ? e.clientY : e.clientX);
 function resize() {
   layout();
   const Q = QUALITY[settings.q];
-  renderer.setPixelRatio(getEffectiveDPR());
+  renderer.setPixelRatio(getBaseDPR());
   renderer.setSize(view.w, view.h, false);
   camera.aspect = view.w / view.h;
   camera.updateProjectionMatrix();
@@ -2357,7 +2359,7 @@ function menuCamera(dt) {
 
 // ---------------------------------------------------------------- main loop & smart 60+ FPS budgeter
 let last = performance.now();
-const perf = { emaMs: 16.6, acc: 0, n: 0, goodAcc: 0, lowered: 0, tileBudget: 4 };
+const perf = { emaMs: 16.6, tileBudget: 4 };
 function watchPerf(rawDt) {
   const ms = Math.min(rawDt * 1000, 120);
   perf.emaMs += (ms - perf.emaMs) * 0.08;
@@ -2366,33 +2368,6 @@ function watchPerf(rawDt) {
   if (perf.emaMs > 22) perf.tileBudget = 1;
   else if (perf.emaMs > 17.5) perf.tileBudget = Math.max(1, Math.min(2, Q.budget));
   else perf.tileBudget = Q.budget;
-
-  if (window.__noPerf || screen === 'loading' || paused) { perf.acc = 0; perf.n = 0; perf.goodAcc = 0; return; }
-  perf.acc += rawDt; perf.n++;
-  if (perf.acc < 2.5) return;
-  const fps = perf.n / perf.acc;
-  perf.acc = 0; perf.n = 0;
-
-  if (fps < 44) {
-    perf.goodAcc = 0;
-    if (adaptiveDpr > 0.72) {
-      adaptiveDpr = Math.max(0.68, +(adaptiveDpr - 0.14).toFixed(2));
-      resize();
-    } else if (fps < 34 && settings.q > 0 && perf.lowered < 2) {
-      adaptiveDpr = 1.0;
-      applyPreset(settings.q - 1); perf.lowered++; resize(); applyQuality();
-      if (screen === 'race') toast('Graphics adjusted', 'Now on ' + QUALITY[settings.q].name + ' for smoother FPS', A.stone);
-    }
-  } else if (fps > 58 && adaptiveDpr < 1.0) {
-    perf.goodAcc += 2.5;
-    if (perf.goodAcc >= 5.0) {
-      perf.goodAcc = 0;
-      adaptiveDpr = Math.min(1.0, +(adaptiveDpr + 0.1).toFixed(2));
-      resize();
-    }
-  } else {
-    perf.goodAcc = 0;
-  }
 }
 const UP = new THREE.Vector3(0, 1, 0);
 const shFwd = new THREE.Vector3(), shC = new THREE.Vector3(), shR = new THREE.Vector3(), shU = new THREE.Vector3();
