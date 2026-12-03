@@ -7,14 +7,15 @@ const G = 9.81, RHO = 1.2;
 const RPM_TO_RAD = 2 * Math.PI / 60;
 const RAD_TO_RPM = 60 / (2 * Math.PI);
 
-// Pacejka-style normalised curve: peak 1.0 at s = 1, falls to ~0.8 when sliding.
-const C_SH = 1.38, B_SH = Math.tan(Math.PI / (2 * C_SH));
+// Pacejka-style normalised curve: peak 1.0 at s = 1, progressive plateau (~0.84) past peak
+// so slides remain catchable and expressive rather than snapping like ice.
+const C_SH = 1.36, B_SH = Math.tan(Math.PI / (2 * C_SH));
 const mf = (s) => Math.sin(C_SH * Math.atan(B_SH * s));
 
 function tyreFx(kap, kappaPk, sy, D) {
   const sx = kap / kappaPk;
   const sn = Math.hypot(sx, sy) || 1e-6;
-  return D * mf(sn) * (sx / sn) * (sx < 0 ? 1.08 : 1);
+  return D * mf(sn) * (sx / sn) * (sx < 0 ? 1.04 : 1);
 }
 
 function isAirSurf(s) { return s.grip <= 0.05 && s.path === undefined; }
@@ -41,7 +42,8 @@ export class Vehicle {
       { x: -this.b, y: this.tR / 2, front: false, R: this.Rr },
     ];
     this.assist = { tc: 1, abs: true, steer: true };
-    this.tune = { rollF: 0.5, rearMu: P.rearMu || 1.12, lockK: 0.92, lockA: 0.58 };
+    // Balanced F1 chassis setup: razor-sharp front turn-in with rock-solid high-speed rear stability
+    this.tune = { rollF: 0.51, rearMu: P.rearMu || 1.08, lockK: 0.97, lockA: 0.68 };
     // preallocated scratch buffers & telemetry objects for zero-GC step()
     this._bWheel = new Float64Array(4);
     this._Tin = new Float64Array(4);
@@ -74,6 +76,9 @@ export class Vehicle {
     // read-only telemetry for VFX, audio, camera dynamics, wheels/brakes, and HUD
     this.speedKmh = 0;
     this.slipRatio = 0;
+    this.slipAngle = 0;
+    this.bodySlip = 0;
+    this.yawRate = 0;
     this.onKerb = false;
     this.kerbIntensity = 0;
     this.offTrack = false;
