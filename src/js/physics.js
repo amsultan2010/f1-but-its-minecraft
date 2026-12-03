@@ -153,16 +153,10 @@ export class Vehicle {
     const gripAcc = P.mu * (m * G + qd) / m;
     const geoLock = this.L * gripAcc / Math.max(this.u * this.u, 1);
     let want = geoLock * this.tune.lockK + this.alphaPk * (ins.pad ? this.tune.lockA + 0.1 : this.tune.lockA);
-    // Light trail-braking preserves crisp apex turn-in; heavy threshold braking at high speed
-    // gently tapers lock so the nose stays planted without washing out.
-    if (uAbs > 28) want *= 1 - 0.18 * brk * brk * Math.min(1, (uAbs - 28) / 35);
-    let lock = Math.min(P.steerLock, this.assist.steer ? want : want * 1.5);
-    // Subtle speed-sensitive steering curve on digital/stick input: razor-sharp around center
-    // in high-speed sweepers (Suzuka esses, Jeddah) while nimble at full lock in hairpins.
-    const sRaw = ins.steer;
-    const hiSpd = clamp((uAbs - 35) / 45, 0, 1);
-    const sShaped = sRaw * (1 - 0.18 * hiSpd * (1 - Math.abs(sRaw)));
-    let target = sShaped * lock;
+    // braking uses up tyre grip: taper excess lock at high speed so full turn-in under braking stays planted
+    if (uAbs > 25) want *= 1 - 0.28 * brk * Math.min(1, (uAbs - 25) / 30);
+    let lock = Math.min(P.steerLock, this.assist.steer ? want : want * 1.45);
+    let target = ins.steer * lock;
     if (this.assist.steer && uAbs > 8) { // progressive automatic catch of a sliding rear
       const rearSlide = Math.atan2(this.v - this.b * this.rho, uAbs);
       const lim = this.alphaPk * (brk > 0.35 ? 0.72 : 1.02);
