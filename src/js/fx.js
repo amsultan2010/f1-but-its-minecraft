@@ -228,6 +228,9 @@ export class Post {
   constructor(renderer, scene, camera) {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
     this.enabled = true; this.composer = null; this.q = -1;
+    this._v1 = new THREE.Vector3();
+    this._v2 = new THREE.Vector3();
+    this._sz = new THREE.Vector2();
   }
   setup(q) {
     if (this.composer && q === this.q) return;
@@ -236,7 +239,7 @@ export class Post {
     if (q === 0) { this.enabled = false; return; }
     this.enabled = true;
     const r = this.renderer;
-    const size = r.getDrawingBufferSize(new THREE.Vector2());
+    const size = r.getDrawingBufferSize(this._sz);
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: this.msaa ?? 4 });
     rt.depthTexture = new THREE.DepthTexture(size.x, size.y);
     rt.depthTexture.type = THREE.UnsignedIntType;
@@ -254,8 +257,8 @@ export class Post {
   render(sunDir, sunCol, night) {
     if (!this.enabled || !this.composer) { this.renderer.render(this.scene, this.camera); return; }
     const g = this.grade.uniforms;
-    const p = new THREE.Vector3().copy(this.camera.position).addScaledVector(sunDir, 1000).project(this.camera);
-    const facing = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).dot(sunDir);
+    const p = this._v1.copy(this.camera.position).addScaledVector(sunDir, 1000).project(this.camera);
+    const facing = this._v2.set(0, 0, -1).applyQuaternion(this.camera.quaternion).dot(sunDir);
     g.sunPos.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
     g.sunVis.value = night ? 0 : THREE.MathUtils.smoothstep(facing, -0.05, 0.5) * (p.z < 1 ? 1 : 0);
     g.sunCol.value.copy(sunCol);
