@@ -294,9 +294,9 @@ export class Vehicle {
       const c = w.front ? Math.cos(dd) : 1, s = w.front ? Math.sin(dd) : 0;
       const vxw = vxb * c + vyb * s, vyw = -vxb * s + vyb * c;
       const ve = Math.max(Math.abs(vxw), 2.0);
-      // slip angle with relaxation length
+      // slip angle with crisp relaxation length
       const aT = Math.atan2(vyw, ve);
-      const relax = Math.min(1, (Math.abs(vxw) + 3) * dt / 0.16);
+      const relax = Math.min(1, (Math.abs(vxw) + 3.5) * dt / 0.12);
       w.alpha += (aT - w.alpha) * relax;
       const effGrip = w.front ? this._gripF : this._gripR;
       const mu = P.mu * clamp(1 - 0.08 * (w.Fz / 3500 - 1), 0.75, 1.1) * effGrip * (w.front ? 1 : this.tune.rearMu);
