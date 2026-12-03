@@ -1393,16 +1393,16 @@ export class World {
             c.sideTop = A.basalt; c.sub = A.basalt; c.deep = A.obsidian;
           }
         } else {
-          // Lush / Dripstone Cave: moss, dripstone brown/tan, cobble & glowing ore specks
-          if (sculk > 0.26) {
-            c.top = r < 0.72 ? A.moss : A.mossycobble;
+          // Lush / Dripstone + Magma Cave: rich mossy shelves, warm dripstone tan, glowing ore veins
+          if (sculk > 0.16) {
+            c.top = r < 0.68 ? A.moss : A.mossycobble;
             c.sideTop = A.mossycobble; c.sub = A.stone; c.deep = A.basalt;
-          } else if (sculk < -0.22) {
-            c.top = r < 0.6 ? A.tc_brown : A.desert_stone;
+          } else if (sculk < -0.18) {
+            c.top = r < 0.55 ? A.tc_brown : A.desert_stone;
             c.sideTop = A.tc_brown; c.sub = A.stone; c.deep = A.basalt;
           } else {
-            c.top = r < 0.04 ? A.blue_ice : r < 0.08 ? A.coral_yellow : r < 0.35 ? A.cobble : A.stone;
-            c.sideTop = A.stone; c.sub = A.basalt; c.deep = A.obsidian;
+            c.top = r < 0.03 ? A.coral_blue : r < 0.06 ? A.coral_yellow : r < 0.085 ? A.coral_pink : r < 0.105 ? A.coral_purple : r < 0.38 ? A.cobble : A.stone;
+            c.sideTop = A.stone; c.sub = A.stone; c.deep = A.basalt;
           }
         }
         break;
@@ -1427,24 +1427,26 @@ export class World {
     const fn = this.noise3.fbm(x / 260, z / 260, 2);
     let dens;
     switch (k) {
-      case 'taiga': dens = 0.42 + 0.52 * smoothstep(-0.35, 0.2, fn); break;
-      case 'jungle': dens = 0.65 + 0.32 * smoothstep(-0.35, 0.25, fn); break;
-      case 'desert': dens = 0.22; break;
-      case 'arctic': dens = 0.18 + 0.52 * smoothstep(-0.25, 0.3, fn); break;
-      case 'nether': { const reg = this.netherRegion(x, z); dens = reg === 'crimson' || reg === 'warped' ? 0.82 : 0.42; break; }
-      case 'shore': dens = this.inland(x, z) < 10 ? 0 : 0.20 + 0.36 * smoothstep(-0.25, 0.3, fn); break;
-      case 'plains': dens = 0.10 + 0.45 * smoothstep(0.1, 0.48, fn); break;
-      case 'darkforest': dens = 0.72 + 0.26 * smoothstep(-0.45, 0.15, fn); break;
-      case 'cherry': dens = 0.44 + 0.46 * smoothstep(-0.35, 0.25, fn); break;
-      case 'peaks': dens = 0.22 + 0.46 * smoothstep(-0.25, 0.25, fn); break;
-      case 'ocean': dens = 0.32 + 0.45 * smoothstep(-0.05, 0.35, this.noise2.fbm(x / 110, z / 110, 3)); break;
-      case 'badlands': dens = 0.24; break;
-      case 'meadow': dens = 0.08 + 0.30 * smoothstep(0.15, 0.5, fn); break;
-      case 'deepdark': dens = 0.52; break;
+      case 'taiga': dens = 0.52 + 0.44 * smoothstep(-0.35, 0.2, fn); break;
+      case 'jungle': dens = 0.74 + 0.24 * smoothstep(-0.35, 0.25, fn); break;
+      case 'desert': dens = 0.28; break;
+      case 'arctic': dens = 0.30 + 0.50 * smoothstep(-0.25, 0.3, fn); break;
+      case 'nether': { const reg = this.netherRegion(x, z); dens = reg === 'crimson' || reg === 'warped' ? 0.88 : 0.56; break; }
+      case 'shore': dens = this.inland(x, z) < 10 ? 0 : 0.28 + 0.38 * smoothstep(-0.25, 0.3, fn); break;
+      case 'plains': dens = 0.16 + 0.48 * smoothstep(0.05, 0.45, fn); break;
+      case 'darkforest': dens = 0.80 + 0.18 * smoothstep(-0.45, 0.15, fn); break;
+      case 'cherry': dens = 0.58 + 0.38 * smoothstep(-0.35, 0.25, fn); break;
+      case 'peaks': dens = 0.30 + 0.46 * smoothstep(-0.25, 0.25, fn); break;
+      case 'ocean': dens = 0.46 + 0.42 * smoothstep(-0.1, 0.35, this.noise2.fbm(x / 110, z / 110, 3)); break;
+      case 'badlands': dens = 0.30; break;
+      case 'meadow': dens = 0.16 + 0.36 * smoothstep(0.1, 0.48, fn); break;
+      case 'deepdark': dens = 0.62; break;
     }
     if (hash2(cx, cz, seed) > dens) return null;
     const c = this.column(x, z);
-    if (c.d < this.hw + (k === 'darkforest' ? 5 : k === 'plains' ? 9 : k === 'deepdark' ? 5.5 : 7) + 4 * hash2(cx, cz, seed + 6) || c.fluid || c.smooth) return null;
+    // Bring rich biome trees & formations right up to the track shoulders while keeping clear road & camera lanes
+    const clearance = k === 'darkforest' || k === 'cherry' || k === 'jungle' ? 4.2 : k === 'deepdark' || k === 'ocean' || k === 'arctic' || k === 'nether' ? 4.6 : k === 'plains' ? 7.0 : 5.5;
+    if (c.d < this.hw + clearance + 3.2 * hash2(cx, cz, seed + 6) || c.fluid || c.smooth) return null;
     const rr = hash2(cx, cz, seed + 3), b = this.B.base;
     let type = null;
     if (k === 'taiga') {
@@ -1828,10 +1830,10 @@ export class World {
     if (k === 'taiga') type = rr < 0.42 ? 'rock' : rr < 0.62 ? 'log' : rr < 0.9 ? 'shrub' : 'berry';
     else if (k === 'jungle') type = rr < 0.3 ? 'rock' : rr < 0.48 ? 'log' : 'shrub';
     else if (k === 'desert') type = rr < 0.75 ? 'rock' : 'bones';
-    else if (k === 'arctic') type = rr < 0.7 ? 'rock' : 'drift';
+    else if (k === 'arctic') type = rr < 0.55 ? 'rock' : rr < 0.82 ? 'drift' : 'frost_lantern';
     else if (k === 'shore') type = rr < 0.65 ? 'rock' : 'shrub';
     else if (k === 'darkforest') type = rr < 0.3 ? 'rock' : rr < 0.55 ? 'log' : 'shrub';
-    else if (k === 'cherry') type = rr < 0.35 ? 'rock' : rr < 0.55 ? 'log' : 'shrub';
+    else if (k === 'cherry') type = rr < 0.30 ? 'rock' : rr < 0.48 ? 'log' : rr < 0.76 ? 'shrub' : 'stone_lantern';
     else if (k === 'peaks') type = c.top === A.snow ? 'drift' : 'rock';
     else if (k === 'ocean') type = 'rock';
     else if (k === 'badlands') type = rr < 0.8 ? 'rock' : 'bones';
