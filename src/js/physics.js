@@ -164,31 +164,22 @@ export class Vehicle {
     const hiSpd = clamp((uAbs - 45) / 45, 0, 1);
     const sShaped = sRaw * (1 - (ins.pad ? 0.10 : 0.06) * hiSpd * (1 - Math.abs(sRaw)));
     let target = sShaped * lock;
-    if (this.assist.steer && uAbs > 8) { // progressive automatic catch of a sliding rear
+    if (this.assist.steer && uAbs > 8) {
+      // Progressive slip-angle catch: allows lively 4-7° F1 rotation, smoothly countersteers past the limit
       const rearSlide = Math.atan2(this.v - this.b * this.rho, uAbs);
-      const lim = this.alphaPk * (brk > 0.35 ? 0.72 : 1.02);
-      if (Math.abs(rearSlide) > lim) target += clamp(rearSlide - Math.sign(rearSlide) * lim, -0.26, 0.26) * (uAbs > 50 ? 0.85 : 0.62);
+      const lim = this.alphaPk * (brk > 0.35 ? 0.80 : 0.96);
+      if (Math.abs(rearSlide) > lim) {
+        const excess = rearSlide - Math.sign(rearSlide) * lim;
+        target += clamp(excess * (uAbs > 45 ? 1.15 : 0.95), -P.steerLock, P.steerLock);
+        target = clamp(target, -P.steerLock, P.steerLock);
+      }
     }
-    const baseRate = ins.pad ? 4.4 : 2.6 + 2.6 / (1 + uAbs / 22);
-    // crisper return-to-center on corner exit without making turn-in twitchy
+    // Direct F1 steering rack (eliminates double-lag on keyboard while keeping gamepad micro-corrections silky)
+    const baseRate = ins.pad ? 7.8 + 2.4 / (1 + uAbs / 28) : 9.6 + 3.8 / (1 + uAbs / 28);
     const returning = Math.abs(target) < Math.abs(this.delta) || target * this.delta < 0;
-    const rate = returning ? baseRate * 1.32 : baseRate;
+    const rate = returning ? baseRate * 1.35 : baseRate;
     this.delta += clamp(target - this.delta, -rate * dt, rate * dt);
     const d = this.delta;
-
-    // ---- aero
-    const q = 0.5 * RHO * this.u * this.u;
-    if (P.mode === 'active') {
-      const wantX = thr > 0.95 && brk < 0.02 && Math.abs(ins.steer) < 0.12 && uAbs > 42;
-      // back to full-downforce mode instantly when braking or turning
-      this.aeroMode += clamp((wantX ? 1 : 0) - this.aeroMode, -dt / (brk > 0.05 || Math.abs(ins.steer) > 0.2 ? 0.04 : 0.15), dt / 0.35);
-    } else if (P.mode === 'drs') {
-      if (brk > 0.05 || thr < 0.5) this.drs = false;
-      else if (this.drsReq && uAbs > 25) this.drs = true;
-      this.aeroMode += clamp((this.drs ? 1 : 0) - this.aeroMode, -dt / 0.12, dt / 0.25);
-    }
-    const cla = lerp(P.claZ, P.claX, this.aeroMode), cda = lerp(P.cdaZ, P.cdaX, this.aeroMode);
-    const down = q * cla, drag = q * cda;
 
     // ---- surface classification & smooth grip transition
     const airF = isAirSurf(surfF), airR = isAirSurf(surfR);
