@@ -29,6 +29,8 @@ const MAJOR_STRUCTS = new Set([
   'waterfall_cliff', 'lush_waterfall', 'dripstone_cluster', 'magma_fissure', 'amethyst_geode',
   'shroom_grove', 'mossy_arch', 'bamboo_grove', 'cherry_pond',
   'coral_arch', 'reef', 'rock_spire', 'sea_stack',
+  'ancient_oak', 'limestone_arch', 'boulder_cairn', 'giant_darkoak',
+  'giant_spruce', 'ancient_cherry', 'cherry_arch', 'giant_kapok', 'karst_spire',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
 
@@ -43,10 +45,13 @@ const LARGE_STRUCTS = new Set([
   'mesa_arch', 'hoodoo', 'sandstone_arch', 'mossy_arch',
   'coral_arch', 'reef', 'soul_fossil', 'lavaspire', 'obsidian_spire',
   'shroom_grove', 'bamboo_grove',
+  'ancient_oak', 'limestone_arch', 'giant_darkoak', 'giant_spruce',
+  'ancient_cherry', 'cherry_arch', 'giant_kapok', 'karst_spire',
 ]);
 
 const ARCH_STRUCTS = new Set([
   'mesa_arch', 'coral_arch', 'sandstone_arch', 'ice_arch', 'mossy_arch',
+  'limestone_arch', 'cherry_arch',
 ]);
 
 // Ultra-lean 2..5 box far-LOD silhouette proxy for S=4..16 tiles:
@@ -222,6 +227,75 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     case 'fossil':
       box(-6, 0, -3.5, 6, 4.5, 3.5, A.calcite ?? A.silver_sand);
       return true;
+    case 'ancient_oak': {
+      const H = 17 + Math.floor(st.r * 4);
+      const leafT = world.st === 'meadow' ? (A.azalea_leaves ?? A.leaves_o) : A.leaves_o;
+      box(-2.5, -2, -2.5, 2.5, H * 0.58, 2.5, A.tree);
+      box(-9.5, H * 0.48, -8.5, 9.5, H * 0.82, 8.5, A.leaves_o);
+      box(-6.5, H * 0.78, -6.5, 6.5, H + 1.5, 6.5, leafT);
+      return true;
+    }
+    case 'limestone_arch': {
+      const span = 7 + Math.floor(st.r * 3), H = 10 + Math.floor(st.r * 5);
+      box(-span - 2, -3, -2.2, -span + 2, H, 2.2, A.stone);
+      box(span - 2, -3, -2.2, span + 2, H, 2.2, A.mossycobble);
+      box(-span, H - 3, -2, span, H + 1, 2, A.stone);
+      box(-span + 1, H + 1, -1.8, span - 1, H + 2.4, 1.8, world.st === 'meadow' ? (A.azalea_leaves ?? A.moss) : A.moss);
+      return true;
+    }
+    case 'boulder_cairn': {
+      const topT = world.st === 'taiga' || world.st === 'shore' ? A.pine_needles_o : (A.azalea_leaves ?? A.moss);
+      box(-5.5, -2, -5.5, 5.5, 4, 5.5, world.st === 'shore' ? A.sandstone : A.mossycobble);
+      box(-3.2, 4, -3.2, 3.2, 8, 3.2, A.stone);
+      box(-2.8, 7.5, -2.8, 2.8, 10.5, 2.8, topT);
+      return true;
+    }
+    case 'giant_darkoak': {
+      const H = 19 + Math.floor(st.r * 5);
+      box(-3.2, -2, -3.2, 3.2, H * 0.58, 3.2, A.darkoak);
+      box(-10.5, H * 0.50, -9.5, 10.5, H * 0.84, 9.5, A.darkoak_leaves_o);
+      box(-7, H * 0.80, -7, 7, H + 1.5, 7, A.darkoak_leaves_o);
+      return true;
+    }
+    case 'giant_spruce': {
+      const H = 24 + Math.floor(st.r * 5);
+      box(-2.2, -2, -2.2, 2.2, H * 0.35, 2.2, A.pine);
+      box(-6.5, 5, -6.5, 6.5, H * 0.52, 6.5, A.pine_needles_o);
+      box(-4.5, H * 0.52, -4.5, 4.5, H * 0.80, 4.5, A.pine_needles_o);
+      box(-2.2, H * 0.80, -2.2, 2.2, H + 2, 2.2, A.pine_needles_o);
+      box(4.5, 3, 2, 10, H * 0.68, 7.5, A.pine_needles_o);
+      return true;
+    }
+    case 'ancient_cherry': {
+      const H = 15 + Math.floor(st.r * 4);
+      box(-2.4, -2, -2.4, 2.4, H * 0.55, 2.4, A.cherry_log);
+      box(-10, H * 0.45, -8.5, 10, H * 0.82, 8.5, A.cherry_leaves_o);
+      box(-6.5, H * 0.78, -6.5, 6.5, H + 1.5, 6.5, A.cherry_leaves_o);
+      return true;
+    }
+    case 'cherry_arch': {
+      const span = 7 + Math.floor(st.r * 3), H = 10 + Math.floor(st.r * 5);
+      box(-span - 2, -3, -2, -span + 2, H, 2, A.stone);
+      box(span - 2, -3, -2, span + 2, H, 2, A.mossycobble);
+      box(-span, H - 3, -2, span, H + 1, 2, A.moss);
+      box(-span - 1, H, -3.5, 4, H + 5.5, 3.5, A.cherry_leaves_o);
+      return true;
+    }
+    case 'giant_kapok': {
+      const H = 25 + Math.floor(st.r * 6);
+      box(-3.8, -2, -3.8, 3.8, 7, 3.8, A.jungletree);
+      box(-2.2, 7, -2.2, 2.2, H * 0.76, 2.2, A.jungletree);
+      box(-10.5, H * 0.72, -10.5, 10.5, H * 0.94, 10.5, A.jungleleaves_o);
+      box(-7, H * 0.92, -7, 7, H + 2, 7, A.jungleleaves_o);
+      return true;
+    }
+    case 'karst_spire': {
+      const H = 21 + Math.floor(st.r * 7);
+      box(-5.5, -3, -5.5, 5.5, H * 0.55, 5.5, A.stone);
+      box(-3.8, H * 0.55, -3.8, 3.8, H, 3.8, A.mossycobble);
+      box(-4.2, H, -4.2, 4.2, H + 5, 4.2, A.jungleleaves_o);
+      return true;
+    }
   }
   return false;
 }
@@ -250,10 +324,10 @@ export function pickStructure(world, gx, gz) {
       else type = r < 0.34 ? 'sandstone_arch' : r < 0.62 ? 'desert_oasis' : r < 0.84 ? 'fossil' : 'boulder';
       break;
     case 'jungle':
-      type = c.fluid ? null : r < 0.34 ? 'waterfall_cliff' : r < 0.66 ? 'mossy_arch' : 'bamboo_grove';
+      type = c.fluid ? null : r < 0.24 ? 'giant_kapok' : r < 0.44 ? 'waterfall_cliff' : r < 0.64 ? 'mossy_arch' : r < 0.82 ? 'bamboo_grove' : 'karst_spire';
       break;
     case 'taiga':
-      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.38 ? 'rock_spire' : r < 0.74 ? 'waterfall_cliff' : 'fallen_giant';
+      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.28 ? 'giant_spruce' : r < 0.50 ? 'rock_spire' : r < 0.70 ? 'waterfall_cliff' : r < 0.88 ? 'boulder_cairn' : 'fallen_giant';
       break;
     case 'nether': {
       const nz = typeof world.netherZone === 'function' ? world.netherZone(c.s) : 'crimson';
@@ -288,16 +362,16 @@ export function pickStructure(world, gx, gz) {
       break;
     }
     case 'darkforest':
-      type = c.fluid ? null : r < 0.44 ? 'shroom_grove' : r < 0.78 ? 'mossy_arch' : 'fallen_giant';
+      type = c.fluid ? null : r < 0.34 ? 'giant_darkoak' : r < 0.64 ? 'shroom_grove' : r < 0.86 ? 'mossy_arch' : 'fallen_giant';
       break;
     case 'cherry':
-      type = c.fluid ? null : r < 0.48 ? 'waterfall_cliff' : 'cherry_pond';
+      type = c.fluid ? null : r < 0.34 ? 'ancient_cherry' : r < 0.58 ? 'cherry_arch' : r < 0.80 ? 'waterfall_cliff' : 'cherry_pond';
       break;
     case 'meadow':
-      type = c.fluid ? null : r < 0.54 ? 'waterfall_cliff' : 'rock_spire';
+      type = c.fluid ? null : r < 0.24 ? 'waterfall_cliff' : r < 0.46 ? 'limestone_arch' : r < 0.68 ? 'ancient_oak' : r < 0.86 ? 'rock_spire' : 'boulder_cairn';
       break;
     case 'plains':
-      type = c.fluid ? null : r < 0.46 ? 'waterfall_cliff' : r < 0.78 ? 'mossy_arch' : 'fallen_giant';
+      type = c.fluid ? null : r < 0.28 ? 'ancient_oak' : r < 0.50 ? 'limestone_arch' : r < 0.70 ? 'waterfall_cliff' : r < 0.88 ? 'boulder_cairn' : 'fallen_giant';
       break;
     case 'peaks':
       type = c.fluid ? null : r < 0.28 ? 'glacial_ridge' : r < 0.52 ? 'ice_spire_cluster' : r < 0.72 ? 'ice_arch' : r < 0.88 ? 'rock_spire' : 'waterfall_cliff';
@@ -1287,6 +1361,433 @@ export function buildStructure(world, st) {
             put(px, y, pz, y >= sh - 1 ? A.snow : h(s + dx, y, dz) < 0.48 ? A.blue_ice : A.packed_ice);
           }
         }
+      }
+      break;
+    }
+    case 'ancient_oak': {
+      // Colossal gnarled grand oak with sprawling buttress roots, twisted limbs & sunlit multi-lobe canopy
+      const H = 17 + Math.floor(st.r * 4);
+      const isMeadow = world.st === 'meadow';
+      const blossomT = A.azalea_leaves ?? A.leaves_o;
+      // Mossy earth mound & 6 sprawling buttress roots gripping the hillside
+      for (let x = -6; x <= 6; x++) for (let z = -6; z <= 6; z++) {
+        if (x * x + z * z > 34) continue;
+        put(x, -2, z, A.dirt); put(x, -1, z, A.mossycobble);
+        if (x * x + z * z <= 26) put(x, 0, z, h(x, z, 2) < 0.55 ? A.moss : A.grass);
+      }
+      for (let r = 0; r < 6; r++) {
+        const ang = (r / 6) * Math.PI * 2 + st.r * 2.1;
+        for (let k = 1; k <= 5; k++) {
+          const rx = Math.round(Math.cos(ang) * k), rz = Math.round(Math.sin(ang) * k);
+          const ry = Math.max(0, 4 - k);
+          for (let y = -1; y <= ry; y++) put(rx, y, rz, y === ry && k >= 4 && h(rx, rz, 5) < 0.45 ? A.moss : A.tree);
+        }
+      }
+      // Thick gnarled trunk tapering gently upward
+      for (let y = 0; y <= Math.floor(H * 0.62); y++) {
+        const rad = y < 4 ? 2.2 : 1.7;
+        const lim = Math.ceil(rad);
+        for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+          if (dx * dx + dz * dz > rad * rad + 0.3) continue;
+          put(dx, y, dz, y <= 2 && h(dx, y, dz) < 0.22 ? A.moss : A.tree);
+        }
+      }
+      // 5 spreading crooked primary boughs + wide undulating foliage clouds
+      const limbs = [
+        [5, 2, H - 5, 4.8], [-5, 3, H - 4, 4.6], [2, -5, H - 5, 4.5],
+        [-4, -4, H - 6, 4.2], [0, 0, H - 2, 5.2],
+      ];
+      const baseY = Math.floor(H * 0.52);
+      for (let li = 0; li < limbs.length; li++) {
+        const [tx, tz, ty, cr] = limbs[li];
+        const steps = 6;
+        for (let s = 1; s <= steps; s++) {
+          const bx = Math.round((tx * s) / steps), bz = Math.round((tz * s) / steps);
+          const by = Math.round(baseY + ((ty - baseY) * s) / steps);
+          put(bx, by, bz, A.tree);
+          if (s <= 4) put(bx, by - 1, bz, A.tree);
+        }
+        const R = Math.ceil(cr);
+        for (let dy = -2; dy <= 3; dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+          const d2 = dx * dx + dz * dz + (dy * 1.45) ** 2;
+          if (d2 > cr * cr + h(tx + dx, ty + dy, tz + dz) * 3.5) continue;
+          const v = h(tx + dx, ty + dy, tz + dz + li);
+          put(tx + dx, ty + dy, tz + dz, (isMeadow && v < 0.24) ? blossomT : A.leaves_o);
+        }
+      }
+      // Sparse sunlit hanging vines under outer boughs
+      for (const [vx, vz] of [[6, 1], [-6, 2], [1, -6], [-5, -3]]) {
+        const vlen = 2 + Math.floor(h(vx, vz, 19) * 3);
+        for (let k = 0; k < vlen; k++) put(vx, H - 8 - k, vz, A.vine);
+      }
+      break;
+    }
+    case 'limestone_arch': {
+      // Monumental mossy natural limestone rock arch with calcite strata & wildflower crown
+      const span = 7 + Math.floor(st.r * 3), H = 10 + Math.floor(st.r * 5);
+      const isMeadow = world.st === 'meadow';
+      const calT = A.calcite ?? A.stone;
+      const topFlora = isMeadow ? (A.azalea_leaves ?? A.moss) : A.moss;
+      for (let a = -span - 2; a <= span + 2; a++) {
+        const norm = Math.min(1, Math.abs(a) / (span + 2.2));
+        const archY = Math.round(H * Math.cos(norm * (Math.PI * 0.47)) + (h(a, 1, 6) - 0.5) * 1.6);
+        const pillar = Math.abs(a) >= span - 1;
+        const yMin = pillar ? -5 : Math.max(archY - 3, 4);
+        const thick = pillar ? 2 : 1;
+        for (let y = yMin; y <= archY + 1; y++) {
+          for (let b = -thick; b <= thick; b++) {
+            if (Math.abs(b) === thick && h(a, y, b) < 0.36) continue;
+            const [px, pz] = rot(a, b);
+            const v = h(a, y, b + 3);
+            const t = y > archY ? (v < 0.48 ? topFlora : A.grass)
+              : y % 5 === 0 && v < 0.55 ? calT
+              : v < 0.38 ? A.mossycobble
+              : v < 0.65 ? A.stone : A.cobble;
+            put(px, y, pz, t);
+          }
+        }
+        if (!pillar && h(a, 4, 12) < 0.42) {
+          const [vx, vz] = rot(a, h(a, 5, 12) < 0.5 ? -1 : 1);
+          const vlen = 2 + Math.floor(h(a, 6, 12) * 3);
+          for (let k = 1; k <= vlen; k++) put(vx, yMin - k, vz, A.vine);
+        }
+      }
+      // Small windswept wildflower/oak shrub perched on one arch shoulder
+      const [sx, sz] = rot(span - 2, 0);
+      for (let dy = 0; dy <= 2; dy++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        if (Math.abs(dx) + Math.abs(dz) + dy > 3) continue;
+        put(sx + dx, Math.floor(H * 0.72) + dy, sz + dz, isMeadow ? topFlora : A.leaves_o);
+      }
+      break;
+    }
+    case 'boulder_cairn': {
+      // Massive natural stacked boulder outcrop massif tailored to plains/meadow/taiga/shore
+      const isTaiga = world.st === 'taiga', isShore = world.st === 'shore', isMeadow = world.st === 'meadow';
+      const crownT = isMeadow ? (A.azalea_leaves ?? A.moss) : A.moss;
+      const blobs = [[0, 0, 0, 4.4], [-3, 1, 2, 3.0], [3, -2, 1, 3.2], [1, 2, 4, 2.5]];
+      for (const [cx, cz, cy, R] of blobs) {
+        const lim = Math.ceil(R + 1);
+        for (let y = -3; y <= lim; y++) for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+          const d2 = dx * dx + dz * dz + (y * 1.15) ** 2;
+          if (d2 > R * R + h(cx + dx, cz + dz, cy + y) * 3.2) continue;
+          const v = h(cx + dx, cy + y, cz + dz);
+          const top = y >= Math.floor(R * 0.72);
+          const t = top && v < 0.62 ? (isShore ? A.grass : crownT)
+            : isShore && (cy + y) % 3 === 0 ? A.sandstone
+            : v < 0.44 ? A.mossycobble
+            : v < 0.74 ? A.stone : A.cobble;
+          put(cx + dx, cy + y, cz + dz, t);
+        }
+      }
+      if (isTaiga || isShore) {
+        // Wind-sculpted spruce/cypress rooted in the boulder crevices
+        const [tx, tz] = rot(1, 2);
+        const topY = 7;
+        for (let y = topY - 2; y <= topY + 4; y++) put(tx, y, tz, A.pine);
+        for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+          if (dx * dx + dz * dz > 5) continue;
+          put(tx + dx, topY + 3, tz + dz, A.pine_needles_o);
+          if (dx * dx + dz * dz <= 2) put(tx + dx, topY + 4, tz + dz, A.pine_needles_o);
+        }
+        put(tx, topY + 5, tz, A.pine_needles_o);
+      } else {
+        // Wildflower & moss crown tufts for plains & meadow
+        for (const [fx, fz, fy] of [[1, 2, 7], [-2, 1, 5], [3, -1, 4]]) {
+          put(fx, fy, fz, A.azalea_leaves ?? A.moss);
+          if (h(fx, fz, 7) < 0.6) put(fx + 1, fy, fz, A.moss);
+        }
+      }
+      break;
+    }
+    case 'giant_darkoak': {
+      // Colossal hollow ancient dark oak titan with overarching buttress roots, vines & shelf fungi
+      const H = 19 + Math.floor(st.r * 5);
+      // Mossy dark forest floor mound & arched buttress roots
+      for (let x = -7; x <= 7; x++) for (let z = -7; z <= 7; z++) {
+        if (x * x + z * z > 46) continue;
+        put(x, -2, z, A.dirt); put(x, -1, z, A.mossycobble);
+        if (x * x + z * z <= 36) put(x, 0, z, h(x, z, 3) < 0.68 ? A.moss : A.mossycobble);
+      }
+      for (let r = 0; r < 6; r++) {
+        const ang = (r / 6) * Math.PI * 2 + st.r * 1.9;
+        for (let k = 2; k <= 6; k++) {
+          const rx = Math.round(Math.cos(ang) * k), rz = Math.round(Math.sin(ang) * k);
+          const ry = Math.max(0, 6 - k);
+          for (let y = -1; y <= ry; y++) put(rx, y, rz, y === ry && k >= 4 && h(rx, rz, 4) < 0.5 ? A.moss : A.darkoak);
+        }
+      }
+      // Massive gnarled trunk with natural hollow crevice near the base
+      const trunkTop = Math.floor(H * 0.62);
+      for (let y = 0; y <= trunkTop; y++) {
+        const rad = y < 4 ? 2.8 : y < 10 ? 2.2 : 1.8;
+        const lim = Math.ceil(rad);
+        for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+          const d2 = dx * dx + dz * dz;
+          if (d2 > rad * rad + 0.4) continue;
+          const [rx, rz] = rot(dx, dz);
+          // Natural hollow interior pocket visible from one side
+          if (y >= 1 && y <= 4 && Math.abs(rx) <= 1 && rz <= 0 && d2 < 2.2) continue;
+          put(rx, y, rz, y <= 3 && h(dx, y, dz) < 0.25 ? A.moss : A.darkoak);
+        }
+      }
+      // Glowing natural forest shelf fungi & shroomlight moss inside bark hollows
+      put(0, 2, 0, A.shroomlight);
+      for (const [mx, my, mz] of [[3, 5, 0], [-3, 7, 1], [0, 6, 3]]) {
+        put(mx, my, mz, (my & 1) ? A.mush_red : A.mush_brown);
+      }
+      // Sprawling heavy gnarled dark-oak canopy lobes & long hanging vine curtains
+      const lobes = [
+        [6, 2, H - 5, 5.2], [-6, 3, H - 4, 5.0], [2, -6, H - 5, 4.8],
+        [-5, -4, H - 6, 4.6], [0, 0, H - 2, 5.8],
+      ];
+      for (let li = 0; li < lobes.length; li++) {
+        const [tx, tz, ty, cr] = lobes[li];
+        for (let s = 1; s <= 6; s++) {
+          const bx = Math.round((tx * s) / 6), bz = Math.round((tz * s) / 6);
+          const by = Math.round(trunkTop - 2 + ((ty - (trunkTop - 2)) * s) / 6);
+          put(bx, by, bz, A.darkoak);
+          put(bx, by - 1, bz, A.darkoak);
+        }
+        const R = Math.ceil(cr);
+        for (let dy = -2; dy <= 3; dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+          const d2 = dx * dx + dz * dz + (dy * 1.55) ** 2;
+          if (d2 > cr * cr + h(tx + dx, ty + dy, tz + dz) * 3.2) continue;
+          put(tx + dx, ty + dy, tz + dz, A.darkoak_leaves_o);
+        }
+      }
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2 + st.r * 3;
+        const dist = 6 + Math.floor(h(i, 1, 21) * 4);
+        const vx = Math.round(Math.cos(ang) * dist), vz = Math.round(Math.sin(ang) * dist);
+        const vlen = 4 + Math.floor(h(i, 2, 21) * 6);
+        for (let k = 0; k < vlen; k++) put(vx, H - 7 - k, vz, A.vine);
+      }
+      break;
+    }
+    case 'giant_spruce': {
+      // Towering old-growth mega-spruce cluster rising from glacier-carved mossy boulders
+      const mainH = 24 + Math.floor(st.r * 5);
+      const buildSpruce = (ox, oz, H, thick) => {
+        for (let y = -3; y <= H - 2; y++) {
+          const rad = thick ? (y < 4 ? 2 : y < H * 0.55 ? 1 : 0) : (y < 3 ? 1 : 0);
+          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+            if (rad === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+            if (rad === 1 && Math.abs(dx) + Math.abs(dz) > 1 && y >= 4) continue;
+            put(ox + dx, y, oz + dz, A.pine);
+          }
+        }
+        // Layered sweeping tiered spruce needle whorls from y=5 to peak
+        for (let y = 5; y <= H + 1; y++) {
+          const f = (y - 5) / (H - 4);
+          const tierWave = 0.72 + 0.28 * (((H - y) % 3 === 0) ? 1.0 : ((H - y) % 3 === 1) ? 0.65 : 0.35);
+          const maxR = (thick ? 6.4 : 4.2) * Math.pow(Math.max(0, 1 - f), 0.82) * tierWave;
+          const lim = Math.ceil(maxR);
+          for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+            const d2 = dx * dx + dz * dz;
+            if (d2 > (maxR + h(ox + dx, y, oz + dz) * 0.7) ** 2) continue;
+            if (d2 === 0 && y < H - 1) continue;
+            put(ox + dx, y, oz + dz, A.pine_needles_o);
+          }
+        }
+        put(ox, H + 2, oz, A.pine_needles_o);
+      };
+      buildSpruce(0, 0, mainH, true);
+      buildSpruce(6, 4, Math.floor(mainH * 0.72), false);
+      buildSpruce(-5, -5, Math.floor(mainH * 0.64), false);
+      // Glacier-carved mossy granite boulders nestled around the roots
+      for (const [bx, bz, bh] of [[-4, 3, 3], [4, -4, 4], [2, 6, 3]]) {
+        for (let y = -2; y <= bh; y++) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+          if (dx * dx + dz * dz + y * y > bh * bh + 1) continue;
+          put(bx + dx, y, bz + dz, y === bh ? A.moss : h(bx + dx, y, bz + dz) < 0.6 ? A.mossycobble : A.stone);
+        }
+      }
+      break;
+    }
+    case 'ancient_cherry': {
+      // Monumental sprawling ancient weeping cherry blossom tree with pink petal drapes & roots
+      const H = 15 + Math.floor(st.r * 4);
+      // Mossy blossom mound & sprawling roots
+      for (let x = -7; x <= 7; x++) for (let z = -7; z <= 7; z++) {
+        if (x * x + z * z > 44) continue;
+        put(x, -2, z, A.dirt); put(x, -1, z, A.stone);
+        if (x * x + z * z <= 34) {
+          const v = h(x, z, 3);
+          put(x, 0, z, v < 0.52 ? A.moss : v < 0.78 ? A.grass : A.cherry_leaves_o);
+        }
+      }
+      for (let r = 0; r < 5; r++) {
+        const ang = (r / 5) * Math.PI * 2 + st.r * 2.4;
+        for (let k = 1; k <= 5; k++) {
+          const rx = Math.round(Math.cos(ang) * k), rz = Math.round(Math.sin(ang) * k);
+          const ry = Math.max(0, 4 - k);
+          for (let y = -1; y <= ry; y++) put(rx, y, rz, A.cherry_log);
+        }
+      }
+      // Gracefully leaning gnarled cherry trunk
+      const leanX = st.dir ? 1 : -1;
+      for (let y = 0; y <= Math.floor(H * 0.58); y++) {
+        const shift = Math.round((y / (H * 0.58)) * 2 * leanX);
+        const rad = y < 3 ? 2 : 1;
+        for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+          if (Math.abs(dx) + Math.abs(dz) > rad + (y < 3 ? 0 : 1)) continue;
+          put(shift + dx, y, dz, A.cherry_log);
+        }
+      }
+      // 5 wide billowing asymmetric cherry blossom cloud canopies + long weeping petal drapes
+      const clouds = [
+        [leanX * 2 + 5, 2, H - 4, 4.8], [leanX * 2 - 5, 3, H - 3, 4.6],
+        [leanX * 2 + 1, -5, H - 5, 4.4], [leanX * 2 - 4, -4, H - 4, 4.2],
+        [leanX * 2, 0, H - 1, 5.2],
+      ];
+      const baseY = Math.floor(H * 0.50);
+      for (let ci = 0; ci < clouds.length; ci++) {
+        const [tx, tz, ty, cr] = clouds[ci];
+        for (let s = 1; s <= 6; s++) {
+          const bx = Math.round(leanX + ((tx - leanX) * s) / 6), bz = Math.round((tz * s) / 6);
+          const by = Math.round(baseY + ((ty - baseY) * s) / 6);
+          put(bx, by, bz, A.cherry_log);
+        }
+        const R = Math.ceil(cr);
+        for (let dy = -2; dy <= 3; dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+          const d2 = dx * dx + dz * dz + (dy * 1.55) ** 2;
+          if (d2 > cr * cr + h(tx + dx, ty + dy, tz + dz) * 3.0) continue;
+          put(tx + dx, ty + dy, tz + dz, A.cherry_leaves_o);
+        }
+      }
+      // Cascading weeping pink cherry blossom curtains hanging beneath the boughs
+      for (let i = 0; i < 14; i++) {
+        const ang = (i / 14) * Math.PI * 2 + st.r * 4;
+        const dist = 4.5 + h(i, 1, 29) * 4.8;
+        const vx = Math.round(leanX * 2 + Math.cos(ang) * dist), vz = Math.round(Math.sin(ang) * dist);
+        const vlen = 3 + Math.floor(h(i, 2, 29) * 5);
+        for (let k = 0; k < vlen; k++) put(vx, H - 6 - k, vz, (k === vlen - 1) ? A.cherry_leaves : A.cherry_leaves_o);
+      }
+      break;
+    }
+    case 'cherry_arch': {
+      // Blossom-and-moss draped natural cliff arch with gnarled cherry roots & weeping petals
+      const span = 7 + Math.floor(st.r * 3), H = 10 + Math.floor(st.r * 5);
+      for (let a = -span - 1; a <= span + 1; a++) {
+        const norm = Math.min(1, Math.abs(a) / (span + 1.6));
+        const archY = Math.round(H * Math.cos(norm * (Math.PI * 0.47)) + (h(a, 1, 7) - 0.5) * 1.4);
+        const pillar = Math.abs(a) >= span - 1;
+        const yMin = pillar ? -4 : Math.max(archY - 3, 4);
+        const thick = pillar ? 2 : 1;
+        for (let y = yMin; y <= archY + 1; y++) {
+          for (let b = -thick; b <= thick; b++) {
+            if (Math.abs(b) === thick && !pillar && h(a, y, b) < 0.35) continue;
+            const [px, pz] = rot(a, b);
+            const v = h(a, y, b + 2);
+            const t = y > archY ? (v < 0.58 ? A.moss : A.cherry_leaves_o)
+              : v < 0.44 ? A.mossycobble : v < 0.74 ? A.stone : A.cobble;
+            put(px, y, pz, t);
+          }
+        }
+        // Weeping pink blossom drapes hanging beneath the natural stone arch
+        if (!pillar && h(a, 3, 14) < 0.56) {
+          const [vx, vz] = rot(a, h(a, 4, 14) < 0.5 ? -1 : 1);
+          const vlen = 2 + Math.floor(h(a, 5, 14) * 4);
+          for (let k = 1; k <= vlen; k++) put(vx, yMin - k, vz, k === vlen ? A.cherry_leaves : A.cherry_leaves_o);
+        }
+      }
+      // Blooming ancient cherry tree rooted atop one shoulder of the cliff arch
+      const [tx, tz] = rot(-span + 2, 0);
+      const baseH = Math.floor(H * 0.78);
+      for (let y = baseH; y <= baseH + 5; y++) put(tx, y, tz, A.cherry_log);
+      for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) for (let dy = -1; dy <= 3; dy++) {
+        if (dx * dx + dz * dz + (dy * 1.4) ** 2 > 15 + h(dx, dy, dz) * 3) continue;
+        put(tx + dx, baseH + 5 + dy, tz + dz, A.cherry_leaves_o);
+      }
+      break;
+    }
+    case 'giant_kapok': {
+      // Colossal emergent rainforest titan tree (25-31m tall) with buttress roots & hanging vines
+      const H = 25 + Math.floor(st.r * 6);
+      // Massive triangular buttress roots flaring 5-6 blocks outward
+      for (let r = 0; r < 6; r++) {
+        const ang = (r / 6) * Math.PI * 2 + st.r * 2.2;
+        for (let k = 2; k <= 6; k++) {
+          const rx = Math.round(Math.cos(ang) * k), rz = Math.round(Math.sin(ang) * k);
+          const ry = Math.max(0, 8 - k);
+          for (let y = -3; y <= ry; y++) put(rx, y, rz, y === ry && k >= 4 && h(rx, rz, 6) < 0.5 ? A.moss : A.jungletree);
+        }
+      }
+      // Towering columnar kapok trunk rising above the rainforest canopy
+      const crownY = Math.floor(H * 0.78);
+      for (let y = -3; y <= crownY + 2; y++) {
+        const rad = y < 6 ? 2.4 : y < crownY - 4 ? 1.8 : 1.5;
+        const lim = Math.ceil(rad);
+        for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+          if (dx * dx + dz * dz > rad * rad + 0.3) continue;
+          put(dx, y, dz, h(dx, y, dz) < 0.12 ? A.moss : A.jungletree);
+        }
+      }
+      // Broad flat-topped emergent rainforest umbrella crown + 4 sprawling limbs
+      const limbs = [
+        [6, 3, crownY + 2, 5.4], [-6, 2, crownY + 3, 5.2],
+        [2, -6, crownY + 2, 5.0], [-5, -5, crownY + 1, 4.8],
+        [0, 0, H - 1, 6.0],
+      ];
+      for (let li = 0; li < limbs.length; li++) {
+        const [tx, tz, ty, cr] = limbs[li];
+        for (let s = 1; s <= 6; s++) {
+          const bx = Math.round((tx * s) / 6), bz = Math.round((tz * s) / 6);
+          const by = Math.round(crownY - 3 + ((ty - (crownY - 3)) * s) / 6);
+          put(bx, by, bz, A.jungletree);
+        }
+        const R = Math.ceil(cr);
+        for (let dy = -1; dy <= 2; dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+          const d2 = dx * dx + dz * dz + (dy * 2.0) ** 2;
+          if (d2 > cr * cr + h(tx + dx, ty + dy, tz + dz) * 3.5) continue;
+          put(tx + dx, ty + dy, tz + dz, A.jungleleaves_o);
+        }
+      }
+      // 16 long cascading tropical vine curtains swinging from the emergent crown
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2 + st.r * 5;
+        const dist = 5.5 + h(i, 1, 31) * 5.0;
+        const vx = Math.round(Math.cos(ang) * dist), vz = Math.round(Math.sin(ang) * dist);
+        const vlen = 7 + Math.floor(h(i, 2, 31) * 9);
+        for (let k = 0; k < vlen; k++) put(vx, crownY - k, vz, A.vine);
+      }
+      break;
+    }
+    case 'karst_spire': {
+      // Towering moss-draped tropical karst limestone pinnacle with undercut base & summit jungle crown
+      const H = 21 + Math.floor(st.r * 7), baseR = 4.6 + st.r * 1.8;
+      const calT = A.calcite ?? A.stone, tuffT = A.tuff ?? A.stone;
+      for (let y = -5; y <= H; y++) {
+        const fy = Math.max(0, y) / H;
+        // Classic Guilin karst silhouette: slightly undercut base, sheer craggy flanks, mossy shelves
+        const undercut = y >= 1 && y <= 4 ? 0.84 : 1.0;
+        const rr = baseR * undercut * (0.36 + 0.64 * Math.pow(1 - fy, 0.58));
+        const lim = Math.ceil(rr + 2);
+        for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
+          const n = h(x, z, y >> 1) * 1.5;
+          if (x * x + z * z > (rr + n) * (rr + n)) continue;
+          const v = h(x, y, z);
+          const shelf = (y % 6 === 0) && x * x + z * z > (rr - 0.6) * (rr - 0.6);
+          const t = y === H || shelf ? A.moss
+            : v < 0.14 ? calT
+            : v < 0.44 ? A.mossycobble
+            : v < 0.72 ? A.stone : tuffT;
+          put(x, y, z, t);
+        }
+      }
+      // Long draping jungle vines cascading down sheer karst faces
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2 + st.r * 3.1;
+        const dist = baseR * 0.78;
+        const vx = Math.round(Math.cos(ang) * dist), vz = Math.round(Math.sin(ang) * dist);
+        const startY = Math.floor(H * (0.55 + h(i, 1, 37) * 0.35));
+        const vlen = 5 + Math.floor(h(i, 2, 37) * 7);
+        for (let k = 0; k < vlen; k++) put(vx, startY - k, vz, A.vine);
+      }
+      // Emergent jungle tree gripping the pinnacle summit
+      for (let y = H + 1; y <= H + 5; y++) put(0, y, 0, A.jungletree);
+      for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) for (let dy = 0; dy <= 2; dy++) {
+        if (dx * dx + dz * dz + dy * dy * 1.5 > 10) continue;
+        put(dx, H + 5 + dy, dz, A.jungleleaves_o);
       }
       break;
     }
