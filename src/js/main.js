@@ -3331,13 +3331,22 @@ const camState = {
   yaw: 0, yawVel: 0, look: new THREE.Vector3(),
   fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0, shake: 0, shakeT: 0,
 };
-// Onboard mount points relative to car chassis: [TV Pod (T-Cam), Cockpit / Halo, Nose] (reused tuple — zero GC per frame)
-const _onboardPts = [[0, 1.44, 0], [0, 0.88, 0], [0, 0.62, 0]];
+// Onboard mount points relative to car chassis: [TV Pod (T-Cam), Cockpit / Visor, Nose] (reused tuple — zero GC per frame)
+const _onboardPts = [[0.11, 1.40, 0], [0, 0.90, 0], [0, 0.46, 0]];
 function onboardPos(c) {
   const cz = c.frontAxleZ - (sel.era === '2026' ? 1.46 : 1.32);
-  _onboardPts[0][1] = Math.max(1.44, c.height + 0.16); _onboardPts[0][2] = cz - 0.22;
-  _onboardPts[1][2] = cz + 0.08;
-  _onboardPts[2][2] = c.frontAxleZ + 0.36;
+  // TV Pod: authentic slightly-offset F1 broadcast T-Cam over airbox/halo framing nose, front tyres & steering wheel top
+  _onboardPts[0][0] = 0.11;
+  _onboardPts[0][1] = Math.max(1.38, c.height + 0.12);
+  _onboardPts[0][2] = cz - 0.24;
+  // Cockpit: true driver visor height with clear view of front wheels turning into the apex
+  _onboardPts[1][0] = 0;
+  _onboardPts[1][1] = clamp(c.height - 0.32, 0.86, 0.94);
+  _onboardPts[1][2] = cz + 0.14;
+  // Nose: ultra-low front-wing / asphalt cam near the nose tip (~0.46m high)
+  _onboardPts[2][0] = 0;
+  _onboardPts[2][1] = 0.46;
+  _onboardPts[2][2] = Math.max(c.frontAxleZ + 0.54, (c.nose || c.frontAxleZ + 0.72) - 0.08);
   return _onboardPts;
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
@@ -3429,38 +3438,55 @@ function raceCamera(dt) {
     // Onboard cameras: 1 = TV Pod (T-Cam), 2 = Cockpit / Halo, 3 = Nose
     const idx = clamp(cm - 1, 0, 2);
     const p = onboardPos(car)[idx];
-    const isTcam = idx === 0, isCockpit = idx === 1;
-    // Lateral-G head lean into corners + brake dive + upshift jolt
+    const isTcam = idx === 0, isCockpit = idx === 1, isNose = idx === 2;
+    // Lateral-G head lean into corners, brake dive, upshift punch, aero micro-vibe & kerb shudder
     const sprungMat = getSprungNode(car).matrixWorld;
-    const leanX = (isTcam ? 0.55 : isCockpit ? 0.85 : 0.15) * camState.headLean;
+    const aeroMicroX = Math.sin(camState.shakeT * 3.9 + 0.7) * spdNorm * spdNorm;
+    const aeroMicroY = Math.cos(camState.shakeT * 4.7) * spdNorm * spdNorm;
+    const crestDip = clamp(gTilt.p, -0.20, 0.20);
+    const leanX = (isTcam ? 0.36 : isCockpit ? 1.15 : 0.12) * camState.headLean;
+    const posDiveY = camState.dive * (isTcam ? 0.028 : isCockpit ? 0.044 : 0.032);
+    const posDiveZ = camState.dive * (isTcam ? 0.042 : isCockpit ? 0.068 : 0.036);
+    const shiftZ = camState.shiftKick * (isTcam ? 0.038 : isCockpit ? 0.032 : 0.024);
+    const kerbY = shY * (isCockpit ? (0.015 + kerbAmt * 0.011) : isNose ? (0.012 + kerbAmt * 0.013) : 0.008);
+    const kerbX = shX * (isCockpit ? (0.013 + kerbAmt * 0.008) : isNose ? (0.009 + kerbAmt * 0.008) : 0.007);
     camera.position.set(
-      p[0] - leanX + shX * (isCockpit ? 0.012 : 0.008),
-      p[1] - camState.dive * (isTcam ? 0.032 : 0.024) + shY * (isCockpit ? 0.014 : 0.009),
-      p[2] + camState.dive * 0.045 - camState.shiftKick * 0.028,
+      p[0] - leanX + kerbX + (isTcam ? aeroMicroX * 0.0025 : 0),
+      p[1] - posDiveY - (isNose ? crestDip * 0.16 : 0) + kerbY + (isTcam ? aeroMicroY * 0.0028 : 0),
+      p[2] + posDiveZ - shiftZ,
     ).applyMatrix4(sprungMat);
+    if (isNose) {
+      const noseGround = world.surface(camera.position.x, camera.position.z, sW).y;
+      if (camera.position.y < noseGround + 0.24) camera.position.y = noseGround + 0.24;
+    }
 
     // Look cleanly over front nose & steering front tyres down the apex
-    const apexLead = (isTcam ? 2.4 : isCockpit ? 3.1 : 0.8) * camState.apex;
-    const lookDrop = isTcam ? -0.46 : isCockpit ? -0.14 : -0.12;
+    const apexLead = (isTcam ? 2.85 : isCockpit ? 4.2 : 0.95) * camState.apex;
+    const lookDrop = (isTcam ? -0.62 : isCockpit ? -0.22 : -0.06)
+      - camState.dive * (isTcam ? 0.30 : isCockpit ? 0.36 : 0.18)
+      + (isNose ? crestDip * 0.65 : 0);
+    const lookXBase = isTcam ? p[0] * 0.32 : p[0];
     tmpV.set(
-      p[0] - apexLead,
-      p[1] + lookDrop - camState.dive * 0.24,
+      lookXBase - apexLead,
+      p[1] + lookDrop,
       p[2] + 18,
     ).applyMatrix4(sprungMat);
 
-    const leanRoll = (isTcam ? 0.55 : isCockpit ? 0.85 : 0.2) * camState.rollLag;
+    const leanRoll = (isTcam ? 0.35 : isCockpit ? 1.25 : 0.22) * camState.rollLag;
     camUpTmp.set(Math.sin(leanRoll), Math.cos(leanRoll), 0).applyQuaternion(car.root.quaternion);
     camera.up.copy(camUpTmp);
     camera.lookAt(tmpV);
 
-    const vib = isCockpit ? 0.010 : isTcam ? 0.007 : 0.006;
-    camera.rotation.x += shY * vib + camState.shiftKick * 0.008;
-    camera.rotation.y += shX * vib * 0.72;
+    const vib = isCockpit ? (0.012 + kerbAmt * 0.0065) : isTcam ? 0.0075 : (0.0085 + kerbAmt * 0.0075);
+    const aeroRotY = isTcam ? aeroMicroY * 0.0036 : 0;
+    const aeroRotX = isTcam ? aeroMicroX * 0.0024 : 0;
+    camera.rotation.x += shY * vib + aeroRotY + camState.shiftKick * (isTcam ? 0.0115 : 0.0085);
+    camera.rotation.y += shX * vib * 0.72 + aeroRotX;
 
-    // TV Pod: 66° -> 77° | Cockpit: 68° -> 78° | Nose: 70° -> 80°
-    const baseFov = isTcam ? 66 : isCockpit ? 68 : 70;
-    const spdSpan = isTcam ? 11 : 10;
-    const targetFov = baseFov + spdSpan * Math.pow(clamp(spdNorm, 0, 1), 1.25) + fovKick * 0.65;
+    // TV Pod: 65° -> 78° | Cockpit: 68° -> 80° | Nose: 72° -> 86°
+    const baseFov = isTcam ? 65 : isCockpit ? 68 : 72;
+    const spdSpan = isTcam ? 13 : isCockpit ? 12 : 14;
+    const targetFov = baseFov + spdSpan * Math.pow(clamp(spdNorm, 0, 1), 1.2) + fovKick * (isNose ? 0.85 : isCockpit ? 0.78 : 0.72);
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.8));
     camState.init = false;
   }
