@@ -485,8 +485,8 @@ export function pickStructure(world, gx, gz) {
       break;
     case 'arctic':
       type = c.top === A.ice
-        ? (r < 0.32 ? 'ice_cathedral' : r < 0.62 ? 'iceberg' : r < 0.84 ? 'ice_arch' : 'glacial_ridge')
-        : (r < 0.28 ? 'ice_cathedral' : r < 0.52 ? 'ice_spire_cluster' : r < 0.74 ? 'ice_arch' : r < 0.90 ? 'glacial_ridge' : 'iceberg');
+        ? (r < 0.34 ? 'iceberg' : r < 0.66 ? 'glacial_ridge' : r < 0.86 ? 'ice_cathedral' : 'ice_arch')
+        : (r < 0.28 ? 'glacial_ridge' : r < 0.52 ? 'rock_spire' : r < 0.74 ? 'boulder_cairn' : r < 0.88 ? 'ice_cathedral' : 'ice_arch');
       break;
     case 'deepdark': {
       // Jeddah is strictly Deep Dark + Lush Caves ONLY (zero dripstone, zero magma fissures, zero amethyst!)
@@ -539,44 +539,68 @@ export function buildStructure(world, st) {
       break;
     }
     case 'rock_spire': {
-      // Craggy natural alpine/taiga/meadow/coastal rock pinnacle (zero lanterns!)
-      const H = 11 + Math.floor(st.r * 13), baseR = 3.2 + st.r * 2.2;
-      const snowTop = world.st === 'peaks' || world.st === 'arctic';
-      const isTaiga = world.st === 'taiga';
+      // Broad-based gracefully tapered pyramidal alpine crag (peaks/arctic/taiga/meadow); shore kept untouched!
       const isShore = world.st === 'shore';
-      const isMeadow = world.st === 'meadow';
-      for (let y = -4; y <= H; y++) {
-        const f = Math.max(0, 1 - y / (H + 1));
-        const rr = baseR * Math.pow(f, 0.72);
-        const lim = Math.ceil(rr + 2);
-        for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
-          const n = h(x, z, y >> 1) * 1.4;
-          if (x * x + z * z > (rr + n) * (rr + n)) continue;
-          const v = h(x, y, z);
-          const t = snowTop && y >= H - 2 ? A.snow
-            : (isTaiga || isMeadow) && y === H ? A.moss
-            : isShore && y % 4 === 0 ? A.sandstone
-            : v < 0.25 ? A.cobble
-            : v < (isTaiga ? 0.62 : 0.45) && !snowTop ? A.mossycobble
-            : A.stone;
-          put(x, y, z, t);
-        }
-      }
-      if (isTaiga || isMeadow) {
-        // Flanking natural mossy boulder outcrops
-        for (const [bx, bz, bh] of [[-4, 2, 4], [4, -2, 3], [3, 3, 5]]) {
-          for (let y = -2; y <= bh; y++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-            if (Math.abs(dx) + Math.abs(dz) > (y < bh ? 2 : 1)) continue;
-            put(bx + dx, y, bz + dz, y === bh ? (isMeadow ? (A.azalea_leaves ?? A.moss) : A.moss) : h(bx + dx, y, bz + dz) < 0.6 ? A.mossycobble : A.cobble);
+      if (isShore) {
+        const H = 11 + Math.floor(st.r * 13), baseR = 3.2 + st.r * 2.2;
+        for (let y = -4; y <= H; y++) {
+          const f = Math.max(0, 1 - y / (H + 1));
+          const rr = baseR * Math.pow(f, 0.72);
+          const lim = Math.ceil(rr + 2);
+          for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
+            const n = h(x, z, y >> 1) * 1.4;
+            if (x * x + z * z > (rr + n) * (rr + n)) continue;
+            const v = h(x, y, z);
+            const t = y % 4 === 0 ? A.sandstone : v < 0.25 ? A.cobble : v < 0.45 ? A.mossycobble : A.stone;
+            put(x, y, z, t);
           }
         }
-      } else if (isShore) {
-        // Windswept coastal cypress/pine sapling rooted on the limestone crag
         for (let y = H + 1; y <= H + 4; y++) put(0, y, 0, A.pine);
         for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
           if (dx * dx + dz * dz > 4) continue;
           put(dx, H + 4, dz, A.pine_needles_o);
           if (dx * dx + dz * dz <= 1) put(dx, H + 5, dz, A.pine_needles_o);
+        }
+        break;
+      }
+      // Broad pyramidal alpine peak / snow-blanketed ridge crag (Image 14 & Image 12 — NEVER a skinny box column!)
+      const snowTop = world.st === 'peaks' || world.st === 'arctic';
+      const isTaiga = world.st === 'taiga', isMeadow = world.st === 'meadow';
+      const H = (snowTop ? 15 : 13) + Math.floor(st.r * 7);
+      const baseRx = 8.4 + st.r * 1.8, baseRz = 7.2 + st.r * 1.5;
+      const tuffT = A.tuff ?? A.stone, deepT = A.deepslate ?? A.stone;
+      const peaks = [
+        [0, 0, baseRx, baseRz, H],
+        [4.5, -2.5, baseRx * 0.58, baseRz * 0.56, Math.floor(H * 0.62)],
+      ];
+      for (let a = -11; a <= 11; a++) for (let b = -10; b <= 10; b++) {
+        let topH = -99;
+        for (const [cx, cz, rx, rz, ph] of peaks) {
+          const dx = a - cx, dz = b - cz;
+          const ang = Math.atan2(dz, dx);
+          // Bold pyramidal alpine ridge facets (4-5 clean mountain spurs radiating from peak)
+          const facet = 1 + 0.16 * Math.cos(ang * 4 + st.r * 6.28) + 0.08 * Math.sin(ang * 3 - st.r * 3.14);
+          const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
+          if (dist > 1.0) continue;
+          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.88));
+          if (hVal > topH) topH = hVal;
+        }
+        if (topH < -2) continue;
+        const [px, pz] = rot(a, b);
+        const snowLine = world.st === 'arctic' ? 2 : Math.floor(H * 0.42);
+        for (let y = -4; y <= topH; y++) {
+          const v = h(a, y, b);
+          const isTop = y === topH;
+          let t;
+          if (snowTop) {
+            t = (isTop && y >= snowLine) || y >= H - 3 ? A.snow
+              : y >= snowLine && v < 0.30 ? A.snow
+              : v < 0.25 ? deepT : v < 0.55 ? tuffT : A.stone;
+          } else {
+            t = isTop ? (isMeadow && v < 0.32 ? (A.azalea_leaves ?? A.moss) : A.moss)
+              : v < 0.30 ? A.mossycobble : v < 0.58 ? A.stone : tuffT;
+          }
+          put(px, y, pz, t);
         }
       }
       break;
@@ -897,57 +921,86 @@ export function buildStructure(world, st) {
       break;
     }
     case 'reef': {
-      // Colossal terraced living coral reef atoll in all 5 coral colors with sea pickles & rising bubbles (zero sea_lantern!)
+      // Lush, intricate branching multi-color coral garden with staghorn coral trees & brain-coral mounds (exact Image 5!)
       const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
-      for (let m = 0; m < 9; m++) {
-        const mx = Math.round((h(m, 1, 9) - 0.5) * 20), mz = Math.round((h(m, 2, 9) - 0.5) * 20);
-        const R = 2.4 + h(m, 3, 9) * 3.0;
-        const ci = Math.floor(h(m, 4, 9) * 5), ct = cs[ci], ct2 = cs[(ci + 2) % 5];
-        for (let y = -1; y <= R; y++) for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) {
-          if (x * x + z * z + (y * 1.35) ** 2 > R * R + h(x + mx, z + mz, y) * 2.5) continue;
-          put(mx + x, y, mz + z, h(x, y, z + m) < 0.28 ? ct2 : ct);
+      // Sculpted sandy/coral-stone terraced reef shelf with 5 rounded multi-color coral domes
+      const mounds = [
+        [0, 0, 4.2, 0], [6, 3, 3.4, 1], [-6, 2, 3.5, 2], [2, -6, 3.2, 3], [-5, -5, 3.0, 4],
+      ];
+      for (let mi = 0; mi < mounds.length; mi++) {
+        const [mx, mz, R, ci0] = mounds[mi];
+        const ci = (ci0 + Math.floor(st.r * 5)) % 5;
+        const ct = cs[ci], ct2 = cs[(ci + 1) % 5];
+        const lim = Math.ceil(R + 1);
+        for (let y = -2; y <= Math.ceil(R); y++) for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
+          const d2 = x * x + z * z + (y * 1.45) ** 2;
+          if (d2 > R * R + h(mx + x, mz + z, y) * 1.8) continue;
+          put(mx + x, y, mz + z, h(x, y, z + mi) < 0.24 ? ct2 : ct);
         }
-        // Branching coral antlers & bioluminescent sea pickles
-        for (let k = 0; k < 4; k++) {
-          const bx = mx + Math.round((h(m, k, 11) - 0.5) * 5), bz = mz + Math.round((h(k, m, 12) - 0.5) * 5);
-          const len = 3 + Math.floor(h(m, k, 13) * 6);
-          for (let y = 0; y < len; y++) {
-            const ox = y >= len - 2 ? ((k & 1) ? 1 : -1) : 0;
-            put(bx + ox, Math.floor(R) + y, bz, (k & 1) ? ct2 : ct);
+      }
+      // 11 intricate branching staghorn coral trees forking gracefully upward & outward (exact Image 5 antlers!)
+      const branchDirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+      for (let k = 0; k < 11; k++) {
+        const ang = (k / 11) * Math.PI * 2 + st.r * 4.2;
+        const dist = k < 3 ? 2.5 + k * 1.2 : 5.5 + h(k, 1, 19) * 5.0;
+        const bx = Math.round(Math.cos(ang) * dist), bz = Math.round(Math.sin(ang) * dist);
+        const ct = cs[(k + Math.floor(st.r * 5)) % 5];
+        const ctAccent = cs[(k + 2 + Math.floor(st.r * 5)) % 5];
+        const stemH = 2 + Math.floor(h(k, 2, 19) * 3);
+        for (let y = -1; y <= stemH; y++) put(bx, y, bz, ct);
+        // 3 graceful forked staghorn branches per coral tree (outward step -> vertical finger -> secondary fork)
+        const nArms = 3 + (k % 2);
+        for (let a = 0; a < nArms; a++) {
+          const [dx, dz] = branchDirs[(k * 3 + a * 2) % branchDirs.length];
+          const armH = 3 + Math.floor(h(k, a, 23) * 4);
+          let cx = bx, cz = bz, cy = stemH;
+          for (let s = 1; s <= armH; s++) {
+            if (s === 1 || s === 3) { cx += dx; cz += dz; }
+            cy += (s === 1 ? 0 : 1);
+            put(cx, cy, cz, (s === armH && h(k, a, 27) < 0.35) ? ctAccent : ct);
+            // Tiny secondary coral twig fork
+            if (s === 2 && armH >= 5) {
+              put(cx - dz, cy, cz + dx, ct);
+              put(cx - dz, cy + 1, cz + dx, ct);
+            }
           }
-          if (A.sea_pickle != null && k === 0) put(bx, Math.floor(R) + len, bz, A.sea_pickle);
+          if (a === 0 && A.sea_pickle != null && h(k, a, 31) < 0.55) put(cx, cy + 1, cz, A.sea_pickle);
         }
       }
       if (A.bubbles != null) {
-        for (let y = 1; y <= 7; y++) put(0, y, 0, A.bubbles);
-      }
-      if (A.sea_pickle != null) {
-        put(2, 2, 1, A.sea_pickle); put(-2, 2, -1, A.sea_pickle);
+        for (const [bx, bz] of [[0, 0], [5, -3], [-4, 4]]) {
+          for (let y = 3; y <= 9; y++) put(bx, y, bz, A.bubbles);
+        }
       }
       break;
     }
     case 'iceberg': {
-      // Towering fractured floating glacier iceberg with crystalline blue-ice veins & snow crests (zero sea_lantern!)
-      const R = 6 + st.r * 5, H = 13 + st.r * 13;
-      for (let y = -5; y <= H; y++) {
-        const f = Math.max(0, 1 - Math.max(0, y) / (H + 2));
-        const rr = R * Math.pow(f, 0.78);
-        const lim = Math.ceil(rr + 3);
-        for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
-          const n = h(x, z, y >> 2) * 2.1;
-          if (x * x + z * z > (rr + n) * (rr + n)) continue;
-          const vein = Math.abs(x - z) <= 1 && y > 2 && y < H - 2 && h(x, y, z) < 0.38;
-          put(x, y, z, y >= H - 2 ? A.snow : vein ? A.blue_ice : h(x, y, z) < 0.25 ? A.blue_ice : h(x, y, z) < 0.90 ? A.packed_ice : A.ice);
+      // Broad terraced snow-capped glacial iceberg ridge with sculpted blue-ice facets (Image 12 — never a skinny needle!)
+      const H = 13 + Math.floor(st.r * 8);
+      const lobes = [
+        [0, 0, 10.5, 8.2, H],
+        [5.8, 2.2, 6.2, 5.4, Math.floor(H * 0.62)],
+        [-5.4, -2.0, 5.8, 4.8, Math.floor(H * 0.52)],
+      ];
+      for (let a = -12; a <= 12; a++) for (let b = -10; b <= 10; b++) {
+        let topH = -99;
+        for (const [cx, cz, rx, rz, ph] of lobes) {
+          const dx = a - cx, dz = b - cz;
+          const ang = Math.atan2(dz, dx);
+          const facet = 1 + 0.14 * Math.cos(ang * 4 + st.r * 6.28);
+          const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
+          if (dist > 1.0) continue;
+          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.84));
+          if (hVal > topH) topH = hVal;
         }
-      }
-      // Twin dramatic secondary jagged ice ridges flanking the main spire
-      for (const [ox, oz, sh] of [[4, 3, Math.floor(H * 0.64)], [-4, -3, Math.floor(H * 0.56)]]) {
-        for (let y = -3; y <= sh; y++) {
-          const rad = y < sh * 0.4 ? 2 : y < sh * 0.75 ? 1 : 0;
-          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
-            if (Math.abs(dx) + Math.abs(dz) > rad) continue;
-            put(ox + dx, y, oz + dz, y === sh ? A.snow : (dx === 0 && dz === 0) ? A.blue_ice : A.packed_ice);
-          }
+        if (topH < -2) continue;
+        const [px, pz] = rot(a, b);
+        for (let y = -5; y <= topH; y++) {
+          const v = h(a, y, b);
+          const t = y >= topH - 1 ? A.snow
+            : (Math.abs(a - b) <= 1 && v < 0.42) || v < 0.28 ? A.blue_ice
+            : v < 0.88 ? A.packed_ice : A.ice;
+          put(px, y, pz, t);
         }
       }
       break;
@@ -1285,21 +1338,28 @@ export function buildStructure(world, st) {
       break;
     }
     case 'glacial_ridge': {
-      // Colossal jagged blue-ice & snow glacial ridge (pure ice/snow/stone — zero sea_lantern!)
+      // Broad, sweeping snow-blanketed pyramidal alpine/glacial ridge (Image 14 & Image 12 — zero skinny walls!)
       const isPeaks = world.st === 'peaks';
-      const L = 9 + Math.floor(st.r * 5);
+      const L = 12 + Math.floor(st.r * 3);
+      const maxH = 16 + Math.floor(st.r * 8);
+      const maxW = 7.5;
       for (let a = -L; a <= L; a++) {
-        const env = 1 - Math.abs(a) / (L + 2);
-        const peak = Math.round(env * (19 + st.r * 11) + h(a, 1, 8) * 6);
-        const lean = Math.round(a * 0.16);
-        for (let y = -4; y <= peak; y++) {
-          const w = y < peak * 0.42 ? 3 : y < peak * 0.76 ? 2 : y < peak - 2 ? 1 : 0;
-          for (let b = -w; b <= w; b++) {
-            const [px, pz] = rot(a, b + Math.round((y / Math.max(1, peak)) * lean));
+        const envA = Math.pow(Math.max(0, 1 - Math.abs(a) / (L + 1)), 0.85);
+        // Sculpted dual-shoulder alpine ridgeline curve
+        const ridgeH = Math.round(maxH * envA * (0.86 + 0.14 * Math.cos(a * 0.42 + st.r * 5)));
+        const halfW = Math.max(2, Math.round(maxW * (0.45 + 0.55 * envA)));
+        for (let b = -halfW; b <= halfW; b++) {
+          const envB = Math.max(0, 1 - Math.abs(b) / (halfW + 0.8));
+          // Graceful pyramidal slope on both flanks of the glacial ridge
+          const colH = Math.floor(ridgeH * Math.pow(envB, 0.92));
+          if (colH < -2) continue;
+          const [px, pz] = rot(a, b);
+          for (let y = -4; y <= colH; y++) {
             const v = h(a, y, b);
-            const t = y >= peak - 2 ? A.snow
-              : isPeaks && y < 3 && v < 0.55 ? A.stone
-              : v < 0.45 ? A.blue_ice : v < 0.88 ? A.packed_ice : A.ice;
+            const isSnow = y >= colH - 1 || (y >= colH - 2 && b >= 0);
+            const t = isSnow ? A.snow
+              : isPeaks && y < 4 && v < 0.72 ? (v < 0.35 ? (A.tuff ?? A.stone) : A.stone)
+              : v < 0.42 ? A.blue_ice : v < 0.88 ? A.packed_ice : A.ice;
             put(px, y, pz, t);
           }
         }
@@ -1564,93 +1624,106 @@ export function buildStructure(world, st) {
       break;
     }
     case 'coral_arch': {
-      // Soaring multi-color living coral reef arch in all 5 coral colors + sea_pickle + bubbles (zero sea_lantern!)
-      const span = 8 + Math.floor(st.r * 3), H = 14 + Math.floor(st.r * 4);
+      // Lush sweeping multi-color living coral reef bridge crowned with branching staghorn coral arms (exact Image 5!)
+      const span = 9 + Math.floor(st.r * 3), H = 13 + Math.floor(st.r * 4);
       const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
-      for (let a = -span - 1; a <= span + 1; a++) {
-        const norm = Math.min(1, Math.abs(a) / (span + 1.5));
-        const archY = Math.round(H * Math.cos(norm * (Math.PI * 0.48)));
-        const pillar = Math.abs(a) >= span - 1;
-        const yMin = pillar ? -4 : Math.max(archY - 3, 4);
-        const thick = pillar ? 2 : 1;
-        for (let y = yMin; y <= archY + 1; y++) {
-          for (let b = -thick; b <= thick; b++) {
-            if (Math.abs(b) === 2 && h(a, y, b) < 0.45) continue;
+      for (let a = -span - 3; a <= span + 3; a++) {
+        const absA = Math.abs(a);
+        const norm = Math.min(1, absA / (span + 3.2));
+        const archTop = Math.round(H * Math.pow(Math.cos(norm * (Math.PI * 0.47)), 0.86));
+        const innerSpan = span - 2.2;
+        const underArch = absA < innerSpan ? Math.round((H - 3.6) * Math.pow(Math.cos((absA / innerSpan) * (Math.PI * 0.5)), 0.80)) : -5;
+        const yMin = absA < innerSpan ? Math.max(underArch, 4) : -5;
+        for (let y = yMin; y <= archTop; y++) {
+          const fy = Math.max(0, y) / Math.max(1, H);
+          const halfW = absA >= innerSpan ? Math.round(3.4 - fy * 1.4) : (y >= archTop - 1 ? 2 : 1);
+          for (let b = -halfW; b <= halfW; b++) {
+            if (Math.abs(b) === halfW && halfW >= 2 && absA < innerSpan && h(a, y, b) < 0.35) continue;
             const [px, pz] = rot(a, b);
-            const ct = cs[(((Math.floor((a + y + 24) / 2)) % 5) + 5) % 5];
+            const ct = cs[(((Math.floor((a + y + 24) / 3)) % 5) + 5) % 5];
             put(px, y, pz, ct);
           }
         }
-        // Branching coral spire antlers, sea pickles & rising bubble streams crowning the reef arch
-        if (Math.abs(a) % 3 === 0) {
+        // Intricate forked staghorn coral branches blooming off the arch shoulders & crest
+        if (Math.abs(a) % 3 === 0 && absA <= span + 1) {
           const [sx, sz] = rot(a, 0);
           const ct = cs[(Math.abs(a) + 2) % 5];
-          const sh = 2 + Math.floor(h(a, 7, 11) * 4);
-          for (let k = 1; k <= sh; k++) put(sx, archY + 1 + k, sz, k === sh && A.sea_pickle != null ? A.sea_pickle : ct);
+          const [fx, fz] = rot(a > 0 ? 1 : -1, (a & 1) ? 1 : -1);
+          put(sx, archTop + 1, sz, ct);
+          put(sx, archTop + 2, sz, ct);
+          put(sx + fx, archTop + 2, sz + fz, ct);
+          put(sx + fx, archTop + 3, sz + fz, ct);
+          put(sx - fx, archTop + 3, sz, ct);
+          if (A.sea_pickle != null && Math.abs(a) <= 3) put(sx, archTop + 3, sz, A.sea_pickle);
           if (a === 0 && A.bubbles != null) {
-            for (let by = archY + sh + 2; by <= archY + sh + 6; by++) put(sx, by, sz, A.bubbles);
+            for (let by = archTop + 4; by <= archTop + 9; by++) put(sx, by, sz, A.bubbles);
           }
         }
       }
       break;
     }
     case 'ice_spire_cluster': {
-      // Towering crystal blue-ice & packed-ice spires (pure ice & snow — zero glowstone/sea_lantern!)
-      for (let k = 0; k < 7; k++) {
-        const sx = Math.round((h(k, 1, 27) - 0.5) * 11), sz = Math.round((h(k, 2, 27) - 0.5) * 11);
-        const sh = 10 + Math.floor(h(k, 3, 27) * 17);
-        for (let y = -3; y <= sh; y++) {
-          const rad = y < sh * 0.3 ? 2 : y < sh * 0.68 ? 1 : 0;
-          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
-            if (Math.abs(dx) + Math.abs(dz) > rad) continue;
-            const tile = y >= sh - 1 ? A.snow : (dx === 0 && dz === 0 && y < sh - 2) ? A.blue_ice : h(sx + dx, y, sz + dz) < 0.85 ? A.packed_ice : A.ice;
-            put(sx + dx, y, sz + dz, tile);
-          }
+      // Broad-based stepped pyramidal glacier crag cluster (Image 14 & Image 12 — NEVER thin toothpicks!)
+      const isPeaks = world.st === 'peaks';
+      const peaks = [
+        [0, 0, 8.2, 7.0, 17 + Math.floor(st.r * 6)],
+        [5.5, -2.5, 5.5, 4.8, 12 + Math.floor(st.r * 5)],
+        [-5.2, 3.0, 5.2, 4.5, 11 + Math.floor(st.r * 4)],
+      ];
+      for (let a = -11; a <= 11; a++) for (let b = -10; b <= 10; b++) {
+        let topH = -99;
+        for (const [cx, cz, rx, rz, ph] of peaks) {
+          const dx = a - cx, dz = b - cz;
+          const ang = Math.atan2(dz, dx);
+          const facet = 1 + 0.14 * Math.cos(ang * 4 + st.r * 6.28);
+          const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
+          if (dist > 1.0) continue;
+          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.86));
+          if (hVal > topH) topH = hVal;
+        }
+        if (topH < -2) continue;
+        const [px, pz] = rot(a, b);
+        for (let y = -4; y <= topH; y++) {
+          const v = h(a, y, b);
+          const t = y >= topH - 1 ? A.snow
+            : isPeaks && y < 3 && v < 0.65 ? A.stone
+            : v < 0.36 ? A.blue_ice : v < 0.88 ? A.packed_ice : A.ice;
+          put(px, y, pz, t);
         }
       }
       break;
     }
     case 'ice_cathedral': {
-      // Colossal jagged blue-ice & packed-ice natural spire cathedral (pure ice & snow — zero sea_lantern, zero glass!)
-      // Fractured glacier foundation shelf
-      for (let x = -9; x <= 9; x++) for (let z = -6; z <= 6; z++) {
-        if (x * x * 0.6 + z * z > 42 + h(x, z, 1) * 8) continue;
-        for (let y = -5; y <= 1; y++) {
-          put(x, y, z, y === 1 ? A.snow : h(x, y, z) < 0.36 ? A.blue_ice : A.packed_ice);
+      // Monumental broad-based stepped pyramidal alpine glacier massif with carved natural blue-ice vault (Image 12 & Image 14!)
+      const H = 22 + Math.floor(st.r * 5);
+      const peaks = [
+        [0, 0, 11.5, 9.2, H],
+        [-7.2, 1.0, 6.2, 5.6, Math.floor(H * 0.68)],
+        [7.2, -1.0, 6.2, 5.6, Math.floor(H * 0.64)],
+      ];
+      for (let a = -13; a <= 13; a++) for (let b = -10; b <= 10; b++) {
+        let topH = -99;
+        for (const [cx, cz, rx, rz, ph] of peaks) {
+          const dx = a - cx, dz = b - cz;
+          const ang = Math.atan2(dz, dx);
+          const facet = 1 + 0.14 * Math.cos(ang * 4 + st.r * 6.28);
+          const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
+          if (dist > 1.0) continue;
+          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.85));
+          if (hVal > topH) topH = hVal;
         }
-      }
-      // Natural eroded glacier arch rib framing the central crystalline vault
-      for (let a = -6; a <= 6; a++) {
-        const archY = Math.round(13 * Math.cos((a / 7.2) * (Math.PI * 0.5)));
-        const pillar = Math.abs(a) >= 4;
-        const yMin = pillar ? 1 : Math.max(archY - 3, 5);
-        for (let y = yMin; y <= archY + 1; y++) {
-          for (let b = -2; b <= 2; b++) {
-            if (Math.abs(b) === 2 && h(a, y, b) < 0.52) continue;
-            const [px, pz] = rot(a, b);
-            put(px, y, pz, y > archY ? A.snow : h(a, y, b) < 0.48 ? A.blue_ice : A.packed_ice);
-          }
-        }
-      }
-      // Soaring central fractured ice cathedral spire (28m tall)
-      for (let y = 12; y <= 28; y++) {
-        const f = 1 - (y - 12) / 17;
-        const rad = Math.max(0, Math.round(f * 3.4));
-        for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
-          if (Math.abs(dx) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
-          const v = h(dx, y, dz);
-          put(dx, y, dz, y >= 26 ? A.snow : (Math.abs(dx) === rad || Math.abs(dz) === rad || v < 0.38) ? A.blue_ice : v < 0.88 ? A.packed_ice : A.ice);
-        }
-      }
-      // Flanking asymmetric jagged glacier needles
-      for (const [s, offZ, sh] of [[-7, 1, 23], [7, -1, 21], [-4, -3, 17], [4, 3, 18]]) {
-        for (let y = 1; y <= sh; y++) {
-          const rad = y < sh * 0.45 ? 2 : y < sh * 0.78 ? 1 : 0;
-          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
-            if (rad === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
-            const [px, pz] = rot(s + dx, offZ + dz);
-            put(px, y, pz, y >= sh - 1 ? A.snow : h(s + dx, y, dz) < 0.48 ? A.blue_ice : A.packed_ice);
-          }
+        if (topH < -2) continue;
+        const [px, pz] = rot(a, b);
+        // Sculpted natural glacial ice cave tunnel archway carved cleanly through the base
+        const archVault = Math.abs(a) <= 3 ? Math.round(7.5 * Math.cos((a / 3.8) * (Math.PI * 0.5))) : -99;
+        for (let y = -5; y <= topH; y++) {
+          if (y >= 1 && y <= archVault && Math.abs(b) <= 5) continue;
+          const v = h(a, y, b);
+          const isSnow = y >= topH - 1 || (y >= topH - 2 && v < 0.45);
+          const t = isSnow ? A.snow
+            : (y <= archVault + 2 && Math.abs(a) <= 4) || v < 0.36 ? A.blue_ice
+            : v < 0.88 ? A.packed_ice : A.ice;
+          put(px, y, pz, t);
         }
       }
       break;
