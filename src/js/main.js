@@ -158,14 +158,14 @@ scene.add(sky);
 const sunShafts = typeof fx.createSunShafts === 'function' ? fx.createSunShafts() : null;
 if (sunShafts) scene.add(sunShafts.mesh);
 
-// Forward-only headlamp SpotLight (aims strictly onto asphalt 5..28m AHEAD of nose — NEVER washes back onto car body!)
-const carHeadLight = new THREE.SpotLight(0xfff4df, 0, 54, Math.PI * 0.24, 0.72, 1.35);
+// Forward-only headlamp SpotLight (rakes strictly onto asphalt & kerbs ahead of nose — clear at 300 km/h in dark caves!)
+const carHeadLight = new THREE.SpotLight(0xfff5e4, 0, 96, Math.PI * 0.27, 0.68, 1.22);
 const carHeadTarget = new THREE.Object3D();
 carHeadLight.target = carHeadTarget;
 // Subtle localized rear rain/brake light glow strictly behind the diffuser
 const carTailLight = new THREE.PointLight(0xff2414, 0, 7.5, 2.0);
-// Soft overhead cavern-ceiling bounce light (active only inside Jeddah's lantern/glow-berry caverns)
-const carCaveBounce = new THREE.PointLight(0x98dce8, 0, 19, 1.45);
+// Tight localized car/road illumination halo in dark caves & nether (keeps walls/ceilings dark & moody)
+const carCaveBounce = new THREE.PointLight(0x42d8f0, 0, 17, 1.65);
 scene.add(carHeadLight, carHeadTarget, carTailLight, carCaveBounce);
 
 function makeShaderSky() {
@@ -444,12 +444,14 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
 
   let envMul, shadowFactor, lightScale, ambientTint = null, groundBounce = null;
   if (deepDark) {
-    // Jeddah 7-biome cavern: grounded ambient bounce from soul lanterns, lava & glow berries so livery stays legible
-    envMul = lerp(0.20, 0.16, clamp(occ, 0, 1));
-    shadowFactor = 0.64;
+    // Jeddah dark cave (Deep Dark sculk cyan vs Lush Caves golden glow-berry): moody cavern lighting with crisp car livery legibility
+    const cz = typeof world?.caveZone === 'function' ? world.caveZone(curS) : 'deepdark';
+    const isLush = cz === 'lush';
+    envMul = lerp(0.17, 0.13, clamp(occ, 0, 1));
+    shadowFactor = 0.58;
     lightScale = lerp(0.84, 0.76, clamp(occ, 0, 1));
-    ambientTint = 0xa8dce6;
-    groundBounce = 0x3298a8;
+    ambientTint = isLush ? 0xecc470 : 0x58cce4;
+    groundBounce = isLush ? 0x5c8a42 : 0x187e96;
   } else if (inTunnel) {
     envMul = 0.08;
     shadowFactor = 0.28;
@@ -512,9 +514,11 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
 
   carEnvCur = envMul;
   const sunScale = (deepDark ? 0.52 : (isNether ? 0.48 : (night ? 0.36 : 0.80))) * shadowFactor;
-  carLightU.uCarSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunScale);
-  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.28 + 0.38 * shadowFactor));
-  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.52);
+  const carSunInt = deepDark ? Math.max(sun.intensity, 1.15) : sun.intensity;
+  const carHemiInt = deepDark ? Math.max(hemi.intensity, 0.92) : hemi.intensity;
+  carLightU.uCarSun.value.copy(sun.color).multiplyScalar(carSunInt * sunScale);
+  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(carHemiInt * (0.28 + 0.38 * shadowFactor));
+  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(carHemiInt * 0.52);
   car?.setWorldLighting?.((_worldLightOpts.envMul = envMul, _worldLightOpts.shadowFactor = shadowFactor, _worldLightOpts.ambientTint = ambientTint, _worldLightOpts.lightScale = lightScale, _worldLightOpts.groundBounce = groundBounce, _worldLightOpts));
 }
 const _worldLightOpts = { envMul: 0.14, shadowFactor: 1, ambientTint: null, lightScale: 0.76, groundBounce: null };
@@ -546,14 +550,14 @@ function applyLightLevels() {
     ? ((st === 'cherry' || st === 'darkforest' || st === 'taiga' || st === 'jungle') ? 1.42 : 1.28)
     : 1.0;
   hemi.intensity = deepDark
-    ? (B.hemi?.[2] ?? 0.92) * (pbr ? 0.92 : 1.08)
+    ? (B.hemi?.[2] ?? 0.58) * (pbr ? 0.90 : 1.02)
     : B.hemi[2] * (B.night ? (pbr ? 0.65 : 0.86) : (pbr ? 1.04 : 1.14) * shadowBoost);
-  sun.intensity = deepDark ? (B.sun ?? 1.55) * (pbr ? 1.05 : 0.98) : B.sun * (pbr ? 1.18 : 1.10);
-  renderer.toneMappingExposure = (B.exposure || 1.0) * (deepDark ? 1.08 : (pbr ? 1.03 : 0.98));
+  sun.intensity = deepDark ? (B.sun ?? 0.68) * (pbr ? 0.98 : 0.94) : B.sun * (pbr ? 1.18 : 1.10);
+  renderer.toneMappingExposure = (B.exposure || 1.0) * (deepDark ? 1.0 : (pbr ? 1.03 : 0.98));
   if (matsP) {
     const envBase = QUALITY[settings.q].fx?.env ?? 0.54;
     for (const k of ['solid', 'plant', 'lava']) {
-      matsP[k].envMapIntensity = (deepDark ? 0.95 : (B.night ? 0.78 : 1.02)) * envBase;
+      matsP[k].envMapIntensity = (deepDark ? 0.42 : (B.night ? 0.78 : 1.02)) * envBase;
     }
   }
   carStudio();
@@ -3281,16 +3285,20 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   const p = car.root.position;
   const sy = Math.sin(veh ? veh.yaw : 0), cy = Math.cos(veh ? veh.yaw : 0);
   if (darkScene) {
-    // Strictly forward headlamp cone ahead of nose onto asphalt (+5..28m), zero backward spill on bodywork
+    // Crisp forward headlamp beam sweeping asphalt & upcoming apexes (+5..85m in dark caves, zero ceiling wash)
     const noseDist = (car.nose || 2.6) + 0.55;
-    carHeadLight.position.set(p.x + sy * noseDist, p.y + 0.78, p.z + cy * noseDist);
-    carHeadTarget.position.set(p.x + sy * 21.0, p.y + 0.05, p.z + cy * 21.0);
+    const spdNow = veh ? Math.abs(veh.u) : 0;
+    const aimD = deepDark ? (26.0 + clamp(spdNow * 0.28, 0, 28.0)) : 22.0;
+    carHeadLight.position.set(p.x + sy * noseDist, p.y + (deepDark ? 0.92 : 0.78), p.z + cy * noseDist);
+    carHeadTarget.position.set(p.x + sy * aimD, p.y + (deepDark ? -0.15 : 0.05), p.z + cy * aimD);
     carHeadTarget.updateMatrixWorld();
-    carHeadLight.intensity = deepDark ? 36.0 : 20.0;
+    carHeadLight.distance = deepDark ? 96 : 56;
+    carHeadLight.angle = deepDark ? Math.PI * 0.27 : Math.PI * 0.24;
+    carHeadLight.intensity = deepDark ? 125.0 : 24.0;
   } else {
     carHeadLight.intensity = 0;
   }
-  const tailBoost = (brakeAmt > 0.14 ? brakeAmt * 1.05 : 0) + (darkScene ? 0.55 : (rainLight ? 0.25 : 0));
+  const tailBoost = (brakeAmt > 0.14 ? brakeAmt * 1.05 : 0) + (darkScene ? 0.65 : (rainLight ? 0.25 : 0));
   if (tailBoost > 0.05) {
     const tailDist = Math.abs(car.tail || -2.4) + 0.85;
     carTailLight.position.set(p.x - sy * tailDist, p.y + 0.52, p.z - cy * tailDist);
@@ -3301,24 +3309,20 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   const curS = world?.track?.hint ?? lap.curS ?? 0;
   const st = curBiome?.style || curBiome?.key;
   if (deepDark) {
-    // Overhead cavern bounce reflects Jeddah's Deep Dark (cyan), Dripstone (amber), Lush (emerald-gold), & Amethyst (lavender)
-    let cHex = 0x80dce8;
-    if (typeof world?.caveZone === 'function') {
-      const z = world.caveZone(curS);
-      cHex = z === 'dripstone' ? 0xf2bc86 : z === 'lush' ? 0xc6ea96 : z === 'amethyst' ? 0xd4a4ff : 0x80dce8;
-    } else {
-      const frac = world?.track?.N ? (((curS % world.track.N) + world.track.N) % world.track.N) / world.track.N : 0;
-      cHex = frac < 0.34 ? 0x80dce8 : (frac < 0.68 ? 0xf2bc86 : 0xc6ea96);
-    }
+    // Tight close-range road/kerb & livery illumination tinted by Jeddah Deep Dark (cyan) vs Lush Caves (warm gold)
+    const z = typeof world?.caveZone === 'function' ? world.caveZone(curS) : 'deepdark';
+    const cHex = z === 'lush' ? 0xffc864 : 0x38d4ee;
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
-    carCaveBounce.position.set(p.x - sy * 1.1, p.y + 3.5, p.z - cy * 1.1);
-    carCaveBounce.intensity = 11.5;
+    carCaveBounce.distance = 16;
+    carCaveBounce.position.set(p.x + sy * 1.8, p.y + 2.5, p.z + cy * 1.8);
+    carCaveBounce.intensity = 13.5;
   } else if (st === 'nether') {
     // Las Vegas Nether: warm hellish crimson-amber firelight bounce (warped cyan in Warped Forest, soul-fire blue in Soul Valley)
     const nz = typeof world?.netherZone === 'function' ? world.netherZone(curS) : 'crimson';
     const cHex = nz === 'warped' ? 0x42e0d2 : nz === 'soul' ? 0x68d4f4 : nz === 'basalt' ? 0xff9238 : 0xff702c;
     const flicker = 0.94 + 0.06 * Math.sin(performance.now() * 0.0055);
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
+    carCaveBounce.distance = 19;
     carCaveBounce.position.set(p.x - sy * 0.8, p.y + 2.8, p.z - cy * 0.8);
     carCaveBounce.intensity = 9.2 * flicker;
   } else if (curBiome?.underwater || st === 'ocean') {
@@ -3327,6 +3331,7 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
     const cHex = oz === 'kelp_shipwreck' ? 0x5cdcc0 : oz === 'monument_deep' ? 0x52c2e8 : 0x7cecf6;
     const shimmer = 0.92 + 0.08 * Math.sin(performance.now() * 0.0028);
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
+    carCaveBounce.distance = 19;
     carCaveBounce.position.set(p.x + sy * 0.4, p.y + 4.2, p.z + cy * 0.4);
     carCaveBounce.intensity = 7.4 * shimmer;
   } else {
