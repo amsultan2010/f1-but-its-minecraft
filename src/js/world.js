@@ -1198,16 +1198,17 @@ export class World {
       const hs = new Float32Array(segs);
       for (let i = 0; i < segs; i++) {
         const a = (i / segs) * Math.PI * 2;
-        // Low-frequency broad mountain spacing so every peak has sweeping, graceful pyramidal flanks
-        const nx = Math.cos(a) * 1.55 + seedOff, nz = Math.sin(a) * 1.55 - seedOff;
+        // Low-frequency broad mountain spacing so every peak has sweeping, monumental pyramidal flanks
+        const freq = pal.mode === 'alpine' ? 1.22 : 1.55;
+        const nx = Math.cos(a) * freq + seedOff, nz = Math.sin(a) * freq - seedOff;
         const broad = 0.5 + 0.5 * this.noise.fbm(nx, nz, 3);
-        const pyr = this.noise2.ridge(nx * 1.35, nz * 1.35, 3);
-        const spur = this.noise3.ridge(nx * 2.45 + 3.1, nz * 2.45 - 2.3, 2);
+        const pyr = this.noise2.ridge(nx * 1.30, nz * 1.30, 3);
+        const spur = this.noise3.ridge(nx * 2.25 + 3.1, nz * 2.25 - 2.3, 2);
         let h;
         if (pal.mode === 'alpine') {
-          // Broad pyramidal Alpine massifs (Image 13): triangular summits with smooth swept shoulders
-          const rangeEnv = smoothstep(0.18, 0.72, broad);
-          h = 0.16 + (0.24 * broad + 0.62 * Math.pow(pyr, 1.35) + 0.18 * Math.pow(spur, 1.6)) * (0.42 + 0.58 * rangeEnv);
+          // Monumental broad pyramidal snow-capped Alpine massifs (Image 13): wide triangular bases, sweeping shoulders
+          const rangeEnv = smoothstep(0.14, 0.70, broad);
+          h = 0.18 + (0.28 * broad + 0.64 * Math.pow(pyr, 1.22) + 0.14 * Math.pow(spur, 1.5)) * (0.46 + 0.54 * rangeEnv);
         } else if (pal.mode === 'canyon') {
           // Sweeping sloped terracotta canyon mountains with subtle broad plateau crests (Image 3)
           const rawC = 0.20 + 0.42 * broad + 0.46 * Math.pow(pyr, 1.25) + 0.12 * spur;
@@ -1652,19 +1653,19 @@ export class World {
     let r, g, b, fluid = 0;
     const kind = d < this.hw ? 1 : d < this.hw + 3.5 ? 2 : 0;
     if (sub === 'lush_river' || sub === 'lush_waterfall') {
-      // Lush Caves: verdant moss terraces, shimmering turquoise underground pools & golden glow-berry accents
-      if (d > this.hw + 7 && d < 105 && n2 < -0.14) {
-        r = 22; g = 178; b = 186; fluid = 1;
+      // Lush Caves: rich emerald moss terraces, deep reflective turquoise lakes & warm golden glow-berry accents
+      if (d > this.hw + 7 && d < 105 && n2 < -0.10) {
+        r = 18; g = 166; b = 176; fluid = 1;
       } else {
-        const moss = smoothstep(-0.28, 0.22, n2 + corridor * 0.20);
-        r = lerp(74, 76, moss); g = lerp(80, 154, moss); b = lerp(76, 54, moss);
-        if (n3 > 0.54 && moss > 0.45) { r = 212; g = 192; b = 78; }
+        const moss = smoothstep(-0.26, 0.22, n2 + corridor * 0.22);
+        r = lerp(42, 62, moss); g = lerp(48, 152, moss); b = lerp(46, 48, moss);
+        if (n3 > 0.50 && moss > 0.42) { r = 228; g = 182; b = 52; }
       }
     } else {
-      // Deep Dark: smooth pale stone/deepslate terraces blanketed in broad bioluminescent cyan-teal sculk carpets
-      const sculk = smoothstep(-0.04, 0.34, n2 + corridor * 0.18);
-      r = lerp(42, 10, sculk); g = lerp(48, 122, sculk); b = lerp(58, 140, sculk);
-      if (n3 > 0.52 && sculk > 0.45) { r = 48; g = 204; b = 210; }
+      // Deep Dark: abyssal dark obsidian-slate contrasted with vivid electric-cyan creeping sculk carpets
+      const sculk = smoothstep(-0.14, 0.30, n2 + corridor * 0.20);
+      r = lerp(14, 8, sculk); g = lerp(18, 128, sculk); b = lerp(26, 152, sculk);
+      if (n3 > 0.48 && sculk > 0.42) { r = 42; g = 218; b = 232; }
     }
     // Gently illuminate the underground cavern corridor around the circuit while fading deep bedrock cleanly
     const lit = lerp(1.10, 0.48, outerFade) * (0.94 + 0.08 * n1);
@@ -1875,14 +1876,14 @@ export class World {
         break;
       }
       case 'peaks': {
-        // Broad, sweeping pyramidal Alpine mountain ranges (Image 13) ringing a sunlit spruce valley & turquoise glacial lakes!
-        const plat = b + 8 * n.fbm(wx / 420, wz / 420, 3) + 2.5 * n.fbm(wx / 145, wz / 145, 2) + ew;
-        const massif = Math.pow(n.ridge(wx / 680, wz / 680, 4), 1.45);
-        const spur = Math.pow(n2.ridge(wx / 380 + 4.3, wz / 380 - 2.9, 3), 1.65);
-        const broadSlope = (210 * massif + 65 * spur * (0.35 + 0.65 * massif)) * smoothstep(68, 460, d);
-        const foothill = 26 * Math.pow(Math.max(0, 0.5 + 0.5 * n2.fbm(wx / 290, wz / 290, 3)), 1.3) * smoothstep(32, 180, d);
+        // Monumental, ultra-broad sweeping pyramidal snow-blanketed Alpine massifs (Image 13 — ZERO skinny spires or ice columns!)
+        const plat = b + 7.5 * n.fbm(wx / 460, wz / 460, 3) + 2.2 * n.fbm(wx / 165, wz / 165, 2) + ew;
+        const massif = Math.pow(n.ridge(wx / 880, wz / 880, 4), 1.30);
+        const shoulder = Math.pow(n2.ridge(wx / 520 + 4.3, wz / 520 - 2.9, 3), 1.48);
+        const broadSlope = (245 * massif + 72 * shoulder * (0.40 + 0.60 * massif)) * smoothstep(55, 520, d);
+        const foothill = 28 * Math.pow(Math.max(0, 0.5 + 0.5 * n2.fbm(wx / 320, wz / 320, 3)), 1.25) * smoothstep(32, 195, d);
         h = plat + broadSlope + foothill;
-        const alpineLake = smoothstep(0.24, 0.40, n2.fbm(wx / 220 + 4.2, wz / 220 - 1.7, 2)) * nearSide * (1 - smoothstep(115, 220, d));
+        const alpineLake = smoothstep(0.22, 0.38, n2.fbm(wx / 225 + 4.2, wz / 225 - 1.7, 2)) * nearSide * (1 - smoothstep(115, 230, d));
         h = lerp(h, this.water - 5.5, alpineLake);
         break;
       }
@@ -2159,8 +2160,8 @@ export class World {
         c.sub = A.dirt; c.deep = A.stone;
         break;
       case 'taiga': {
-        const j = 5 * this.noise2.n2(x / 22, z / 22);
-        if (H < this.water + 1) { c.top = A.sand; c.sideTop = A.sand; c.sub = A.sand; c.deep = A.stone; break; }
+        const j = 5 * this.noise2.n2(x / 22, z / 22), r = hash2(x, z, 64);
+        if (H < this.water + 1.5) { c.top = H < this.water ? A.gravel : (r < 0.52 ? A.sand : r < 0.80 ? A.gravel : A.mossycobble); c.sideTop = c.top; c.sub = A.gravel; c.deep = A.stone; break; }
         if (H > b + 95 + j) { c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.stone; c.deep = A.stone; break; }
         if (H > b + 70 + j) { c.top = A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; break; }
         if (H > b + 48 + j) { c.top = A.coniferous_litter; c.sideTop = A.coniferous_litter_side; c.sub = A.dirt; c.deep = A.stone; break; }
@@ -2224,19 +2225,19 @@ export class World {
         break;
       }
       case 'cherry': case 'meadow': {
-        const j = 5 * this.noise2.n2(x / 22, z / 22);
-        if (H < this.water + 1) { c.top = A.sand; c.sideTop = A.sand; c.sub = A.sand; c.deep = A.stone; break; }
+        const j = 5 * this.noise2.n2(x / 22, z / 22), r = hash2(x, z, 64);
+        if (H < this.water + 1.5) { c.top = H < this.water ? A.clay : (r < 0.55 ? A.sand : r < 0.80 ? A.gravel : A.mossycobble); c.sideTop = c.top; c.sub = A.sand; c.deep = A.stone; break; }
         if (H > b + 110 + j) { c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.stone; c.deep = A.stone; break; }
         if (H > b + 80 + j) { c.top = A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; break; }
         c.top = A.grass; c.sideTop = A.grass_side; c.sub = A.dirt; c.deep = A.stone;
         break;
       }
       case 'peaks': {
-        const j = 7 * this.noise2.n2(x / 26, z / 26), r = hash2(x, z, 65);
-        if (H < this.water + 1) { c.top = r < 0.55 ? A.gravel : A.sand; c.sideTop = A.gravel; c.sub = A.stone; c.deep = A.stone; break; }
-        if (H > b + 158 + j) { c.top = r < 0.38 ? A.packed_ice : A.snow; c.sideTop = A.snow; c.sub = A.stone; c.deep = A.stone; break; }
-        if (H > b + 54 + j) { c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break; }
-        if (H > b + 24 + j) { c.top = r < 0.25 ? (A.tuff ?? A.gravel) : r < 0.85 ? A.stone : (A.deepslate ?? A.stone); c.sideTop = A.stone; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break; }
+        const j = 7 * this.noise2.n2(x / 28, z / 28), r = hash2(x, z, 65);
+        if (H < this.water + 1.5) { c.top = r < 0.45 ? A.gravel : r < 0.78 ? A.sand : A.mossycobble; c.sideTop = A.gravel; c.sub = A.stone; c.deep = A.stone; break; }
+        if (H > b + 158 + j) { c.top = r < 0.28 ? A.packed_ice : A.snow; c.sideTop = A.snow; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break; }
+        if (H > b + 52 + j) { c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break; }
+        if (H > b + 24 + j) { c.top = (Math.floor(H / 3) % 3 === 0) ? (A.deepslate ?? A.stone) : r < 0.28 ? (A.tuff ?? A.gravel) : A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break; }
         c.top = A.grass; c.sideTop = A.grass_side; c.sub = A.dirt; c.deep = A.stone;
         break;
       }
@@ -2302,18 +2303,21 @@ export class World {
         break;
       }
       case 'plains': {
-        if (H < this.water + 1) { c.top = A.sand; c.sideTop = A.sand; c.sub = A.dirt; c.deep = A.stone; break; }
+        const r = hash2(x, z, 64);
+        if (H < this.water + 1.4) { c.top = r < 0.62 ? A.sand : r < 0.86 ? A.gravel : A.clay; c.sideTop = c.top; c.sub = A.dirt; c.deep = A.stone; break; }
         const pv = this.noise3.n2(x / 30 + 11, z / 30 - 4);
         if (c.kind === 0 && pv > 0.62) { c.top = A.dirt; c.sideTop = A.dirt; c.sub = A.dirt; c.deep = A.stone; break; }
         c.top = A.grass; c.sideTop = A.grass_side; c.sub = A.dirt; c.deep = A.stone;
         break;
       }
-      case 'arctic':
-        // Image 11: Crisp terraced snow hills with warm exposed dirt/stone valley cliff faces & sandy/gravel glacier riverbanks!
-        if (H < this.water + 1) { c.top = A.sand; c.sideTop = A.sand; c.sub = A.gravel; c.deep = A.stone; break; }
+      case 'arctic': {
+        // Image 11: Crisp terraced snow hills with exposed dirt/stone valley cliff faces & pebble/sand glacier riverbanks!
+        const r = hash2(x, z, 64);
+        if (H < this.water + 1.4) { c.top = r < 0.50 ? A.sand : r < 0.82 ? A.gravel : A.stone; c.sideTop = c.top; c.sub = A.gravel; c.deep = A.stone; break; }
         if (H > b + 46 + 4 * this.noise2.n2(x / 16, z / 16) && this.noise2.n2(x / 9, z / 9) > 0.16) { c.top = A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; break; }
         c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.dirt; c.deep = A.stone;
         break;
+      }
       case 'deepdark': {
         const isLush = this.caveZone(c.s) === 'lush';
         // Smooth low-frequency organic carpet fields (cohesive sweeping patches, NEVER speckled confetti!)
@@ -2420,7 +2424,7 @@ export class World {
         type = rr < 0.72 ? 'cactus' : rr < 0.86 ? 'oasis_palm' : 'deadbush';
       }
     }
-    else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.14 ? 'spike' : null) : c.top === A.stone || c.top === A.sand ? null : rr < 0.46 ? 'tallspruce' : rr < 0.88 ? 'spruce' : 'spike';
+    else if (k === 'arctic') type = c.top === A.snow ? (rr < 0.48 ? 'tallspruce' : 'spruce') : null;
     else if (k === 'nether') {
       const reg = this.netherRegion(x, z);
       if (reg === 'crimson') type = rr < 0.94 ? 'crimson' : 'glow';
@@ -2434,7 +2438,7 @@ export class World {
     else if (k === 'plains') type = c.top !== A.grass ? null : rr < 0.34 ? 'oak' : rr < 0.64 ? 'bigoak' : rr < 0.82 ? 'birch' : 'bush';
     else if (k === 'darkforest') type = c.top === A.dirt ? null : rr < 0.62 ? 'darkoak' : rr < 0.80 ? 'redmush' : rr < 0.92 ? 'brownmush' : rr < 0.97 ? 'oak' : 'bush';
     else if (k === 'cherry') type = c.top !== A.grass ? null : rr < 0.50 ? 'bigcherry' : rr < 0.88 ? 'cherry' : rr < 0.96 ? 'cbush' : 'oak';
-    else if (k === 'peaks') type = c.top === A.snow || c.top === A.packed_ice ? (rr < 0.24 ? 'spike' : null) : c.top === A.grass ? (rr < 0.48 ? 'tallspruce' : rr < 0.92 ? 'spruce' : 'bush') : rr < 0.35 ? 'spruce' : null;
+    else if (k === 'peaks') type = c.top === A.grass ? (rr < 0.52 ? 'tallspruce' : rr < 0.92 ? 'spruce' : 'bush') : (c.top === A.stone && c.h < b + 44 && rr < 0.34) ? 'spruce' : null;
     else if (k === 'ocean') {
       const oz = this.oceanZone(c.s);
       if (oz === 'coral_reef') {
@@ -3244,11 +3248,11 @@ export class World {
     if (k === 'taiga') type = rr < 0.36 ? 'rock' : rr < 0.56 ? 'log' : rr < 0.78 ? 'shrub' : rr < 0.90 ? 'berry' : 'mush_cluster';
     else if (k === 'jungle') type = rr < 0.26 ? 'rock' : rr < 0.48 ? 'log' : rr < 0.84 ? 'shrub' : 'mush_cluster';
     else if (k === 'desert') type = rr < 0.68 ? 'rock' : 'bones';
-    else if (k === 'arctic') type = rr < 0.36 ? 'rock' : rr < 0.68 ? 'drift' : 'ice_drift';
+    else if (k === 'arctic') type = rr < 0.48 ? 'rock' : 'drift';
     else if (k === 'shore') type = (this.inland(x, z) < 28 && rr > 0.66) ? 'driftwood' : rr < 0.56 ? 'rock' : 'shrub';
     else if (k === 'darkforest') type = rr < 0.22 ? 'rock' : rr < 0.44 ? 'log' : rr < 0.72 ? 'shrub' : 'mush_cluster';
     else if (k === 'cherry') type = rr < 0.26 ? 'rock' : rr < 0.46 ? 'log' : rr < 0.78 ? 'shrub' : 'berry';
-    else if (k === 'peaks') type = c.top === A.snow ? (rr < 0.56 ? 'drift' : 'ice_drift') : (rr < 0.72 ? 'rock' : 'ice_drift');
+    else if (k === 'peaks') type = c.top === A.snow ? 'drift' : 'rock';
     else if (k === 'ocean') type = rr < 0.50 ? 'rock' : 'coral_cluster';
     else if (k === 'badlands') type = rr < 0.70 ? 'rock' : 'bones';
     else if (k === 'meadow') type = rr < 0.32 ? 'rock' : rr < 0.52 ? 'log' : rr < 0.80 ? 'shrub' : 'berry';
@@ -5385,27 +5389,27 @@ export class World {
     const A = this.A, k = this.st;
     const patch = this.noise3.n2(x / 18, z / 18);
     if (k === 'taiga' && (top === A.grass || top === A.coniferous_litter)) {
-      if (top === A.coniferous_litter && r < 0.30) return r < 0.22 ? A.p_fern : A.p_mushroom;
-      if (r < 0.28 + 0.18 * patch) return r < 0.12 ? A.p_fern : r < 0.22 ? A.p_grass : A.p_grass2;
-      if (patch > 0.20 && r < 0.50) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
+      if (top === A.coniferous_litter && r < 0.42) return r < 0.30 ? A.p_fern : A.p_mushroom;
+      if (r < 0.38 + 0.20 * patch) return r < 0.16 ? A.p_fern : r < 0.28 ? A.p_grass : A.p_grass2;
+      if (patch > 0.14 && r < 0.60) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'jungle' && (top === A.litter || top === A.grass)) {
       if (patch > 0.30 && r < 0.15) return -2;
       if (r < 0.36) return r < 0.19 ? A.p_junglegrass : A.p_fern;
       if (patch < -0.25 && r < 0.44) return [A.p_rose, A.p_tulip, A.p_viola, A.p_grass2][Math.floor(r * 1000) & 3];
       if (r < 0.40) return A.p_grass2;
     } else if (k === 'desert') {
-      if (top === A.grass && r < 0.44) return r < 0.24 ? A.p_grass2 : [A.p_dandelion, A.p_tulip][Math.floor(r * 1000) & 1];
-      if ((top === A.sandstone || top === A.desert_sandstone) && r < 0.09) return r < 0.05 ? A.p_dry_grass : A.p_dry_shrub;
-      if (r < 0.022) return A.p_dry_shrub;
-      if (r < 0.038) return A.p_dry_grass;
+      if (top === A.grass && r < 0.52) return r < 0.28 ? A.p_grass2 : [A.p_dandelion, A.p_tulip][Math.floor(r * 1000) & 1];
+      if ((top === A.sandstone || top === A.desert_sandstone) && r < 0.12) return r < 0.07 ? A.p_dry_grass : A.p_dry_shrub;
+      if (r < 0.028) return A.p_dry_shrub;
+      if (r < 0.048) return A.p_dry_grass;
     } else if (k === 'nether') {
-      if ((top === A.crimson_nylium || top === A.warped_nylium) && r < 0.11) return A.p_mushroom;
-      if (r < 0.016) return A.p_mushroom;
+      if ((top === A.crimson_nylium || top === A.warped_nylium) && r < 0.18) return r < 0.12 ? A.p_mushroom : A.p_dry_shrub;
+      if (r < 0.022) return A.p_mushroom;
     } else if (k === 'plains' && top === A.grass) {
       // Image 12: Expansive sunlit wildflower & golden-sunflower meadows!
-      if (patch > 0.04 && r < 0.56) return r < 0.36 ? A.p_dandelion : A.p_grass2;
-      if (r < 0.36) return r < 0.19 ? A.p_grass : A.p_grass2;
-      if (patch < -0.20 && r < 0.54) return [A.p_dandelion, A.p_rose, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
+      if (patch > 0.0 && r < 0.66) return r < 0.42 ? A.p_dandelion : A.p_grass2;
+      if (r < 0.44) return r < 0.22 ? A.p_grass : A.p_grass2;
+      if (patch < -0.18 && r < 0.64) return [A.p_dandelion, A.p_rose, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'shore') {
       if (h < this.water - 0.5) {
         if (top === A.sand && r < 0.18) return A.p_seagrass;
@@ -5420,42 +5424,43 @@ export class World {
       }
     } else if (k === 'ocean') {
       if (top === A.sand || top === A.silver_sand) {
-        if (patch > 0.04 && r < 0.20) return -3;
-        if (A.sea_pickle != null && r < 0.065) return A.sea_pickle;
-        if (r < 0.38) return A.p_seagrass;
+        if (patch > 0.02 && r < 0.24) return -3;
+        if (A.sea_pickle != null && r < 0.08) return A.sea_pickle;
+        if (r < 0.48) return A.p_seagrass;
       } else if (top === A.gravel || top === A.stone) {
-        if (r < 0.16) return -3;
-        if (r < 0.28) return A.p_seagrass;
+        if (r < 0.18) return -3;
+        if (r < 0.34) return A.p_seagrass;
       } else if (top !== A.clay && top !== A.magma && top !== A.obsidian) {
-        if (A.sea_pickle != null && r < 0.10) return A.sea_pickle;
-        if (r < 0.40) return r < 0.22 ? A.p_coral_a : A.p_coral_b;
+        if (A.sea_pickle != null && r < 0.12) return A.sea_pickle;
+        if (r < 0.52) return r < 0.28 ? A.p_coral_a : A.p_coral_b;
       }
     } else if (k === 'darkforest') {
-      if (top === A.grass && r < 0.36) return r < 0.16 ? A.p_grass : r < 0.30 ? A.p_fern : [A.p_viola, A.p_rose][Math.floor(r * 1000) & 1];
-      if (top === A.coniferous_litter && r < 0.16) return r < 0.11 ? A.p_mushroom : A.p_fern;
-      if (top === A.moss && r < 0.24) return r < 0.18 ? A.p_fern : A.p_mushroom;
+      if (top === A.grass && r < 0.46) return r < 0.20 ? A.p_grass2 : r < 0.36 ? A.p_fern : [A.p_viola, A.p_rose][Math.floor(r * 1000) & 1];
+      if (top === A.coniferous_litter && r < 0.24) return r < 0.15 ? A.p_mushroom : A.p_fern;
+      if (top === A.moss && r < 0.34) return r < 0.24 ? A.p_fern : A.p_mushroom;
     } else if (k === 'cherry' && top === A.grass) {
       // Image 7: Generous pink cherry petal carpets & lush tall green grass across terraced hillsides!
-      if (r < 0.64 + 0.22 * Math.max(0, patch)) return r < 0.48 ? A.p_petals : r < 0.58 ? A.p_grass2 : A.p_grass;
-      if (patch < -0.22 && r < 0.68) return r < 0.64 ? A.p_grass2 : A.p_tulip;
+      if (r < 0.72 + 0.20 * Math.max(0, patch)) return r < 0.54 ? A.p_petals : r < 0.64 ? A.p_grass2 : A.p_grass;
+      if (patch < -0.20 && r < 0.76) return r < 0.70 ? A.p_grass2 : A.p_tulip;
     } else if (k === 'meadow' && top === A.grass) {
       // Image 10: Dense sunlit emerald fern, tall-grass & wildflower meadow clearings beneath towering Giant Redwoods!
-      if (r < 0.38) return r < 0.16 ? A.p_grass2 : r < 0.28 ? A.p_fern : A.p_grass;
-      if (r < 0.50 + 0.32 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
+      if (r < 0.46) return r < 0.20 ? A.p_grass2 : r < 0.35 ? A.p_fern : A.p_grass;
+      if (r < 0.58 + 0.32 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'peaks') {
-      if (top === A.grass && r < 0.28) return r < 0.10 ? [A.p_viola, A.p_dandelion][Math.floor(r * 1000) & 1] : A.p_grass;
-      if (top === A.stone && r < 0.018) return A.p_dry_shrub;
+      if (top === A.grass && r < 0.42) return r < 0.16 ? [A.p_viola, A.p_dandelion, A.p_tulip][Math.floor(r * 1000) % 3] : r < 0.28 ? A.p_fern : A.p_grass2;
+      if (top === A.stone && r < 0.022) return A.p_dry_shrub;
     } else if (k === 'badlands') {
       // Image 3: Lush riverbank dry grass, yellow desert blooms & dry shrubs along the canyon water!
-      if ((top === A.dry_grass || top === A.grass) && r < 0.48) return r < 0.28 ? A.p_dry_grass : r < 0.39 ? A.p_grass : r < 0.44 ? A.p_dandelion : A.p_dry_shrub;
-      if ((top === A.sand || top === A.desert_sand) && r < 0.14) return r < 0.08 ? A.p_dry_grass : r < 0.11 ? A.p_dry_shrub : A.p_dandelion;
-      if (top === A.red_sand && r < 0.026) return r < 0.014 ? A.p_dry_shrub : A.p_dry_grass;
-    } else if (k === 'arctic' && top === A.snow) {
-      if (r < 0.014) return A.p_dry_shrub;
+      if ((top === A.dry_grass || top === A.grass) && r < 0.56) return r < 0.32 ? A.p_dry_grass : r < 0.44 ? A.p_grass : r < 0.50 ? A.p_dandelion : A.p_dry_shrub;
+      if ((top === A.sand || top === A.desert_sand) && r < 0.18) return r < 0.10 ? A.p_dry_grass : r < 0.14 ? A.p_dry_shrub : A.p_dandelion;
+      if (top === A.red_sand && r < 0.032) return r < 0.018 ? A.p_dry_shrub : A.p_dry_grass;
+    } else if (k === 'arctic') {
+      if (top === A.snow && r < 0.024) return A.p_dry_shrub;
+      if ((top === A.sand || top === A.gravel) && r < 0.14) return A.p_dry_grass;
     } else if (k === 'deepdark') {
-      // Lush Caves (Image 2): rich emerald grass, ferns & blooming azalea petals on moss; Deep Dark: clean & minimal
-      if (top === A.moss && r < 0.56) return r < 0.22 ? A.p_grass2 : r < 0.36 ? A.p_fern : r < 0.46 ? A.p_grass : r < 0.53 ? A.p_petals : A.p_rose;
-      if (top === A.mossycobble && r < 0.24) return r < 0.14 ? A.p_fern : A.p_grass;
+      // Lush Caves (Ref 3): rich emerald grass, ferns & blooming azalea petals on moss; Deep Dark: clean & minimal
+      if (top === A.moss && r < 0.64) return r < 0.26 ? A.p_grass2 : r < 0.42 ? A.p_fern : r < 0.52 ? A.p_grass : r < 0.59 ? A.p_petals : A.p_rose;
+      if (top === A.mossycobble && r < 0.32) return r < 0.20 ? A.p_fern : A.p_grass;
       if ((top === A.sculk || top === A.dark_prismarine) && r < 0.025) return A.p_mushroom;
     }
     return -1;
