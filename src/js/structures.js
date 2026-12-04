@@ -6,19 +6,19 @@ export const vkey = (dx, dy, dz) => ((dy + 64) << 16) | ((dz + 128) << 8) | (dx 
 export const vdec = (k) => [(k & 255) - 128, (k >> 16) - 64, ((k >> 8) & 255) - 128];
 
 const SPAWN_CHANCE = {
-  desert: 0.86,
-  jungle: 0.88,
-  taiga: 0.82,
-  nether: 0.90,
-  arctic: 0.88,
+  desert: 0.88,
+  jungle: 0.90,
+  taiga: 0.88,
+  nether: 0.92,
+  arctic: 0.90,
   shore: 0.88,
-  plains: 0.78,
-  darkforest: 0.86,
-  cherry: 0.88,
-  peaks: 0.86,
+  plains: 0.86,
+  darkforest: 0.88,
+  cherry: 0.90,
+  peaks: 0.88,
   ocean: 0.92,
-  badlands: 0.88,
-  meadow: 0.80,
+  badlands: 0.90,
+  meadow: 0.88,
   deepdark: 0.92,
 };
 
@@ -31,8 +31,16 @@ const MAJOR_STRUCTS = new Set([
   'rock_spire', 'sea_stack', 'sailboat', 'bridge',
   'plains_cottage', 'woodland_tower', 'taiga_cabin', 'cherry_pagoda',
   'mineshaft_portal', 'ruined_portal', 'coastal_villa',
+  'stone_aqueduct', 'stone_watchtower', 'woodland_manor', 'taiga_watchtower', 'alpine_castle',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
+
+const LARGE_STRUCTS = new Set([
+  'pyramid', 'temple', 'monument', 'bridge', 'bastion_bridge', 'lighthouse', 'windmill',
+  'desert_oasis', 'waterfall_cliff', 'lush_waterfall', 'ancient_viaduct', 'plains_cottage',
+  'coastal_villa', 'taiga_cabin', 'woodland_tower', 'cherry_pagoda', 'mineshaft_portal', 'ruined_portal',
+  'stone_aqueduct', 'stone_watchtower', 'woodland_manor', 'taiga_watchtower', 'alpine_castle',
+]);
 
 // Ultra-lean 2..5 box architectural proxy for far LOD tiles (S=8, S=16):
 // keeps iconic landmarks crisp & recognizable at 300-1000m range at ~1/80th the triangle cost of full voxels!
@@ -70,10 +78,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-2, 25, -2, 2, 27, 2, A.wool_red);
       return true;
     case 'windmill':
-      box(-3.5, -2, -3.5, 3.5, 4, 3.5, A.stone_brick);
-      box(-2.2, 4, -2.2, 2.2, 15, 2.2, A.planks);
-      box(-6.5, 10.5, -3.5, 6.5, 13, -2.2, A.wool_white);
-      box(-1.2, 6, -3.5, 1.2, 18, -2.2, A.wool_white);
+      box(-4, -3, -4, 4, 4, 4, A.stone_brick);
+      box(-2.4, 4, -2.4, 2.4, 16, 2.4, A.planks);
+      box(-8, 11.5, -4, 8, 14.5, -2.5, A.wool_white);
+      box(-1.5, 5, -4, 1.5, 21, -2.5, A.wool_white);
       return true;
     case 'lavaspire': {
       const H = 24 + Math.floor(st.r * 20);
@@ -185,9 +193,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-4, 2, -4, 4, 10, 4, A.amethyst ?? A.coral_purple);
       return true;
     case 'shroom_grove':
-      box(-1, 0, -1, 1, 7, 1, A.mush_stem);
-      box(-3, 7, -3, 3, 9.5, 3, A.mush_red);
-      box(2, 5, 0, 6, 7, 4, A.mush_brown);
+      box(-1.5, -1, -1.5, 1.5, 11, 1.5, A.mush_stem);
+      box(-5.5, 11, -5.5, 5.5, 14.5, 5.5, A.mush_red);
+      box(-1.5, 10, -1.5, 1.5, 11, 1.5, A.shroomlight);
+      box(4, 6, 1, 9, 8.5, 6, A.mush_brown);
       return true;
     case 'sailboat':
       box(-6, 0, -2, 6, 2, 2, A.planks);
@@ -221,6 +230,37 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-5, -1, -1.5, 5, 13, 1.5, A.obsidian);
       box(-2.5, 2, -1, 2.5, 10, 1, A.amethyst ?? A.coral_purple);
       return true;
+    case 'stone_aqueduct':
+      box(-16, 11, -2.5, 16, 14.5, 2.5, A.stone_brick);
+      box(-15, -4, -2.2, -12, 11, 2.2, A.stone_brick);
+      box(-2, -4, -2.2, 2, 11, 2.2, A.mossycobble);
+      box(12, -4, -2.2, 15, 11, 2.2, A.stone_brick);
+      box(-15.5, 14, -1, 15.5, 15, 1, A.water);
+      return true;
+    case 'stone_watchtower':
+      box(-4.5, -4, -4.5, 4.5, 14, 4.5, A.stone_brick);
+      box(-5.5, 14, -5.5, 5.5, 17, 5.5, A.cobble);
+      box(-3, 17, -3, 3, 21, 3, A.pine_planks);
+      box(-1.2, 17.5, -1.2, 1.2, 19.5, 1.2, A.lantern ?? A.glowstone);
+      return true;
+    case 'woodland_manor':
+      box(-9, -4, -6, 9, 10, 6, A.darkoak);
+      box(-9.5, 10, -6.5, 9.5, 15, 6.5, A.cobble);
+      box(-3, 10, -7, 3, 17, 7, A.darkoak);
+      box(-1.5, 3, -6.3, 1.5, 7, -5.8, A.glowstone);
+      return true;
+    case 'taiga_watchtower':
+      box(-4, -4, -4, 4, 4, 4, A.mossycobble);
+      box(-3, 4, -3, 3, 16, 3, A.pine);
+      box(-5, 15, -5, 5, 17, 5, A.pine_planks);
+      box(-4, 17, -4, 4, 21, 4, A.darkoak);
+      return true;
+    case 'alpine_castle':
+      box(-7, -4, -6, 7, 10, 6, A.stone_brick);
+      box(-6.5, 10, -5.5, -1.5, 20, -0.5, A.stone_brick);
+      box(-7, 20, -6, -1, 23, 0, A.wool_red);
+      box(-4.8, 16.5, -3.8, -3.2, 19, -2.2, A.glowstone);
+      return true;
   }
   return false;
 }
@@ -253,7 +293,7 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.28 ? 'temple' : r < 0.52 ? 'bamboo_grove' : r < 0.74 ? 'waterfall_cliff' : r < 0.92 ? 'mossy_arch' : 'boulder';
       break;
     case 'taiga':
-      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.28 ? 'taiga_cabin' : r < 0.50 ? 'rock_spire' : r < 0.72 ? 'waterfall_cliff' : r < 0.88 ? 'stone_ruin' : 'fallen_giant';
+      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.28 ? 'taiga_watchtower' : r < 0.52 ? 'taiga_cabin' : r < 0.74 ? 'waterfall_cliff' : r < 0.90 ? 'rock_spire' : 'stone_ruin';
       break;
     case 'nether': {
       const nz = typeof world.netherZone === 'function' ? world.netherZone(c.s) : 'crimson';
@@ -296,16 +336,16 @@ export function pickStructure(world, gx, gz) {
       break;
     }
     case 'darkforest':
-      type = c.fluid ? null : r < 0.38 ? 'shroom_grove' : r < 0.66 ? 'woodland_tower' : r < 0.86 ? 'mossy_arch' : 'fallen_giant';
+      type = c.fluid ? null : r < 0.28 ? 'woodland_manor' : r < 0.56 ? 'shroom_grove' : r < 0.80 ? 'woodland_tower' : r < 0.93 ? 'mossy_arch' : 'fallen_giant';
       break;
     case 'cherry':
       type = c.fluid ? null : r < 0.30 ? 'torii_shrine' : r < 0.56 ? 'cherry_pagoda' : r < 0.78 ? 'cherry_pond' : 'waterfall_cliff';
       break;
     case 'meadow':
-      type = c.fluid ? null : r < 0.32 ? 'windmill' : r < 0.58 ? 'plains_cottage' : r < 0.80 ? 'waterfall_cliff' : 'stone_ruin';
+      type = c.fluid ? null : r < 0.28 ? 'alpine_castle' : r < 0.52 ? 'windmill' : r < 0.74 ? 'plains_cottage' : r < 0.90 ? 'waterfall_cliff' : 'stone_ruin';
       break;
     case 'plains':
-      type = c.fluid ? null : r < 0.38 ? 'plains_cottage' : r < 0.68 ? 'windmill' : r < 0.88 ? 'stone_ruin' : 'fallen_giant';
+      type = c.fluid ? null : r < 0.26 ? 'stone_aqueduct' : r < 0.52 ? 'windmill' : r < 0.72 ? 'stone_watchtower' : r < 0.90 ? 'plains_cottage' : 'stone_ruin';
       break;
     case 'peaks':
       type = c.fluid ? null : r < 0.32 ? 'glacial_ridge' : r < 0.56 ? 'ice_spire_cluster' : r < 0.74 ? 'taiga_cabin' : r < 0.90 ? 'ice_arch' : 'waterfall_cliff';
@@ -330,11 +370,16 @@ export function pickStructure(world, gx, gz) {
     }
   }
   if (!type) return null;
-  if ((type === 'pyramid' || type === 'temple' || type === 'monument' || type === 'bridge' || type === 'bastion_bridge' || type === 'lighthouse' || type === 'windmill' || type === 'desert_oasis' || type === 'waterfall_cliff' || type === 'lush_waterfall' || type === 'ancient_viaduct' || type === 'plains_cottage' || type === 'coastal_villa' || type === 'taiga_cabin' || type === 'woodland_tower' || type === 'cherry_pagoda' || type === 'mineshaft_portal' || type === 'ruined_portal') && c.d < 36) return null;
+  if (LARGE_STRUCTS.has(type) && c.d < 36) return null;
   if (type === 'bridge' || type === 'bastion_bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
       if (world.track.near(ex, ez, false).d < 34) return null;
+    }
+  } else if (type === 'stone_aqueduct') {
+    for (const e of [-18, 18]) {
+      const ex = dir ? x : x + e, ez = dir ? z + e : z;
+      if (world.track.near(ex, ez, false).d < 26) return null;
     }
   }
   const sy = (type === 'sailboat' || type === 'buoy') ? Math.floor(world.water) : Math.floor(c.h);
@@ -495,10 +540,11 @@ export function buildStructure(world, st) {
       break;
     }
     case 'rock_spire': {
-      // dramatic craggy alpine/taiga/coastal rock pinnacle
+      // dramatic craggy alpine/taiga/coastal rock pinnacle (mossy boulder cairn with trail lantern in taiga)
       const H = 10 + Math.floor(st.r * 14), baseR = 3.2 + st.r * 2.2;
       const snowTop = world.st === 'peaks' || world.st === 'arctic';
-      for (let y = -3; y <= H; y++) {
+      const isTaiga = world.st === 'taiga';
+      for (let y = -4; y <= H; y++) {
         const f = Math.max(0, 1 - y / (H + 1));
         const rr = baseR * Math.pow(f, 0.72);
         const lim = Math.ceil(rr + 2);
@@ -506,9 +552,25 @@ export function buildStructure(world, st) {
           const n = h(x, z, y >> 1) * 1.4;
           if (x * x + z * z > (rr + n) * (rr + n)) continue;
           const v = h(x, y, z);
-          const t = snowTop && y >= H - 2 ? A.snow : v < 0.25 ? A.cobble : v < 0.45 && world.st !== 'peaks' ? A.mossycobble : A.stone;
+          const t = snowTop && y >= H - 2 ? A.snow
+            : isTaiga && y === H ? A.moss
+            : v < 0.25 ? A.cobble
+            : v < (isTaiga ? 0.62 : 0.45) && world.st !== 'peaks' ? A.mossycobble
+            : A.stone;
           put(x, y, z, t);
         }
+      }
+      if (isTaiga) {
+        // Flanking mossy cairn boulders + glowing alpine trail lantern post
+        for (const [bx, bz, bh] of [[-4, 2, 4], [4, -2, 3], [3, 3, 5]]) {
+          for (let y = -2; y <= bh; y++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+            if (Math.abs(dx) + Math.abs(dz) > (y < bh ? 2 : 1)) continue;
+            put(bx + dx, y, bz + dz, y === bh ? A.moss : h(bx + dx, y, bz + dz) < 0.6 ? A.mossycobble : A.cobble);
+          }
+        }
+        const [lx, lz] = rot(0, Math.ceil(baseR) + 2);
+        put(lx, 0, lz, A.mossycobble); put(lx, 1, lz, A.pine); put(lx, 2, lz, A.pine);
+        put(lx, 3, lz, A.lantern ?? A.shroomlight);
       }
       break;
     }
@@ -583,18 +645,63 @@ export function buildStructure(world, st) {
       break;
     }
     case 'shroom_grove': {
-      // dark forest cluster of 3 towering red & brown giant mushrooms on moss
-      const spots = [[0, 0, 7, true], [4, 2, 5, false], [-3, -2, 6, true]];
+      // Colossal glowing Giant Mushroom Cathedral on a mossy forest floor with hanging vines & warm lanterns!
+      const lanT = A.lantern ?? A.shroomlight;
+      // Mossy mound base
+      for (let x = -7; x <= 7; x++) for (let z = -7; z <= 7; z++) {
+        const d2 = x * x + z * z;
+        if (d2 > 49) continue;
+        put(x, -2, z, A.cobble); put(x, -1, z, A.mossycobble);
+        if (d2 <= 36) put(x, 0, z, h(x, z, 2) < 0.65 ? A.moss : A.mossycobble);
+      }
+      // Towering central cathedral red mushroom (12-14m tall) with thick stem, glowing shroomlight gills & white-spotted dome cap
+      const mainH = 11 + Math.floor(st.r * 3);
+      for (let y = -1; y <= mainH; y++) {
+        const sr = y <= 1 ? 2 : 1;
+        for (let dx = -sr; dx <= sr; dx++) for (let dz = -sr; dz <= sr; dz++) {
+          if (sr === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+          put(dx, y, dz, A.mush_stem);
+        }
+      }
+      // Glowing gill ring & hanging vines underneath the cathedral cap
+      for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= 4 && d2 <= 16) {
+          put(dx, mainH, dz, ((Math.abs(dx) + Math.abs(dz)) % 3 === 0) ? A.shroomlight : A.mush_stem);
+        }
+      }
+      // Sculpted layered red mushroom dome cap with iconic white spots
+      for (let layer = 0; layer <= 3; layer++) {
+        const rad = layer === 0 ? 5 : layer === 1 ? 5 : layer === 2 ? 4 : 2;
+        for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+          const d2 = dx * dx + dz * dz;
+          if (d2 > rad * rad + 2) continue;
+          if (layer === 0 && d2 < (rad - 1) * (rad - 1)) continue; // hollow overhanging skirt
+          const spot = h(dx, layer, dz) < 0.14 && layer >= 1;
+          put(dx, mainH + layer, dz, spot ? A.wool_white : A.mush_red);
+        }
+      }
+      // Draping vines & suspended glowing lanterns under the cap rim
+      for (const [vx, vz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) {
+        put(vx, mainH - 1, vz, A.chain ?? A.vine);
+        put(vx, mainH - 2, vz, lanT);
+      }
+      for (const [vx, vz] of [[3, 3], [-3, 3], [3, -3], [-3, -3]]) {
+        for (let k = 1; k <= 3; k++) put(vx, mainH - k, vz, A.vine);
+      }
+      // Flanking giant brown & red companion mushrooms
+      const spots = [[6, 3, 7, false], [-6, -2, 8, true], [2, -6, 6, false]];
       for (let s = 0; s < spots.length; s++) {
         const [ox, oz, sh, isRed] = spots[s];
-        const hh = sh + Math.floor(h(s, 1, 3) * 3);
+        const hh = sh + Math.floor(h(s, 1, 3) * 2);
         for (let y = -1; y < hh; y++) put(ox, y, oz, A.mush_stem);
         const rad = isRed ? 2 : 3;
         for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
           if (dx * dx + dz * dz > rad * rad + 1) continue;
-          put(ox + dx, hh, oz + dz, isRed ? A.mush_red : A.mush_brown);
+          put(ox + dx, hh, oz + dz, isRed ? (h(dx, s, dz) < 0.15 ? A.wool_white : A.mush_red) : A.mush_brown);
           if (isRed && (Math.abs(dx) === rad || Math.abs(dz) === rad)) put(ox + dx, hh - 1, oz + dz, A.mush_red);
         }
+        put(ox, hh - 1, oz + (isRed ? 1 : -1), A.shroomlight);
       }
       break;
     }
@@ -1321,30 +1428,60 @@ export function buildStructure(world, st) {
       break;
     }
     case 'windmill': {
-      // Classic rustic Minecraft stone & oak windmill with wool sails
-      const H = 14;
-      box(-3, -4, -3, 3, 2, 3, (x, y, z) => (h(x, z, y) < 0.4 ? A.cobble : A.stone_brick));
+      // Upgraded rustic stone & oak windmill with fuller multi-panel wool sails, glowing porch lantern & flower/hay yard
+      const H = 16;
+      const lanT = A.lantern ?? A.glowstone;
+      const isMeadow = world.st === 'meadow';
+      box(-4, -5, -4, 4, 2, 4, (x, y, z) => (h(x, z, y) < 0.35 ? A.cobble : A.stone_brick));
       for (let y = 3; y <= H; y++) {
-        const r2 = y < 9 ? 2 : 1;
+        const r2 = y < 10 ? 3 : 2;
         for (let x = -r2; x <= r2; x++) for (let z = -r2; z <= r2; z++) {
+          const edge = Math.abs(x) === r2 || Math.abs(z) === r2;
+          if (!edge) continue;
           const corner = Math.abs(x) === r2 && Math.abs(z) === r2;
-          put(x, y, z, corner ? A.tree : A.planks);
+          const win = (y === 6 || y === 12) && ((x === 0 && Math.abs(z) === r2) || (z === 0 && Math.abs(x) === r2));
+          put(x, y, z, corner ? A.tree : win ? A.glass : (y === 10 ? A.tree : A.planks));
         }
       }
-      box(-2, H + 1, -2, 2, H + 1, 2, A.pine_planks);
-      put(0, H + 2, 0, A.pine_planks);
-      // 4 wool sails on front face
+      // Warm glowing interior loft lights
+      put(0, 6, 0, A.glowstone); put(0, 12, 0, A.glowstone);
+      // Conical timber cap roof
+      for (let r = 0; r <= 3; r++) {
+        const s = 3 - r;
+        box(-s, H + 1 + r, -s, s, H + 1 + r, s, r === 0 ? A.darkoak : A.pine_planks);
+      }
+      // Front entrance porch with hanging glowing lantern
+      const [px0, pz0] = rot(0, -4);
+      put(px0, 3, pz0, A.tree);
+      put(px0, 2, pz0, A.chain ?? A.tree);
+      put(px0, 1, pz0, lanT);
+      // Fuller 4-blade wool & timber sails (8 blocks radius, 2-block wide woven panels)
       const hubY = H - 2;
       const [hx, hz] = rot(0, -3);
-      put(hx, hubY, hz, A.tree);
-      for (let k = 1; k <= 6; k++) {
-        for (const [da, dy] of [[k, 0], [-k, 0], [0, k], [0, -k]]) {
-          const [sx, sz] = rot(da, -3);
-          put(sx, hubY + dy, sz, A.tree);
+      put(hx, hubY, hz, A.darkoak);
+      const [hx2, hz2] = rot(0, -4);
+      put(hx2, hubY, hz2, A.tree);
+      for (let k = 1; k <= 8; k++) {
+        const arms = [[k, 0, 0, 1], [-k, 0, 0, -1], [0, k, -1, 0], [0, -k, 1, 0]];
+        for (const [da, dy, sa, sy] of arms) {
+          const [sx, sz] = rot(da, -4);
+          put(sx, hubY + dy, sz, A.darkoak);
           if (k >= 2) {
-            const [wx, wz] = rot(da + (dy ? 1 : 0), -3);
-            put(wx, hubY + dy + (da ? 1 : 0), wz, A.wool_white);
+            const [w1x, w1z] = rot(da + sa, -4);
+            put(w1x, hubY + dy + sy, w1z, A.wool_white);
+            if (k >= 3 && k <= 7) {
+              const [w2x, w2z] = rot(da + sa * 2, -4);
+              put(w2x, hubY + dy + sy * 2, w2z, (k === 5) ? A.planks : A.wool_white);
+            }
           }
+        }
+      }
+      // Meadow flower-box planters or Plains hay bales around base
+      for (const s of [-5, 5]) {
+        for (let b = -2; b <= 2; b++) {
+          const [fx, fz] = rot(s, b);
+          put(fx, 0, fz, isMeadow ? A.moss : A.dry_grass);
+          if (Math.abs(b) <= 1) put(fx, 1, fz, isMeadow ? (A.azalea_leaves ?? A.moss) : A.dry_grass);
         }
       }
       break;
@@ -1479,34 +1616,52 @@ export function buildStructure(world, st) {
       break;
     }
     case 'plains_cottage': {
-      // Iconic Minecraft Plains Village oak & cobble house with pitched roof, glowing windows & hay bale yard!
-      box(-5, -4, -4, 5, 0, 4, (x, y, z) => (h(x, z, y) < 0.45 ? A.cobble : A.stone_brick));
-      for (let y = 1; y <= 4; y++) {
+      // Rustic oak & cobble Plains Village Cottage (or flower-trimmed Alpine Chalet in Meadow!) with chimney & glowing lanterns
+      const isMeadow = world.st === 'meadow';
+      const lanT = A.lantern ?? A.glowstone;
+      const wallT = isMeadow ? A.wool_white : A.planks;
+      const beamT = isMeadow ? A.darkoak : A.tree;
+      const roofT = isMeadow ? A.darkoak : A.pine_planks;
+      box(-5, -5, -4, 5, 0, 4, (x, y, z) => (h(x, z, y) < 0.45 ? A.cobble : A.stone_brick));
+      const wallH = isMeadow ? 5 : 4;
+      for (let y = 1; y <= wallH; y++) {
         for (let a = -4; a <= 4; a++) for (let b = -3; b <= 3; b++) {
           const edge = Math.abs(a) === 4 || Math.abs(b) === 3;
           if (!edge) continue;
           const corner = Math.abs(a) === 4 && Math.abs(b) === 3;
           const win = (y === 2 || y === 3) && ((Math.abs(a) === 2 && Math.abs(b) === 3) || (Math.abs(b) === 1 && Math.abs(a) === 4));
           const [px, pz] = rot(a, b);
-          put(px, y, pz, corner ? A.tree : win ? A.glass : A.planks);
+          put(px, y, pz, corner ? beamT : win ? A.glass : (y === 1 && isMeadow ? A.stone_brick : wallT));
         }
       }
-      // Interior warm light + pitched gabled spruce-plank roof
+      // Warm interior hearth glow + pitched gabled roof with overhanging eaves
       put(0, 2, 0, A.glowstone); put(0, 3, 0, A.glowstone);
       for (let r = 0; r <= 4; r++) {
         for (let a = -5; a <= 5; a++) {
           for (let b = -4 + r; b <= 4 - r; b++) {
             if (r > 0 && Math.abs(a) < 5 && Math.abs(b) < 4 - r) continue;
             const [px, pz] = rot(a, b);
-            put(px, 5 + r, pz, Math.abs(a) === 5 ? A.tree : A.pine_planks);
+            put(px, wallH + 1 + r, pz, Math.abs(a) === 5 ? beamT : roofT);
           }
         }
       }
-      // Hay bale stack beside the cottage
-      for (let hx = 5; hx <= 7; hx++) for (let hz = -2; hz <= 0; hz++) {
-        const [px, pz] = rot(hx, hz);
-        put(px, 1, pz, A.dry_grass);
-        if (hx === 6 && hz === -1) put(px, 2, pz, A.dry_grass);
+      // Stone chimney + warm hanging lantern at the front eaves
+      const [cx, cz] = rot(3, 2);
+      for (let y = 1; y <= wallH + 6; y++) put(cx, y, cz, y % 3 === 0 ? A.cobble : A.stone_brick);
+      const [lx, lz] = rot(0, -4);
+      put(lx, wallH, lz, beamT); put(lx, wallH - 1, lz, lanT);
+      // Alpine flower window boxes in Meadow, or golden hay-bale stack in Plains
+      if (isMeadow) {
+        for (const a of [-2, 2]) for (const b of [-4, 4]) {
+          const [fx, fz] = rot(a, b);
+          put(fx, 1, fz, A.azalea_leaves ?? A.moss);
+        }
+      } else {
+        for (let hx = 5; hx <= 7; hx++) for (let hz = -2; hz <= 0; hz++) {
+          const [px, pz] = rot(hx, hz);
+          put(px, 1, pz, A.dry_grass);
+          if (hx === 6 && hz === -1) put(px, 2, pz, A.dry_grass);
+        }
       }
       break;
     }
@@ -1532,47 +1687,74 @@ export function buildStructure(world, st) {
       break;
     }
     case 'taiga_cabin': {
-      // Cozy Minecraft Taiga spruce-log cabin with mossy cobble foundation, stone chimney & glowing hearth
-      box(-5, -4, -4, 5, 0, 4, (x, y, z) => (h(x, z, y) < 0.5 ? A.mossycobble : A.cobble));
-      for (let y = 1; y <= 4; y++) {
-        for (let a = -4; a <= 4; a++) for (let b = -3; b <= 3; b++) {
-          if (Math.abs(a) !== 4 && Math.abs(b) !== 3) continue;
-          const win = y === 2 && (Math.abs(a) === 1 || Math.abs(b) === 0);
+      // Warm lantern-lit Alpine Spruce Lodge with mossy cobble plinth, grand stone hearth chimney & firewood stack
+      const lanT = A.lantern ?? A.shroomlight;
+      box(-6, -5, -5, 6, 0, 5, (x, y, z) => (h(x, z, y) < 0.5 ? A.mossycobble : A.cobble));
+      for (let y = 1; y <= 5; y++) {
+        for (let a = -5; a <= 5; a++) for (let b = -4; b <= 4; b++) {
+          if (Math.abs(a) !== 5 && Math.abs(b) !== 4) continue;
+          const corner = Math.abs(a) === 5 && Math.abs(b) === 4;
+          const win = (y === 2 || y === 3) && ((Math.abs(a) === 2 && Math.abs(b) === 4) || (Math.abs(b) === 1 && Math.abs(a) === 5));
           const [px, pz] = rot(a, b);
-          put(px, y, pz, win ? A.glass : (y === 1 ? A.mossycobble : A.pine));
+          put(px, y, pz, corner ? A.darkoak : win ? A.glass : (y === 1 ? A.mossycobble : A.pine));
         }
       }
-      put(0, 2, 0, A.glowstone);
-      for (let r = 0; r <= 4; r++) {
-        for (let a = -5; a <= 5; a++) for (let b = -4 + r; b <= 4 - r; b++) {
+      put(0, 2, 0, A.glowstone); put(0, 3, 0, A.glowstone);
+      for (let r = 0; r <= 5; r++) {
+        for (let a = -6; a <= 6; a++) for (let b = -5 + r; b <= 5 - r; b++) {
+          if (r > 0 && Math.abs(a) < 6 && Math.abs(b) < 5 - r) continue;
           const [px, pz] = rot(a, b);
-          put(px, 5 + r, pz, world.st === 'peaks' && r >= 2 ? A.snow : A.pine_planks);
+          put(px, 6 + r, pz, world.st === 'peaks' && r >= 2 ? A.snow : (Math.abs(a) === 6 ? A.darkoak : A.pine_planks));
         }
       }
-      // Stone chimney + warm lantern porch
-      const [cx, cz] = rot(3, 2);
-      for (let y = 1; y <= 11; y++) put(cx, y, cz, y % 3 === 0 ? A.mossycobble : A.cobble);
-      const [lx, lz] = rot(0, -4);
-      put(lx, 1, lz, A.pine); put(lx, 2, lz, A.shroomlight);
+      // Tall mossy stone hearth chimney
+      const [cx, cz] = rot(4, 2);
+      for (let y = 1; y <= 13; y++) {
+        put(cx, y, cz, y % 3 === 0 ? A.mossycobble : A.cobble);
+        if (y <= 6) { const [cx2, cz2] = rot(4, 3); put(cx2, y, cz2, A.stone_brick); }
+      }
+      // Front covered timber porch with twin warm glowing lanterns + firewood stack
+      for (const s of [-2, 2]) {
+        const [px, pz] = rot(s, -5);
+        for (let y = 1; y <= 4; y++) put(px, y, pz, A.pine);
+        put(px, 4, pz, A.darkoak);
+        const [lx, lz] = rot(s, -6);
+        put(lx, 3, lz, lanT);
+      }
+      for (let a = -2; a <= 2; a++) { const [px, pz] = rot(a, -5); put(px, 5, pz, A.pine_planks); }
+      for (let fy = 1; fy <= 2; fy++) for (let fb = -1; fb <= 1; fb++) {
+        const [wx, wz] = rot(-6, fb);
+        put(wx, fy, wz, A.pine);
+      }
       break;
     }
     case 'woodland_tower': {
-      // Iconic Minecraft Dark Forest Woodland Mansion watchtower (dark oak framing, cobble base, glowing windows)
-      box(-5, -4, -5, 5, 1, 5, (x, y, z) => (h(x, z, y) < 0.4 ? A.mossycobble : A.cobble));
-      for (let y = 2; y <= 11; y++) {
+      // Iconic Dark Forest mossy ruin watchtower with dark-oak framing, hanging vines & glowing corner lanterns
+      const lanT = A.lantern ?? A.glowstone;
+      box(-5, -5, -5, 5, 1, 5, (x, y, z) => (h(x, z, y) < 0.45 ? A.mossycobble : A.cobble));
+      for (let y = 2; y <= 13; y++) {
         for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
           if (Math.abs(a) !== 4 && Math.abs(b) !== 4) continue;
           const corner = Math.abs(a) === 4 && Math.abs(b) === 4;
-          const win = (y === 4 || y === 5 || y === 8 || y === 9) && (Math.abs(a) <= 1 || Math.abs(b) <= 1);
-          put(a, y, b, corner ? A.darkoak : win ? A.glass : (y === 6 ? A.darkoak : A.planks));
+          const win = (y === 4 || y === 5 || y === 9 || y === 10) && (Math.abs(a) <= 1 || Math.abs(b) <= 1);
+          const mossy = h(a, y, b) < 0.28;
+          put(a, y, b, corner ? A.darkoak : win ? A.glass : (y === 7 ? A.darkoak : mossy ? A.mossycobble : A.stone_brick));
         }
       }
-      put(0, 4, 0, A.glowstone); put(0, 8, 0, A.glowstone);
-      // Overhanging dark oak gabled roof
+      put(0, 4, 0, A.glowstone); put(0, 9, 0, A.glowstone);
+      // Overhanging dark-oak & mossy-cobble crenellated roof turret + hanging corner lanterns
       for (let r = 0; r <= 4; r++) {
         for (let a = -5 + r; a <= 5 - r; a++) for (let b = -5 + r; b <= 5 - r; b++) {
-          put(a, 12 + r, b, r === 0 ? A.cobble : A.darkoak);
+          put(a, 14 + r, b, r === 0 ? A.mossycobble : A.darkoak);
         }
+      }
+      for (const [cx, cz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) {
+        put(cx, 13, cz, A.chain ?? A.darkoak);
+        put(cx, 12, cz, lanT);
+      }
+      // Draping moss vines down tower masonry
+      for (const [vx, vz] of [[5, 1], [-5, -1], [2, 5], [-2, -5]]) {
+        for (let y = 5; y <= 12; y++) if (h(vx, y, vz) < 0.72) put(vx, y, vz, A.vine);
       }
       break;
     }
@@ -1639,6 +1821,255 @@ export function buildStructure(world, st) {
         if (y > 9 && a > 1) continue;
         const [px, pz] = rot(a, 0);
         put(px, y, pz, coreT);
+      }
+      break;
+    }
+    case 'stone_aqueduct': {
+      // Grand Roman-Minecraft Stone Aqueduct Span with twin vaulted arches, flowing top water channel & hanging arch lanterns!
+      const lanT = A.lantern ?? A.glowstone;
+      const chT = A.chain;
+      const deckY = 12, L = 16;
+      // 3 grand mossy stone-brick aqueduct piers anchored deeply into rolling plains hills
+      for (const p0 of [-13, 0, 13]) {
+        for (let y = -7; y <= deckY; y++) {
+          const flare = y < 1 || y >= deckY - 1;
+          for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+            if (!flare && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+            const [rx, rz] = rot(p0 + dx, dz);
+            const v = h(p0 + dx, y, dz);
+            const tile = (y <= 1 && v < 0.45) ? A.mossycobble : (y % 4 === 0 ? A.stone_block : v < 0.25 ? A.cobble : A.stone_brick);
+            put(rx, y, rz, tile);
+          }
+        }
+      }
+      // Sculpted semicircular vaulted stone arches + parapet trough with sparkling water channel!
+      for (let a = -L; a <= L; a++) {
+        const d1 = Math.abs(a + 6.5), d2 = Math.abs(a - 6.5);
+        const archD = Math.min(d1, d2);
+        const underArch = Math.abs(a) < 13;
+        const archBot = underArch ? Math.min(deckY, Math.round(6 + Math.sqrt(Math.max(0, 24 - archD * archD)))) : deckY - 2;
+        for (let y = archBot; y <= deckY + 2; y++) {
+          for (let b = -2; b <= 2; b++) {
+            const [rx, rz] = rot(a, b);
+            if (y === deckY + 2) {
+              // Open water channel down the middle with crenellated stone parapets on sides
+              if (Math.abs(b) === 2 && ((a & 1) === 0)) put(rx, y, rz, A.stone_block);
+              continue;
+            }
+            if (y === deckY + 1) {
+              put(rx, y, rz, Math.abs(b) <= 1 ? A.water : A.stone_brick);
+              continue;
+            }
+            const v = h(a, y, b);
+            put(rx, y, rz, y === archBot ? A.stone_block : v < 0.22 ? A.mossycobble : A.stone_brick);
+          }
+        }
+        // Draping ivy/vines along masonry edges
+        if (Math.abs(a) % 5 === 2) {
+          const [vx, vz] = rot(a, 3);
+          for (let vy = deckY - 3; vy <= deckY; vy++) put(vx, vy, vz, A.vine);
+        }
+      }
+      // Warm hanging iron-chain lanterns suspended at the apex of both arches + pier top beacons
+      for (const apex of [-6, 7]) {
+        const [lx, lz] = rot(apex, 0);
+        if (chT != null) put(lx, deckY - 2, lz, chT);
+        put(lx, deckY - 3, lz, lanT);
+      }
+      for (const p0 of [-13, 0, 13]) {
+        for (const s of [-2, 2]) {
+          const [bx, bz] = rot(p0, s);
+          put(bx, deckY + 3, bz, lanT);
+        }
+      }
+      break;
+    }
+    case 'stone_watchtower': {
+      // Medieval Plains Stone-Brick Watchtower with overhanging timber turret, crimson banner & glowing beacon
+      const lanT = A.lantern ?? A.glowstone;
+      box(-5, -6, -5, 5, 1, 5, (x, y, z) => (h(x, z, y) < 0.35 ? A.cobble : A.stone_brick));
+      for (let y = 2; y <= 14; y++) {
+        for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
+          if (Math.abs(a) !== 4 && Math.abs(b) !== 4) continue;
+          const corner = Math.abs(a) === 4 && Math.abs(b) === 4;
+          const slit = (y === 6 || y === 7 || y === 11 || y === 12) && (a === 0 || b === 0);
+          const [px, pz] = rot(a, b);
+          put(px, y, pz, corner ? A.stone_block : slit ? A.glass : (h(a, y, b) < 0.22 ? A.mossycobble : A.stone_brick));
+        }
+      }
+      put(0, 6, 0, A.glowstone); put(0, 11, 0, A.glowstone);
+      // Crenellated machicolation parapet deck
+      box(-5, 14, -5, 5, 15, 5, (x, y, z) => (Math.abs(x) === 5 || Math.abs(z) === 5 ? A.stone_brick : A.planks));
+      for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) {
+        if ((Math.abs(a) === 5 || Math.abs(b) === 5) && ((a + b) & 1) === 0) put(a, 16, b, A.stone_block);
+      }
+      // Timber lookout lantern turret & conical pine-plank spire
+      for (const [cx, cz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) {
+        for (let y = 16; y <= 19; y++) put(cx, y, cz, A.tree);
+      }
+      put(0, 17, 0, A.glowstone); put(0, 18, 0, lanT);
+      for (let r = 0; r <= 3; r++) {
+        const s = 4 - r;
+        box(-s, 19 + r, -s, s, 19 + r, s, r === 0 ? A.darkoak : A.pine_planks);
+      }
+      // Hanging crimson heraldic banner on the front face
+      for (let y = 8; y <= 13; y++) {
+        const [bx, bz] = rot(0, -5);
+        put(bx, y, bz, y === 8 ? A.tc_yellow : A.wool_red);
+      }
+      break;
+    }
+    case 'woodland_manor': {
+      // Gothic Dark-Forest Woodland Mansion Wing with steep dark-oak gables, tall glowing lantern windows & arched cobble portico!
+      const lanT = A.lantern ?? A.glowstone;
+      const chT = A.chain;
+      box(-9, -6, -6, 9, 1, 6, (x, y, z) => (h(x, z, y) < 0.4 ? A.mossycobble : A.cobble));
+      // Two-story Gothic dark-oak timber & plaster walls with buttressed corners
+      for (let y = 2; y <= 10; y++) {
+        for (let a = -8; a <= 8; a++) for (let b = -5; b <= 5; b++) {
+          if (Math.abs(a) !== 8 && Math.abs(b) !== 5) continue;
+          const pillar = Math.abs(a) === 8 || Math.abs(a) === 4 || (Math.abs(a) === 0 && Math.abs(b) === 5);
+          const win = ((y >= 3 && y <= 5) || (y >= 7 && y <= 9)) && !pillar && ((Math.abs(a) === 2 || Math.abs(a) === 6) || (Math.abs(b) <= 2 && Math.abs(a) === 8));
+          const [px, pz] = rot(a, b);
+          const tile = (y === 6) ? A.darkoak
+            : pillar ? A.darkoak
+            : win ? A.glass
+            : (y <= 3 && h(a, y, b) < 0.35 ? A.cobble : A.planks);
+          put(px, y, pz, tile);
+        }
+      }
+      // Warm glowing Gothic interior lights behind every window bay
+      for (const a of [-6, -2, 2, 6]) {
+        const [lx, lz] = rot(a, 0);
+        put(lx, 4, lz, A.glowstone); put(lx, 8, lz, A.glowstone);
+      }
+      // Steep overhanging dark-oak gabled main roof with cobblestone trim
+      for (let r = 0; r <= 5; r++) {
+        for (let a = -9; a <= 9; a++) for (let b = -6 + r; b <= 6 - r; b++) {
+          if (r > 0 && Math.abs(a) < 9 && Math.abs(b) < 6 - r) continue;
+          const [px, pz] = rot(a, b);
+          put(px, 11 + r, pz, (Math.abs(a) === 9 || r === 0) ? A.cobble : A.darkoak);
+        }
+      }
+      // Central projecting Gothic cross-gable portico with arched entry & suspended chain lanterns
+      for (let y = 2; y <= 14; y++) {
+        for (let a = -3; a <= 3; a++) {
+          const [px, pz] = rot(a, -6);
+          const gableLimit = 14 - Math.abs(a);
+          if (y > gableLimit) continue;
+          const openArch = Math.abs(a) <= 1 && y <= 5;
+          if (openArch) continue;
+          const roseWin = Math.abs(a) <= 1 && y >= 8 && y <= 10;
+          put(px, y, pz, y === gableLimit ? A.cobble : roseWin ? A.glass : A.darkoak);
+        }
+      }
+      const [rx0, rz0] = rot(0, -5);
+      put(rx0, 9, rz0, A.glowstone);
+      for (const s of [-3, 3]) {
+        const [lx, lz] = rot(s, -7);
+        put(lx, 6, lz, A.darkoak);
+        if (chT != null) put(lx, 5, lz, chT);
+        put(lx, 4, lz, lanT);
+      }
+      break;
+    }
+    case 'taiga_watchtower': {
+      // Towering Alpine Timber Watchtower with mossy cobble plinth, timber X-bracing, wrap-around balcony & glowing lookout beacon!
+      const lanT = A.lantern ?? A.shroomlight;
+      const chT = A.chain;
+      box(-4, -6, -4, 4, 3, 4, (x, y, z) => (h(x, z, y) < 0.55 ? A.mossycobble : A.cobble));
+      // Four sturdy spruce corner masts rising 17m with cross-bracing beams
+      for (let y = 4; y <= 16; y++) {
+        for (const sx of [-3, 3]) for (const sz of [-3, 3]) put(sx, y, sz, A.pine);
+        if (y === 8 || y === 12 || y === 15) {
+          for (let k = -3; k <= 3; k++) {
+            put(k, y, -3, A.pine_planks); put(k, y, 3, A.pine_planks);
+            put(-3, y, k, A.pine_planks); put(3, y, k, A.pine_planks);
+          }
+        }
+        // Central spiral stair timber core
+        put(0, y, 0, A.darkoak);
+        if (y % 2 === 0) put(1, y, 0, A.pine_planks); else put(-1, y, 0, A.pine_planks);
+      }
+      // Wrap-around cantilevered lookout deck + railing + glowing hanging corner lanterns
+      box(-5, 16, -5, 5, 16, 5, A.pine_planks);
+      for (let k = -5; k <= 5; k++) {
+        for (const s of [-5, 5]) {
+          put(k, 17, s, (Math.abs(k) % 2 === 1) ? A.darkoak : A.pine_planks);
+          put(s, 17, k, (Math.abs(k) % 2 === 1) ? A.darkoak : A.pine_planks);
+        }
+      }
+      for (const [cx, cz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) {
+        put(cx, 18, cz, A.pine); put(cx, 19, cz, A.pine); put(cx, 20, cz, A.darkoak);
+        if (chT != null) put(cx, 15, cz, chT);
+        put(cx, 14, cz, lanT);
+      }
+      // Warm glass & lantern lookout cabin + steep pitched alpine dark-oak roof
+      for (let y = 17; y <= 19; y++) {
+        for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+          if (Math.abs(a) !== 2 && Math.abs(b) !== 2) continue;
+          const corner = Math.abs(a) === 2 && Math.abs(b) === 2;
+          put(a, y, b, corner ? A.pine : A.glass);
+        }
+      }
+      put(0, 18, 0, A.glowstone); put(0, 19, 0, A.shroomlight);
+      for (let r = 0; r <= 4; r++) {
+        const s = 5 - r;
+        box(-s, 20 + r, -s, s, 20 + r, s, r === 0 ? A.darkoak : A.pine_planks);
+      }
+      break;
+    }
+    case 'alpine_castle': {
+      // Picturesque Meadow Alpine Stone Castle Keep & Towering Bell-Tower with arched glowing belfry, crimson spire & ivy vines!
+      const lanT = A.lantern ?? A.glowstone;
+      // Main terraced castle keep
+      box(-7, -6, -6, 7, 1, 6, (x, y, z) => (h(x, z, y) < 0.35 ? A.mossycobble : A.cobble));
+      for (let y = 2; y <= 10; y++) {
+        for (let a = -6; a <= 6; a++) for (let b = -5; b <= 5; b++) {
+          if (Math.abs(a) !== 6 && Math.abs(b) !== 5) continue;
+          const corner = Math.abs(a) === 6 && Math.abs(b) === 5;
+          const win = (y === 5 || y === 6) && ((Math.abs(a) === 2 && Math.abs(b) === 5) || (Math.abs(b) === 0 && Math.abs(a) === 6));
+          const [px, pz] = rot(a, b);
+          put(px, y, pz, corner ? A.stone_block : win ? A.glass : (h(a, y, b) < 0.22 ? A.mossycobble : A.stone_brick));
+        }
+      }
+      put(0, 5, 0, A.glowstone);
+      // Crenellated castle keep parapet
+      box(-6, 10, -5, 6, 10, 5, A.stone_brick);
+      for (let a = -6; a <= 6; a++) for (let b = -5; b <= 5; b++) {
+        if ((Math.abs(a) === 6 || Math.abs(b) === 5) && ((a + b) & 1) === 0) {
+          const [px, pz] = rot(a, b);
+          put(px, 11, pz, A.stone_block);
+        }
+      }
+      // Soaring corner Alpine Bell-Tower (23m tall!) with open arched glowing belfry & crimson turret spire
+      for (let y = 2; y <= 19; y++) {
+        for (let a = -6; a <= -1; a++) for (let b = -5; b <= 0; b++) {
+          if (a !== -6 && a !== -1 && b !== -5 && b !== 0) continue;
+          const corner = (a === -6 || a === -1) && (b === -5 || b === 0);
+          const belfryOpen = y >= 15 && y <= 18 && !corner && (a === -4 || a === -3 || b === -3 || b === -2);
+          if (belfryOpen) continue;
+          const [px, pz] = rot(a, b);
+          put(px, y, pz, corner ? A.stone_block : (h(a, y, b) < 0.20 ? A.mossycobble : A.stone_brick));
+        }
+      }
+      // Glowing bell-chamber lantern suspended inside the open stone belfry
+      const [bx, bz] = rot(-3, -2);
+      put(bx, 18, bz, A.chain ?? A.darkoak);
+      put(bx, 17, bz, A.glowstone);
+      put(bx, 16, bz, lanT);
+      // Steep red terracotta/wool alpine turret roof
+      for (let r = 0; r <= 4; r++) {
+        for (let a = -7 + r; a <= 0 - r; a++) for (let b = -6 + r; b <= 1 - r; b++) {
+          const [px, pz] = rot(a, b);
+          put(px, 20 + r, pz, r === 0 ? A.darkoak : (r % 2 === 1 ? A.wool_red : A.brick));
+        }
+      }
+      // Lush alpine vines & flowering azalea hedge along castle base
+      for (const [va, vb] of [[6, 3], [6, -3], [2, 5], [-2, 5]]) {
+        const [vx, vz] = rot(va, vb + 1);
+        for (let y = 3; y <= 9; y++) if (h(va, y, vb) < 0.65) put(vx, y, vz, A.vine);
+        put(vx, 1, vz, A.azalea_leaves ?? A.moss);
       }
       break;
     }
