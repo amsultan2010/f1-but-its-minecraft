@@ -1294,10 +1294,10 @@ export class EnvProbe {
 
 // ---------------------------------------------------------------- VFX quality presets
 export const VFX_QUALITY = {
-  low:    { key: 'low',    sparks: 0.35, smoke: 0.35, skids: 0.4,  weather: 0.22 },
-  medium: { key: 'medium', sparks: 0.6,  smoke: 0.6,  skids: 0.65, weather: 0.42 },
-  high:   { key: 'high',   sparks: 0.85, smoke: 0.85, skids: 0.85, weather: 0.58 },
-  ultra:  { key: 'ultra',  sparks: 1.0,  smoke: 1.0,  skids: 1.0,  weather: 0.82 },
+  low:    { key: 'low',    sparks: 0.35, smoke: 0.35, skids: 0.4,  weather: 0.25 },
+  medium: { key: 'medium', sparks: 0.6,  smoke: 0.6,  skids: 0.65, weather: 0.48 },
+  high:   { key: 'high',   sparks: 0.85, smoke: 0.85, skids: 0.85, weather: 0.72 },
+  ultra:  { key: 'ultra',  sparks: 1.0,  smoke: 1.0,  skids: 1.0,  weather: 0.95 },
 };
 const _QUALITY_BY_INDEX = [VFX_QUALITY.low, VFX_QUALITY.medium, VFX_QUALITY.high, VFX_QUALITY.ultra];
 
@@ -1881,29 +1881,42 @@ export class SkidMarks {
 }
 export function createSkidMarks(opts) { return new SkidMarks(opts); }
 
-// ---------------------------------------------------------------- biome ambient weather & atmosphere (zero-GC points)
+// ---------------------------------------------------------------- biome ambient weather & atmosphere (zero-GC dual-layer points)
+// Shape IDs: 0=pixel/glow orb, 1=tumbling petal/leaf, 2=translucent bubble ring, 3=wind dust streak, 4=sparkling crystal/snow, 5=dandelion/spray mote
 const WEATHER_PRESETS = {
-  snow:      { colA: [0.96, 0.98, 1.0],  colB: [0.82, 0.90, 1.0],  size: 10, fall: 2.3,  windX: 1.4, windZ: 0.6,  sway: 0.8,  opacity: 0.88, shape: 0, glow: 0.0 },
-  petals:    { colA: [1.0,  0.72, 0.85], colB: [0.96, 0.56, 0.74], size: 11, fall: 1.15, windX: 1.1, windZ: 0.45, sway: 1.35, opacity: 0.92, shape: 1, glow: 0.0 },
-  embers:    { colA: [1.0,  0.52, 0.12], colB: [1.0,  0.84, 0.25], size: 9,  fall: -1.4, windX: 0.7, windZ: 0.3,  sway: 0.9,  opacity: 0.92, shape: 0, glow: 1.0 },
-  ash:       { colA: [1.0,  0.46, 0.12], colB: [0.65, 0.28, 0.14], size: 8,  fall: -1.1, windX: 0.8, windZ: 0.3,  sway: 0.85, opacity: 0.88, shape: 0, glow: 0.85 },
-  dust:      { colA: [0.92, 0.76, 0.52], colB: [0.80, 0.58, 0.36], size: 8,  fall: 0.15, windX: 4.8, windZ: 1.6,  sway: 0.55, opacity: 0.52, shape: 0, glow: 0.0 },
-  bubbles:   { colA: [0.78, 0.97, 1.0],  colB: [0.55, 0.88, 0.98], size: 10, fall: -2.5, windX: 0.3, windZ: 0.2,  sway: 0.7,  opacity: 0.65, shape: 2, glow: 0.2 },
-  fireflies: { colA: [0.86, 1.0,  0.38], colB: [0.52, 0.92, 0.30], size: 9,  fall: -0.15,windX: 0.35,windZ: 0.25, sway: 1.4,  opacity: 0.85, shape: 0, glow: 1.0 },
-  leaves:    { colA: [0.46, 0.74, 0.28], colB: [0.76, 0.68, 0.24], size: 11, fall: 0.95, windX: 1.0, windZ: 0.5,  sway: 1.5,  opacity: 0.85, shape: 1, glow: 0.0 },
-  mist:      { colA: [0.84, 0.91, 0.96], colB: [0.72, 0.82, 0.90], size: 9,  fall: 4.2,  windX: 1.5, windZ: 0.4,  sway: 0.3,  opacity: 0.42, shape: 3, glow: 0.0 },
-  sculk:     { colA: [0.06, 0.96, 0.92], colB: [0.16, 0.62, 1.0],  size: 11, fall: -0.36,windX: 0.25,windZ: 0.18, sway: 1.25, opacity: 0.94, shape: 0, glow: 1.2 },
+  snow:         { colA: [0.97, 0.99, 1.00], colB: [0.70, 0.94, 1.00], sizeA: 11, sizeB: 9,  fall: 2.35,  windX: 2.2, windZ: 0.8,  sway: 1.05, opacity: 0.92, shapeA: 4, shapeB: 4, glowA: 0.15, glowB: 1.08, split: 0.68 },
+  alpineSnow:   { colA: [0.98, 0.99, 1.00], colB: [0.76, 0.93, 1.00], sizeA: 10, sizeB: 8,  fall: 2.05,  windX: 1.6, windZ: 0.6,  sway: 0.90, opacity: 0.90, shapeA: 4, shapeB: 4, glowA: 0.18, glowB: 1.15, split: 0.66 },
+  petals:       { colA: [1.00, 0.60, 0.82], colB: [1.00, 0.90, 0.95], sizeA: 12, sizeB: 13, fall: 1.10,  windX: 1.5, windZ: 0.65, sway: 1.85, opacity: 0.94, shapeA: 1, shapeB: 1, glowA: 0.08, glowB: 0.16, split: 0.62 },
+  embers:       { colA: [1.00, 0.56, 0.12], colB: [0.26, 0.16, 0.14], sizeA: 10, sizeB: 10, fall: -1.75, windX: 0.9, windZ: 0.4,  sway: 1.15, opacity: 0.94, shapeA: 0, shapeB: 1, glowA: 1.40, glowB: 0.00, split: 0.62 },
+  ash:          { colA: [1.00, 0.50, 0.14], colB: [0.34, 0.20, 0.16], sizeA: 9,  sizeB: 9,  fall: -1.25, windX: 0.8, windZ: 0.35, sway: 0.95, opacity: 0.90, shapeA: 0, shapeB: 1, glowA: 1.10, glowB: 0.00, split: 0.58 },
+  dust:         { colA: [0.96, 0.80, 0.48], colB: [1.00, 0.90, 0.58], sizeA: 14, sizeB: 7,  fall: 0.18,  windX: 5.8, windZ: 1.8,  sway: 0.65, opacity: 0.64, shapeA: 3, shapeB: 0, glowA: 0.10, glowB: 0.88, split: 0.64 },
+  badlandsDust: { colA: [0.92, 0.52, 0.28], colB: [1.00, 0.78, 0.40], sizeA: 14, sizeB: 7,  fall: 0.20,  windX: 5.2, windZ: 1.6,  sway: 0.65, opacity: 0.66, shapeA: 3, shapeB: 0, glowA: 0.10, glowB: 0.90, split: 0.64 },
+  bubbles:      { colA: [0.84, 0.98, 1.00], colB: [0.24, 0.96, 0.94], sizeA: 12, sizeB: 7,  fall: -2.85, windX: 0.4, windZ: 0.25, sway: 0.95, opacity: 0.78, shapeA: 2, shapeB: 0, glowA: 0.25, glowB: 0.98, split: 0.58 },
+  fireflies:    { colA: [0.98, 0.92, 0.32], colB: [0.42, 0.74, 0.26], sizeA: 10, sizeB: 12, fall: 0.45,  windX: 0.8, windZ: 0.4,  sway: 1.65, opacity: 0.90, shapeA: 0, shapeB: 1, glowA: 1.28, glowB: 0.00, split: 0.56 },
+  jungle:       { colA: [0.88, 1.00, 0.42], colB: [0.34, 0.80, 0.30], sizeA: 9,  sizeB: 12, fall: 0.55,  windX: 0.9, windZ: 0.45, sway: 1.70, opacity: 0.88, shapeA: 0, shapeB: 1, glowA: 1.22, glowB: 0.00, split: 0.54 },
+  taiga:        { colA: [1.00, 0.84, 0.42], colB: [0.64, 0.60, 0.26], sizeA: 8,  sizeB: 11, fall: 0.68,  windX: 1.2, windZ: 0.55, sway: 1.45, opacity: 0.86, shapeA: 0, shapeB: 1, glowA: 1.08, glowB: 0.00, split: 0.56 },
+  leaves:       { colA: [0.46, 0.76, 0.28], colB: [0.92, 0.84, 0.32], sizeA: 12, sizeB: 8,  fall: 0.85,  windX: 1.1, windZ: 0.5,  sway: 1.55, opacity: 0.88, shapeA: 1, shapeB: 0, glowA: 0.00, glowB: 0.85, split: 0.60 },
+  plains:       { colA: [1.00, 0.98, 0.90], colB: [1.00, 0.90, 0.44], sizeA: 11, sizeB: 7,  fall: 0.22,  windX: 2.1, windZ: 0.85, sway: 1.50, opacity: 0.78, shapeA: 5, shapeB: 0, glowA: 0.22, glowB: 0.86, split: 0.58 },
+  meadow:       { colA: [1.00, 0.99, 0.92], colB: [0.94, 0.98, 0.48], sizeA: 11, sizeB: 7,  fall: 0.24,  windX: 1.8, windZ: 0.75, sway: 1.55, opacity: 0.80, shapeA: 5, shapeB: 0, glowA: 0.25, glowB: 0.92, split: 0.56 },
+  seaSpray:     { colA: [0.88, 0.96, 1.00], colB: [1.00, 0.97, 0.88], sizeA: 9,  sizeB: 7,  fall: 0.35,  windX: 2.6, windZ: 1.0,  sway: 0.85, opacity: 0.62, shapeA: 5, shapeB: 4, glowA: 0.28, glowB: 0.96, split: 0.64 },
+  mist:         { colA: [0.86, 0.94, 0.98], colB: [0.96, 0.98, 1.00], sizeA: 9,  sizeB: 7,  fall: 0.45,  windX: 2.2, windZ: 0.7,  sway: 0.70, opacity: 0.58, shapeA: 5, shapeB: 4, glowA: 0.20, glowB: 0.80, split: 0.64 },
+  sculk:        { colA: [0.06, 0.98, 0.96], colB: [0.74, 0.44, 1.00], sizeA: 11, sizeB: 10, fall: -0.42, windX: 0.3, windZ: 0.22, sway: 1.35, opacity: 0.95, shapeA: 0, shapeB: 4, glowA: 1.35, glowB: 1.22, split: 0.60 },
 };
 
 const BIOME_TO_WEATHER = {
-  arctic: 'snow', tundra: 'snow', mexico: 'snow', peaks: 'snow',
+  arctic: 'snow', tundra: 'snow',
+  mexico: 'alpineSnow', peaks: 'alpineSnow',
   suzuka: 'petals', cherry: 'petals',
   vegas: 'embers', nether: 'embers',
-  desert: 'dust', badlands: 'dust',
+  desert: 'dust',
+  badlands: 'badlandsDust',
   miami: 'bubbles', ocean: 'bubbles',
-  monza: 'fireflies', darkforest: 'fireflies', jungle: 'fireflies',
-  forest: 'leaves', meadow: 'leaves',
-  spa: 'mist', taiga: 'mist', plains: 'mist', coast: 'mist', shore: 'mist',
+  monza: 'fireflies', darkforest: 'fireflies',
+  jungle: 'jungle',
+  spa: 'taiga', taiga: 'taiga',
+  plains: 'plains',
+  forest: 'meadow', meadow: 'meadow',
+  coast: 'seaSpray', shore: 'seaSpray',
   jeddah: 'sculk', deepdark: 'sculk', cave: 'sculk',
 };
 
@@ -1914,8 +1927,8 @@ for (let _i = 0; _i < 64; _i++) _SIN_LUT[_i] = Math.sin((_i / 64) * Math.PI * 2)
 export class BiomeWeather {
   constructor(opts = {}) {
     const max = this.max = opts.max ?? 2000;
-    this.radius = opts.radius ?? 58;
-    this.height = opts.height ?? 38;
+    this.radius = opts.radius ?? 62;
+    this.height = opts.height ?? 40;
     this.budget = max;
     this.enabled = true;
     this.kind = null;
@@ -1945,9 +1958,13 @@ export class BiomeWeather {
       uColA:    { value: new THREE.Color(1, 1, 1) },
       uColB:    { value: new THREE.Color(1, 1, 1) },
       uSize:    { value: 10.0 },
+      uSizeB:   { value: 10.0 },
       uOpacity: { value: 0.85 },
-      uShape:   { value: 0.0 }, // 0=square pixel, 1=petal/leaf, 2=bubble ring, 3=rain streak
+      uShape:   { value: 0.0 },
+      uShapeB:  { value: 0.0 },
       uGlow:    { value: 0.0 },
+      uGlowB:   { value: 0.0 },
+      uSplit:   { value: 0.6 },
       uTime:    { value: 0.0 },
     };
 
@@ -1958,18 +1975,29 @@ export class BiomeWeather {
       vertexShader: `
         attribute float aSeed;
         uniform float uSize;
+        uniform float uSizeB;
         uniform float uTime;
         uniform float uGlow;
+        uniform float uGlowB;
+        uniform float uSplit;
         varying float vSeed;
         varying float vFade;
+        varying float vIsB;
         void main() {
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           float dist = max(-mv.z, 1.0);
-          float sz = uSize * (0.7 + 0.6 * aSeed) * (18.0 / dist);
-          gl_PointSize = clamp(sz, 1.5, 22.0);
-          vSeed = aSeed;
-          float pulse = uGlow > 0.5 ? (0.55 + 0.45 * sin(uTime * 3.8 + aSeed * 62.83)) : 1.0;
-          vFade = (1.0 - smoothstep(22.0, 58.0, dist)) * smoothstep(1.2, 4.0, dist) * pulse;
+          float isB = step(uSplit, aSeed);
+          float localSeed = isB > 0.5
+            ? clamp((aSeed - uSplit) / max(1.0 - uSplit, 0.001), 0.0, 1.0)
+            : clamp(aSeed / max(uSplit, 0.001), 0.0, 1.0);
+          float baseSz = mix(uSize, uSizeB, isB);
+          float sz = baseSz * (0.72 + 0.56 * localSeed) * (19.0 / dist);
+          gl_PointSize = clamp(sz, 1.8, 24.0);
+          vSeed = localSeed;
+          vIsB = isB;
+          float glw = mix(uGlow, uGlowB, isB);
+          float pulse = glw > 0.45 ? (0.52 + 0.48 * sin(uTime * (3.2 + 2.2 * localSeed) + aSeed * 62.83)) : 1.0;
+          vFade = (1.0 - smoothstep(28.0, 62.0, dist)) * smoothstep(1.2, 3.8, dist) * pulse;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
@@ -1977,38 +2005,73 @@ export class BiomeWeather {
         uniform vec3 uColB;
         uniform float uOpacity;
         uniform float uShape;
+        uniform float uShapeB;
         uniform float uGlow;
+        uniform float uGlowB;
+        uniform float uTime;
         varying float vSeed;
         varying float vFade;
+        varying float vIsB;
         void main() {
           vec2 p = gl_PointCoord - 0.5;
+          float sh = mix(uShape, uShapeB, vIsB);
+          float glw = mix(uGlow, uGlowB, vIsB);
           float a = 1.0;
-          if (uShape > 2.5) {
-            // Rain mist streak
-            if (abs(p.x) > 0.14) discard;
-            a = 1.0 - abs(p.y) * 1.8;
-          } else if (uShape > 1.5) {
-            // Crisp pixel bubble ring
-            float d = max(abs(p.x), abs(p.y));
-            if (d > 0.45 || (d < 0.24 && p.x + p.y < 0.18)) discard;
-            a = 0.9;
-          } else if (uShape > 0.5) {
-            // Drifting cherry petal / forest leaf pixel diamond
-            if (abs(p.x) + abs(p.y) * 1.25 > 0.48) discard;
+          if (sh > 4.5) {
+            // Soft sunlit dandelion tuft / coastal sea-spray sparkle mote
+            float d = length(p);
+            float core = 1.0 - smoothstep(0.10, 0.24, d);
+            float tuft = exp(-d * 5.2) * 0.65;
+            float rays = (1.0 - smoothstep(0.05, 0.14, abs(p.x))) * (1.0 - smoothstep(0.18, 0.44, abs(p.y)))
+                       + (1.0 - smoothstep(0.05, 0.14, abs(p.y))) * (1.0 - smoothstep(0.18, 0.44, abs(p.x)));
+            a = clamp(core + tuft + rays * 0.35, 0.0, 1.0);
+            if (a < 0.04) discard;
+          } else if (sh > 3.5) {
+            // Crisp sparkling 4-point ice crystal / alpine snowflake
+            float ax = abs(p.x), ay = abs(p.y);
+            float star = min(ax + ay * 2.2, ay + ax * 2.2);
+            float core = 1.0 - smoothstep(0.24, 0.44, star);
+            float center = 1.0 - smoothstep(0.14, 0.28, max(ax, ay));
+            a = clamp(max(core, center) + exp(-length(p) * 5.5) * 0.45 * glw, 0.0, 1.0);
+            if (a < 0.04) discard;
+          } else if (sh > 2.5) {
+            // Wind-swept sunlit dust streak (slanted horizontal sand/terracotta wisp)
+            float ang = -0.18 + (vSeed - 0.5) * 0.14;
+            float ca = cos(ang), sa = sin(ang);
+            vec2 q = vec2(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+            if (abs(q.y) > 0.14) discard;
+            a = (1.0 - smoothstep(0.04, 0.14, abs(q.y))) * (1.0 - smoothstep(0.10, 0.48, abs(q.x)));
+            if (a < 0.03) discard;
+          } else if (sh > 1.5) {
+            // Crisp translucent pixel bubble ring with sunlit specular rim
+            float d = length(p);
+            if (d > 0.46) discard;
+            float rim = smoothstep(0.22, 0.34, d) * (1.0 - smoothstep(0.38, 0.46, d));
+            float spec = 1.0 - smoothstep(0.06, 0.16, length(p - vec2(-0.14, -0.14)));
+            a = clamp(rim * 0.92 + spec * 0.85 + 0.14 * (1.0 - smoothstep(0.0, 0.38, d)), 0.0, 1.0);
+          } else if (sh > 0.5) {
+            // Tumbling fluttering cherry petal / woodland leaf diamond
+            float ang = uTime * (1.6 + vSeed * 2.2) + vSeed * 6.283;
+            float ca = cos(ang), sa = sin(ang);
+            vec2 q = vec2(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+            float d = abs(q.x) * 1.15 + abs(q.y) * 1.65;
+            if (d > 0.48) discard;
+            a = 1.0 - smoothstep(0.34, 0.48, d);
           } else {
             // Crisp Minecraft square particle (+ soft emissive halo when glowing)
             float sq = max(abs(p.x), abs(p.y));
-            if (uGlow > 0.5) {
-              float core = 1.0 - smoothstep(0.18, 0.28, sq);
-              float halo = exp(-length(p) * 5.2) * 0.72;
+            if (glw > 0.35) {
+              float core = 1.0 - smoothstep(0.16, 0.28, sq);
+              float halo = exp(-length(p) * 5.0) * 0.78;
               a = clamp(core + halo, 0.0, 1.0);
               if (a < 0.03) discard;
             } else if (sq > 0.44) {
               discard;
             }
           }
-          vec3 col = mix(uColA, uColB, vSeed);
-          col *= (1.0 + uGlow * 0.95);
+          vec3 baseCol = mix(uColA, uColB, vIsB);
+          // Slight natural brightness variation per particle
+          vec3 col = baseCol * (0.88 + 0.24 * vSeed) * (1.0 + glw * 0.95);
           gl_FragColor = vec4(col, a * uOpacity * vFade);
         }`,
     });
@@ -2044,10 +2107,14 @@ export class BiomeWeather {
     const u = this.uniforms;
     u.uColA.value.setRGB(p.colA[0], p.colA[1], p.colA[2]);
     u.uColB.value.setRGB(p.colB[0], p.colB[1], p.colB[2]);
-    u.uSize.value = p.size;
+    u.uSize.value = p.sizeA ?? p.size ?? 10;
+    u.uSizeB.value = p.sizeB ?? p.sizeA ?? p.size ?? 10;
     u.uOpacity.value = p.opacity;
-    u.uShape.value = p.shape;
-    u.uGlow.value = p.glow;
+    u.uShape.value = p.shapeA ?? p.shape ?? 0;
+    u.uShapeB.value = p.shapeB ?? p.shapeA ?? p.shape ?? 0;
+    u.uGlow.value = p.glowA ?? p.glow ?? 0;
+    u.uGlowB.value = p.glowB ?? p.glowA ?? p.glow ?? 0;
+    u.uSplit.value = p.split ?? 0.6;
     return this;
   }
 
@@ -2074,7 +2141,7 @@ export class BiomeWeather {
     const swayDt = p.sway * cdt;
     const txBase = (this.time * 14.26) | 0;
     const tzBase = ((this.time * 11.20) | 0) + 16;
-    const minY = cy - 6, maxY = cy + H - 6;
+    const minY = cy - 8, maxY = cy + H - 8;
 
     for (let i = 0; i < bud; i++) {
       const i3 = i * 3;
@@ -2083,10 +2150,23 @@ export class BiomeWeather {
       let y = pos[i3 + 1] - fallDt * v;
       let z = pos[i3 + 2] + wzDt * v + _SIN_LUT[(tzBase + (i * 5)) & 63] * swayDt;
 
-      const rx = x - cx, rz = z - cz;
-      if (rx > R) x -= R2; else if (rx < -R) x += R2;
-      if (rz > R) z -= R2; else if (rz < -R) z += R2;
-      if (y < minY) y += H; else if (y > maxY) y -= H;
+      let rx = x - cx, rz = z - cz;
+      if (rx > R || rx < -R) {
+        if (rx > R2 || rx < -R2) rx = ((rx + R) % R2 + R2) % R2 - R;
+        else rx = rx > R ? rx - R2 : rx + R2;
+        x = cx + rx;
+      }
+      if (rz > R || rz < -R) {
+        if (rz > R2 || rz < -R2) rz = ((rz + R) % R2 + R2) % R2 - R;
+        else rz = rz > R ? rz - R2 : rz + R2;
+        z = cz + rz;
+      }
+      if (y < minY || y > maxY) {
+        let ry = y - minY;
+        if (ry < -H || ry > H * 2) ry = ((ry % H) + H) % H;
+        else ry = ry < 0 ? ry + H : ry - H;
+        y = minY + ry;
+      }
 
       pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = z;
     }
