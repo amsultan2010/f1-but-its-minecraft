@@ -1073,7 +1073,13 @@ function updateTitleSel() {
     th.innerHTML = '';
     th.appendChild(makeTrackThumb(sel.biome, B, 64));
   }
-  if ($('qtDist')) $('qtDist').textContent = `${circuitKm(sel.biome)} km · ${circuitTurns(sel.biome)} turns`;
+  if ($('qtDist')) $('qtDist').textContent = `${circuitKm(sel.biome)} km · ${circuitTurns(sel.biome)}T`;
+  if ($('qtPb')) {
+    const pb = getTrackBest(sel.biome);
+    const pbEl = $('qtPb');
+    pbEl.textContent = pb.time != null ? `PB ${fmt(pb.time)}` : 'NO PB';
+    pbEl.className = 'pillPb' + (pb.time != null ? '' : ' empty');
+  }
   if ($('qtSub')) $('qtSub').textContent = isDeepDark(B) ? 'FEATURED' : 'CIRCUITS';
 }
 function stepBiome(dir) {
@@ -1664,7 +1670,7 @@ function renderTrackShowcase(k) {
       </div>
     </div>
     <div class="scActions">
-      <button class="mcb primary" id="scRaceBtn">Race ${B.circuit}<span class="kerb"></span></button>
+      <button class="mcb emerald" id="scRaceBtn">Race ${B.circuit}<span class="kerb"></span></button>
     </div>`;
 
   const iconBox = $('scIconBox');
@@ -1776,9 +1782,9 @@ function renderGarage() {
       ${bar('Power', hp + ' HP', hp / 1080)}
       ${bar('Downforce', P.claZ.toFixed(1) + ' Cl', P.claZ / 4.8)}
       ${bar('Top Speed', topKmh + ' km/h', (topKmh - 270) / 95)}
-      ${bar('Grip', P.mu.toFixed(2) + ' μ', (P.mu - 1.35) / 0.72)}
+      ${bar('Rev Limit', (P.rpmMax / 1000).toFixed(1) + 'k RPM', (P.rpmMax - 9000) / 11000)}
     </div>
-    <div class="tg">${P.mass} kg · ${P.gearsKmh.length}-speed · ${aeroTag}</div>`;
+    <div class="tg">${P.mass} kg · ${P.gearsKmh.length}-speed · ${P.mu.toFixed(2)} μ grip · ${aeroTag}</div>`;
 }
 
 function optBtn(label, get, cycle) {
@@ -1801,6 +1807,16 @@ function syncOptionsSummary() {
   if (badge) badge.textContent = `RTX ${Q.name.toUpperCase()}`;
   const rtxTag = $('optRtxTag');
   if (rtxTag) rtxTag.textContent = Q.pbr ? (Q.postQ > 0 ? 'VIBRANT RTX + BLOOM' : 'VIBRANT SHADERS') : 'FAST VOXEL';
+  const pDesc = $('optPresetDesc');
+  if (pDesc) {
+    const descs = [
+      'Maximum FPS direct voxel lighting, compact 420m horizon, zero post-processing.',
+      'Crisp BSL/Complementary PBR shaders, 1024px shadows, clouds & 620m horizon.',
+      'Full Luminous RTX bloom, volumetric sky clouds, sunbeams, 2048px shadows & 850m horizon.',
+      'Maximum 1100m vista draw distance, high-density voxel flora, full RTX bloom & crisp Retina DPR.',
+    ];
+    pDesc.textContent = descs[settings.q] || descs[2];
+  }
   const assistTag = $('optAssistTag');
   if (assistTag) {
     const nAssists = (settings.tc > 0 ? 1 : 0) + (settings.abs ? 1 : 0) + (settings.steer ? 1 : 0);
@@ -2662,7 +2678,14 @@ let overlay = null; // null | 'pause' | 'options' (in-race menus)
 function togglePause() {
   paused = !paused;
   overlay = paused ? 'pause' : null;
-  if (paused) syncGhostHudBadge();
+  if (paused) {
+    syncGhostHudBadge();
+    const pm = $('pauseMeta');
+    if (pm) {
+      const B = BIOMES[sel.biome], t = teamOf();
+      pm.innerHTML = `<span class="pmSide">${trackFlagHtml(sel.biome, B)}<span>${B.circuit}</span></span><span class="pmSide"><i class="pmSw" style="background:linear-gradient(125deg,${t.base} 56%,${t.accent} 56%)"></i><span>#${t.num} ${t.name} · ${sel.era}</span></span>`;
+    }
+  }
   $('pause').classList.toggle('hidden', !paused);
   $('options').classList.add('hidden'); $('options').classList.remove('ingame');
   document.documentElement.classList.toggle('menuopen', paused);
@@ -4647,16 +4670,16 @@ function menuCamera(dt) {
     camera.lookAt(p.x, p.y - 0.42, p.z);
     camera.fov = 39;
   } else {
-    // Classic Minecraft title panorama: car sits cleanly in lower viewport below enlarged logo & track selector
+    // Heroic Minecraft title panorama: live 3D car centered cleanly between top logo & bottom command deck
     const a = Math.atan2(sunDir.x * 0.6 + fx, sunDir.z * 0.6 + fz) + Math.sin(menuT * 0.07) * 0.65;
-    const r = 9.0, h = 2.15 + Math.sin(menuT * 0.18) * 0.2;
+    const r = 8.4, h = 2.05 + Math.sin(menuT * 0.18) * 0.18;
     const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
     const gy = world.surface(cx, cz, sW).y;
     let cy = Math.max(p.y + h, gy + 1.0);
     if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
     camera.position.set(cx, cy, cz);
-    camera.lookAt(p.x, p.y + 3.05, p.z);
-    camera.fov = 54;
+    camera.lookAt(p.x, p.y + 0.62, p.z);
+    camera.fov = 50;
   }
   camera.updateProjectionMatrix();
   // Keep showcase car lights & grounded biome lighting alive on the menu
