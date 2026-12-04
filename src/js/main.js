@@ -873,6 +873,158 @@ const CIRCUIT_TURNS = {
   vegas: 17, spa: 19, desert: 16, monza: 11, miami: 19, jungle: 15, mexico: 17, forest: 10,
 };
 const ERA_TAB_LABELS = { '2026': '2026 HYBRID', '2010': '2010 V8', '2006': '2006 V8' };
+const TRACK_COUNTRY = {
+  jeddah: 'sa', coast: 'mc', badlands: 'us', vegas: 'us', miami: 'us',
+  plains: 'gb', arctic: 'ca', suzuka: 'jp', spa: 'be', desert: 'qa',
+  monza: 'it', jungle: 'br', mexico: 'mx', forest: 'at',
+};
+const COUNTRY_NAMES = {
+  sa: 'Saudi Arabia', mc: 'Monaco', us: 'United States', gb: 'United Kingdom',
+  ca: 'Canada', jp: 'Japan', be: 'Belgium', qa: 'Qatar',
+  it: 'Italy', br: 'Brazil', mx: 'Mexico', at: 'Austria',
+};
+const pixelFlagCache = new Map();
+function makePixelFlag(rawCode) {
+  const code = String(rawCode || '').toLowerCase();
+  if (!code) return '';
+  const hit = pixelFlagCache.get(code);
+  if (hit) return hit;
+  const cv = document.createElement('canvas');
+  cv.width = 18; cv.height = 12;
+  const g = cv.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  const px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  switch (code) {
+    case 'sa':
+      px(0, 0, 18, 12, '#006c35');
+      // Crisp pixel Arabic calligraphy band
+      px(5, 2, 1, 1, '#fff'); px(12, 2, 1, 1, '#fff');
+      px(4, 3, 2, 1, '#fff'); px(8, 3, 1, 1, '#fff'); px(11, 3, 3, 1, '#fff');
+      px(3, 4, 4, 1, '#fff'); px(8, 4, 2, 1, '#fff'); px(11, 4, 4, 1, '#fff');
+      px(3, 5, 4, 1, '#fff'); px(8, 5, 2, 1, '#fff'); px(11, 5, 4, 1, '#fff');
+      px(4, 6, 3, 1, '#fff'); px(9, 6, 4, 1, '#fff');
+      // Crisp pixel sword below calligraphy
+      px(3, 8, 10, 1, '#fff');
+      px(13, 7, 1, 3, '#fff');
+      px(14, 8, 1, 1, '#fff');
+      break;
+    case 'mc':
+      px(0, 0, 18, 6, '#ce1126');
+      px(0, 6, 18, 6, '#ffffff');
+      break;
+    case 'us':
+      for (let y = 0; y < 12; y++) px(0, y, 18, 1, (y & 1) === 0 ? '#b22234' : '#ffffff');
+      px(0, 0, 8, 7, '#3c3b6e');
+      px(1, 1, 1, 1, '#fff'); px(3, 1, 1, 1, '#fff'); px(5, 1, 1, 1, '#fff');
+      px(2, 3, 1, 1, '#fff'); px(4, 3, 1, 1, '#fff'); px(6, 3, 1, 1, '#fff');
+      px(1, 5, 1, 1, '#fff'); px(3, 5, 1, 1, '#fff'); px(5, 5, 1, 1, '#fff');
+      break;
+    case 'gb':
+      px(0, 0, 18, 12, '#012169');
+      // St Andrew white diagonal saltires
+      for (let x = 0; x < 18; x++) {
+        const yA = Math.round(x * 11 / 17), yB = 11 - yA;
+        px(x, Math.max(0, yA - 1), 1, 3, '#ffffff');
+        px(x, Math.max(0, yB - 1), 1, 3, '#ffffff');
+      }
+      // St Patrick red inner diagonals
+      for (let x = 0; x < 18; x++) {
+        const yA = Math.round(x * 11 / 17), yB = 11 - yA;
+        px(x, yA, 1, 1, '#c8102e');
+        px(x, yB, 1, 1, '#c8102e');
+      }
+      // St George white fimbriation + red cross
+      px(7, 0, 4, 12, '#ffffff');
+      px(0, 4, 18, 4, '#ffffff');
+      px(8, 0, 2, 12, '#c8102e');
+      px(0, 5, 18, 2, '#c8102e');
+      break;
+    case 'ca':
+      px(0, 0, 4, 12, '#d80621');
+      px(4, 0, 10, 12, '#ffffff');
+      px(14, 0, 4, 12, '#d80621');
+      // Crisp symmetric pixel maple leaf
+      px(8, 2, 2, 1, '#d80621');
+      px(7, 3, 4, 1, '#d80621');
+      px(5, 4, 2, 1, '#d80621'); px(8, 4, 2, 1, '#d80621'); px(11, 4, 2, 1, '#d80621');
+      px(5, 5, 8, 1, '#d80621');
+      px(6, 6, 6, 1, '#d80621');
+      px(7, 7, 4, 1, '#d80621');
+      px(8, 8, 2, 2, '#d80621');
+      break;
+    case 'jp':
+      px(0, 0, 18, 12, '#ffffff');
+      for (let y = 2; y <= 9; y++) {
+        for (let x = 5; x <= 12; x++) {
+          const dx = x - 8.5, dy = y - 5.5;
+          if (dx * dx + dy * dy <= 10.5) px(x, y, 1, 1, '#bc002d');
+        }
+      }
+      break;
+    case 'be':
+      px(0, 0, 6, 12, '#141414');
+      px(6, 0, 6, 12, '#fdda24');
+      px(12, 0, 6, 12, '#ef3340');
+      break;
+    case 'qa':
+      px(0, 0, 18, 12, '#8a1538');
+      px(0, 0, 4, 12, '#ffffff');
+      // 5-tooth crisp pixel serrated hoist edge
+      for (let t = 0; t < 5; t++) px(4, 1 + t * 2, 2, 1, '#ffffff');
+      break;
+    case 'it':
+      px(0, 0, 6, 12, '#009246');
+      px(6, 0, 6, 12, '#ffffff');
+      px(12, 0, 6, 12, '#ce2b37');
+      break;
+    case 'br':
+      px(0, 0, 18, 12, '#009c3b');
+      for (let y = 1; y <= 10; y++) {
+        for (let x = 1; x <= 16; x++) {
+          if (Math.abs(x - 8.5) / 7.5 + Math.abs(y - 5.5) / 4.8 <= 1.0) px(x, y, 1, 1, '#ffdf00');
+        }
+      }
+      for (let y = 3; y <= 8; y++) {
+        for (let x = 6; x <= 11; x++) {
+          const dx = x - 8.5, dy = y - 5.5;
+          if (dx * dx + dy * dy <= 6.5) px(x, y, 1, 1, '#002776');
+        }
+      }
+      px(7, 5, 2, 1, '#ffffff'); px(9, 6, 2, 1, '#ffffff');
+      break;
+    case 'mx':
+      px(0, 0, 6, 12, '#006847');
+      px(6, 0, 6, 12, '#ffffff');
+      px(12, 0, 6, 12, '#ce1126');
+      px(8, 4, 2, 3, '#8b5a2b');
+      px(7, 5, 4, 1, '#9c6630');
+      px(8, 4, 1, 1, '#d4a017');
+      px(7, 7, 4, 1, '#2e7d32');
+      break;
+    case 'at':
+      px(0, 0, 18, 4, '#ed2939');
+      px(0, 4, 18, 4, '#ffffff');
+      px(0, 8, 18, 4, '#ed2939');
+      break;
+    default:
+      px(0, 0, 18, 12, '#444');
+      px(1, 1, 16, 10, '#888');
+      break;
+  }
+  const url = cv.toDataURL();
+  pixelFlagCache.set(code, url);
+  return url;
+}
+function trackCountryCode(k, B) {
+  return String(B?.country || TRACK_COUNTRY[k] || '').toLowerCase();
+}
+function trackFlagHtml(k, B) {
+  const code = trackCountryCode(k, B);
+  if (!code) return '';
+  const url = makePixelFlag(code);
+  const label = COUNTRY_NAMES[code] || code.toUpperCase();
+  return `<img class="tflag" src="${url}" alt="${label}" title="${label}">`;
+}
 
 function orderedBiomes() {
   const list = BIOME_ORDER.filter((k) => BIOMES[k] && TRACKS[k]);
@@ -891,6 +1043,18 @@ function updateTitleSel() {
   if ($('selTxt')) $('selTxt').textContent = `${t.name} #${t.num}`;
   if ($('qcEra')) $('qcEra').textContent = ERA_TAB_LABELS[sel.era] || sel.era;
   if ($('qcEngine')) $('qcEngine').textContent = ERAS[sel.era].engine;
+  if ($('qtFlag')) {
+    const code = trackCountryCode(sel.biome, B);
+    const fEl = $('qtFlag');
+    if (code) {
+      fEl.src = makePixelFlag(code);
+      fEl.alt = COUNTRY_NAMES[code] || code.toUpperCase();
+      fEl.title = fEl.alt;
+      fEl.classList.remove('hidden');
+    } else {
+      fEl.classList.add('hidden');
+    }
+  }
   if ($('qtName')) $('qtName').textContent = B.circuit;
   if ($('qtBiome')) {
     const bEl = $('qtBiome');
@@ -1461,7 +1625,7 @@ function renderTrackShowcase(k) {
   scEl.innerHTML = `<div class="scHdr">
       <div class="scIcon" id="scIconBox"></div>
       <div class="scTitleBox">
-        <div class="scName">${B.circuit}</div>
+        <div class="scName">${trackFlagHtml(k, B)}<span>${B.circuit}</span></div>
         <div class="scBadgeRow">
           <span class="scBadge">${biomeDisplayName(k, B).toUpperCase()}</span>
           ${featured ? '<span class="tcard-tag">FEATURED</span>' : ''}
@@ -1545,7 +1709,7 @@ function renderTracks() {
       : (featured ? '<span class="tcard-tag">NEW</span>' : '');
 
     const info = document.createElement('div'); info.className = 'tcard-info';
-    info.innerHTML = `<div class="tcard-top"><span class="tcard-name">${B.circuit}</span>${tagHtml}</div>
+    info.innerHTML = `<div class="tcard-top"><span class="tcard-title">${trackFlagHtml(k, B)}<span class="tcard-name">${B.circuit}</span></span>${tagHtml}</div>
       <div class="tcard-meta"><span class="tcard-biome"><i></i>${biomeCardName(k, B)}</span></div>
       <div class="tcard-foot"><span>${circuitKm(k)} km · ${circuitTurns(k)}T</span><span class="tcard-best${pb.time != null ? '' : ' empty'}">${pb.time != null ? fmt(pb.time) : 'NO PB'}</span></div>`;
 
@@ -1560,7 +1724,7 @@ function renderTracks() {
   const selInfo = $('trackSelInfo');
   if (selInfo) {
     const B = BIOMES[sel.biome];
-    selInfo.innerHTML = `<strong>${B.circuit}</strong><span class="pxt">${biomeDisplayName(sel.biome, B).toUpperCase()} · ${circuitKm(sel.biome)} KM</span>`;
+    selInfo.innerHTML = `${trackFlagHtml(sel.biome, B)}<strong>${B.circuit}</strong><span class="pxt">${biomeDisplayName(sel.biome, B).toUpperCase()} · ${circuitKm(sel.biome)} KM</span>`;
   }
 }
 async function switchWorld() {
