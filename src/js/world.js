@@ -404,7 +404,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           normal = normalize((viewMatrix * vec4(pn, 0.0)).xyz);
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * vec3(1.12, 0.92, 0.66) * (uDeepDark > 0.5 ? 1.55 : 1.72);
+        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? vec3(1.65, 0.96, 0.32) * 1.55 : vec3(1.12, 0.92, 0.66) * 1.72);
         if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.4 : 3.2);
         ${A.magma != null ? `if (abs(L - ${A.magma}.0) < 0.5) {
           float crack = smoothstep(0.28, 0.72, texel.r - texel.b * 0.65);
@@ -426,13 +426,21 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
         ${A.bubbles != null ? `if (abs(L - ${A.bubbles}.0) < 0.5) {
           totalEmissiveRadiance += texel.rgb * vec3(0.45, 0.82, 0.95) * 0.65;
         }` : ''}
-        ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5 || abs(L - ${A.sculk_catalyst}.0) < 0.5) {
-          float cyanSpeck = smoothstep(0.16, 0.52, texel.b - texel.r * 0.85);
-          totalEmissiveRadiance += texel.rgb * cyanSpeck * vec3(0.28, 1.35, 1.55) * (0.86 + 0.18 * sin(uTime * 2.2));
+        ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5) {
+          float cyanSpeck = smoothstep(0.14, 0.46, texel.b - texel.r * 0.85);
+          float spPulse = 0.86 + 0.18 * sin(uTime * 2.2 + vTUV.x * 3.0);
+          totalEmissiveRadiance += texel.rgb * cyanSpeck * (uDeepDark > 0.5 ? vec3(0.08, 2.45, 3.05) : vec3(0.28, 1.35, 1.55)) * spPulse;
+        }` : ''}
+        ${A.sculk_catalyst != null ? `if (abs(L - ${A.sculk_catalyst}.0) < 0.5) {
+          float cyanSpeck = smoothstep(0.14, 0.46, texel.b - texel.r * 0.85);
+          float paleGlow = smoothstep(0.46, 0.82, min(texel.g, texel.b));
+          float spPulse = 0.88 + 0.16 * sin(uTime * 2.0);
+          totalEmissiveRadiance += texel.rgb * max(cyanSpeck, paleGlow * 0.85) * (uDeepDark > 0.5 ? vec3(0.32, 2.05, 2.45) : vec3(0.30, 1.40, 1.60)) * spPulse;
         }` : ''}
         ${A.glow_berries != null ? `if (abs(L - ${A.glow_berries}.0) < 0.5) {
-          float berry = smoothstep(0.18, 0.50, texel.r - texel.b * 0.8) * smoothstep(0.42, 0.82, texel.r);
-          totalEmissiveRadiance += texel.rgb * berry * vec3(2.35, 1.72, 0.45) + texel.rgb * (1.0 - berry) * 0.14;
+          float berry = smoothstep(0.20, 0.52, texel.r - texel.b * 0.90) * smoothstep(0.44, 0.82, texel.r);
+          float gPulse = 0.92 + 0.12 * sin(uTime * 1.9 + vTUV.y * 4.0);
+          totalEmissiveRadiance += texel.rgb * berry * vec3(3.15, 1.48, 0.18) * gPulse + texel.rgb * (1.0 - berry) * vec3(0.03, 0.05, 0.01);
         }` : ''}
         ${A.soul_lantern != null ? `if (abs(L - ${A.soul_lantern}.0) < 0.5) {
           float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
@@ -451,24 +459,26 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           totalEmissiveRadiance += texel.rgb * (0.75 + glint * 1.45) * vec3(1.15, 0.55, 1.55);
         }` : ''}
         if (uDeepDark > 0.5) {
-          float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
+          float pulse = 0.88 + 0.16 * sin(uTime * 2.0);
           vec3 tx = diffuseColor.rgb;
-          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.16, 0.72, 0.88) * 0.65;
-          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.12, 0.96, 1.0) * pulse * 0.52;
-          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.10, 0.78, 0.92) * pulse * 0.34;
+          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.26, 2.05, 2.45) * pulse * 1.15;
+          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.12, 1.35, 1.55) * pulse * 0.72;
+          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.10, 0.95, 1.15) * pulse * 0.45;
           else if (abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.24, 1.0, 1.15) * 1.10;
           else if (abs(L - ${A.coral_yellow}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.15, 0.92, 0.28) * 1.05;
           else if (abs(L - ${A.coral_pink}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.15, 0.28, 0.34) * 1.05;
           else if (abs(L - ${A.coral_purple}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.92, 0.44, 1.15) * 1.10;
-          else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.16, 0.38, 0.18) * 0.22;
+          else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.05, 0.10, 0.03) * 0.16;
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // rough blocks hardly mirror the sky (no horizon occlusion otherwise -> blue sheen on gravel)
         reflectedLight.indirectSpecular *= pow(1.0 - roughnessFactor, 1.6) * 1.5;
-        // BSL/Complementary-style sky/cavern bounce-light so shadowed hills & cavern walls never crush black
+        // Subterranean cave shadow vs sunlit BSL bounce-light
         if (uDeepDark > 0.5) {
-          reflectedLight.indirectDiffuse *= vec3(1.04, 1.05, 1.08);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.068, 0.072, 0.078);
+          float upN = max(vWN.y, 0.0);
+          reflectedLight.directDiffuse *= 0.62;
+          reflectedLight.indirectDiffuse *= vec3(0.46, 0.54, 0.62) * (0.68 + 0.32 * upN);
+          reflectedLight.indirectSpecular *= 0.40;
         } else {
           float skyLift = 0.94 + 0.14 * max(vWN.y, 0.0);
           reflectedLight.indirectDiffuse *= vec3(1.08, 1.06, 1.04) * skyLift;
@@ -517,7 +527,7 @@ export function makeBlockMaterial(tex, A, opts = {}) {
         vec4 texel = textureGrad(tArr, vec3(fract(vTUV), L), dFdx(vTUV), dFdy(vTUV));
         diffuseColor *= texel;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * vec3(1.10, 0.90, 0.65) * (uDeepDark > 0.5 ? 1.45 : 1.60);
+        if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? vec3(1.55, 0.90, 0.30) * 1.45 : vec3(1.10, 0.90, 0.65) * 1.60);
         if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.1 : 2.8);
         ${A.magma != null ? `if (abs(L - ${A.magma}.0) < 0.5) {
           float crack = smoothstep(0.28, 0.72, texel.r - texel.b * 0.65);
@@ -535,13 +545,18 @@ export function makeBlockMaterial(tex, A, opts = {}) {
           float tip = smoothstep(0.52, 0.85, texel.g) * smoothstep(0.42, 0.80, texel.r);
           totalEmissiveRadiance += texel.rgb * tip * vec3(1.5, 1.8, 0.7);
         }` : ''}
-        ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5 || abs(L - ${A.sculk_catalyst}.0) < 0.5) {
-          float cyanSpeck = smoothstep(0.16, 0.52, texel.b - texel.r * 0.85);
-          totalEmissiveRadiance += texel.rgb * cyanSpeck * vec3(0.28, 1.25, 1.45) * (0.86 + 0.18 * sin(uTime * 2.2));
+        ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5) {
+          float cyanSpeck = smoothstep(0.14, 0.46, texel.b - texel.r * 0.85);
+          totalEmissiveRadiance += texel.rgb * cyanSpeck * (uDeepDark > 0.5 ? vec3(0.08, 2.30, 2.85) : vec3(0.28, 1.25, 1.45)) * (0.86 + 0.18 * sin(uTime * 2.2));
+        }` : ''}
+        ${A.sculk_catalyst != null ? `if (abs(L - ${A.sculk_catalyst}.0) < 0.5) {
+          float cyanSpeck = smoothstep(0.14, 0.46, texel.b - texel.r * 0.85);
+          float paleGlow = smoothstep(0.46, 0.82, min(texel.g, texel.b));
+          totalEmissiveRadiance += texel.rgb * max(cyanSpeck, paleGlow * 0.85) * (uDeepDark > 0.5 ? vec3(0.30, 1.90, 2.30) : vec3(0.28, 1.25, 1.45)) * (0.88 + 0.16 * sin(uTime * 2.0));
         }` : ''}
         ${A.glow_berries != null ? `if (abs(L - ${A.glow_berries}.0) < 0.5) {
-          float berry = smoothstep(0.18, 0.50, texel.r - texel.b * 0.8) * smoothstep(0.42, 0.82, texel.r);
-          totalEmissiveRadiance += texel.rgb * berry * vec3(2.15, 1.60, 0.42) + texel.rgb * (1.0 - berry) * 0.12;
+          float berry = smoothstep(0.20, 0.52, texel.r - texel.b * 0.90) * smoothstep(0.44, 0.82, texel.r);
+          totalEmissiveRadiance += texel.rgb * berry * vec3(2.90, 1.38, 0.18) + texel.rgb * (1.0 - berry) * vec3(0.03, 0.04, 0.01);
         }` : ''}
         ${A.soul_lantern != null ? `if (abs(L - ${A.soul_lantern}.0) < 0.5) {
           float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
@@ -560,16 +575,21 @@ export function makeBlockMaterial(tex, A, opts = {}) {
           totalEmissiveRadiance += texel.rgb * (0.68 + glint * 1.30) * vec3(1.10, 0.50, 1.45);
         }` : ''}
         if (uDeepDark > 0.5) {
-          float pulse = 0.86 + 0.18 * sin(uTime * 2.0);
+          float pulse = 0.88 + 0.16 * sin(uTime * 2.0);
           vec3 tx = diffuseColor.rgb;
-          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.16, 0.68, 0.84) * 0.58;
-          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.12, 0.92, 1.0) * pulse * 0.48;
-          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.10, 0.74, 0.88) * pulse * 0.30;
+          if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.24, 1.90, 2.30) * pulse * 1.10;
+          else if (abs(L - ${A.warped_wart}.0) < 0.5 || abs(L - ${A.warped_nylium}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.12, 1.25, 1.45) * pulse * 0.65;
+          else if (abs(L - ${A.prismarine}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.10, 0.88, 1.05) * pulse * 0.42;
           else if (abs(L - ${A.coral_blue}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.24, 0.96, 1.1) * 1.05;
           else if (abs(L - ${A.coral_yellow}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.1, 0.88, 0.28) * 0.95;
           else if (abs(L - ${A.coral_pink}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.1, 0.28, 0.34) * 0.95;
           else if (abs(L - ${A.coral_purple}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.88, 0.42, 1.1) * 1.0;
-          else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.14, 0.34, 0.18) * 0.18;
+          else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.04, 0.09, 0.03) * 0.14;
+        }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        if (uDeepDark > 0.5) {
+          reflectedLight.directDiffuse *= 0.62;
+          reflectedLight.indirectDiffuse *= vec3(0.48, 0.55, 0.62);
         }`);
   };
   m.customProgramCacheKey = () => 'block' + (opts.side || 0);
@@ -708,7 +728,7 @@ export class World {
     this._sunStepZ = this._sunZ / sunH;
     this._sunTan = this._sunY / Math.max(0.14, sunH);
     if (this.isCave) {
-      this._faceShade = [0.88, 0.84, 0.93, 0.89, 1.0, 0.74];
+      this._faceShade = [0.76, 0.68, 0.82, 0.72, 0.96, 0.44];
     } else {
       const fDot = (nx, nz) => clamp(0.855 + 0.135 * (nx * this._sunX + nz * this._sunZ), 0.71, 0.99);
       this._faceShade = [fDot(1, 0), fDot(-1, 0), fDot(0, 1), fDot(0, -1), 1.0, 0.72];
@@ -1146,7 +1166,7 @@ export class World {
     const sunC = new THREE.Color(B.sunColor ?? 0xfff0d8);
     const sunRad = ((B.sunAz ?? 180) * Math.PI) / 180;
     const PAL = {
-      deepdark:   { low: 0x081622, mid: 0x122c3c, top: 0x1d6c82, amp: 260, mode: 'cavern' },
+      deepdark:   { low: 0x02060a, mid: 0x040d14, top: 0x071a24, amp: 240, mode: 'cavern' },
       nether:     { low: 0x3c0d08, mid: 0x701e10, top: 0xd84c18, amp: 290, mode: 'volcanic' },
       peaks:      { low: 0x3b5946, mid: 0x627892, top: 0xf6faff, amp: 460, mode: 'alpine' },
       badlands:   { low: 0x8f3a1e, mid: 0xc85d2e, top: 0xec9e5a, amp: 310, mode: 'canyon' },
