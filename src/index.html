@@ -580,7 +580,7 @@ html.racing #vol{right:auto;top:auto;left:12px;bottom:12px}
 .short.touch.racing #vol{transform:translateX(-50%) scale(.8);transform-origin:top center}
 
 #fpsBox{
-  position:fixed;right:12px;top:184px;z-index:25;pointer-events:none;
+  position:fixed;right:12px;top:256px;z-index:25;pointer-events:none;
   background:rgba(14,16,22,.82);border:2px solid #000;padding:3px 9px;
   box-shadow:inset 1px 1px 0 rgba(255,255,255,.16),inset -1px -1px 0 rgba(0,0,0,.65);
   font-size:15px;font-variant-numeric:tabular-nums;text-shadow:2px 2px 0 #000;
@@ -592,16 +592,19 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 
 /* Top-Left: Classic Minecraft Sidebar Scoreboard */
 #tower{
-  position:absolute;left:12px;top:12px;width:244px;display:flex;
-  background:rgba(0,0,0,.48);border:2px solid #000;color:#fff;text-shadow:2px 2px 0 #000;
+  position:absolute;left:12px;top:12px;width:258px;display:flex;
+  background:rgba(10,12,18,.68);border:3px solid #000;color:#fff;text-shadow:2px 2px 0 #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),inset -2px -2px 0 rgba(0,0,0,.7),0 4px 0 rgba(0,0,0,.4);
 }
 #towerAccent{width:5px;flex:none;background:var(--f1-red);border-right:2px solid #000}
 #towerInner{flex:1;min-width:0;display:flex;flex-direction:column}
-#tower .sbT{display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.42);padding:4px 7px;border-bottom:2px solid #000;font-size:16px}
+#tower .sbT{display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.48);padding:5px 7px;border-bottom:2px solid #000;font-size:16px}
 #posBadge{background:var(--f1-red);color:#fff;padding:0 5px;border:2px solid #000;font-size:15px}
 #tower .sbT .lapTag{color:var(--mc-yellow)}
 #tower .sbT b{color:#fff;font-weight:400}
-#trkName{color:var(--mc-gray);font-size:14px;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#trkGrp{margin-left:auto;display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:128px}
+#hudFlag{width:18px;height:12px;border:1px solid #000;box-shadow:none}
+#trkName{color:#d6d6d6;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #tower .sbB{padding:5px 8px;display:flex;flex-direction:column;gap:1px}
 #tower .row{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;line-height:1.25;font-variant-numeric:tabular-nums}
 #tower .row span{color:var(--mc-gray)}
@@ -643,13 +646,18 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 #spTime{font-size:21px;font-weight:400;color:#fff}
 #spDelta{font-size:16px;color:var(--mc-green)}
 
-/* Top-Right: Authentic Minecraft Filled Map Item */
+/* Top-Right: Large Pro-Grade Minecraft Obsidian-Beveled Racing Minimap */
 #mapItem{
-  position:absolute;right:12px;top:12px;width:166px;height:166px;padding:6px;
-  background:#c9b48a;border:2px solid #000;
-  box-shadow:inset 3px 3px 0 #e6d6b0,inset -3px -3px 0 #7a6642;
+  position:absolute;right:12px;top:12px;width:236px;height:236px;padding:7px;
+  background:var(--deep-bg) center/48px repeat, #191b23;border:3px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.26),inset -3px -3px 0 rgba(0,0,0,.82),0 5px 0 rgba(0,0,0,.48);
 }
-#map{width:100%;height:100%;image-rendering:pixelated;border:1px solid #5a4a2c}
+#mapItem::before,#mapItem::after{
+  content:'';position:absolute;width:6px;height:6px;background:#d6b96a;border:1px solid #000;pointer-events:none;z-index:2;
+}
+#mapItem::before{left:2px;top:2px;box-shadow:218px 0 0 #d6b96a,218px 0 0 1px #000}
+#mapItem::after{left:2px;bottom:2px;box-shadow:218px 0 0 #d6b96a,218px 0 0 1px #000}
+#map{width:100%;height:100%;display:block;image-rendering:crisp-edges;image-rendering:pixelated;border:2px solid #000;background:#0c1018}
 
 /* Bottom-Center: Authentic Minecraft XP Bar + Floating XP-Level Gear + Hotbar */
 #hotbarWrap{
@@ -728,7 +736,7 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 
 /* Authentic Minecraft Advancement Toast */
 #toast{
-  position:absolute;right:12px;top:220px;width:288px;display:flex;gap:10px;align-items:center;padding:8px 10px;
+  position:absolute;right:12px;top:292px;width:288px;display:flex;gap:10px;align-items:center;padding:8px 10px;
   background:#212121;border:2px solid #000;
   box-shadow:inset 2px 2px 0 #555,inset -2px -2px 0 #111;
   transform:translateX(340px);transition:transform .32s;
@@ -803,8 +811,9 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
   #logo{width:min(400px,calc(var(--aw,100vw) * 0.84))}
   #trackList{grid-template-columns:1fr;gap:7px}
   .garageBody{grid-template-columns:1fr}
-  #mapItem{width:118px;height:118px;padding:5px}
-  #fpsBox{top:138px;font-size:14px}
+  #mapItem{width:176px;height:176px;padding:5px}
+  #mapItem::before,#mapItem::after{display:none}
+  #fpsBox{top:196px;font-size:14px}
   #tower{width:196px} #cur{font-size:22px} #tower .row{font-size:15px}
   .hslot{min-width:52px;height:48px}.hslot .v{font-size:24px}.hslot.wide{min-width:78px}.hslot.gearSlot{min-width:48px}#gearLvl{font-size:32px}
   #gBox{display:none}
@@ -830,7 +839,9 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 .short .pillThumb{width:40px;height:40px}
 .short .cmdCar .cmdPill{height:36px}
 .short #garageDock{padding:8px 10px 10px;max-height:calc(var(--ah,100vh) * 0.64);overflow-y:auto}
-.short #mapItem{width:118px;height:118px;padding:5px}
+.short #mapItem{width:176px;height:176px;padding:5px}
+.short #mapItem::before,.short #mapItem::after{display:none}
+.short #fpsBox{top:196px}
 </style>
 </head>
 <body>
@@ -1078,7 +1089,7 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
   <div id="tower">
     <div id="towerAccent"></div>
     <div id="towerInner">
-      <div class="sbT"><span id="posBadge">P1</span><span class="lapTag">LAP <b id="lapN">–</b></span><span id="trkName"></span></div>
+      <div class="sbT"><span id="posBadge">P1</span><span class="lapTag">LAP <b id="lapN">–</b></span><span id="trkGrp"><img class="tflag" id="hudFlag" alt=""><span id="trkName"></span></span></div>
       <div class="sbB">
         <div class="row"><b id="cur">0:00.000</b><b id="delta">&nbsp;</b></div>
         <div id="sectors">
@@ -1095,7 +1106,7 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
     </div>
   </div>
   <div id="sectorPop" class="hidden"><span id="spBar"></span><span id="spTag">S1</span><b id="spTime">0.000</b><span id="spDelta"></span></div>
-  <div id="mapItem"><canvas id="map" width="256" height="256"></canvas></div>
+  <div id="mapItem"><canvas id="map" width="384" height="384"></canvas></div>
   <div id="hotbarWrap">
     <div id="hotbar">
       <div id="xp"></div>

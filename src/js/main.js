@@ -2687,6 +2687,12 @@ function setupHud() {
   $('teamSw').style.background = `linear-gradient(${t.base} 60%, ${t.accent} 60%)`;
   $('teamLbl').textContent = `#${t.num} ${t.name} · ${sel.era}`;
   $('trkName').textContent = BIOMES[sel.biome].circuit;
+  if ($('hudFlag')) {
+    const code = trackCountryCode(sel.biome, BIOMES[sel.biome]);
+    const hf = $('hudFlag');
+    if (code) { hf.src = makePixelFlag(code); hf.alt = COUNTRY_NAMES[code] || code.toUpperCase(); hf.classList.remove('hidden'); }
+    else hf.classList.add('hidden');
+  }
   vmax = 0;
   $('camName').textContent = CAMS[settings.cam] + ' · C';
   const accent = $('towerAccent');
@@ -2747,7 +2753,7 @@ function paintMap(world, W, full) {
 
   if (useSampleMap) {
     // Clean floor-biome minimap for Jeddah caverns, Las Vegas Nether (zero roof static!), & Miami Ocean reefs
-    const step = W >= 200 ? 2 : 1;
+    const step = W >= 300 ? 3 : W >= 200 ? 2 : 1;
     const cols = Math.ceil(W / step);
     const prevC = new Float32Array(cols);
     const trackPts = [];
@@ -2788,28 +2794,41 @@ function paintMap(world, W, full) {
     g.putImageData(img, 0, 0);
   } else {
     const G = world.treeGrid;
-    const leafOf = { oak: A.leaves, bigoak: A.leaves, birch: A.aspen_leaves, spruce: A.pine_needles, giant: A.jungleleaves, jungle: A.jungleleaves, bush: A.jungleleaves, acacia: A.acacia_leaves, palm: A.leaves, cactus: A.cactus, crimson: A.wart, warped: A.warped_wart, pillar: A.basalt, spire: A.netherrack, glow: A.glowstone, spike: A.packed_ice, cherry: A.cherry_leaves, darkoak: A.darkoak_leaves };
-    for (let py = -1; py < W; py++) for (let px = 0; px < W; px++) {
-      const wx = cx + (px - W / 2) / sc, wz = cz + (py - W / 2) / sc;
-      const c0 = world.column(Math.floor(wx), Math.floor(wz));
-      const col = { fluid: c0.fluid, h: c0.h, top: c0.top, kind: c0.kind, smooth: c0.smooth };
-      const h = col.fluid === 1 ? world.water : col.fluid === 2 ? world.lava : col.h;
-      if (py < 0) { prev[px] = h; continue; }
-      let tile = col.top;
-      if (col.fluid === 1) tile = A.water; else if (col.fluid === 2) tile = A.lava;
-      else if (!col.smooth) {
-        const tr = world.treeAtCell(Math.floor(wx / G), Math.floor(wz / G));
-        if (tr && Math.abs(tr.x - wx) < 3 / Math.max(1, sc) + 2 && Math.abs(tr.z - wz) < 3 / Math.max(1, sc) + 2 && leafOf[tr.type] !== undefined) tile = leafOf[tr.type];
+    const leafOf = { oak: A.leaves, bigoak: A.leaves, birch: A.aspen_leaves, spruce: A.pine_needles, tallspruce: A.pine_needles, sequoia: A.pine_needles, giant: A.jungleleaves, jungle: A.jungleleaves, bush: A.jungleleaves, acacia: A.acacia_leaves, palm: A.leaves, oasis_palm: A.leaves, cactus: A.cactus, crimson: A.wart, warped: A.warped_wart, pillar: A.basalt, spire: A.netherrack, glow: A.glowstone, spike: A.packed_ice, cherry: A.cherry_leaves, bigcherry: A.cherry_leaves, darkoak: A.darkoak_leaves, redmush: A.mush_red, brownmush: A.mush_brown };
+    const step = W >= 300 ? 2 : 1;
+    const cols = Math.ceil(W / step);
+    const prevS = new Float32Array(cols);
+    for (let ry = -1; ry * step < W; ry++) {
+      const py0 = ry * step;
+      const wz = cz + (py0 + step * 0.5 - W / 2) / sc;
+      for (let rx = 0; rx < cols; rx++) {
+        const px0 = rx * step;
+        const wx = cx + (px0 + step * 0.5 - W / 2) / sc;
+        const c0 = world.column(Math.floor(wx), Math.floor(wz));
+        const col = { fluid: c0.fluid, h: c0.h, top: c0.top, kind: c0.kind, smooth: c0.smooth };
+        const h = col.fluid === 1 ? world.water : col.fluid === 2 ? world.lava : col.h;
+        if (ry < 0) { prevS[rx] = h; continue; }
+        let tile = col.top;
+        if (col.fluid === 1) tile = A.water; else if (col.fluid === 2) tile = A.lava;
+        else if (!col.smooth) {
+          const tr = world.treeAtCell(Math.floor(wx / G), Math.floor(wz / G));
+          if (tr && Math.abs(tr.x - wx) < 3 / Math.max(1, sc) + 2 && Math.abs(tr.z - wz) < 3 / Math.max(1, sc) + 2 && leafOf[tr.type] !== undefined) tile = leafOf[tr.type];
+        }
+        let rgb = tileRGB[tile] || [128, 128, 128];
+        if (world.under) rgb = [rgb[0] * 0.55 + 18, rgb[1] * 0.55 + 60, rgb[2] * 0.55 + 85];
+        let shade;
+        if (col.fluid) shade = 0.86 + 0.06 * ((rx + ry) & 1);
+        else { const dh = h - prevS[rx]; shade = dh > 0.3 ? 1.0 : dh < -0.3 ? 0.71 : 0.86; if (dh < -3) shade = 0.6; }
+        if (col.kind === 1) shade = Math.max(shade, 0.95);
+        prevS[rx] = h;
+        const rr = rgb[0] * shade, gg = rgb[1] * shade, bb = rgb[2] * shade;
+        for (let dy = 0; dy < step && py0 + dy < W; dy++) {
+          for (let dx = 0; dx < step && px0 + dx < W; dx++) {
+            const i = ((py0 + dy) * W + (px0 + dx)) * 4;
+            D[i] = rr; D[i + 1] = gg; D[i + 2] = bb; D[i + 3] = 255;
+          }
+        }
       }
-      let rgb = tileRGB[tile] || [128, 128, 128];
-      if (world.under) rgb = [rgb[0] * 0.55 + 18, rgb[1] * 0.55 + 60, rgb[2] * 0.55 + 85];   // seen through the sea
-      let shade;
-      if (col.fluid) shade = 0.86 + 0.06 * ((px + py) & 1);
-      else { const dh = h - prev[px]; shade = dh > 0.3 ? 1.0 : dh < -0.3 ? 0.71 : 0.86; if (dh < -3) shade = 0.6; }
-      if (col.kind === 1) shade = Math.max(shade, 0.95);
-      prev[px] = h;
-      const i = (py * W + px) * 4;
-      D[i] = rgb[0] * shade; D[i + 1] = rgb[1] * shade; D[i + 2] = rgb[2] * shade; D[i + 3] = 255;
     }
     g.putImageData(img, 0, 0);
   }
@@ -2828,36 +2847,37 @@ function paintMap(world, W, full) {
     for (let i = 0; i < M; i++) { if (i === 0) g.moveTo(mapped[i][0], mapped[i][1]); else g.lineTo(mapped[i][0], mapped[i][1]); }
     g.closePath();
   };
-  // Heavy dark outer casing + inner asphalt road + bright glowing S1/S2/S3 sector core
+  // Heavy dark outer casing + inner asphalt road + high-contrast white/silver or glowing sector ribbon
+  const kScale = W / 256;
   traceAll();
-  g.strokeStyle = darkMap ? 'rgba(0,0,0,0.96)' : 'rgba(24,18,12,0.92)';
-  g.lineWidth = Math.max(darkMap ? 9 : 6.5, 28 * sc);
+  g.strokeStyle = 'rgba(0,0,0,0.96)';
+  g.lineWidth = Math.max((darkMap ? 9.5 : 8.0) * kScale, 32 * sc);
   g.stroke();
   traceAll();
-  g.strokeStyle = darkMap ? '#181e28' : '#2a2622';
-  g.lineWidth = Math.max(darkMap ? 6.5 : 4.5, 20 * sc);
+  g.strokeStyle = darkMap ? '#181e28' : '#262422';
+  g.lineWidth = Math.max((darkMap ? 6.8 : 5.6) * kScale, 22 * sc);
   g.stroke();
 
   if (darkMap) {
-    // Glowing S1/S2/S3 sector core makes Jeddah's 27-turn layout 100% unmistakable!
+    // Glowing S1/S2/S3 sector core makes dark cavern/nether/subsea layouts 100% unmistakable!
     const ranges = [[0, s1Idx, SECTOR_COLS[0]], [s1Idx, s2Idx, SECTOR_COLS[1]], [s2Idx, M, SECTOR_COLS[2]]];
     g.save();
-    g.globalAlpha = 0.28;
+    g.globalAlpha = 0.30;
     for (const [a, b2, col] of ranges) {
       g.beginPath();
       for (let i = a; i <= b2; i++) { const pt = mapped[i % M]; if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); }
-      g.strokeStyle = col; g.lineWidth = Math.max(6.5, 16 * sc); g.stroke();
+      g.strokeStyle = col; g.lineWidth = Math.max(7.2 * kScale, 18 * sc); g.stroke();
     }
     g.restore();
     for (const [a, b2, col] of ranges) {
       g.beginPath();
       for (let i = a; i <= b2; i++) { const pt = mapped[i % M]; if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); }
-      g.strokeStyle = col; g.lineWidth = Math.max(3.2, 10 * sc); g.stroke();
+      g.strokeStyle = col; g.lineWidth = Math.max(3.6 * kScale, 11 * sc); g.stroke();
     }
   } else {
     traceAll();
-    g.strokeStyle = 'rgba(244,236,214,0.96)';
-    g.lineWidth = Math.max(3.2, 16 * sc);
+    g.strokeStyle = 'rgba(248,248,252,0.96)';
+    g.lineWidth = Math.max(3.6 * kScale, 15 * sc);
     g.stroke();
   }
 
@@ -2867,15 +2887,16 @@ function paintMap(world, W, full) {
     return { canvas: c, xf: mapXf };
   }
   // F1 sector ticks at 33% (S2 start) and 66% (S3 start)
+  const tickR = Math.round(4 * kScale);
   for (let k = 1; k <= 2; k++) {
     const i = Math.floor(t.N * k / 3); const [x, y] = mapXf(t.X[i], t.Z[i]);
-    g.fillStyle = '#000'; g.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 8);
-    g.fillStyle = SECTOR_COLS[k]; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
-    g.font = '11px Tiny5, monospace';
-    const lx = x > W * 0.78 ? Math.round(x) - 20 : Math.round(x) + 6;
-    const ly = y < 18 ? Math.round(y) + 12 : Math.round(y) - 4;
-    g.fillStyle = '#000'; g.fillText('S' + (k + 1), lx + 1, ly + 1);
-    g.fillStyle = darkMap ? SECTOR_COLS[k] : '#fff'; g.fillText('S' + (k + 1), lx, ly);
+    g.fillStyle = '#000'; g.fillRect(Math.round(x) - tickR - 1, Math.round(y) - tickR - 1, (tickR + 1) * 2, (tickR + 1) * 2);
+    g.fillStyle = SECTOR_COLS[k]; g.fillRect(Math.round(x) - tickR + 1, Math.round(y) - tickR + 1, (tickR - 1) * 2, (tickR - 1) * 2);
+    g.font = `${Math.round(12 * kScale)}px Tiny5, monospace`;
+    const lx = x > W * 0.78 ? Math.round(x) - Math.round(24 * kScale) : Math.round(x) + tickR + 4;
+    const ly = y < 24 * kScale ? Math.round(y) + Math.round(15 * kScale) : Math.round(y) - tickR;
+    g.fillStyle = '#000'; g.fillText('S' + (k + 1), lx + 2, ly + 2);
+    g.fillStyle = SECTOR_COLS[k]; g.fillText('S' + (k + 1), lx, ly);
   }
   // Curated surface landmarks only (never spam white squares for cave columns/stalactites on Jeddah!)
   const landmarkColors = {
@@ -2889,24 +2910,26 @@ function paintMap(world, W, full) {
       const col = landmarkColors[s2.type];
       if (!col) continue;
       const [x, y] = mapXf(s2.x, s2.z);
-      if (x < 4 || y < 4 || x > W - 4 || y > W - 4) continue;
+      if (x < 6 || y < 6 || x > W - 6 || y > W - 6) continue;
       g.fillStyle = '#000'; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
       g.fillStyle = col; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
     }
   }
   // Checkered start/finish block + forward direction chevron
   const [sx, sy] = mapXf(t.X[0], t.Z[0]);
-  g.fillStyle = '#000'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 5, 10, 10);
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - 4 + i * 2, Math.round(sy) - 4 + j * 2, 2, 2); }
+  const chk = Math.max(2, Math.round(2.5 * kScale));
+  const chkHalf = chk * 2;
+  g.fillStyle = '#000'; g.fillRect(Math.round(sx) - chkHalf - 2, Math.round(sy) - chkHalf - 2, chkHalf * 2 + 4, chkHalf * 2 + 4);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - chkHalf + i * chk, Math.round(sy) - chkHalf + j * chk, chk, chk); }
   const dIdx = Math.min(Math.max(3, Math.floor(M * 0.045)), M - 2);
   const pa = mapped[dIdx], pb = mapped[dIdx + 1];
   if (pa && pb) {
     g.save();
     g.translate(pa[0], pa[1]);
     g.rotate(Math.atan2(pb[1] - pa[1], pb[0] - pa[0]));
-    g.beginPath(); g.moveTo(6, 0); g.lineTo(-3.5, -4); g.lineTo(-1, 0); g.lineTo(-3.5, 4); g.closePath();
+    g.beginPath(); g.moveTo(8 * kScale, 0); g.lineTo(-4.5 * kScale, -5 * kScale); g.lineTo(-1.5 * kScale, 0); g.lineTo(-4.5 * kScale, 5 * kScale); g.closePath();
     g.fillStyle = '#fff'; g.fill();
-    g.lineWidth = 1.2; g.strokeStyle = '#000'; g.stroke();
+    g.lineWidth = 1.6 * kScale; g.strokeStyle = '#000'; g.stroke();
     g.restore();
   }
   return { canvas: c, xf: mapXf };
@@ -2940,16 +2963,22 @@ function drawMap() {
   mapDirty = false; mapLastKey = key;
   mapCtx.clearRect(0, 0, mapCv.width, mapCv.height);
   mapCtx.drawImage(mapBase, 0, 0);
+  const ms = mapCv.width / 256;
   if (ga) {
     mapCtx.save(); mapCtx.translate(gx, gy); mapCtx.rotate(-ghostSys.pose.yaw + Math.PI);
-    mapCtx.beginPath(); mapCtx.moveTo(0, -7); mapCtx.lineTo(5, 5); mapCtx.lineTo(0, 2); mapCtx.lineTo(-5, 5); mapCtx.closePath();
-    mapCtx.fillStyle = 'rgba(85, 255, 255, 0.85)'; mapCtx.fill(); mapCtx.lineWidth = 1.5; mapCtx.strokeStyle = '#002228'; mapCtx.stroke();
+    mapCtx.beginPath(); mapCtx.moveTo(0, -8 * ms); mapCtx.lineTo(6 * ms, 6 * ms); mapCtx.lineTo(0, 2.5 * ms); mapCtx.lineTo(-6 * ms, 6 * ms); mapCtx.closePath();
+    mapCtx.fillStyle = 'rgba(85, 255, 255, 0.90)'; mapCtx.fill(); mapCtx.lineWidth = 2 * ms; mapCtx.strokeStyle = '#001e26'; mapCtx.stroke();
     mapCtx.restore();
   }
   mapCtx.save(); mapCtx.translate(px, py); mapCtx.rotate(-veh.yaw + Math.PI);
-  mapCtx.beginPath(); mapCtx.moveTo(0, -9); mapCtx.lineTo(6, 7); mapCtx.lineTo(0, 3); mapCtx.lineTo(-6, 7); mapCtx.closePath();
+  mapCtx.beginPath(); mapCtx.moveTo(0, -10.5 * ms); mapCtx.lineTo(7.2 * ms, 8 * ms); mapCtx.lineTo(0, 3.6 * ms); mapCtx.lineTo(-7.2 * ms, 8 * ms); mapCtx.closePath();
   const tm = teamOf();
-  mapCtx.fillStyle = tm.base; mapCtx.fill(); mapCtx.lineWidth = 2; mapCtx.strokeStyle = '#fff'; mapCtx.stroke();
+  // Crisp outer black shadow casing + team color fill + bright white outline + team accent nose pip
+  mapCtx.lineWidth = 4.2 * ms; mapCtx.strokeStyle = '#000'; mapCtx.stroke();
+  mapCtx.fillStyle = tm.base; mapCtx.fill();
+  mapCtx.lineWidth = 2.0 * ms; mapCtx.strokeStyle = '#fff'; mapCtx.stroke();
+  mapCtx.beginPath(); mapCtx.moveTo(0, -8 * ms); mapCtx.lineTo(2.4 * ms, -2 * ms); mapCtx.lineTo(-2.4 * ms, -2 * ms); mapCtx.closePath();
+  mapCtx.fillStyle = tm.accent; mapCtx.fill();
   mapCtx.restore();
 }
 let hudAcc = 0, mapAcc = 0, curClockAcc = 0, vmax = 0;
