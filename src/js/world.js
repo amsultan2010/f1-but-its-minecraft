@@ -1135,104 +1135,145 @@ export class World {
       this._roadDisposables.push(bGeo, bMat);
     }
   }
-  // ---- Single-draw-call Far-Away Horizon Backdrop (3 layered Minecraft-stepped biome mountain/mesa/spire/reef rings)
+  // ---- Single-draw-call Far-Away Horizon Backdrop (3 layered sweeping pyramidal/ridged mountain silhouettes)
   _buildBackdropMesh() {
     const B = this.B, st = this.st;
-    const baseY = (B.water > -500 && !this.under ? Math.min(B.base, B.water) : B.base) - 52;
+    const baseY = (B.water > -500 && !this.under ? Math.min(B.base, B.water) : B.base) - 54;
     const fogHex = B.fogColor ?? B.horizon ?? 0xc8daf2;
     const fogC = new THREE.Color(fogHex);
     const horC = new THREE.Color(B.horizon ?? fogHex);
     const sunC = new THREE.Color(B.sunColor ?? 0xfff0d8);
     const sunRad = ((B.sunAz ?? 180) * Math.PI) / 180;
     const PAL = {
-      deepdark: { low: 0x091926, mid: 0x16384d, top: 0x269bb8, step: 20, amp: 360, mode: 'cavern' },
-      nether: { low: 0x46100a, mid: 0x7c2212, top: 0xe6521a, step: 18, amp: 345, mode: 'volcanic' },
-      peaks: { low: 0x486280, mid: 0x7490b0, top: 0xf7fbff, step: 16, amp: 450, mode: 'alpine' },
-      badlands: { low: 0xa84622, mid: 0xdc6d32, top: 0xf2b068, step: 22, amp: 275, mode: 'mesa' },
-      desert: { low: 0xd0a868, mid: 0xe8c27e, top: 0xf6dea8, step: 14, amp: 205, mode: 'dune' },
-      cherry: { low: 0x5c769a, mid: 0xa48fb6, top: 0xfcdceb, step: 16, amp: 320, mode: 'fuji' },
-      shore: { low: 0x467290, mid: 0x6f98a6, top: 0xc2d8e4, step: 16, amp: 250, mode: 'coast' },
-      ocean: { low: 0x084660, mid: 0x126e8c, top: 0x2ca8c8, step: 14, amp: 225, mode: 'reef' },
-      jungle: { low: 0x255d34, mid: 0x3f8048, top: 0x78a872, step: 16, amp: 295, mode: 'karst' },
-      taiga: { low: 0x365a4e, mid: 0x5a7a78, top: 0xe2ecf6, step: 16, amp: 355, mode: 'alpine' },
-      arctic: { low: 0x5c88bc, mid: 0x8cc0ec, top: 0xf4faff, step: 16, amp: 315, mode: 'alpine' },
-      darkforest: { low: 0x294c32, mid: 0x466d4a, top: 0x769a76, step: 14, amp: 205, mode: 'hills' },
-      meadow: { low: 0x487c46, mid: 0x6d967a, top: 0xeaf4fc, step: 16, amp: 330, mode: 'alpine' },
-      plains: { low: 0x5c8652, mid: 0x7fa478, top: 0xb2cab8, step: 12, amp: 185, mode: 'hills' },
+      deepdark:   { low: 0x081622, mid: 0x122c3c, top: 0x1d6c82, amp: 260, mode: 'cavern' },
+      nether:     { low: 0x3c0d08, mid: 0x701e10, top: 0xd84c18, amp: 290, mode: 'volcanic' },
+      peaks:      { low: 0x3b5946, mid: 0x627892, top: 0xf6faff, amp: 460, mode: 'alpine' },
+      badlands:   { low: 0x8f3a1e, mid: 0xc85d2e, top: 0xec9e5a, amp: 310, mode: 'canyon' },
+      desert:     { low: 0xb87a46, mid: 0xaa4b26, top: 0xd4723c, amp: 270, mode: 'desert_massif' },
+      cherry:     { low: 0x567462, mid: 0xa488a8, top: 0xfcd8e8, amp: 310, mode: 'fuji' },
+      shore:      { low: 0x467290, mid: 0x6f98a6, top: 0xc2d8e4, amp: 245, mode: 'coast' },
+      ocean:      { low: 0x084660, mid: 0x126e8c, top: 0x2ca8c8, amp: 205, mode: 'reef' },
+      jungle:     { low: 0x255d34, mid: 0x3f8048, top: 0x78a872, amp: 280, mode: 'karst' },
+      taiga:      { low: 0x2c4e3e, mid: 0x4f6d6c, top: 0xe6eff8, amp: 345, mode: 'alpine' },
+      arctic:     { low: 0x587ea8, mid: 0x90bce4, top: 0xf4faff, amp: 300, mode: 'alpine' },
+      darkforest: { low: 0x274c30, mid: 0x446c48, top: 0x749876, amp: 175, mode: 'hills' },
+      meadow:     { low: 0x3c6e3c, mid: 0x628a74, top: 0xedf6ff, amp: 340, mode: 'alpine' },
+      plains:     { low: 0x527c4c, mid: 0x769a74, top: 0xaec6bc, amp: 145, mode: 'headland' },
     };
     const pal = PAL[st] || PAL.plains;
     const cLow = new THREE.Color(pal.low), cMid = new THREE.Color(pal.mid), cTop = new THREE.Color(pal.top);
+    const cShadow = new THREE.Color(pal.mode === 'volcanic' ? 0x380c08 : pal.mode === 'canyon' || pal.mode === 'desert_massif' ? 0x5e2824 : 0x2f4b78);
     const pos = [], col = [], idx = [];
-    // 3 concentric horizon rings with higher angular detail (180..240 segs) & crisp voxel-stepped mountain silhouettes
+    // 3 concentric far mountain ranges with high angular resolution & continuous sweeping pyramidal slopes (ZERO boxy block columns!)
     const rings = [
-      { R: 1260, segs: 180, hScale: 0.56, fogMix: 0.30, seedOff: 1.3 },
-      { R: 1600, segs: 210, hScale: 0.86, fogMix: 0.50, seedOff: 5.7 },
-      { R: 1950, segs: 240, hScale: 1.14, fogMix: 0.72, seedOff: 11.4 },
+      { R: 1320, segs: 216, hScale: 0.56, fogMix: 0.28, seedOff: 1.3, terrace: 3.5 },
+      { R: 1680, segs: 252, hScale: 0.86, fogMix: 0.48, seedOff: 5.7, terrace: 2.5 },
+      { R: 2060, segs: 288, hScale: 1.15, fogMix: 0.70, seedOff: 11.4, terrace: 0.0 },
     ];
     const tmp = new THREE.Color();
     for (const rg of rings) {
-      const { R, segs, hScale, fogMix, seedOff } = rg;
+      const { R, segs, hScale, fogMix, seedOff, terrace } = rg;
       const baseV = pos.length / 3;
       const hs = new Float32Array(segs);
       for (let i = 0; i < segs; i++) {
         const a = (i / segs) * Math.PI * 2;
-        const nx = Math.cos(a) * 2.9 + seedOff, nz = Math.sin(a) * 2.9 - seedOff;
-        const v = 0.5 + 0.5 * this.noise.fbm(nx, nz, 4);
-        const r2 = this.noise2.ridge(nx * 2.2, nz * 2.2, 4);
-        const crag = 0.5 + 0.5 * this.noise3.n2(nx * 5.2, nz * 5.2);
+        // Low-frequency broad mountain spacing so every peak has sweeping, graceful pyramidal flanks
+        const nx = Math.cos(a) * 1.55 + seedOff, nz = Math.sin(a) * 1.55 - seedOff;
+        const broad = 0.5 + 0.5 * this.noise.fbm(nx, nz, 3);
+        const pyr = this.noise2.ridge(nx * 1.35, nz * 1.35, 3);
+        const spur = this.noise3.ridge(nx * 2.45 + 3.1, nz * 2.45 - 2.3, 2);
         let h;
-        if (pal.mode === 'mesa') {
-          h = v > 0.54 ? 0.94 : v > 0.40 ? 0.60 : v > 0.27 ? 0.36 : 0.14;
-        } else if (pal.mode === 'volcanic' || pal.mode === 'cavern') {
-          h = 0.44 + 0.48 * Math.pow(r2, 1.2) + 0.22 * crag;
+        if (pal.mode === 'alpine') {
+          // Broad pyramidal Alpine massifs (Image 13): triangular summits with smooth swept shoulders
+          const rangeEnv = smoothstep(0.18, 0.72, broad);
+          h = 0.16 + (0.24 * broad + 0.62 * Math.pow(pyr, 1.35) + 0.18 * Math.pow(spur, 1.6)) * (0.42 + 0.58 * rangeEnv);
+        } else if (pal.mode === 'canyon') {
+          // Sweeping sloped terracotta canyon mountains with subtle broad plateau crests (Image 3)
+          const rawC = 0.20 + 0.42 * broad + 0.46 * Math.pow(pyr, 1.25) + 0.12 * spur;
+          h = Math.min(0.96, rawC);
+        } else if (pal.mode === 'desert_massif') {
+          // Dramatic isolated sculpted red-sandstone desert massifs rising out of low sweeping dunes (Image 4)
+          const massifGate = smoothstep(0.42, 0.76, broad * 0.65 + pyr * 0.55);
+          h = 0.10 + 0.16 * broad + 0.84 * massifGate * (0.55 + 0.45 * Math.pow(spur, 1.25));
         } else if (pal.mode === 'fuji') {
-          const fuji = Math.exp(-Math.pow(((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI, 2) * 5.2);
-          h = 0.20 + 0.36 * v + 0.12 * crag + 0.78 * fuji;
+          // Soft undulating sakura hills crowned by a sweeping iconic pyramidal volcanic peak (Image 7)
+          const da = ((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          const fuji = Math.exp(-da * da * 5.8);
+          h = 0.16 + 0.34 * broad + 0.18 * Math.pow(pyr, 1.4) + 0.76 * fuji;
+        } else if (pal.mode === 'headland') {
+          // Gentle sunlit pastoral hills & distant coastal headlands (Image 12)
+          const headland = smoothstep(0.46, 0.82, broad) * (0.45 + 0.55 * pyr);
+          h = 0.08 + 0.26 * broad + 0.52 * headland;
+        } else if (pal.mode === 'volcanic' || pal.mode === 'cavern') {
+          h = 0.36 + 0.44 * Math.pow(pyr, 1.25) + 0.16 * spur;
         } else if (pal.mode === 'karst') {
-          h = 0.18 + 0.72 * Math.pow(r2, 1.85) + 0.14 * crag;
+          h = 0.16 + 0.62 * Math.pow(pyr, 1.55) + 0.16 * broad;
         } else if (pal.mode === 'reef') {
-          h = 0.18 + 0.40 * v + 0.48 * Math.pow(r2, 1.45) + 0.10 * crag;
-        } else if (pal.mode === 'dune') {
-          h = 0.16 + 0.46 * v + 0.14 * crag + 0.22 * Math.pow(r2, 1.8);
+          h = 0.16 + 0.36 * broad + 0.38 * Math.pow(pyr, 1.4);
         } else {
-          h = 0.18 + 0.40 * v + 0.56 * Math.pow(r2, 1.65) + 0.12 * crag;
+          h = 0.14 + 0.38 * broad + 0.36 * Math.pow(pyr, 1.45) + 0.10 * spur;
         }
         const rawH = h * pal.amp * hScale;
-        const stepSz = Math.max(8, pal.step * 0.65);
-        hs[i] = Math.max(26, Math.round(rawH / stepSz) * stepSz);
+        // Subtle 2.5-3.5m Minecraft terrace contour on near/mid rings only (never tall blocky columns!)
+        hs[i] = Math.max(22, terrace > 0 ? (Math.round(rawH / terrace) * terrace * 0.35 + rawH * 0.65) : rawH);
       }
-      // 4 vertical bands per segment with crisp slope-based directional sunlit/shadow contrast
+      // 1-pass circular smoothing to guarantee crisp sweeping pyramidal ridgelines with zero single-segment spikes
+      const hsSmooth = new Float32Array(segs);
+      for (let i = 0; i < segs; i++) {
+        hsSmooth[i] = 0.20 * hs[(i - 1 + segs) % segs] + 0.60 * hs[i] + 0.20 * hs[(i + 1) % segs];
+      }
+      // 5 vertical bands per segment: mist base -> foothills -> mid rock -> upper slope/snowline -> sunlit crest
+      const BANDS = 5;
       for (let i = 0; i <= segs; i++) {
         const ii = i % segs;
-        const prevH = hs[(ii - 1 + segs) % segs], nextH = hs[(ii + 1) % segs];
-        const slopeShade = clamp(0.92 + (nextH - prevH) * 0.0038, 0.76, 1.12);
+        const prevH = hsSmooth[(ii - 1 + segs) % segs], nextH = hsSmooth[(ii + 1) % segs];
         const a = (i / segs) * Math.PI * 2;
         const x = Math.cos(a) * R, z = Math.sin(a) * R;
-        const topH = hs[ii];
-        const y0 = baseY - 35;
-        const y1 = baseY + topH * 0.36 + 44;
-        const y2 = baseY + topH * 0.76 + 48;
-        const y3 = baseY + topH + 52;
-        pos.push(x, y0, z, x, y1, z, x, y2, z, x, y3, z);
+        // Directional facet lighting: slopes facing the sun catch warm highlight, opposite slopes get cool atmospheric shadow
+        const sunSide = Math.sin(a - sunRad);
+        const slopeDir = clamp((nextH - prevH) * 0.045 * (sunSide >= 0 ? 1 : -1), -0.35, 0.35);
         const sunRim = 0.5 + 0.5 * Math.cos(a - sunRad);
-        const snowPeak = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.54;
-        tmp.copy(cLow).lerp(fogC, Math.min(0.94, fogMix * 0.82 + 0.28));
+        const facetLight = clamp(0.92 + slopeDir * 0.55 + (sunRim - 0.5) * 0.14, 0.68, 1.16);
+        const shadowMix = clamp(-slopeDir * 0.85, 0, 0.32);
+        const topH = hsSmooth[ii];
+        const y0 = baseY - 38;
+        const y1 = baseY + topH * 0.28 + 42;
+        const y2 = baseY + topH * 0.58 + 46;
+        const y3 = baseY + topH * 0.82 + 50;
+        const y4 = baseY + topH + 54;
+        pos.push(x, y0, z, x, y1, z, x, y2, z, x, y3, z, x, y4, z);
+        const snowPeak = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.44;
+        const highSnow = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.60;
+        // Band 0: mist base
+        tmp.copy(cLow).lerp(fogC, Math.min(0.95, fogMix * 0.84 + 0.28));
         col.push(tmp.r, tmp.g, tmp.b);
-        tmp.copy(cLow).lerp(cMid, 0.35 + sunRim * 0.22).multiplyScalar(slopeShade).lerp(fogC, fogMix * 0.80);
+        // Band 1: lower forested/piedmont slope
+        tmp.copy(cLow).lerp(cMid, 0.28 + sunRim * 0.18).lerp(cShadow, shadowMix * 0.65).multiplyScalar(facetLight).lerp(fogC, fogMix * 0.78);
         col.push(tmp.r, tmp.g, tmp.b);
-        tmp.copy(pal.mode === 'mesa' ? cTop : cMid).multiplyScalar(slopeShade).lerp(sunC, sunRim * 0.14).lerp(fogC, fogMix * 0.62);
+        // Band 2: mid cliff / stratified rock band
+        tmp.copy(cMid).lerp(pal.mode === 'canyon' ? cTop : cMid, pal.mode === 'canyon' ? 0.32 : 0).lerp(cShadow, shadowMix).multiplyScalar(facetLight).lerp(sunC, sunRim * 0.10).lerp(fogC, fogMix * 0.64);
         col.push(tmp.r, tmp.g, tmp.b);
-        tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'volcanic' || pal.mode === 'reef' ? cTop : cMid)
-          .multiplyScalar(0.94 + 0.08 * slopeShade)
-          .lerp(sunC, sunRim * 0.18)
-          .lerp(horC, fogMix * 0.56);
+        // Band 3: upper snowfield / canyon rim shoulder
+        tmp.copy(highSnow ? cTop : pal.mode === 'canyon' ? cTop : pal.mode === 'desert_massif' ? cMid : cMid)
+          .lerp(snowPeak ? cTop : cMid, snowPeak ? 0.58 : 0.25)
+          .lerp(cShadow, shadowMix * 0.85)
+          .multiplyScalar(0.94 + 0.08 * facetLight)
+          .lerp(sunC, sunRim * 0.14)
+          .lerp(fogC, fogMix * 0.54);
+        col.push(tmp.r, tmp.g, tmp.b);
+        // Band 4: summit crest
+        tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'volcanic' || pal.mode === 'reef' || pal.mode === 'desert_massif' ? cTop : cMid)
+          .lerp(cShadow, shadowMix * 0.60)
+          .multiplyScalar(0.96 + 0.08 * facetLight)
+          .lerp(sunC, sunRim * 0.20)
+          .lerp(horC, fogMix * 0.52);
         col.push(tmp.r, tmp.g, tmp.b);
       }
       for (let i = 0; i < segs; i++) {
-        const v0 = baseV + i * 4, v1 = baseV + (i + 1) * 4;
-        idx.push(v0, v0 + 1, v1 + 1, v0, v1 + 1, v1);
-        idx.push(v0 + 1, v0 + 2, v1 + 2, v0 + 1, v1 + 2, v1 + 1);
-        idx.push(v0 + 2, v0 + 3, v1 + 3, v0 + 2, v1 + 3, v1 + 2);
+        const v0 = baseV + i * BANDS, v1 = baseV + (i + 1) * BANDS;
+        for (let b = 0; b < BANDS - 1; b++) {
+          idx.push(v0 + b, v0 + b + 1, v1 + b + 1, v0 + b, v1 + b + 1, v1 + b);
+        }
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -1780,12 +1821,14 @@ export class World {
         break;
       }
       case 'peaks': {
-        // a high alpine plateau with rhythmic pass climbs ringed by jagged snow-capped peaks + crystal glacial lakes
-        const plat = b + 9 * n.fbm(wx / 360, wz / 360, 3) + 4 * n.fbm(wx / 110, wz / 110, 2) + ew;
-        const big = 300 * Math.pow(n.ridge(wx / 420, wz / 420, 5), 1.9) * smoothstep(70, 420, d);
-        const jag = 90 * Math.pow(n.ridge(wx / 150, wz / 150, 3), 3) * smoothstep(60, 240, d);
-        h = plat + big + jag;
-        const alpineLake = smoothstep(0.26, 0.42, n2.fbm(wx / 210 + 4.2, wz / 210 - 1.7, 2)) * nearSide * (1 - smoothstep(115, 220, d));
+        // Broad, sweeping pyramidal Alpine mountain ranges (Image 13) ringing a sunlit spruce valley & turquoise glacial lakes!
+        const plat = b + 8 * n.fbm(wx / 420, wz / 420, 3) + 2.5 * n.fbm(wx / 145, wz / 145, 2) + ew;
+        const massif = Math.pow(n.ridge(wx / 680, wz / 680, 4), 1.45);
+        const spur = Math.pow(n2.ridge(wx / 380 + 4.3, wz / 380 - 2.9, 3), 1.65);
+        const broadSlope = (210 * massif + 65 * spur * (0.35 + 0.65 * massif)) * smoothstep(68, 460, d);
+        const foothill = 26 * Math.pow(Math.max(0, 0.5 + 0.5 * n2.fbm(wx / 290, wz / 290, 3)), 1.3) * smoothstep(32, 180, d);
+        h = plat + broadSlope + foothill;
+        const alpineLake = smoothstep(0.24, 0.40, n2.fbm(wx / 220 + 4.2, wz / 220 - 1.7, 2)) * nearSide * (1 - smoothstep(115, 220, d));
         h = lerp(h, this.water - 5.5, alpineLake);
         break;
       }
@@ -1910,7 +1953,7 @@ export class World {
       case 'shore': return this.inland(x, z) < 6 ? 0 : m * (1.6 * n3.fbm(x / 20, z / 20, 2) + 9 * knoll);
       case 'darkforest': return m * (1.4 * n3.fbm(x / 22, z / 22, 2) + 0.6 * n.n2(x / 7, z / 7) + 6 * knoll);
       case 'cherry': return m * (2.2 * n3.fbm(x / 22, z / 22, 3) + 0.8 * n.n2(x / 7, z / 7) + 11 * knoll);
-      case 'peaks': return m * (3.0 * n3.fbm(x / 18, z / 18, 3) + 1.2 * n.n2(x / 6, z / 6) + 14 * knoll);
+      case 'peaks': return m * (1.3 * n3.fbm(x / 28, z / 28, 2) + 0.45 * n.n2(x / 10, z / 10) + 3.5 * knoll);
       case 'ocean': return m * (1.0 * n3.fbm(x / 16, z / 16, 2) + 5 * knoll);
       case 'badlands': return m * (0.8 * n3.fbm(x / 24, z / 24, 2) + 3 * knoll);
       case 'meadow': return m * (2.6 * n3.fbm(x / 24, z / 24, 3) + 0.9 * n.n2(x / 7.5, z / 7.5) + 13 * knoll);
@@ -2101,11 +2144,11 @@ export class World {
         break;
       }
       case 'peaks': {
-        const j = 6 * this.noise2.n2(x / 18, z / 18), r = hash2(x, z, 65);
-        if (H < this.water + 1) { c.top = A.gravel; c.sideTop = A.gravel; c.sub = A.stone; c.deep = A.stone; break; }
-        if (H > b + 170 + j) { c.top = r < 0.6 ? A.packed_ice : A.snow; c.sideTop = A.packed_ice; c.sub = A.packed_ice; c.deep = A.stone; break; }
-        if (H > b + 55 + j) { c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.stone; c.deep = A.stone; break; }
-        if (H > b + 22 + j) { c.top = r < 0.2 ? A.gravel : A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; break; }
+        const j = 7 * this.noise2.n2(x / 26, z / 26), r = hash2(x, z, 65);
+        if (H < this.water + 1) { c.top = r < 0.55 ? A.gravel : A.sand; c.sideTop = A.gravel; c.sub = A.stone; c.deep = A.stone; break; }
+        if (H > b + 158 + j) { c.top = r < 0.38 ? A.packed_ice : A.snow; c.sideTop = A.snow; c.sub = A.stone; c.deep = A.stone; break; }
+        if (H > b + 54 + j) { c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break; }
+        if (H > b + 24 + j) { c.top = r < 0.25 ? (A.tuff ?? A.gravel) : r < 0.85 ? A.stone : (A.deepslate ?? A.stone); c.sideTop = A.stone; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break; }
         c.top = A.grass; c.sideTop = A.grass_side; c.sub = A.dirt; c.deep = A.stone;
         break;
       }
@@ -4804,9 +4847,9 @@ export class World {
         const h2 = this.terrainRaw(sx - qS, sz + qS, c.d, c.s);
         const hMax = h1 > h2 ? (h1 > chVal ? h1 : chVal) : (h2 > chVal ? h2 : chVal);
         if (hMax > chVal + 1.2) {
-          chVal = Math.round(chVal * 0.35 + hMax * 0.65);
+          chVal = Math.round(chVal * 0.55 + hMax * 0.45);
           // Preserve crisp alpine snowline on raised peaks
-          if ((this.st === 'peaks' && chVal > this.B.base + 55) || (this.st === 'taiga' && chVal > this.B.base + 95) || ((this.st === 'cherry' || this.st === 'meadow') && chVal > this.B.base + 110)) {
+          if ((this.st === 'peaks' && chVal > this.B.base + 54) || (this.st === 'taiga' && chVal > this.B.base + 95) || ((this.st === 'cherry' || this.st === 'meadow') && chVal > this.B.base + 110)) {
             cTop = A.snow; cSide = A.snow_side;
           }
         }
@@ -4821,7 +4864,7 @@ export class World {
       if (sm[k] || top[k] === A.ice || fl[k]) continue;
       const h = hg[k];
       const st = Math.max(Math.abs(h - hg[k - 1]), Math.abs(h - hg[k + 1]), Math.abs(h - hg[k - W]), Math.abs(h - hg[k + W])) / S;
-      if (st >= 2.5 && top[k] !== A.snow) { top[k] = this.cliff; sideTop[k] = this.cliff; sub[k] = this.cliff; }
+      if (st >= 2.5 && (top[k] !== A.snow || (this.st === 'peaks' && h < this.B.base + 112))) { top[k] = this.cliff; sideTop[k] = this.cliff; sub[k] = this.cliff; }
     }
     // Only sample smooth track corner heights when this tile actually touches the road/verge (saves 1089 queries on ~85% of tiles!)
     if (anySmooth) {
