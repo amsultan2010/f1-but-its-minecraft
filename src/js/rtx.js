@@ -10,16 +10,16 @@ const COOL_SKY_FILL = new THREE.Color(0x9ecbff);
 const BIOME_RTX = {
   deepdark: {
     mood: 'deepdark',
-    sunWarm: [1.10, 1.02, 1.00],
-    skyBounce: [0.70, 1.00, 1.26],
-    groundBounce: [0.12, 0.068, 0.085], // bioluminescent amethyst-amber cavern bounce vs cool slate
-    hazeCol: 0x0b2434,
-    hazeAmt: 0.44,
-    emissive: 1.66,
-    specBoost: 1.16,
-    roadSheen: 0.46, // damp cavern asphalt catches cyan sculk & amethyst/lava glow
-    sunMul: 1.14,
-    hemiMul: 1.00,
+    sunWarm: [1.14, 1.05, 0.96],
+    skyBounce: [0.68, 1.04, 1.28],
+    groundBounce: [0.14, 0.11, 0.045], // warm golden glow-berry & lush moss bounce vs abyssal sculk slate
+    hazeCol: 0x0a2230,
+    hazeAmt: 0.42,
+    emissive: 1.78,
+    specBoost: 1.18,
+    roadSheen: 0.46, // damp cavern asphalt catches cyan sculk & golden glow-berry radiance
+    sunMul: 1.16,
+    hemiMul: 1.02,
     exposureMul: 1.04,
     waterDeep: 0x042434,
     waterMid: 0x0c7a88,
@@ -27,26 +27,27 @@ const BIOME_RTX = {
     waterClarity: 0.90,
     waterFoam: 0.32,
     waterCave: 1,
-    waterGlow: 1.16,
-    caveCaus: 0.94,
+    waterGlow: 1.22,
+    caveCaus: 0.96,
     rays: 0.0,
     flare: 0.0,
-    bloomMul: 1.42,
+    bloomMul: 1.48,
     shaftBoost: 0.0,
     aurora: 0.0,
+    caveGlow: 1.0,
   },
   nether: {
     mood: 'nether',
-    sunWarm: [1.30, 0.94, 0.76],
-    skyBounce: [1.06, 0.72, 0.80], // dramatic crimson cavern ambient while preserving cyan Warped Forest pop
-    groundBounce: [0.34, 0.095, 0.025], // molten lava underglow onto gilded bastions & fortress bridges
-    hazeCol: 0x68120c,
-    hazeAmt: 0.56,
-    emissive: 1.88, // radiant lava seas, gilded bastions, shroomlights, glowstone & soul-fire
-    specBoost: 1.04,
-    roadSheen: 0.48,
-    sunMul: 1.18,
-    hemiMul: 0.92,
+    sunWarm: [1.34, 0.92, 0.72],
+    skyBounce: [1.08, 0.70, 0.78], // deep volcanic crimson cavern ambient letting electric-cyan Warped Forest pop
+    groundBounce: [0.38, 0.105, 0.024], // blazing golden-orange lava-lake underglow
+    hazeCol: 0x5c0e08,
+    hazeAmt: 0.54,
+    emissive: 1.94, // radiant lava seas, shroomlights, glowstone & soul-fire
+    specBoost: 1.08,
+    roadSheen: 0.50,
+    sunMul: 1.20,
+    hemiMul: 0.94,
     exposureMul: 1.04,
     waterDeep: 0x4a1004,
     waterMid: 0x842208,
@@ -54,41 +55,43 @@ const BIOME_RTX = {
     waterClarity: 0.36,
     waterFoam: 0.15,
     waterCave: 1,
-    waterGlow: 1.38,
+    waterGlow: 1.44,
     caveCaus: 0.0,
     rays: 0.0,
     flare: 0.0,
-    bloomMul: 1.48,
+    bloomMul: 1.54,
     shaftBoost: 0.0,
     aurora: 0.0,
+    lavaGlow: 1.0,
   },
   ocean: {
     mood: 'ocean',
-    sunWarm: [1.04, 1.10, 1.14], // luminous turquoise sunlight preserving vivid coral colour vibrancy
-    skyBounce: [0.74, 1.10, 1.28],
-    groundBounce: [0.08, 0.16, 0.18], // bright sunlit sandy seabed bounce
-    hazeCol: 0x26b4f6, // radiant tropical underwater azure-turquoise
-    hazeAmt: 0.56,
-    emissive: 1.56, // glowing sea lanterns, sea pickles & coral vibrancy
-    specBoost: 1.06,
+    sunWarm: [1.04, 1.12, 1.16], // luminous turquoise sunlight preserving vivid coral colour vibrancy
+    skyBounce: [0.72, 1.14, 1.32],
+    groundBounce: [0.09, 0.18, 0.20], // bright sunlit sandy seabed bounce
+    hazeCol: 0x22c0fc, // radiant tropical underwater turquoise-azure haze
+    hazeAmt: 0.58,
+    emissive: 1.62, // glowing sea lanterns, sea pickles & coral vibrancy
+    specBoost: 1.10,
     roadSheen: 0.48,
-    sunMul: 1.28,
-    hemiMul: 1.16,
-    exposureMul: 1.10,
+    sunMul: 1.30,
+    hemiMul: 1.18,
+    exposureMul: 1.11,
     waterDeep: 0x084a8a,
     waterMid: 0x14a4ea,
     waterShallow: 0x3ef2ff,
     waterClarity: 0.96,
     waterFoam: 0.74,
     waterCave: 0,
-    waterGlow: 0.28,
+    waterGlow: 0.30,
     caveCaus: 0.0,
-    oceanCaus: 0.92, // vivid sunlit caustic ribbons across sandy seabed & coral reefs
-    rays: 0.74, // luminous volumetric underwater sunbeams streaming from surface
+    oceanCaus: 1.02, // dancing sunlit caustic ribbons across sandy seabed & coral reefs
+    rays: 0.82, // luminous volumetric underwater sunbeams streaming from surface
     flare: 0.0,
-    bloomMul: 1.24,
-    shaftBoost: 1.20,
+    bloomMul: 1.28,
+    shaftBoost: 1.25,
     aurora: 0.0,
+    oceanSurface: 1.0,
   },
   shore: {
     mood: 'shore',
@@ -120,43 +123,48 @@ const BIOME_RTX = {
   },
   cherry: {
     mood: 'cherry',
-    sunWarm: [1.19, 1.00, 0.95], // dreamy sakura golden-rose sunlight
-    skyBounce: [0.78, 0.89, 1.24],
-    groundBounce: [0.13, 0.072, 0.095], // soft blossom-pink ground bounce
-    hazeCol: 0xfad4e6,
-    hazeAmt: 0.44,
-    emissive: 1.32,
-    specBoost: 0.82,
-    roadSheen: 0.35,
-    sunMul: 1.24,
+    sunWarm: [1.26, 0.98, 0.88], // radiant pastel peach-pink-gold sunset sunlight on green hills & pink petals
+    skyBounce: [0.88, 0.82, 1.26], // soft lavender-rose sunset skylight fill
+    groundBounce: [0.15, 0.082, 0.095], // warm sakura blossom-peach bounce
+    hazeCol: 0xffc6b8,
+    hazeAmt: 0.48,
+    emissive: 1.36,
+    specBoost: 0.86,
+    roadSheen: 0.38,
+    sunMul: 1.28,
     hemiMul: 1.18,
-    exposureMul: 1.04,
-    waterDeep: 0x104464,
-    waterMid: 0x1e94b0,
-    waterShallow: 0x4ce2da,
-    waterClarity: 0.86,
+    exposureMul: 1.05,
+    waterDeep: 0x164c88,
+    waterMid: 0x2c86d8,
+    waterShallow: 0x66c4f4,
+    waterClarity: 0.88,
     waterFoam: 0.68,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
-    rays: 0.56,
-    flare: 0.42,
-    bloomMul: 1.10,
-    shaftBoost: 1.26,
+    rays: 0.66,
+    flare: 0.48,
+    bloomMul: 1.16,
+    shaftBoost: 1.48,
     aurora: 0.0,
+    sunset: 1.0,
+    atmoScatter: 0.45,
+    atmoTint: 0xffc8b4,
+    corona: 0.88,
+    skyWisps: 0.48,
   },
   arctic: {
     mood: 'arctic',
-    sunWarm: [1.22, 1.00, 0.90], // crisp low-sun rose-gold alpenglow keeping snow/ice sparkling bright
+    sunWarm: [1.22, 1.01, 0.90], // crisp low-sun rose-gold alpenglow keeping snow/ice sparkling bright
     skyBounce: [0.62, 0.88, 1.34], // crisp polar twilight-blue shadow bounce
     groundBounce: [0.095, 0.125, 0.175],
-    hazeCol: 0x8ea4cc,
+    hazeCol: 0x8ea6d0,
     hazeAmt: 0.34,
-    emissive: 1.36,
-    specBoost: 1.30, // crisp crystalline specular glints on ice spikes & snow
+    emissive: 1.38,
+    specBoost: 1.32, // crisp crystalline specular glints on ice spikes & snow
     roadSheen: 0.48, // frosty crisp icy tarmac sheen
-    sunMul: 1.24,
-    hemiMul: 1.18,
+    sunMul: 1.26,
+    hemiMul: 1.20,
     exposureMul: 1.03,
     // Tundra dark arctic sea -> cold sapphire -> crisp icy turquoise shallows + Aurora reflection
     waterDeep: 0x072646,
@@ -169,22 +177,22 @@ const BIOME_RTX = {
     caveCaus: 0,
     rays: 0.54,
     flare: 0.38,
-    bloomMul: 1.08,
+    bloomMul: 1.10,
     shaftBoost: 1.22,
     aurora: 1.0,
   },
   peaks: {
     mood: 'peaks',
-    sunWarm: [1.15, 1.05, 0.95], // crisp high-altitude mountain sunlight
-    skyBounce: [0.64, 0.88, 1.32], // cobalt zenith alpine bounce
-    groundBounce: [0.08, 0.095, 0.12],
-    hazeCol: 0xc2dfff,
-    hazeAmt: 0.26, // razor-clear alpine air preserves distant snow-capped peaks
-    emissive: 1.24,
-    specBoost: 1.14, // gleaming snow & glacial ice brilliance
+    sunWarm: [1.16, 1.06, 0.94], // crisp high-altitude mountain sunlight
+    skyBounce: [0.62, 0.88, 1.34], // cobalt zenith alpine bounce
+    groundBounce: [0.08, 0.10, 0.13],
+    hazeCol: 0xb4ccf4,
+    hazeAmt: 0.38, // dreamy cool-blue alpine valley mist making monumental snow-capped peaks glow
+    emissive: 1.26,
+    specBoost: 1.18, // gleaming snow & glacial ice brilliance
     roadSheen: 0.36,
     sunMul: 1.26,
-    hemiMul: 1.12,
+    hemiMul: 1.14,
     exposureMul: 1.02,
     // Alpine Peaks icy glacial crystal blue
     waterDeep: 0x083b6e,
@@ -195,120 +203,140 @@ const BIOME_RTX = {
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
-    rays: 0.48,
-    flare: 0.38,
-    bloomMul: 1.00,
-    shaftBoost: 1.08,
+    rays: 0.52,
+    flare: 0.40,
+    bloomMul: 1.02,
+    shaftBoost: 1.16,
     aurora: 0.0,
+    atmoScatter: 0.88,
+    atmoTint: 0xb8d4fc,
+    corona: 0.56,
+    skyWisps: 0.58,
   },
   badlands: {
     mood: 'badlands',
-    sunWarm: [1.26, 1.01, 0.80], // dramatic warm late-afternoon golden-orange grazing sun
-    skyBounce: [0.70, 0.88, 1.26], // crisp deep cobalt sky contrast in canyon shadows
-    groundBounce: [0.17, 0.076, 0.036], // rich terracotta mesa bounce
-    hazeCol: 0xf6c698,
-    hazeAmt: 0.40,
+    sunWarm: [1.26, 1.04, 0.82], // warm golden southwestern sun against crisp blue sky
+    skyBounce: [0.66, 0.90, 1.32], // vivid southwestern blue sky contrast in canyon shadows
+    groundBounce: [0.18, 0.082, 0.038], // rich terracotta mesa bounce
+    hazeCol: 0xbcd4f2,
+    hazeAmt: 0.36,
     emissive: 1.28,
-    specBoost: 0.78,
+    specBoost: 0.80,
     roadSheen: 0.30,
     sunMul: 1.26,
-    hemiMul: 1.08,
+    hemiMul: 1.10,
     exposureMul: 1.03,
-    waterDeep: 0x124656,
-    waterMid: 0x22888e,
-    waterShallow: 0x52ccb8,
-    waterClarity: 0.78,
-    waterFoam: 0.62,
+    waterDeep: 0x0b3c6c,
+    waterMid: 0x167cb8,
+    waterShallow: 0x42c2dc,
+    waterClarity: 0.86,
+    waterFoam: 0.64,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
     rays: 0.58,
     flare: 0.44,
-    bloomMul: 1.08,
-    shaftBoost: 1.34,
+    bloomMul: 1.06,
+    shaftBoost: 1.32,
     aurora: 0.0,
+    atmoScatter: 0.60,
+    atmoTint: 0xc8e0fc,
+    corona: 0.62,
+    skyWisps: 0.66,
   },
   desert: {
     mood: 'desert',
-    sunWarm: [1.24, 1.05, 0.83], // radiant golden desert sun
-    skyBounce: [0.70, 0.90, 1.26],
-    groundBounce: [0.15, 0.105, 0.048], // warm sunlit sand glow
-    hazeCol: 0xf4d8a8,
-    hazeAmt: 0.38,
+    sunWarm: [1.18, 1.08, 0.92], // crisp brilliant desert sunlight keeping cream dunes gleaming & red mesas bold
+    skyBounce: [0.68, 0.92, 1.30],
+    groundBounce: [0.15, 0.125, 0.080], // warm sunlit cream-sand bounce
+    hazeCol: 0xc8dff6,
+    hazeAmt: 0.30,
     emissive: 1.28,
-    specBoost: 0.84,
+    specBoost: 0.88,
     roadSheen: 0.32,
     sunMul: 1.26,
-    hemiMul: 1.09,
+    hemiMul: 1.11,
     exposureMul: 1.03,
     // Desert oasis luminous crystal turquoise
     waterDeep: 0x064e62,
     waterMid: 0x0ca8b0,
     waterShallow: 0x32f0dc,
-    waterClarity: 0.93,
+    waterClarity: 0.94,
     waterFoam: 0.70,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
-    rays: 0.52,
-    flare: 0.40,
-    bloomMul: 1.06,
-    shaftBoost: 1.22,
+    rays: 0.54,
+    flare: 0.42,
+    bloomMul: 1.04,
+    shaftBoost: 1.26,
     aurora: 0.0,
+    atmoScatter: 0.42,
+    atmoTint: 0xd8e8fa,
+    corona: 0.92,
+    skyWisps: 0.10,
   },
   taiga: {
     mood: 'taiga',
-    sunWarm: [1.24, 1.00, 0.82], // golden-hour alpine sun shafts
-    skyBounce: [0.64, 0.88, 1.30], // cool pine-valley mist bounce
-    groundBounce: [0.078, 0.090, 0.052],
-    hazeCol: 0xbad2ec,
-    hazeAmt: 0.44,
-    emissive: 1.32,
-    specBoost: 0.84,
+    sunWarm: [1.26, 1.03, 0.80], // golden cathedral sunbeams slicing towering redwood & spruce groves
+    skyBounce: [0.64, 0.90, 1.32], // cool alpine sky bounce in valley shadows
+    groundBounce: [0.09, 0.10, 0.052],
+    hazeCol: 0xbed6f0,
+    hazeAmt: 0.42,
+    emissive: 1.34,
+    specBoost: 0.86,
     roadSheen: 0.44, // damp Spa-Ardennes tarmac sheen
-    sunMul: 1.26,
+    sunMul: 1.28,
     hemiMul: 1.18,
-    exposureMul: 1.04,
+    exposureMul: 1.05,
     waterDeep: 0x0b3e5a,
     waterMid: 0x18829e,
     waterShallow: 0x38c4cc,
-    waterClarity: 0.82,
+    waterClarity: 0.84,
     waterFoam: 0.72,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
-    rays: 0.62,
-    flare: 0.44,
-    bloomMul: 1.08,
-    shaftBoost: 1.38,
+    rays: 0.68,
+    flare: 0.46,
+    bloomMul: 1.12,
+    shaftBoost: 1.46,
     aurora: 0.0,
+    atmoScatter: 0.52,
+    atmoTint: 0xd0e4fa,
+    corona: 0.74,
+    skyWisps: 0.48,
   },
   darkforest: {
     mood: 'darkforest',
-    sunWarm: [1.22, 1.03, 0.83], // rich dappled emerald-gold woodland sun rays
-    skyBounce: [0.68, 0.95, 1.22],
-    groundBounce: [0.070, 0.105, 0.048],
-    hazeCol: 0xb2cca8,
-    hazeAmt: 0.44,
-    emissive: 1.38,
-    specBoost: 0.82,
+    sunWarm: [1.22, 1.05, 0.86], // vibrant fairytale sunlight making emerald foliage & scarlet mushrooms pop
+    skyBounce: [0.68, 0.94, 1.28],
+    groundBounce: [0.075, 0.112, 0.048],
+    hazeCol: 0xc6dcf0,
+    hazeAmt: 0.38,
+    emissive: 1.40,
+    specBoost: 0.84,
     roadSheen: 0.40,
-    sunMul: 1.24,
-    hemiMul: 1.20,
+    sunMul: 1.26,
+    hemiMul: 1.18,
     exposureMul: 1.05,
     waterDeep: 0x0c3a38,
     waterMid: 0x1a7e76,
     waterShallow: 0x38bea8,
-    waterClarity: 0.78,
-    waterFoam: 0.60,
+    waterClarity: 0.80,
+    waterFoam: 0.62,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
-    rays: 0.58,
+    rays: 0.60,
     flare: 0.42,
-    bloomMul: 1.12,
-    shaftBoost: 1.32,
+    bloomMul: 1.14,
+    shaftBoost: 1.34,
     aurora: 0.0,
+    atmoScatter: 0.48,
+    atmoTint: 0xd8e8fa,
+    corona: 0.46,
+    skyWisps: 0.74,
   },
   jungle: {
     mood: 'jungle',
@@ -340,57 +368,65 @@ const BIOME_RTX = {
   },
   meadow: {
     mood: 'meadow',
-    sunWarm: [1.18, 1.05, 0.88], // warm sunlit alpine meadow glow
-    skyBounce: [0.68, 0.93, 1.28], // vivid crystalline alpine summer sky
-    groundBounce: [0.088, 0.108, 0.052],
-    hazeCol: 0xc8e6ff,
-    hazeAmt: 0.34,
-    emissive: 1.28,
-    specBoost: 0.86,
+    sunWarm: [1.25, 1.05, 0.82], // golden cathedral sunbeams slicing towering redwoods & sunlit alpine meadow
+    skyBounce: [0.66, 0.93, 1.30], // crisp alpine summer sky
+    groundBounce: [0.095, 0.115, 0.052],
+    hazeCol: 0xc8e4fc,
+    hazeAmt: 0.36,
+    emissive: 1.32,
+    specBoost: 0.88,
     roadSheen: 0.36,
-    sunMul: 1.26,
-    hemiMul: 1.15,
-    exposureMul: 1.04,
+    sunMul: 1.28,
+    hemiMul: 1.16,
+    exposureMul: 1.05,
     waterDeep: 0x0a4264,
     waterMid: 0x1690b8,
     waterShallow: 0x38dada,
-    waterClarity: 0.88,
+    waterClarity: 0.90,
     waterFoam: 0.74,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
-    rays: 0.50,
-    flare: 0.38,
-    bloomMul: 1.05,
-    shaftBoost: 1.15,
+    rays: 0.64,
+    flare: 0.44,
+    bloomMul: 1.12,
+    shaftBoost: 1.44,
     aurora: 0.0,
+    atmoScatter: 0.50,
+    atmoTint: 0xd2e8fc,
+    corona: 0.72,
+    skyWisps: 0.46,
   },
   plains: {
     mood: 'plains',
-    sunWarm: [1.17, 1.05, 0.88], // breezy sunlit countryside sun
-    skyBounce: [0.70, 0.93, 1.26],
-    groundBounce: [0.086, 0.104, 0.052], // lush green meadow bounce
-    hazeCol: 0xcce4fa,
+    sunWarm: [1.20, 1.06, 0.86], // golden wildflower meadow radiance under expansive sunlit sky
+    skyBounce: [0.68, 0.94, 1.30],
+    groundBounce: [0.095, 0.112, 0.052], // lush sunlit wildflower grass bounce
+    hazeCol: 0xd4ecfc,
     hazeAmt: 0.34,
-    emissive: 1.26,
-    specBoost: 0.80,
+    emissive: 1.28,
+    specBoost: 0.82,
     roadSheen: 0.34,
-    sunMul: 1.24,
-    hemiMul: 1.15,
+    sunMul: 1.26,
+    hemiMul: 1.16,
     exposureMul: 1.04,
     waterDeep: 0x10465e,
     waterMid: 0x1e8ea8,
     waterShallow: 0x42d2cc,
-    waterClarity: 0.84,
+    waterClarity: 0.86,
     waterFoam: 0.70,
     waterCave: 0,
     waterGlow: 0,
     caveCaus: 0,
-    rays: 0.48,
-    flare: 0.36,
-    bloomMul: 1.02,
-    shaftBoost: 1.10,
+    rays: 0.52,
+    flare: 0.38,
+    bloomMul: 1.05,
+    shaftBoost: 1.18,
     aurora: 0.0,
+    atmoScatter: 0.55,
+    atmoTint: 0xdaf0ff,
+    corona: 0.48,
+    skyWisps: 0.86,
   },
 };
 
@@ -563,6 +599,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     if (u.uWaterCave) u.uWaterCave.value = p.waterCave;
     if (u.uWaterGlow) u.uWaterGlow.value = p.waterGlow;
     if (u.uWaterAurora) u.uWaterAurora.value = p.aurora ?? 0;
+    if (u.uWaterSunset) u.uWaterSunset.value = p.sunset ?? 0;
     if (u.cover) u.cover.value = isDeepDark ? 0 : (curBiome.clouds ?? 0.35);
   }
 
@@ -679,7 +716,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       baseHemiGnd.setHex(hGnd);
       if (!isNight && !curBiome.underwater) {
         // Subtle cool-azure sky fill for crisp BSL/Complementary shadowed contrast (gentler on sakura/arctic signature tints)
-        const fillLerp = (key === 'cherry' || key === 'arctic') ? 0.12 : 0.20;
+        const fillLerp = key === 'cherry' ? 0.08 : (key === 'arctic' ? 0.12 : 0.20);
         baseHemiSky.lerp(COOL_SKY_FILL, fillLerp);
       }
       hemi.color.copy(baseHemiSky);
@@ -714,11 +751,19 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     const hasCaveWater = typeof curBiome.water === 'number' && curBiome.water > -100;
     fogU.uCaveWaterY.value = hasCaveWater ? curBiome.water : (curBiome.base ?? 64) - 4;
 
-    // Sync skyU cleanly so sky, Aurora Borealis, SunShafts & reflection probes stay cohesive
+    // Sync skyU cleanly so sky, Aurora Borealis, Suzuka Sunset, Alpine Mist, SunShafts & reflection probes stay cohesive
     skyU.sunDir.value.copy(curSunDir);
     skyU.sunCol.value.copy(curSunCol);
     if (skyU.uAurora) skyU.uAurora.value = p.aurora ?? 0;
     if (skyU.uShaftBoost) skyU.uShaftBoost.value = p.shaftBoost ?? 1.0;
+    if (skyU.uSunset) skyU.uSunset.value = p.sunset ?? 0;
+    if (skyU.uAtmoScatter) skyU.uAtmoScatter.value = p.atmoScatter ?? 0;
+    if (skyU.uAtmoTint) skyU.uAtmoTint.value.setHex(p.atmoTint ?? p.hazeCol ?? 0xcce2ff);
+    if (skyU.uCorona) skyU.uCorona.value = p.corona ?? 0;
+    if (skyU.uSkyWisps) skyU.uSkyWisps.value = p.skyWisps ?? 0;
+    if (skyU.uLavaGlow) skyU.uLavaGlow.value = p.lavaGlow ?? 0;
+    if (skyU.uOceanSurface) skyU.uOceanSurface.value = p.oceanSurface ?? 0;
+    if (skyU.uCaveGlow) skyU.uCaveGlow.value = p.caveGlow ?? 0;
     findAndUpgradeSky();
 
     configurePostForQuality(curQualityCfg);
