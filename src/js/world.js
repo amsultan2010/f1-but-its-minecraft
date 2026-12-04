@@ -1912,14 +1912,14 @@ export class World {
         const mountains = (mainRange + canyonSpur * (0.35 + 0.65 * Math.min(1, mainRange / 50))) * smoothstep(42, 235, d) + foothill;
         h = valley + mountains;
         // Smooth, wide-banked crystal-blue desert canyon river winding alongside lower canyon floor (zero vertical sinkholes or curb slivers!)
-        const badNear = smoothstep(this.hw + 14, this.hw + 36, d);
-        const rv = Math.abs(n2.n2(wx / 460 + 1.8, wz / 460 - 2.3));
-        const canyonRiver = (1 - smoothstep(0.032, 0.115, rv)) * badNear * (1 - smoothstep(155, 320, d));
-        const valleyBend = smoothstep(0.18, 0.36, n3.fbm(wx / 215 - 2.4, wz / 215 + 3.8, 2)) * badNear * (1 - smoothstep(105, 225, d));
+        const badNear = smoothstep(this.hw + 14, this.hw + 42, d);
+        const rv = Math.abs(n2.n2(wx / 520 + 1.8, wz / 520 - 2.3));
+        const canyonRiver = (1 - smoothstep(0.025, 0.24, rv)) * badNear * (1 - smoothstep(160, 340, d));
+        const valleyBend = smoothstep(0.02, 0.48, n3.fbm(wx / 270 - 2.4, wz / 270 + 3.8, 2)) * badNear * (1 - smoothstep(115, 245, d));
         const waterMask = Math.max(canyonRiver, valleyBend);
         // Gate smoothly by BOTH local terrain elevation AND track elevation wave so high canyon climbs never get abrupt sinkholes
-        const floorGate = (1 - smoothstep(b + 8, b + 34, h)) * (1 - smoothstep(9, 22, ew));
-        h = lerp(h, this.water - 3.6, waterMask * floorGate);
+        const floorGate = (1 - smoothstep(b + 4, b + 28, h)) * (1 - smoothstep(6, 20, ew));
+        h = lerp(h, this.water - 3.4, waterMask * floorGate);
         break;
       }
       case 'meadow': {
