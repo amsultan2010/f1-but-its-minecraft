@@ -1704,12 +1704,13 @@ export class World {
     let h;
     switch (this.st) {
       case 'taiga': {
-        const hills = 42 * n.fbm(wx / 520, wz / 520, 4) + 16 * n.fbm(wx / 170, wz / 170, 3) + 4 * n.fbm(wx / 40, wz / 40, 2);
-        const mask = smoothstep(-0.55, 0.15, n2.fbm(x / 1500 + 3, z / 1500, 3));
-        const mount = 190 * Math.pow(n.ridge(wx / 600, wz / 600, 5), 2.1) * mask * (0.15 + 0.85 * away);
+        // Sweeping terraced pine & giant-redwood valleys backed by smooth snow-dusted alpine peaks (Images 9 & 10)
+        const hills = 34 * n.fbm(wx / 540, wz / 540, 4) + 12 * n.fbm(wx / 195, wz / 195, 3);
+        const mask = smoothstep(-0.55, 0.18, n2.fbm(x / 1500 + 3, z / 1500, 3));
+        const mount = 175 * Math.pow(n.ridge(wx / 640, wz / 640, 4), 1.55) * mask * (0.14 + 0.86 * away);
         h = b + hills + mount + ew;
         const rv = Math.abs(n2.n2(wx / 720, wz / 720));
-        const river = (1 - smoothstep(0.025, 0.08, rv)) * nearSide;
+        const river = (1 - smoothstep(0.025, 0.085, rv)) * nearSide;
         const lake = smoothstep(0.28, 0.44, n2.fbm(wx / 240, wz / 240, 2)) * nearSide * (1 - smoothstep(130, 260, d));
         const wb = Math.max(river, lake);
         h = lerp(h, this.water - 5, wb * smoothstep(this.water - 6, this.water + 34, h));
@@ -1745,12 +1746,16 @@ export class World {
         break;
       }
       case 'arctic': {
-        const land = b + 4 + 14 * n.fbm(wx / 300, wz / 300, 4) + 4 * n.fbm(wx / 60, wz / 60, 2) + ew;
-        const lake = b - 9 + 3 * n.fbm(wx / 90, wz / 90, 3);
-        const island = 1 - smoothstep(42, 130, d + 48 * n2.n2(x / 260, z / 260));
-        const mask = smoothstep(-0.1, 0.4, n2.fbm(x / 1300, z / 1300, 3));
-        const mount = 170 * Math.pow(n.ridge(wx / 520, wz / 520, 5), 2.5) * mask * smoothstep(260, 620, d);
-        h = lerp(lake, land, island) + mount;
+        // Image 11: Sweeping terraced snowy tundra hills carved by a crisp winding glacier-blue river valley!
+        const hills = 16 * n.fbm(wx / 320, wz / 320, 3) + 5 * n.fbm(wx / 120, wz / 120, 2);
+        const mask = smoothstep(-0.12, 0.38, n2.fbm(x / 1300, z / 1300, 3));
+        const mount = 155 * Math.pow(n.ridge(wx / 620, wz / 620, 4), 1.55) * mask * smoothstep(220, 580, d);
+        h = b + 5 + hills + mount + ew;
+        // Winding glacier-blue river cutting cleanly through the snowy valley alongside the circuit (100% clear of road)
+        const rv = Math.abs(n2.n2(wx / 450 + 2.1, wz / 450 - 1.7));
+        const glacierRiver = (1 - smoothstep(0.028, 0.105, rv)) * nearSide * (1 - smoothstep(160, 310, d));
+        const outerLake = smoothstep(115, 220, d + 42 * n2.n2(x / 260, z / 260)) * smoothstep(0.18, 0.42, n3.fbm(wx / 240, wz / 240, 2));
+        h = lerp(h, this.water - 5.5, Math.max(glacierRiver, outerLake * 0.85));
         break;
       }
       case 'shore': {
@@ -1773,15 +1778,16 @@ export class World {
         break;
       }
       case 'cherry': {
-        const hills = 24 * n.fbm(wx / 420, wz / 420, 4) + 9 * n.fbm(wx / 130, wz / 130, 3);
+        // Image 7: Vivid green terraced cherry-blossom hillsides overlooking a winding azure river
+        const hills = 22 * n.fbm(wx / 440, wz / 440, 4) + 7 * n.fbm(wx / 145, wz / 145, 3);
         const mask = smoothstep(-0.4, 0.2, n2.fbm(x / 1300, z / 1300, 3));
-        const mount = 150 * Math.pow(n.ridge(wx / 560, wz / 560, 5), 2.2) * mask * (0.1 + 0.9 * away);
+        const mount = 140 * Math.pow(n.ridge(wx / 620, wz / 620, 4), 1.55) * mask * (0.1 + 0.9 * away);
         h = b + hills + mount + ew;
         const cr = this.track && this.track.cross;
         const awayCross = cr ? smoothstep(65, 110, Math.hypot(x - cr.x, z - cr.z)) : 1;
-        const rv = Math.abs(n2.n2(wx / 720, wz / 720));
-        const river = (1 - smoothstep(0.025, 0.075, rv)) * nearSide * awayCross;
-        const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 210, wz / 210, 2)) * nearSide * awayCross * (1 - smoothstep(120, 240, d));
+        const rv = Math.abs(n2.n2(wx / 580, wz / 580));
+        const river = (1 - smoothstep(0.028, 0.095, rv)) * nearSide * awayCross;
+        const pond = smoothstep(0.24, 0.40, n2.fbm(wx / 210, wz / 210, 2)) * nearSide * awayCross * (1 - smoothstep(125, 245, d));
         h = lerp(h, this.water - 4.5, Math.max(river, pond));
         break;
       }
@@ -1830,45 +1836,45 @@ export class World {
         break;
       }
       case 'meadow': {
-        const hills = 30 * n.fbm(wx / 460, wz / 460, 4) + 12 * n.fbm(wx / 150, wz / 150, 3);
-        const mask = smoothstep(-0.55, 0.15, n2.fbm(x / 1500 + 3, z / 1500, 3));
-        const mount = 200 * Math.pow(n.ridge(wx / 600, wz / 600, 5), 2.1) * mask * (0.12 + 0.88 * away);
+        // Image 10: Sunlit fern & wildflower alpine meadow valley framed by Giant Redwoods & mossy brooks!
+        const hills = 26 * n.fbm(wx / 480, wz / 480, 4) + 9 * n.fbm(wx / 170, wz / 170, 3);
+        const mask = smoothstep(-0.55, 0.18, n2.fbm(x / 1500 + 3, z / 1500, 3));
+        const mount = 185 * Math.pow(n.ridge(wx / 650, wz / 650, 4), 1.55) * mask * (0.12 + 0.88 * away);
         h = b + hills + mount + ew;
-        // Sparkling Styrian alpine lakes & mountain brooks right beside the meadow slopes
-        const rv = Math.abs(n2.n2(wx / 700, wz / 700));
-        const brook = (1 - smoothstep(0.025, 0.085, rv)) * nearSide;
-        const lake = smoothstep(0.22, 0.38, n2.fbm(wx / 220 - 2.3, wz / 220 + 5.1, 2)) * nearSide * (1 - smoothstep(130, 260, d));
-        h = lerp(h, this.water - 5, Math.max(brook, lake) * smoothstep(this.water - 6, this.water + 34, h));
+        // Sparkling alpine streams & mossy brooks weaving cleanly through the meadow clearings
+        const rv = Math.abs(n2.n2(wx / 580, wz / 580));
+        const brook = (1 - smoothstep(0.025, 0.09, rv)) * nearSide;
+        const lake = smoothstep(0.20, 0.36, n2.fbm(wx / 220 - 2.3, wz / 220 + 5.1, 2)) * nearSide * (1 - smoothstep(130, 260, d));
+        h = lerp(h, this.water - 4.8, Math.max(brook, lake) * smoothstep(this.water - 6, this.water + 34, h));
         break;
       }
       case 'plains': {
-        // rolling English countryside with sculpted crests, winding streams & scenic wildflower ponds near the track
-        const roll = 10 * n.fbm(wx / 560, wz / 560, 3) + 4 * n.fbm(wx / 170, wz / 170, 2);
-        const ridge = 68 * Math.pow(n.ridge(wx / 860, wz / 860, 4), 2.3) * smoothstep(320, 860, d);
-        h = b + roll + ridge + ew;
-        const rv = Math.abs(n2.n2(wx / 760, wz / 760));
-        const stream = (1 - smoothstep(0.02, 0.07, rv)) * nearSide;
-        const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 215 + 1.9, wz / 215 - 3.7, 2)) * nearSide;
-        h = lerp(h, this.water - 4.2, Math.max(stream, pond));
+        // Image 12: Expansive sunlit rolling wildflower meadows overlooking sparkling lakes/inlets & dramatic distant headlands!
+        const roll = 9 * n.fbm(wx / 580, wz / 580, 3) + 3.2 * n.fbm(wx / 190, wz / 190, 2);
+        const headland = 64 * Math.pow(n.ridge(wx / 780, wz / 780, 4), 1.55) * smoothstep(260, 720, d);
+        h = b + roll + headland + ew;
+        const rv = Math.abs(n2.n2(wx / 640, wz / 640));
+        const inlet = (1 - smoothstep(0.024, 0.088, rv)) * nearSide;
+        const lake = smoothstep(0.18, 0.36, n2.fbm(wx / 235 + 1.9, wz / 235 - 3.7, 2)) * nearSide * (1 - smoothstep(170, 340, d));
+        h = lerp(h, this.water - 4.4, Math.max(inlet, lake));
         break;
       }
       case 'nether': {
-        // Dramatic multi-biome Nether terrain: expansive glowing lava seas right beside the circuit,
-        // stepped Crimson & Warped nylium cliffs, volcanic blackstone ridges, and jagged Basalt Deltas!
-        const hills = 24 * n.fbm(wx / 360, wz / 360, 4) + 12 * n.fbm(wx / 120, wz / 120, 3) + 4 * n.fbm(wx / 42, wz / 42, 2);
-        const peaks = 62 * Math.pow(n.ridge(wx / 220, wz / 220, 4), 2.5) * smoothstep(55, 220, d);
+        // Image 6: Sweeping multi-level terraced Crimson & Warped forest cliffs overlooking expansive glowing lava lakes!
+        const hills = 20 * n.fbm(wx / 380, wz / 380, 4) + 9 * n.fbm(wx / 140, wz / 140, 3);
+        const rawCliffs = 56 * Math.pow(n.ridge(wx / 280, wz / 280, 4), 1.75) * smoothstep(48, 220, d);
+        // Sculpt bold multi-level terraced Nether cliffs (4m steps blended smoothly)
+        const cliffs = Math.floor(rawCliffs / 4.0) * 4.0 * 0.50 + rawCliffs * 0.50;
         const reg = this.netherRegion(x, z);
-        // Sculpt expansive glowing lava seas cleanly starting right past the safe circuit shoulder (hw + 11..26m)
-        const seaNoise = n2.fbm(wx / 240, wz / 240, 3);
-        const seaBias = reg === 'fortress' ? 0.14 : reg === 'warped' ? 0.10 : reg === 'basalt' ? 0.08 : -0.04;
-        const lavaSea = smoothstep(0.08 - seaBias, 0.34 - seaBias, seaNoise) * nearSide;
-        // Also carve a dramatic river-like lava channel hugging one side of the track in fortress & dual-coast warped/crimson zones
-        const rv = Math.abs(n3.n2(wx / 460, wz / 460));
-        const lavaChan = (1 - smoothstep(0.025, 0.10, rv)) * nearSide;
+        // Broad glowing lava seas nestled cleanly below the Crimson/Warped terraces
+        const seaNoise = n2.fbm(wx / 230, wz / 230, 3);
+        const seaBias = reg === 'fortress' ? 0.16 : reg === 'warped' ? 0.13 : reg === 'crimson' ? 0.06 : 0.10;
+        const lavaSea = smoothstep(0.06 - seaBias, 0.32 - seaBias, seaNoise) * nearSide;
+        const rv = Math.abs(n3.n2(wx / 440, wz / 440));
+        const lavaChan = (1 - smoothstep(0.028, 0.105, rv)) * nearSide;
         const lavaMask = Math.max(lavaSea, lavaChan);
-        // Outer vaulted cavern walls rise sharply beyond 85m so the Nether feels cavernous and monumental
-        const outerWall = smoothstep(78, 165, d) * (36 + 22 * n.ridge(wx / 140, wz / 140, 3));
-        h = b + hills + peaks + outerWall + ew;
+        const outerWall = smoothstep(80, 168, d) * (34 + 18 * n.ridge(wx / 170, wz / 170, 3));
+        h = b + hills + cliffs + outerWall + ew;
         h = lerp(h, this.lava - 5.5, lavaMask * 0.96);
         break;
       }
@@ -1916,19 +1922,19 @@ export class World {
     const n = this.noise, n3 = this.noise3, m = smoothstep(12, 24, d);
     const knoll = Math.max(0, this.noise2.fbm(x / 47 + 5, z / 47 - 2, 2) - 0.18);
     switch (this.st) {
-      case 'taiga': return m * (3.2 * n3.fbm(x / 24, z / 24, 3) + 1.2 * n.n2(x / 7.5, z / 7.5) + 16 * knoll);
+      case 'taiga': return m * (1.8 * n3.fbm(x / 28, z / 28, 2) + 0.6 * n.n2(x / 10, z / 10) + 6.5 * knoll);
       case 'jungle': return m * (3.8 * n3.fbm(x / 20, z / 20, 3) + 1.4 * n.n2(x / 6.5, z / 6.5) + 20 * knoll);
       case 'desert': return m * (0.95 * Math.pow(n.ridge(x / 34, z / 68, 2), 1.4) + 0.45 * n3.fbm(x / 36, z / 36, 2));
-      case 'arctic': return m * (2.6 * n3.fbm(x / 18, z / 30, 3) + 0.8 * n.n2(x / 6, z / 6) + 12 * knoll);
-      case 'nether': return m * (4.2 * n3.fbm(x / 16, z / 16, 3) + 1.8 * n.n2(x / 5.5, z / 5.5) + 18 * knoll);
+      case 'arctic': return m * (1.2 * n3.fbm(x / 26, z / 34, 2) + 0.4 * n.n2(x / 10, z / 10) + 3.5 * knoll);
+      case 'nether': return m * (1.8 * n3.fbm(x / 24, z / 24, 2) + 0.7 * n.n2(x / 9, z / 9) + 5.0 * knoll);
       case 'shore': return this.inland(x, z) < 6 ? 0 : m * (1.6 * n3.fbm(x / 20, z / 20, 2) + 9 * knoll);
-      case 'darkforest': return m * (1.4 * n3.fbm(x / 22, z / 22, 2) + 0.6 * n.n2(x / 7, z / 7) + 6 * knoll);
-      case 'cherry': return m * (2.2 * n3.fbm(x / 22, z / 22, 3) + 0.8 * n.n2(x / 7, z / 7) + 11 * knoll);
+      case 'darkforest': return m * (1.1 * n3.fbm(x / 26, z / 26, 2) + 0.4 * n.n2(x / 9, z / 9) + 3.5 * knoll);
+      case 'cherry': return m * (1.2 * n3.fbm(x / 28, z / 28, 2) + 0.45 * n.n2(x / 10, z / 10) + 3.8 * knoll);
       case 'peaks': return m * (1.3 * n3.fbm(x / 28, z / 28, 2) + 0.45 * n.n2(x / 10, z / 10) + 3.5 * knoll);
-      case 'ocean': return m * (1.0 * n3.fbm(x / 16, z / 16, 2) + 5 * knoll);
+      case 'ocean': return m * (0.85 * n3.fbm(x / 20, z / 20, 2) + 3.2 * knoll);
       case 'badlands': return m * (0.65 * n3.fbm(x / 32, z / 32, 2) + 1.4 * knoll);
-      case 'meadow': return m * (2.6 * n3.fbm(x / 24, z / 24, 3) + 0.9 * n.n2(x / 7.5, z / 7.5) + 13 * knoll);
-      case 'plains': return m * (1.0 * n3.fbm(x / 26, z / 26, 2) + 0.4 * n.n2(x / 8, z / 8) + 3 * knoll);
+      case 'meadow': return m * (1.3 * n3.fbm(x / 28, z / 28, 2) + 0.45 * n.n2(x / 10, z / 10) + 4.0 * knoll);
+      case 'plains': return m * (0.85 * n3.fbm(x / 30, z / 30, 2) + 0.3 * n.n2(x / 10, z / 10) + 2.2 * knoll);
       case 'deepdark': return m * (0.85 * n3.fbm(x / 34, z / 34, 2) + 0.28 * n.n2(x / 14, z / 14));
     }
     return 0;
@@ -1981,7 +1987,9 @@ export class World {
       H = (qd < R + 1.5 && delta < 0.8) ? Math.floor(blended + 0.05) : Math.round(blended);
     }
     c.raw = H;
-    if (B.ice && H < this.water) { c.h = this.water; c.top = A.ice; c.sideTop = A.packed_ice; c.sub = A.packed_ice; c.deep = A.stone; return c; }
+    // On arctic (Montreal, Image 11): keep the winding glacier-blue valley river open liquid water near the track,
+    // while distant outer frozen polar lakes freeze into gleaming ice!
+    if (B.ice && H < this.water && qd > 155) { c.h = this.water; c.top = A.ice; c.sideTop = A.packed_ice; c.sub = A.packed_ice; c.deep = A.stone; return c; }
     c.h = H;
     this.surfaceTiles(c, H, x, z, false);
     if (H < this.water && !this.under) c.fluid = 1;
@@ -2208,8 +2216,10 @@ export class World {
         break;
       }
       case 'arctic':
-        if (H > b + 45 + 4 * this.noise2.n2(x / 14, z / 14) && this.noise2.n2(x / 7, z / 7) > 0.1) { c.top = A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; break; }
-        c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.permafrost; c.deep = A.stone;
+        // Image 11: Crisp terraced snow hills with warm exposed dirt/stone valley cliff faces & sandy/gravel glacier riverbanks!
+        if (H < this.water + 1) { c.top = A.sand; c.sideTop = A.sand; c.sub = A.gravel; c.deep = A.stone; break; }
+        if (H > b + 46 + 4 * this.noise2.n2(x / 16, z / 16) && this.noise2.n2(x / 9, z / 9) > 0.16) { c.top = A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; break; }
+        c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.dirt; c.deep = A.stone;
         break;
       case 'deepdark': {
         const isLush = this.caveZone(c.s) === 'lush';
@@ -2281,9 +2291,9 @@ export class World {
       case 'darkforest': dens = 0.80 + 0.18 * smoothstep(-0.45, 0.15, fn); break;
       case 'cherry': dens = 0.58 + 0.38 * smoothstep(-0.35, 0.25, fn); break;
       case 'peaks': dens = 0.30 + 0.46 * smoothstep(-0.25, 0.25, fn); break;
-      case 'ocean': dens = 0.62 + 0.34 * smoothstep(-0.2, 0.3, this.noise2.fbm(x / 95, z / 95, 3)); break;
+      case 'ocean': dens = 0.72 + 0.26 * smoothstep(-0.22, 0.28, this.noise2.fbm(x / 90, z / 90, 3)); break;
       case 'badlands': dens = 0.34; break;
-      case 'meadow': dens = 0.16 + 0.36 * smoothstep(0.1, 0.48, fn); break;
+      case 'meadow': dens = 0.20 + 0.42 * smoothstep(0.06, 0.44, fn); break;
       case 'deepdark': dens = 0.42; break;
     }
     if (hash2(cx, cz, seed) > dens) return null;
@@ -2307,8 +2317,9 @@ export class World {
     let type = null;
     if (k === 'taiga') {
       if (c.top === A.snow || c.top === A.stone || c.top === A.sand) type = null;
-      else if (c.h > b + 36 || c.top === A.coniferous_litter) type = rr < 0.48 ? 'tallspruce' : rr < 0.88 ? 'spruce' : 'bush';
-      else type = rr < 0.18 ? 'oak' : rr < 0.32 ? 'birch' : rr < 0.66 ? 'tallspruce' : rr < 0.88 ? 'spruce' : rr < 0.94 ? 'bigoak' : 'bush';
+      else if (c.h < b + 24 && fn > 0.12 && rr < 0.22 && c.d > this.hw + 12) type = 'sequoia';
+      else if (c.h > b + 36 || c.top === A.coniferous_litter) type = rr < 0.52 ? 'tallspruce' : rr < 0.92 ? 'spruce' : 'bush';
+      else type = rr < 0.14 ? 'oak' : rr < 0.24 ? 'birch' : rr < 0.62 ? 'tallspruce' : rr < 0.90 ? 'spruce' : 'bush';
     } else if (k === 'jungle') {
       if (c.top === A.stone || c.top === A.clay) type = null;
       else if (nearBank) type = rr < 0.55 ? 'palm' : 'bush';
@@ -2322,7 +2333,7 @@ export class World {
         type = rr < 0.72 ? 'cactus' : rr < 0.88 ? 'oasis_palm' : 'deadbush';
       }
     }
-    else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.16 ? 'spike' : null) : c.top === A.stone ? null : rr < 0.38 ? 'tallspruce' : rr < 0.72 ? 'spruce' : 'spike';
+    else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.14 ? 'spike' : null) : c.top === A.stone || c.top === A.sand ? null : rr < 0.46 ? 'tallspruce' : rr < 0.88 ? 'spruce' : 'spike';
     else if (k === 'nether') {
       const reg = this.netherRegion(x, z);
       if (reg === 'crimson') type = rr < 0.94 ? 'crimson' : 'glow';
@@ -2334,7 +2345,7 @@ export class World {
     }
     else if (k === 'shore') type = c.top !== A.grass ? null : rr < 0.48 ? 'palm' : rr < 0.76 ? 'oak' : rr < 0.90 ? 'birch' : 'bush';
     else if (k === 'plains') type = c.top !== A.grass ? null : rr < 0.34 ? 'oak' : rr < 0.64 ? 'bigoak' : rr < 0.82 ? 'birch' : 'bush';
-    else if (k === 'darkforest') type = c.top === A.dirt ? null : rr < 0.74 ? 'darkoak' : rr < 0.83 ? 'redmush' : rr < 0.90 ? 'brownmush' : rr < 0.96 ? 'oak' : 'bush';
+    else if (k === 'darkforest') type = c.top === A.dirt ? null : rr < 0.62 ? 'darkoak' : rr < 0.80 ? 'redmush' : rr < 0.92 ? 'brownmush' : rr < 0.97 ? 'oak' : 'bush';
     else if (k === 'cherry') type = c.top !== A.grass ? null : rr < 0.50 ? 'bigcherry' : rr < 0.88 ? 'cherry' : rr < 0.96 ? 'cbush' : 'oak';
     else if (k === 'peaks') type = c.top === A.snow || c.top === A.packed_ice ? (rr < 0.24 ? 'spike' : null) : c.top === A.grass ? (rr < 0.48 ? 'tallspruce' : rr < 0.92 ? 'spruce' : 'bush') : rr < 0.35 ? 'spruce' : null;
     else if (k === 'ocean') {
@@ -2358,7 +2369,13 @@ export class World {
         type = rr < 0.74 ? 'cactus' : rr < 0.90 ? 'acacia' : 'deadbush';
       }
     }
-    else if (k === 'meadow') type = c.top !== A.grass ? null : rr < 0.30 ? 'oak' : rr < 0.60 ? 'bigoak' : rr < 0.84 ? 'birch' : 'bush';
+    else if (k === 'meadow') {
+      // Image 10: Colossal Giant Sequoia / Redwood groves framing open sunlit wildflower & fern meadow clearings!
+      if (c.top !== A.grass) type = null;
+      else if (fn > 0.14 && c.d > this.hw + 11 && rr < 0.46) type = 'sequoia';
+      else if (fn > 0.04 && rr < 0.32) type = 'tallspruce';
+      else type = rr < 0.28 ? 'oak' : rr < 0.54 ? 'bigoak' : rr < 0.80 ? 'birch' : 'bush';
+    }
     else if (k === 'deepdark') {
       const isLush = this.caveZone(c.s) === 'lush';
       if (isLush) {
@@ -2470,39 +2487,123 @@ export class World {
         blob(x, y + h + 2, z, 3.2, 1.4, A.darkoak_leaves, 0.7);
         break;
       }
+      case 'sequoia': {
+        // Image 10: Colossal Giant Sequoia / Redwood cathedral trunk (flared warm reddish bark 26-38m tall + high layered emerald crown!)
+        const h = 26 + Math.floor(r * 12);
+        const bark = (bx, by, bz) => {
+          const hv = hash2(bx * 5 + by, bz * 7 - by, 47);
+          const rib = Math.abs(this.noise3.n2(bx * 0.45, bz * 0.45 + by * 0.08));
+          if (rib < 0.18 && hv < 0.55) return A.darkoak;
+          return hv < 0.52 ? A.tc_red : hv < 0.74 ? A.tc_orange : hv < 0.90 ? A.pine : A.darkoak;
+        };
+        for (let i = 0; i < h; i++) {
+          const f = i / h;
+          // Broad buttressed root flare at base tapering smoothly into towering cathedral column
+          const rad = f < 0.14 ? 2.4 : f < 0.32 ? 1.85 : f < 0.82 ? 1.35 : 0.95;
+          const R = Math.ceil(rad);
+          for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+            const d2 = dx * dx + dz * dz;
+            if (d2 > rad * rad + 0.25) continue;
+            // Natural organic fluted buttress grooves near base
+            if (f < 0.24 && d2 > (rad - 0.65) * (rad - 0.65) && Math.abs(dx) === Math.abs(dz) && hash2(x + dx, z + dz + i, 48) > 0.45) continue;
+            put(x + dx, y + i, z + dz, bark(x + dx, y + i, z + dz));
+          }
+        }
+        // High cathedral evergreen crown tiers (starting above 60% height so sunlit meadow floor & streams stay open!)
+        const crownStart = Math.floor(h * 0.60);
+        for (let ly = crownStart; ly <= h + 4; ly++) {
+          const cf = (h + 4 - ly) / (h + 4 - crownStart);
+          const tier = (ly % 3 === 0) ? 1.0 : (ly % 3 === 1) ? -0.4 : 0.35;
+          const lr = ly >= h + 3 ? 1 : Math.max(1, Math.round(cf * 5.2 + tier));
+          for (let dx = -lr; dx <= lr; dx++) for (let dz = -lr; dz <= lr; dz++) {
+            const d2 = dx * dx + dz * dz;
+            if (d2 > lr * lr + 0.8) continue;
+            if (d2 > (lr - 1) * (lr - 1) && hash2(x + dx * 3 + ly, z + dz * 5, 49) > 0.72) continue;
+            if (ly < h && d2 <= 1.2) continue;
+            const lf = (ly % 2 === 0 || d2 < lr * lr * 0.45) ? A.pine_needles : A.leaves;
+            put(x + dx, y + ly, z + dz, lf, true);
+          }
+        }
+        break;
+      }
       case 'redmush': {
-        const h = 5 + Math.floor(r * 4);
-        for (let i = 0; i < h; i++) put(x, y + i, z, A.mush_stem);
-        for (let dy = -2; dy <= 1; dy++) for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
-          const rad = dy === 1 ? 2 : 3, e = Math.max(Math.abs(dx), Math.abs(dz));
-          if (e > rad || (dy < 1 && e < rad) || (dy === 1 && e === rad && Math.abs(dx) === Math.abs(dz))) continue;
-          if (Math.abs(dx) === 3 && Math.abs(dz) === 3) continue;
-          put(x + dx, y + h + dy, z + dz, A.mush_red);
+        // Image 8: Tall, majestic, wide-capped spotted giant red mushroom rising proudly ABOVE the dark-oak canopy!
+        const h = 11 + Math.floor(r * 7);
+        const thick = r > 0.42;
+        for (let i = 0; i < h; i++) {
+          put(x, y + i, z, A.mush_stem);
+          if (thick && i < h - 1) { put(x + 1, y + i, z, A.mush_stem); put(x, y + i, z + 1, A.mush_stem); put(x + 1, y + i, z + 1, A.mush_stem); }
+        }
+        const cx = thick ? x + 0.5 : x, cz = thick ? z + 0.5 : z;
+        const capR = 4.2 + r * 2.1;
+        const R = Math.ceil(capR);
+        const spotT = A.wool_white ?? A.calcite ?? A.mush_stem;
+        for (let dy = -1; dy <= 3; dy++) {
+          const rad = dy === 3 ? capR * 0.36 : dy === 2 ? capR * 0.68 : dy === 1 ? capR * 0.90 : capR;
+          for (let dx = -R; dx <= R + 1; dx++) for (let dz = -R; dz <= R + 1; dz++) {
+            const wx = x + dx, wz = z + dz;
+            const d2 = (wx - cx) * (wx - cx) + (wz - cz) * (wz - cz);
+            if (d2 > rad * rad) continue;
+            // Hollow skirt under rim so mushroom silhouette is crisp & dome-shaped
+            if (dy < 1 && d2 < (rad - 1.35) * (rad - 1.35)) continue;
+            const isSpot = dy >= 0 && ((Math.abs(dx * 3 + dz * 5 + dy * 2) % 7 === 0) && hash2(wx, wz + dy * 11, 57) < 0.52);
+            put(wx, y + h + dy, wz, isSpot ? spotT : A.mush_red);
+          }
         }
         break;
       }
       case 'brownmush': {
-        const h = 5 + Math.floor(r * 4);
-        for (let i = 0; i < h; i++) put(x, y + i, z, A.mush_stem);
-        for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) if (!(Math.abs(dx) === 4 && Math.abs(dz) >= 3) && !(Math.abs(dz) === 4 && Math.abs(dx) >= 3)) put(x + dx, y + h, z + dz, A.mush_brown);
+        // Image 8: Tall broad-domed giant brown woodland mushroom towering gracefully above the dark-oak canopy!
+        const h = 10 + Math.floor(r * 7);
+        const thick = r > 0.48;
+        for (let i = 0; i < h; i++) {
+          put(x, y + i, z, A.mush_stem);
+          if (thick && i < h - 1) { put(x + 1, y + i, z, A.mush_stem); put(x, y + i, z + 1, A.mush_stem); put(x + 1, y + i, z + 1, A.mush_stem); }
+        }
+        const cx = thick ? x + 0.5 : x, cz = thick ? z + 0.5 : z;
+        const capR = 4.6 + r * 2.0;
+        const R = Math.ceil(capR);
+        for (let dy = 0; dy <= 2; dy++) {
+          const rad = dy === 2 ? capR * 0.52 : dy === 1 ? capR * 0.84 : capR;
+          for (let dx = -R; dx <= R + 1; dx++) for (let dz = -R; dz <= R + 1; dz++) {
+            const wx = x + dx, wz = z + dz;
+            const d2 = (wx - cx) * (wx - cx) + (wz - cz) * (wz - cz);
+            if (d2 > rad * rad) continue;
+            if (dy === 0 && d2 < (rad - 1.6) * (rad - 1.6)) continue;
+            put(wx, y + h + dy, wz, A.mush_brown);
+          }
+        }
         break;
       }
       case 'cherry': case 'bigcherry': {
-        // sculptural leaning cherry blossom branches with lush pink canopies & hanging petal curtains
+        // Image 7: Sculptural bent-trunk Cherry Blossom trees with rich layered pink canopies & drooping blossom curtains!
         const big = t.type === 'bigcherry';
-        const h = (big ? 6 : 4) + Math.floor(r * 2);
-        for (let i = 0; i < h; i++) put(x, y + i, z, A.cherry_log);
-        const ang = t.h2 * 6.28, brs = big ? [0, 2.1, 4.2] : [0, Math.PI];
+        const h = (big ? 5 : 4) + Math.floor(r * 2);
+        const ang = t.h2 * 6.28;
+        const leanX = Math.round(Math.cos(ang)), leanZ = Math.round(Math.sin(ang));
+        // Iconic diagonal leaning Minecraft cherry trunk
+        let tx = x, tz = z;
+        for (let i = 0; i < h; i++) {
+          if (i >= 2 && (i & 1) === 0) { tx += leanX; tz += leanZ; }
+          put(tx, y + i, tz, A.cherry_log);
+        }
+        const brs = big ? [0, 2.05, 4.15] : [0, 2.6];
         for (let bIdx = 0; bIdx < brs.length; bIdx++) {
           const a = ang + brs[bIdx];
           const ax = Math.round(Math.cos(a)), az = Math.round(Math.sin(a));
-          let bx = x, bz = z, by = y + h - 1;
+          let bx = tx, bz = tz, by = y + h - 1;
           const steps = big ? 4 : 3;
-          for (let k = 1; k <= steps; k++) { bx += ax; bz += az; by += 1; put(bx, by, bz, A.cherry_log); }
-          const ry = bIdx === 0 ? 2.5 : 2.1;
-          blob(bx, by + 2, bz, (big ? 4.2 : 3.6) + r * 0.8, ry, A.cherry_leaves, 0.78);
-          for (let k = 0; k < (big ? 9 : 7); k++) {
-            const a2 = k * 0.8 + t.h2 * 5, hx = bx + Math.round(Math.cos(a2) * 3), hz = bz + Math.round(Math.sin(a2) * 3);
+          for (let k = 1; k <= steps; k++) {
+            bx += ax; bz += az;
+            if (k >= 2) by += 1;
+            put(bx, by, bz, A.cherry_log);
+          }
+          const rx = (big ? 4.4 : 3.7) + r * 0.8;
+          const ry = bIdx === 0 ? 2.4 : 2.0;
+          blob(bx, by + 2, bz, rx, ry, A.cherry_leaves, 0.82);
+          blob(bx, by + 3, bz, rx * 0.65, 1.3, A.cherry_leaves, 0.78);
+          for (let k = 0; k < (big ? 10 : 7); k++) {
+            const a2 = k * 0.72 + t.h2 * 5, hx = bx + Math.round(Math.cos(a2) * (rx - 0.8)), hz = bz + Math.round(Math.sin(a2) * (rx - 0.8));
             const len = 1 + Math.floor(hash2(hx, hz, 12) * 3);
             for (let i = 0; i < len; i++) put(hx, by - i, hz, A.cherry_leaves, true);
           }
@@ -2515,52 +2616,55 @@ export class World {
         break;
       }
       case 'coral': {
-        // Sprawling, organic, multi-color branching Minecraft coral reef formation (all 5 coral colors + fans + glowing sea pickles!)
+        // Image 5: Dense, lush, multi-color sculptural branching coral staghorns & rounded coral reef mounds!
         const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
         const c1 = cs[Math.floor(r * 5)], c2 = cs[Math.floor(t.h2 * 5)], c3 = cs[Math.floor(hash2(x, z, 15) * 5)];
         const style = Math.floor(hash2(x, z, 16) * 3);
         if (style === 0) {
-          // Tall branching staghorn/tube coral tree (Screenshot #4!)
-          blob(x, y, z, 1.8 + r * 1.4, 1.3, c1, 0.82);
-          const branches = 4 + Math.floor(r * 3);
+          // Tall multi-arm branching staghorn coral garden (Image 5!)
+          blob(x, y, z, 2.2 + r * 1.4, 1.6, c1, 0.86);
+          const branches = 5 + Math.floor(r * 4);
           for (let k = 0; k < branches; k++) {
-            const a2 = k * (6.28 / branches) + t.h2 * 3, len = 3 + Math.floor(hash2(x + k, z, 13) * 6);
-            let px = x + Math.round(Math.cos(a2) * 1.6), pz = z + Math.round(Math.sin(a2) * 1.6);
+            const a2 = k * (6.28 / branches) + t.h2 * 3, len = 4 + Math.floor(hash2(x + k, z, 13) * 6);
+            let px = x + Math.round(Math.cos(a2) * 1.8), pz = z + Math.round(Math.sin(a2) * 1.8);
             const col = k % 3 === 0 ? c1 : k % 3 === 1 ? c2 : c3;
             for (let i = 0; i < len; i++) {
               put(px, y + 1 + i, pz, col);
-              if (i === Math.floor(len * 0.5) || i === len - 2) {
-                px += Math.round(Math.cos(a2)); pz += Math.round(Math.sin(a2));
+              if (i === Math.floor(len * 0.45) || i === len - 2) {
+                const ox = Math.round(Math.cos(a2)), oz = Math.round(Math.sin(a2));
+                px += ox; pz += oz;
                 put(px, y + 1 + i, pz, col);
+                // Side fork twig for authentic branching staghorn silhouette
+                if (i === Math.floor(len * 0.45)) put(px - oz, y + 2 + i, pz + ox, col);
               }
             }
-            if (putCross && hash2(px, pz, 18) < 0.55) {
-              putCross(px, y + 1 + len, pz, (k & 1) ? A.p_coral_a : A.p_coral_b, r, 0.48, 0.95);
+            if (putCross && hash2(px, pz, 18) < 0.68) {
+              putCross(px, y + 1 + len, pz, (k & 1) ? A.p_coral_a : A.p_coral_b, r, 0.50, 0.98);
             }
           }
         } else if (style === 1) {
-          // Layered mushroom-table / brain coral terraces with glowing sea pickles!
+          // Sculptural rounded multi-color coral mound studded with bright coral fans & sea pickles!
+          const rx = 2.6 + r * 1.3, ry = 2.0 + t.h2 * 1.2;
+          blob(x, y + 1, z, rx, ry, c1, 0.88);
+          blob(x + 1, y + 2, z - 1, rx * 0.68, ry * 0.72, c2, 0.84);
+          if (putCross) {
+            putCross(x, y + Math.ceil(ry) + 1, z, A.sea_pickle ?? A.p_coral_a, r, 0.46, 0.95);
+            putCross(x + 2, y + 2, z + 1, A.p_coral_b, t.h2, 0.48, 0.95);
+            putCross(x - 2, y + 2, z - 1, A.p_coral_a, r * 0.7, 0.48, 0.95);
+          }
+        } else {
+          // Layered mushroom-table & staghorn twin-coral cluster
           const tiers = 2 + Math.floor(r * 2);
           for (let ti = 0; ti < tiers; ti++) {
-            const rad = 2.6 - ti * 0.6 + t.h2 * 0.8;
+            const rad = 2.8 - ti * 0.55 + t.h2 * 0.8;
             const cy = y + ti * 2;
-            const col = ti === 0 ? c1 : c2;
+            const col = ti === 0 ? c1 : ti === 1 ? c2 : c3;
             for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
               if (dx * dx + dz * dz <= rad * rad) put(x + dx, cy, z + dz, col);
             }
-            if (ti > 0) put(x, cy - 1, z, c1);
+            if (ti > 0) { put(x, cy - 1, z, c1); put(x + 1, cy - 1, z, c1); }
           }
-          if (putCross && A.sea_pickle != null) putCross(x, y + tiers * 2 - 1, z, A.sea_pickle, r, 0.44, 0.9);
-        } else {
-          // Sweeping dual-arch coral cluster with bright coral fans
-          const h = 4 + Math.floor(r * 5);
-          blob(x, y, z, 2.2, 1.5, c1, 0.85);
-          for (let i = 1; i <= h; i++) {
-            const ox = Math.round(Math.sin(i * 0.6 + t.h2 * 6) * 1.4);
-            put(x + ox, y + i, z, i > h * 0.5 ? c2 : c1);
-            if (i < h - 1) put(x + ox + 1, y + i, z + (i & 1), c1);
-          }
-          if (putCross && A.sea_pickle != null && t.h2 < 0.6) putCross(x + 1, y + 2, z, A.sea_pickle, t.h2, 0.42, 0.85);
+          if (putCross && A.sea_pickle != null) putCross(x, y + tiers * 2 - 1, z, A.sea_pickle, r, 0.46, 0.95);
         }
         break;
       }
@@ -2986,8 +3090,9 @@ export class World {
       case 'acacia': return { y0: 5, y1: 7, rad: 3.2, tile: A.acacia_leaves_o, trunk: A.acacia };
       case 'cactus': return { y0: 0, y1: 3 + r * 4, rad: 0.6, tile: A.cactus };
       case 'darkoak': return { y0: 5, y1: 10 + r * 4, rad: 4.8, tile: A.darkoak_leaves_o, trunk: A.darkoak };
-      case 'redmush': return { y0: 5 + r * 4 - 2, y1: 5 + r * 4 + 2, rad: 3, tile: A.mush_red, trunk: A.mush_stem };
-      case 'brownmush': return { y0: 5 + r * 4, y1: 6 + r * 4, rad: 4, tile: A.mush_brown, trunk: A.mush_stem };
+      case 'sequoia': return { y0: 16 + r * 7, y1: 30 + r * 12, rad: 5.2, tile: A.pine_needles_o, trunk: A.tc_red, cone: true };
+      case 'redmush': return { y0: 10 + r * 7, y1: 14 + r * 7, rad: 4.8 + r * 1.8, tile: A.mush_red, trunk: A.mush_stem };
+      case 'brownmush': return { y0: 10 + r * 7, y1: 13 + r * 7, rad: 5.0 + r * 1.8, tile: A.mush_brown, trunk: A.mush_stem };
       case 'cherry': return { y0: 4, y1: 10 + r * 2, rad: 4.4, tile: A.cherry_leaves_o, trunk: A.cherry_log };
       case 'bigcherry': return { y0: 5, y1: 13 + r * 2, rad: 5.4, tile: A.cherry_leaves_o, trunk: A.cherry_log };
       case 'cbush': return { y0: 0, y1: 2.5, rad: 2, tile: A.cherry_leaves_o };
@@ -3451,25 +3556,24 @@ export class World {
         const vlen = 4 + Math.floor(hash2(x, z, 89) * 10);
         for (let k = 1; k <= vlen; k++) putCross(x, ceilY - k, z, wvT, hash2(x, z + k, 89), 0.44, 1.0);
       }
-      // 3. Tall raw glowing vertical Lava Curtains pouring from volcanic roof vents down into the lava sea!
-      if (q.d >= hw + 14 && q.d <= 74) {
-        const lPeriod = zone === 'crimson' || zone === 'fortress' ? 44 : 62;
+      // 3. Dramatic tall glowing vertical Lavafalls cascading from high vaulted overhangs into the lava lakes (Image 6!)
+      if (q.d >= hw + 13 && q.d <= 76) {
+        const lPeriod = zone === 'crimson' || zone === 'warped' || zone === 'fortress' ? 38 : 54;
         const idxSlot = Math.floor(q.s / lPeriod);
         const jitter = hash2(idxSlot, 13, 91) * 14;
         const lSlot = (((q.s + jitter) % lPeriod) + lPeriod) % lPeriod;
         const sideSign = (idxSlot & 1) === 0 ? 1 : -1;
-        const targetDist = 25 + Math.floor(hash2(idxSlot, 7, 91) * 35);
-        if (lSlot < 2.2 && q.lat * sideSign > 0 && Math.abs(q.d - targetDist) < 1.45) {
+        const targetDist = 24 + Math.floor(hash2(idxSlot, 7, 91) * 34);
+        if (lSlot < 2.6 && q.lat * sideSign > 0 && Math.abs(q.d - targetDist) < 1.65) {
           const botY = Math.max(this.lava - 1, h - 18);
           for (let y = botY; y <= ceilY - 1; y++) cPut(x, y, z, A.lava);
         }
       }
-      // 4. Raw Natural Volcanic Cavern Arches & Colossal Wild Overhanging Fungal Canopies (ZERO bricks/chains/lanterns, >=16m headroom!)
+      // 4. Rare iconic volcanic & giant-fungal overhead natural spans (cut way back from repetitive arches — ~3 unique spans per lap!)
       if ((zone === 'crimson' || zone === 'warped') && q.d <= hw + 19) {
-        // Colossal wild overhanging Crimson & Warped giant fungal canopies studded with shroomlights & weeping vines!
-        const fPeriod = 92;
+        const fPeriod = 260;
         const fIdx = Math.floor(q.s / fPeriod);
-        const fJit = hash2(fIdx, 19, 93) * 18;
+        const fJit = hash2(fIdx, 19, 93) * 34;
         const fSlot = (((q.s + fJit) % fPeriod) + fPeriod) % fPeriod;
         const spanW = 6.2 + 2.2 * n.n2(x / 7, z / 7);
         if (fSlot < spanW) {
@@ -3497,10 +3601,10 @@ export class World {
           }
         }
       } else if (q.d <= hw + 22) {
-        // 100% raw lava-carved volcanic basalt, netherrack & obsidian natural rock cavern arches!
-        const aPeriod = zone === 'fortress' ? 106 : 98;
+        // Rare iconic lava-carved volcanic basalt & obsidian natural cavern arch
+        const aPeriod = 280;
         const aIdx = Math.floor(q.s / aPeriod);
-        const aJit = hash2(aIdx, 23, 94) * 20;
+        const aJit = hash2(aIdx, 23, 94) * 38;
         const aSlot = (((q.s + aJit) % aPeriod) + aPeriod) % aPeriod;
         const spanW = 7.4 + 2.6 * n.n2(x / 8, z / 8);
         if (aSlot < spanW) {
@@ -4020,8 +4124,8 @@ export class World {
     const t = this.treeAtCell(cx, cz);
     if (!t || t.type === 'bush' || t.type === 'glow' || t.type === 'kelp_grove' || t.type === 'wildlife_turtle' || t.type === 'wildlife_dolphin' || t.type === 'wildlife_fish') return null;
     if (t.hs) return Math.abs(ix - t.x) <= t.hs && Math.abs(iz - t.z) <= t.hs ? t : null;
-    const w = t.type === 'giant' || t.type === 'darkoak' || t.type === 'dripstone_col' ? 2 : t.type === 'pillar' && t.r > 0.55 ? 2 : t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' || t.type === 'sculk_spire' || t.type === 'obsidian_spire' || t.type === 'rock_stack_ocean' ? 2 : 1;
-    const o = t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' || t.type === 'dripstone_col' || t.type === 'sculk_spire' || t.type === 'obsidian_spire' || t.type === 'rock_stack_ocean' ? -1 : 0;
+    const w = t.type === 'giant' || t.type === 'darkoak' || t.type === 'dripstone_col' || t.type === 'sequoia' ? 2 : t.type === 'pillar' && t.r > 0.55 ? 2 : t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' || t.type === 'sculk_spire' || t.type === 'obsidian_spire' || t.type === 'rock_stack_ocean' ? 2 : 1;
+    const o = t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' || t.type === 'dripstone_col' || t.type === 'sculk_spire' || t.type === 'obsidian_spire' || t.type === 'rock_stack_ocean' || t.type === 'sequoia' ? -1 : 0;
     if (ix >= t.x + o && ix < t.x + o + w + (o ? 1 : 0) && iz >= t.z + o && iz < t.z + o + w + (o ? 1 : 0)) return t;
     return null;
   }
@@ -4103,12 +4207,12 @@ export class World {
         const zone = this.netherZone(q.s);
         if (q.d <= this.hw + 16) {
           if (zone === 'crimson' || zone === 'warped') {
-            const fPeriod = 92, fIdx = Math.floor(q.s / fPeriod);
-            const fSlot = (((q.s + hash2(fIdx, 19, 93) * 18) % fPeriod) + fPeriod) % fPeriod;
+            const fPeriod = 260, fIdx = Math.floor(q.s / fPeriod);
+            const fSlot = (((q.s + hash2(fIdx, 19, 93) * 34) % fPeriod) + fPeriod) % fPeriod;
             if (fSlot < 8.5) ceilY = Math.min(ceilY, h + 16);
           } else {
-            const aPeriod = zone === 'fortress' ? 106 : 98, aIdx = Math.floor(q.s / aPeriod);
-            const aSlot = (((q.s + hash2(aIdx, 23, 94) * 20) % aPeriod) + aPeriod) % aPeriod;
+            const aPeriod = 280, aIdx = Math.floor(q.s / aPeriod);
+            const aSlot = (((q.s + hash2(aIdx, 23, 94) * 38) % aPeriod) + aPeriod) % aPeriod;
             if (aSlot < 10.0) ceilY = Math.min(ceilY, h + 16);
           }
         }
@@ -5219,10 +5323,10 @@ export class World {
       if ((top === A.crimson_nylium || top === A.warped_nylium) && r < 0.11) return A.p_mushroom;
       if (r < 0.016) return A.p_mushroom;
     } else if (k === 'plains' && top === A.grass) {
-      // sunflower plains: tall grass everywhere, vibrant drifts of golden dandelions & wildflowers
-      if (patch > 0.12 && r < 0.46) return r < 0.30 ? A.p_dandelion : A.p_grass2;
-      if (r < 0.30) return r < 0.17 ? A.p_grass : A.p_grass2;
-      if (patch < -0.22 && r < 0.52) return [A.p_rose, A.p_tulip, A.p_viola, A.p_dandelion][Math.floor(r * 1000) & 3];
+      // Image 12: Expansive sunlit wildflower & golden-sunflower meadows!
+      if (patch > 0.04 && r < 0.56) return r < 0.36 ? A.p_dandelion : A.p_grass2;
+      if (r < 0.36) return r < 0.19 ? A.p_grass : A.p_grass2;
+      if (patch < -0.20 && r < 0.54) return [A.p_dandelion, A.p_rose, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'shore') {
       if (h < this.water - 0.5) {
         if (top === A.sand && r < 0.18) return A.p_seagrass;
@@ -5252,11 +5356,13 @@ export class World {
       if (top === A.coniferous_litter && r < 0.16) return r < 0.11 ? A.p_mushroom : A.p_fern;
       if (top === A.moss && r < 0.24) return r < 0.18 ? A.p_fern : A.p_mushroom;
     } else if (k === 'cherry' && top === A.grass) {
-      if (r < 0.54 + 0.24 * Math.max(0, patch)) return r < 0.42 ? A.p_petals : A.p_grass;
-      if (patch < -0.26 && r < 0.56) return r < 0.53 ? A.p_grass2 : A.p_tulip;
+      // Image 7: Generous pink cherry petal carpets & lush tall green grass across terraced hillsides!
+      if (r < 0.64 + 0.22 * Math.max(0, patch)) return r < 0.48 ? A.p_petals : r < 0.58 ? A.p_grass2 : A.p_grass;
+      if (patch < -0.22 && r < 0.68) return r < 0.64 ? A.p_grass2 : A.p_tulip;
     } else if (k === 'meadow' && top === A.grass) {
-      if (r < 0.24) return r < 0.13 ? A.p_grass2 : A.p_grass;
-      if (r < 0.36 + 0.34 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
+      // Image 10: Dense sunlit emerald fern, tall-grass & wildflower meadow clearings beneath towering Giant Redwoods!
+      if (r < 0.38) return r < 0.16 ? A.p_grass2 : r < 0.28 ? A.p_fern : A.p_grass;
+      if (r < 0.50 + 0.32 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'peaks') {
       if (top === A.grass && r < 0.28) return r < 0.10 ? [A.p_viola, A.p_dandelion][Math.floor(r * 1000) & 1] : A.p_grass;
       if (top === A.stone && r < 0.018) return A.p_dry_shrub;
