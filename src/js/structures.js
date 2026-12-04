@@ -24,9 +24,9 @@ const SPAWN_CHANCE = {
 
 const MAJOR_STRUCTS = new Set([
   'lavaspire', 'obsidian_spire', 'basalt_cluster', 'soul_fossil', 'lava_arch', 'nether_fungi_grove',
-  'glacial_ridge', 'iceberg', 'ice_cathedral', 'ice_arch', 'ice_spire_cluster',
+  'glacial_ridge', 'iceberg', 'ice_cathedral', 'ice_arch', 'ice_spire_cluster', 'alpine_massif', 'frozen_pine_outcrop',
   'hoodoo', 'mesa_arch', 'mesa_butte', 'sandstone_arch', 'sandstone_monolith', 'desert_butte', 'desert_oasis',
-  'waterfall_cliff', 'lush_waterfall', 'lush_grotto', 'dripstone_cluster', 'magma_fissure', 'amethyst_geode', 'sculk_outcrop',
+  'waterfall_cliff', 'lush_waterfall', 'lush_grotto', 'dripstone_cluster', 'magma_fissure', 'amethyst_geode', 'sculk_outcrop', 'sculk_abyss_pillar',
   'shroom_grove', 'mossy_arch', 'bamboo_grove', 'cherry_pond',
   'coral_arch', 'reef', 'sea_arch', 'kelp_spire', 'rock_spire', 'sea_stack', 'coastal_arch',
   'ancient_oak', 'limestone_arch', 'boulder_cairn', 'giant_darkoak',
@@ -40,8 +40,8 @@ const VALID_STRUCTS = new Set([
 ]);
 
 const LARGE_STRUCTS = new Set([
-  'desert_oasis', 'waterfall_cliff', 'lush_waterfall',
-  'ice_cathedral', 'iceberg', 'glacial_ridge', 'ice_arch', 'ice_spire_cluster',
+  'desert_oasis', 'waterfall_cliff', 'lush_waterfall', 'sculk_abyss_pillar',
+  'ice_cathedral', 'iceberg', 'glacial_ridge', 'ice_arch', 'ice_spire_cluster', 'alpine_massif',
   'mesa_arch', 'mesa_butte', 'hoodoo', 'sandstone_arch', 'sandstone_monolith', 'desert_butte', 'mossy_arch',
   'coral_arch', 'reef', 'sea_arch', 'kelp_spire', 'coastal_arch',
   'soul_fossil', 'lavaspire', 'obsidian_spire', 'lava_arch', 'nether_fungi_grove',
@@ -76,10 +76,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'obsidian_spire': {
-      const H = 20 + Math.floor(st.r * 12);
-      box(-7.5, -3, -6.5, 7.5, H * 0.34, 6.5, A.basalt);
-      box(-5.0, H * 0.34, -4.4, 5.0, H * 0.68, 4.4, A.obsidian);
-      box(-2.6, H * 0.68, -2.4, 2.6, H + 0.5, 2.4, A.obsidian);
+      const H = 16 + Math.floor(st.r * 10);
+      box(-8.5, -4, -7.5, 8.5, H * 0.34, 7.5, A.basalt);
+      box(-5.8, H * 0.34, -5.2, 5.8, H * 0.68, 5.2, A.obsidian);
+      box(-3.2, H * 0.68, -2.8, 3.2, H + 0.5, 2.8, A.obsidian);
       return true;
     }
     case 'basalt_cluster': {
@@ -94,15 +94,15 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     case 'hoodoo': {
       const H = 16 + Math.floor(st.r * 6);
-      box(-9.5, -4, -8.0, 9.5, H * 0.34, 8.0, A.tc_orange);
+      box(-9.5, -8, -8.0, 9.5, H * 0.34, 8.0, A.tc_orange);
       box(-6.8, H * 0.34, -5.8, 6.8, H * 0.68, 5.8, A.tc_red);
       box(-4.8, H * 0.68, -4.2, 4.8, H + 0.5, 4.2, A.tc_yellow);
       return true;
     }
     case 'mesa_arch': {
       const span = 10 + Math.floor(st.r * 3), H = 14 + Math.floor(st.r * 5);
-      box(-span - 3.5, -4, -3.8, -span + 3.0, H * 0.55, 3.8, A.tc_orange);
-      box(span - 3.0, -4, -3.8, span + 3.5, H * 0.55, 3.8, A.tc_red);
+      box(-span - 3.5, -8, -3.8, -span + 3.0, H * 0.55, 3.8, A.tc_orange);
+      box(span - 3.0, -8, -3.8, span + 3.5, H * 0.55, 3.8, A.tc_red);
       box(-span - 2.0, H * 0.55, -2.8, -span + 2.5, H, 2.8, A.tc_red);
       box(span - 2.5, H * 0.55, -2.8, span + 2.0, H, 2.8, A.tc_orange);
       box(-span - 1.0, H - 3.5, -2.6, span + 1.0, H + 1.2, 2.6, A.tc_yellow);
@@ -141,10 +141,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     case 'desert_butte': {
       const H = 19 + Math.floor(st.r * 7);
-      box(-12.5, -4, -10.0, 12.5, H * 0.25, 10.0, A.sandstone);
-      box(-9.8, H * 0.25, -7.8, 9.8, H * 0.58, 7.8, A.tc_orange);
-      box(-6.8, H * 0.58, -5.4, 6.8, H * 0.86, 5.4, A.tc_red);
-      box(-4.0, H * 0.86, -3.2, 4.0, H + 0.5, 3.2, A.desert_sandstone);
+      box(-12.5, -6, -10.0, 12.5, H * 0.25, 10.0, A.desert_sand);
+      box(-9.8, H * 0.25, -7.8, 9.8, H * 0.58, 7.8, A.sandstone);
+      box(-6.8, H * 0.58, -5.4, 6.8, H * 0.86, 5.4, A.desert_sandstone);
+      box(-4.0, H * 0.86, -3.2, 4.0, H + 0.5, 3.2, A.desert_sand);
       return true;
     }
     case 'ice_arch': {
@@ -163,20 +163,33 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'glacial_ridge': case 'iceberg': case 'ice_spire_cluster': {
-      const H = 15 + Math.floor(st.r * 8);
+      const H = 10 + Math.floor(st.r * 5);
       const baseT = world.st === 'peaks' ? A.stone : A.packed_ice;
-      box(-11.5, -4, -8.2, 11.5, H * 0.30, 8.2, baseT);
-      box(-8.4, H * 0.30, -6.0, 8.4, H * 0.60, 6.0, A.packed_ice);
-      box(-5.2, H * 0.60, -4.0, 5.2, H * 0.85, 4.0, A.blue_ice);
-      box(-2.8, H * 0.85, -2.4, 2.8, H + 0.8, 2.4, A.snow);
+      box(-12.5, -6, -9.2, 12.5, H * 0.34, 9.2, baseT);
+      box(-9.2, H * 0.34, -7.0, 9.2, H * 0.68, 7.0, A.packed_ice);
+      box(-6.0, H * 0.68, -4.8, 6.0, H + 0.5, 4.8, A.snow);
+      return true;
+    }
+    case 'alpine_massif': {
+      const H = 14 + Math.floor(st.r * 5);
+      box(-13.5, -8, -11.5, 13.5, H * 0.34, 11.5, A.stone);
+      box(-10.0, H * 0.34, -8.4, 10.0, H * 0.68, 8.4, A.tuff ?? A.stone);
+      box(-6.5, H * 0.68, -5.4, 6.5, H + 0.6, 5.4, A.snow);
+      box(-11.5, 1, -4.0, -7.5, 8.5, 0.0, A.pine_needles_o);
+      return true;
+    }
+    case 'frozen_pine_outcrop': {
+      box(-8.0, -6, -7.0, 8.0, 3.0, 7.0, A.stone);
+      box(-6.5, 3.0, -5.5, 6.5, 5.0, 5.5, A.snow);
+      box(-5.0, 5.0, -3.5, 0.5, 11.5, 2.0, A.pine_needles_o);
+      box(1.5, 4.0, -1.0, 6.0, 9.5, 3.5, A.pine_needles_o);
       return true;
     }
     case 'ice_cathedral': {
-      const H = 22 + Math.floor(st.r * 5);
-      box(-12.5, -4, -9.2, 12.5, H * 0.30, 9.2, A.packed_ice);
-      box(-9.2, H * 0.30, -7.0, 9.2, H * 0.58, 7.0, A.blue_ice);
-      box(-5.8, H * 0.58, -4.6, 5.8, H * 0.84, 4.6, A.packed_ice);
-      box(-3.0, H * 0.84, -2.6, 3.0, H + 1.0, 2.6, A.snow);
+      const H = 16 + Math.floor(st.r * 5);
+      box(-12.5, -6, -9.5, 12.5, H * 0.36, 9.5, A.packed_ice);
+      box(-9.2, H * 0.36, -7.2, 9.2, H * 0.70, 7.2, A.blue_ice);
+      box(-5.8, H * 0.70, -4.6, 5.8, H + 0.6, 4.6, A.snow);
       return true;
     }
     case 'rock_spire': {
@@ -187,10 +200,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
         return true;
       }
       const snowTop = world.st === 'peaks' || world.st === 'arctic';
-      const H = (snowTop ? 15 : 13) + Math.floor(st.r * 7);
-      box(-9.2, -4, -7.8, 9.2, H * 0.34, 7.8, A.stone);
-      box(-6.2, H * 0.34, -5.4, 6.2, H * 0.68, 5.4, snowTop ? A.tuff ?? A.stone : A.mossycobble);
-      box(-3.4, H * 0.68, -3.0, 3.4, H + 0.6, 3.0, snowTop ? A.snow : A.moss);
+      const H = 12 + Math.floor(st.r * 5);
+      box(-10.5, -6, -9.0, 10.5, H * 0.36, 9.0, A.stone);
+      box(-7.2, H * 0.36, -6.2, 7.2, H * 0.70, 6.2, snowTop ? A.tuff ?? A.stone : A.mossycobble);
+      box(-4.2, H * 0.70, -3.6, 4.2, H + 0.6, 3.6, snowTop ? A.snow : A.moss);
       return true;
     }
     case 'sea_stack': {
@@ -202,26 +215,28 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'waterfall_cliff': case 'lush_waterfall': {
-      const H = 15 + Math.floor(st.r * 8);
       const isLush = st.type === 'lush_waterfall';
-      box(-7.5, -2, -5.5, 7.5, H * 0.45, 1.0, isLush ? A.moss : world.st === 'peaks' ? A.packed_ice : A.stone);
-      box(-5.5, H * 0.45, -4.5, 5.5, H, 0.5, isLush ? (A.azalea_leaves ?? A.moss) : world.st === 'peaks' ? A.snow : A.stone);
-      box(-2.0, 0, 0.4, 2.0, H, 1.8, A.water);
+      const H = isLush ? 23 + Math.floor(st.r * 9) : 15 + Math.floor(st.r * 8);
+      box(-8.5, -5, -6.5, 8.5, H * 0.42, 1.0, isLush ? A.stone : world.st === 'peaks' ? A.packed_ice : A.stone);
+      box(-6.8, H * 0.42, -5.5, 6.8, H * 0.85, 0.8, isLush ? A.moss : world.st === 'peaks' ? A.snow : A.stone);
+      box(-6.2, H * 0.85, -4.5, 6.2, H + 1.5, 2.8, isLush ? (A.azalea_leaves ?? A.moss) : world.st === 'peaks' ? A.snow : A.stone);
+      box(-2.2, -1, 0.5, 2.2, H, 2.0, A.water);
       if (world.st === 'cherry') box(-6, H, -3, -1, H + 5, 2, A.cherry_leaves_o);
       return true;
     }
     case 'lush_grotto': {
-      box(-8.0, -2, -7.5, 8.0, 3.0, 7.5, A.moss);
-      box(-6.0, 3.0, -6.5, 6.0, 7.5, 0.5, A.stone);
-      box(-5.5, 7.5, -5.0, 5.5, 10.5, 3.5, A.azalea_leaves ?? A.moss);
-      box(-3.2, -0.5, 0.5, 3.2, 0.8, 5.5, A.water);
+      const H = 16 + Math.floor(st.r * 6);
+      box(-8.5, -4, -7.5, 8.5, 4.0, 7.5, A.moss);
+      box(-7.0, 4.0, -7.0, 7.0, H * 0.78, 0.5, A.stone);
+      box(-6.5, H * 0.78, -5.5, 6.5, H + 1.0, 4.0, A.azalea_leaves ?? A.moss);
+      box(-3.8, -0.5, 0.5, 3.8, 0.8, 6.0, A.water);
       return true;
     }
     case 'dripstone_cluster': {
       const dripT = A.dripstone ?? A.tc_brown;
-      box(-6, -2, -6, 6, 7, 6, dripT);
-      box(-3, 7, -3, 3, 20, 3, dripT);
-      box(-1.5, 20, -1.5, 1.5, 30, 1.5, dripT);
+      box(-8.5, -4, -8.5, 8.5, 7, 8.5, dripT);
+      box(-5.5, 7, -5.5, 5.5, 16, 5.5, dripT);
+      box(-3.0, 16, -3.0, 3.0, 23, 3.0, dripT);
       return true;
     }
     case 'magma_fissure': {
@@ -267,6 +282,7 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-8, 0, -1.5, 8, 2.5, 1.5, world.st === 'darkforest' ? A.darkoak : world.st === 'taiga' ? A.pine : A.tree);
       return true;
     case 'fossil':
+      box(-6.5, -5, -4.0, 6.5, 0, 4.0, world.st === 'badlands' ? A.tc_orange : A.sandstone);
       box(-6, 0, -3.5, 6, 4.5, 3.5, A.calcite ?? A.silver_sand);
       return true;
     case 'ancient_oak': {
@@ -362,7 +378,7 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     }
     case 'mesa_butte': {
       const H = 18 + Math.floor(st.r * 6);
-      box(-13.0, -4, -10.5, 13.0, H * 0.30, 10.5, A.tc_brown);
+      box(-13.0, -8, -10.5, 13.0, H * 0.30, 10.5, A.tc_brown);
       box(-10.0, H * 0.30, -8.2, 10.0, H * 0.60, 8.2, A.tc_orange);
       box(-7.2, H * 0.60, -5.8, 7.2, H * 0.85, 5.8, A.tc_red);
       box(-4.6, H * 0.85, -3.8, 4.6, H + 0.8, 3.8, A.tc_yellow);
@@ -383,10 +399,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'kelp_spire': {
-      const H = 18 + Math.floor(st.r * 7);
-      box(-7.5, -2, -7.5, 7.5, 5.5, 7.5, A.deepslate ?? A.stone);
-      box(-5.0, 5.5, -5.0, 5.0, H * 0.65, 5.0, A.mossycobble);
-      box(-3.0, H * 0.65, -3.0, 3.0, H, 3.0, A.moss);
+      const H = 14 + Math.floor(st.r * 5);
+      box(-8.2, -3, -8.2, 8.2, 5.0, 8.2, A.deepslate ?? A.stone);
+      box(-5.6, 5.0, -5.6, 5.6, H * 0.68, 5.6, A.mossycobble);
+      box(-3.4, H * 0.68, -3.4, 3.4, H, 3.4, A.moss);
       return true;
     }
     case 'lava_arch': {
@@ -406,11 +422,19 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(1.5, 13.0, -1.0, 10.5, 18.5, 8.0, A.warped_wart);
       return true;
     case 'sculk_outcrop':
-      box(-8.5, -2, -8.5, 8.5, 3.0, 8.5, A.deepslate ?? A.basalt);
-      box(-6.5, 3.0, -6.5, 6.5, 6.5, 6.5, A.sculk ?? A.deepslate);
-      box(-4.0, 6.5, -4.0, 4.0, 9.5, 4.0, A.sculk ?? A.deepslate);
-      box(-1.8, 9.5, -1.8, 1.8, 10.8, 1.8, A.sculk_catalyst ?? A.sculk);
+      box(-9.0, -6, -8.5, 9.0, 4.0, 8.5, A.deepslate ?? A.basalt);
+      box(-7.0, 4.0, -6.8, 7.0, 8.5, 6.8, A.sculk ?? A.deepslate);
+      box(-4.8, 8.5, -4.6, 4.8, 12.5, 4.6, A.sculk ?? A.deepslate);
+      box(-2.5, 12.5, -2.5, 2.5, 14.5, 2.5, A.sculk_catalyst ?? A.sculk);
       return true;
+    case 'sculk_abyss_pillar': {
+      const H = 31 + Math.floor(st.r * 13);
+      box(-6.8, -8, -6.8, 6.8, 8.0, 6.8, A.deepslate ?? A.basalt);
+      box(-4.2, 8.0, -4.2, 4.2, H - 8.0, 4.2, A.sculk ?? A.deepslate);
+      box(-7.4, H - 8.0, -7.4, 7.4, H + 1.0, 7.4, A.sculk ?? A.deepslate);
+      box(-4.8, H - 12.0, -4.8, 4.8, H - 9.5, 4.8, A.sculk_catalyst ?? A.blue_ice);
+      return true;
+    }
     case 'coastal_arch': {
       const wl = Math.max(0, Math.floor(world.water) - y);
       const span = 8 + Math.floor(st.r * 3), H = wl + 11 + Math.floor(st.r * 5);
@@ -504,23 +528,36 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.46 ? 'ancient_oak' : r < 0.80 ? 'boulder_cairn' : r < 0.90 ? 'limestone_arch' : 'waterfall_cliff';
       break;
     case 'peaks':
-      type = c.fluid ? null : r < 0.28 ? 'glacial_ridge' : r < 0.52 ? 'ice_spire_cluster' : r < 0.72 ? 'ice_arch' : r < 0.88 ? 'rock_spire' : 'waterfall_cliff';
+      // Mexico City: broad snow-blanketed alpine massifs, pine-skirted granite crags & wide glacial moraines (ZERO skinny ice columns!)
+      type = c.fluid ? null : r < 0.34 ? 'alpine_massif' : r < 0.56 ? 'glacial_ridge' : r < 0.74 ? 'rock_spire' : r < 0.90 ? 'frozen_pine_outcrop' : 'waterfall_cliff';
       break;
-    case 'badlands':
-      type = c.fluid ? null : r < 0.30 ? 'mesa_arch' : r < 0.58 ? 'hoodoo' : r < 0.84 ? 'mesa_butte' : 'fossil';
+    case 'badlands': {
+      if (c.fluid) break;
+      // Reject steep river banks & cliff drops so Austin structures sit cleanly grounded on solid canyon terraces
+      let minH = c.h, maxH = c.h, wetBank = false;
+      for (const [ox, oz] of [[8, 0], [-8, 0], [0, 8], [0, -8]]) {
+        const nc = world.column(x + ox, z + oz);
+        if (nc.fluid) { wetBank = true; break; }
+        if (nc.h < minH) minH = nc.h;
+        if (nc.h > maxH) maxH = nc.h;
+      }
+      if (wetBank || (maxH - minH) > 9.0) break;
+      type = r < 0.30 ? 'mesa_arch' : r < 0.58 ? 'hoodoo' : r < 0.84 ? 'mesa_butte' : 'fossil';
       break;
+    }
     case 'arctic':
+      // Montreal: sweeping snow-covered tundra hills, riverside spruce outcrops & broad glacier moraines (ZERO ice-spike columns!)
       type = c.top === A.ice
-        ? (r < 0.34 ? 'iceberg' : r < 0.66 ? 'glacial_ridge' : r < 0.86 ? 'ice_cathedral' : 'ice_arch')
-        : (r < 0.28 ? 'glacial_ridge' : r < 0.52 ? 'rock_spire' : r < 0.74 ? 'boulder_cairn' : r < 0.88 ? 'ice_cathedral' : 'ice_arch');
+        ? (r < 0.46 ? 'iceberg' : r < 0.84 ? 'glacial_ridge' : 'boulder_cairn')
+        : (r < 0.34 ? 'frozen_pine_outcrop' : r < 0.58 ? 'alpine_massif' : r < 0.78 ? 'glacial_ridge' : r < 0.92 ? 'boulder_cairn' : 'rock_spire');
       break;
     case 'deepdark': {
       // Jeddah is strictly Deep Dark + Lush Caves ONLY (zero dripstone, zero magma fissures, zero amethyst!)
       const sub = typeof world.caveSubZone === 'function' ? world.caveSubZone(c.s) : '';
       const cz = typeof world.caveZone === 'function' ? world.caveZone(c.s) : 'deepdark';
       const isLush = cz === 'lush' || (typeof sub === 'string' && sub.includes('lush'));
-      if (isLush) type = (c.d >= 36 && r < 0.48) ? 'lush_waterfall' : 'lush_grotto';
-      else type = 'sculk_outcrop';
+      if (isLush) type = (c.d >= 36 && r < 0.54) ? 'lush_waterfall' : 'lush_grotto';
+      else type = (c.d >= 36 && r < 0.48) ? 'sculk_abyss_pillar' : 'sculk_outcrop';
       break;
     }
   }
@@ -589,45 +626,133 @@ export function buildStructure(world, st) {
         }
         break;
       }
-      // Broad pyramidal alpine peak / snow-blanketed ridge crag (Image 14 & Image 12 — NEVER a skinny box column!)
+      // Broad pyramidal alpine granite peak / snow-blanketed ridge crag (Image 14 & Image 12 — NEVER a skinny box column!)
       const snowTop = world.st === 'peaks' || world.st === 'arctic';
       const isTaiga = world.st === 'taiga', isMeadow = world.st === 'meadow';
-      const H = (snowTop ? 15 : 13) + Math.floor(st.r * 7);
-      const baseRx = 8.4 + st.r * 1.8, baseRz = 7.2 + st.r * 1.5;
+      const H = 12 + Math.floor(st.r * 5);
+      const baseRx = 10.2 + st.r * 1.4, baseRz = 8.8 + st.r * 1.2;
       const tuffT = A.tuff ?? A.stone, deepT = A.deepslate ?? A.stone;
       const peaks = [
         [0, 0, baseRx, baseRz, H],
-        [4.5, -2.5, baseRx * 0.58, baseRz * 0.56, Math.floor(H * 0.62)],
+        [5.2, -2.8, baseRx * 0.60, baseRz * 0.58, Math.floor(H * 0.64)],
       ];
-      for (let a = -11; a <= 11; a++) for (let b = -10; b <= 10; b++) {
+      for (let a = -12; a <= 12; a++) for (let b = -11; b <= 11; b++) {
         let topH = -99;
         for (const [cx, cz, rx, rz, ph] of peaks) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          // Bold pyramidal alpine ridge facets (4-5 clean mountain spurs radiating from peak)
-          const facet = 1 + 0.16 * Math.cos(ang * 4 + st.r * 6.28) + 0.08 * Math.sin(ang * 3 - st.r * 3.14);
+          // Broad sweeping alpine ridge spurs (4-5 clean mountain facets)
+          const facet = 1 + 0.14 * Math.cos(ang * 4 + st.r * 6.28) + 0.07 * Math.sin(ang * 3 - st.r * 3.14);
           const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
           if (dist > 1.0) continue;
-          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.88));
+          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.85));
           if (hVal > topH) topH = hVal;
         }
         if (topH < -2) continue;
         const [px, pz] = rot(a, b);
-        const snowLine = world.st === 'arctic' ? 2 : Math.floor(H * 0.42);
-        for (let y = -4; y <= topH; y++) {
+        const snowLine = world.st === 'arctic' ? 1 : Math.floor(H * 0.36);
+        for (let y = -8; y <= topH; y++) {
           const v = h(a, y, b);
           const isTop = y === topH;
           let t;
           if (snowTop) {
-            t = (isTop && y >= snowLine) || y >= H - 3 ? A.snow
-              : y >= snowLine && v < 0.30 ? A.snow
-              : v < 0.25 ? deepT : v < 0.55 ? tuffT : A.stone;
+            t = (isTop && y >= snowLine) || y >= H - 2 ? A.snow
+              : y >= snowLine && v < 0.32 ? A.snow
+              : v < 0.25 ? deepT : v < 0.56 ? tuffT : A.stone;
           } else {
             t = isTop ? (isMeadow && v < 0.32 ? (A.azalea_leaves ?? A.moss) : A.moss)
               : v < 0.30 ? A.mossycobble : v < 0.58 ? A.stone : tuffT;
           }
           put(px, y, pz, t);
         }
+      }
+      break;
+    }
+    case 'alpine_massif': {
+      // Broad, monumental, deeply grounded snow-blanketed pyramidal alpine granite massif with pine-skirted foothills (Image 14 & Image 12!)
+      const H = 14 + Math.floor(st.r * 5);
+      const tuffT = A.tuff ?? A.stone, deepT = A.deepslate ?? A.stone;
+      const isArctic = world.st === 'arctic';
+      const peaks = [
+        [0, 0, 13.5, 11.2, H],
+        [7.2, -2.5, 8.2, 7.0, Math.floor(H * 0.68)],
+        [-6.8, 2.8, 7.5, 6.4, Math.floor(H * 0.58)],
+      ];
+      for (let a = -15; a <= 15; a++) for (let b = -13; b <= 13; b++) {
+        let topH = -99;
+        for (const [cx, cz, rx, rz, ph] of peaks) {
+          const dx = a - cx, dz = b - cz;
+          const ang = Math.atan2(dz, dx);
+          const facet = 1 + 0.13 * Math.cos(ang * 4 + st.r * 6.28) + 0.07 * Math.sin(ang * 3 - st.r * 3.14);
+          const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
+          if (dist > 1.0) continue;
+          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.84));
+          if (hVal > topH) topH = hVal;
+        }
+        if (topH < -2) continue;
+        const [px, pz] = rot(a, b);
+        const snowLine = isArctic ? 1 : Math.floor(H * 0.32);
+        for (let y = -10; y <= topH; y++) {
+          const v = h(a, y, b);
+          const isTop = y === topH;
+          const isSub = y === topH - 1;
+          const t = (isTop && y >= snowLine) || (isSub && y >= snowLine + 2 && v < 0.62) ? A.snow
+            : isTop && y < snowLine ? (v < 0.55 ? A.grass : A.moss)
+            : v < 0.24 ? deepT : v < 0.58 ? tuffT : A.stone;
+          put(px, y, pz, t);
+        }
+      }
+      // Sculpted snow-dusted dark-spruce pines rooted around the lower alpine granite foothills
+      const pineSpots = [[-9, -3, 2, 8], [8, 5, 2, 7], [-5, -8, 1, 7]];
+      for (const [pa, pb, baseY, sh] of pineSpots) {
+        const [tx, tz] = rot(pa, pb);
+        for (let y = baseY - 2; y <= baseY + sh - 1; y++) put(tx, y, tz, A.pine);
+        for (let y = baseY + 2; y <= baseY + sh; y++) {
+          const f = (y - (baseY + 2)) / Math.max(1, sh - 1);
+          const rad = Math.max(0, Math.round((1 - f) * 2.8) + (((baseY + sh - y) % 2 === 0) ? 0 : -1));
+          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+            if (Math.abs(dx) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
+            if (dx === 0 && dz === 0 && y < baseY + sh) continue;
+            put(tx + dx, y, tz + dz, (y === baseY + sh || h(tx + dx, y, tz + dz) < 0.18) ? A.snow : A.pine_needles_o);
+          }
+        }
+        put(tx, baseY + sh + 1, tz, A.snow);
+      }
+      break;
+    }
+    case 'frozen_pine_outcrop': {
+      // Deeply grounded snow-draped tundra/alpine boulder outcrop crowned with layered dark-spruce evergreens (Image 12 & Image 14!)
+      const tuffT = A.tuff ?? A.stone;
+      const topMap = new Map();
+      for (let a = -8; a <= 8; a++) for (let b = -7; b <= 7; b++) {
+        const ang = Math.atan2(b, a);
+        const wave = 1 + 0.12 * Math.sin(ang * 3 + st.r * 6.28);
+        const dist = Math.hypot(a / (8.0 * wave), b / (6.8 * wave));
+        if (dist > 1.0) continue;
+        const topH = Math.floor(5.2 * Math.pow(1 - dist, 0.72));
+        const [px, pz] = rot(a, b);
+        topMap.set(a + ',' + b, topH);
+        for (let y = -7; y <= topH; y++) {
+          const v = h(a, y, b);
+          put(px, y, pz, y === topH ? A.snow : v < 0.45 ? A.stone : v < 0.78 ? tuffT : A.cobble);
+        }
+      }
+      // 3 staggered snow-dusted conical dark-spruce pines framing the rocky snow bank
+      const spruces = [[-2, -1, 10], [3, 1, 8], [-4, 3, 7]];
+      for (const [sa, sb, sh] of spruces) {
+        const baseY = topMap.get(sa + ',' + sb) ?? 3;
+        const [tx, tz] = rot(sa, sb);
+        for (let y = baseY - 1; y <= baseY + sh - 1; y++) put(tx, y, tz, A.pine);
+        for (let y = baseY + 2; y <= baseY + sh; y++) {
+          const f = (y - (baseY + 2)) / Math.max(1, sh - 1);
+          const rad = Math.max(0, Math.round((1 - f) * 3.0) + (((baseY + sh - y) % 2 === 0) ? 0 : -1));
+          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+            if (Math.abs(dx) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
+            if (dx === 0 && dz === 0 && y < baseY + sh) continue;
+            put(tx + dx, y, tz + dz, (y === baseY + sh || h(tx + dx, y, tz + dz) < 0.20) ? A.snow : A.pine_needles_o);
+          }
+        }
+        put(tx, baseY + sh + 1, tz, A.snow);
       }
       break;
     }
@@ -875,7 +1000,7 @@ export function buildStructure(world, st) {
         }
         if (topH < -2) continue;
         const [px, pz] = rot(a, b);
-        for (let y = -5; y <= topH; y++) {
+        for (let y = -10; y <= topH; y++) {
           const bt = bands[((Math.floor((y + 12) / 2) % bands.length) + bands.length) % bands.length];
           const isCap = y === topH && topH >= 2 && h(a, b, 5) < 0.32;
           put(px, y, pz, isCap ? A.red_sand : bt);
@@ -932,12 +1057,23 @@ export function buildStructure(world, st) {
       break;
     }
     case 'fossil': {
-      // Ancient weathered canyon/desert ribcage fossil half-buried in sand
+      // Ancient weathered canyon/desert ribcage fossil grounded on a deep sand/stone mound skirt (never floats!)
       const boneT = A.calcite ?? A.silver_sand;
+      const isBad = world.st === 'badlands';
+      const baseTop = isBad ? A.red_sand : A.desert_sand;
+      const baseSub = isBad ? A.tc_orange : A.sandstone;
       const L = 5 + Math.floor(st.r * 4);
+      // Solid grounded foundation skirt extending deeply into sloped dunes / canyon flanks
+      for (let a = -L - 1; a <= L + 1; a++) for (let b = -4; b <= 4; b++) {
+        const edge = Math.abs(a) === L + 1 || Math.abs(b) === 4;
+        for (let y = -6; y <= -1; y++) {
+          if (edge && y >= -1) continue;
+          const [px, pz] = rot(a, b);
+          put(px, y, pz, y === -1 ? baseTop : baseSub);
+        }
+      }
       for (let a = -L; a <= L; a++) {
         const [px, pz] = rot(a, 0);
-        put(px, -1, pz, world.st === 'badlands' ? A.red_sand : A.desert_sand);
         put(px, 0, pz, boneT);
         if ((a & 1) === 0) put(px, 1, pz, boneT);
       }
@@ -1014,30 +1150,31 @@ export function buildStructure(world, st) {
       break;
     }
     case 'iceberg': {
-      // Broad terraced snow-capped glacial iceberg ridge with sculpted blue-ice facets (Image 12 — never a skinny needle!)
-      const H = 13 + Math.floor(st.r * 8);
+      // Broad, low-profile terraced snow-blanketed glacial shelf / tabular floe (Image 12 — ZERO skinny spikes!)
+      const H = 9 + Math.floor(st.r * 4);
       const lobes = [
-        [0, 0, 10.5, 8.2, H],
-        [5.8, 2.2, 6.2, 5.4, Math.floor(H * 0.62)],
-        [-5.4, -2.0, 5.8, 4.8, Math.floor(H * 0.52)],
+        [0, 0, 12.2, 9.5, H],
+        [6.5, 2.2, 7.2, 6.0, Math.floor(H * 0.68)],
+        [-6.0, -2.0, 6.8, 5.5, Math.floor(H * 0.58)],
       ];
-      for (let a = -12; a <= 12; a++) for (let b = -10; b <= 10; b++) {
+      for (let a = -14; a <= 14; a++) for (let b = -11; b <= 11; b++) {
         let topH = -99;
         for (const [cx, cz, rx, rz, ph] of lobes) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          const facet = 1 + 0.14 * Math.cos(ang * 4 + st.r * 6.28);
+          const facet = 1 + 0.12 * Math.cos(ang * 4 + st.r * 6.28);
           const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
           if (dist > 1.0) continue;
-          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.84));
+          // Broad flat-topped stepped glacial plateau sloping gently to water/snow
+          const hVal = dist < 0.38 ? ph : Math.floor(ph * Math.pow(1 - (dist - 0.38) / 0.62, 0.85));
           if (hVal > topH) topH = hVal;
         }
         if (topH < -2) continue;
         const [px, pz] = rot(a, b);
-        for (let y = -5; y <= topH; y++) {
+        for (let y = -8; y <= topH; y++) {
           const v = h(a, y, b);
           const t = y >= topH - 1 ? A.snow
-            : (Math.abs(a - b) <= 1 && v < 0.42) || v < 0.28 ? A.blue_ice
+            : v < 0.34 ? A.blue_ice
             : v < 0.88 ? A.packed_ice : A.ice;
           put(px, y, pz, t);
         }
@@ -1264,163 +1401,182 @@ export function buildStructure(world, st) {
       break;
     }
     case 'lush_waterfall': {
-      // Sculpted terraced mossy azalea waterfall grotto with arched stone overhang & dense glow-berry curtains
+      // Soaring 22-32m dark-stone & mossy-clay cavern cliff waterfall with reflective plunge pool & dense golden glow-berry curtains (Ref 4!)
       const deepT = A.deepslate ?? A.stone, tuffT = A.tuff ?? A.stone, azaT = A.azalea_leaves ?? A.moss;
       const gbT = A.glow_berries ?? A.vine;
-      const H = 17 + Math.floor(st.r * 6), W = 8;
-      // Smoothly curved, terraced mossy cavern cliff wall (broad terraced base tapering into overhanging mossy lip)
-      for (let y = -3; y <= H; y++) {
+      const H = 22 + Math.floor(st.r * 10), W = 9;
+      // Tall curved shadowed stone & mossy-clay cliff wall with staggered terraces and sweeping upper overhang balcony
+      for (let y = -8; y <= H; y++) {
         const fy = Math.max(0, y) / H;
-        const stepDepth = Math.round(6.5 - fy * 2.8 + (y >= H - 2 ? 2.2 : 0));
-        const halfW = Math.round(W * (1 - fy * 0.22));
+        const stepDepth = Math.round(7.0 - fy * 2.5);
+        const overhang = y >= H - 3 ? Math.round(3.4 * ((y - (H - 4)) / 4)) : 0;
+        const halfW = Math.round(W * (1 - fy * 0.16));
         for (let a = -halfW; a <= halfW; a++) {
-          const curveB = Math.round((a * a) / (W * 2.6));
-          for (let b = -stepDepth; b <= Math.min(2, 1 - curveB + (y >= H - 2 ? 2 : 0)); b++) {
+          const curveB = Math.round((a * a) / (W * 2.8));
+          const frontB = Math.min(4, 1 - curveB + overhang);
+          for (let b = -stepDepth; b <= frontB; b++) {
             const [px, pz] = rot(a, b);
             const v = h(a, y, b);
-            const isTop = y === H || (y >= H - 1 && b >= 0);
-            const terrace = (y % 4 === 0) && b >= -curveB;
-            const t = isTop ? (v < 0.48 ? azaT : A.moss)
-              : terrace ? (v < 0.35 ? azaT : A.moss)
-              : y <= 2 ? (v < 0.55 ? A.clay : A.moss)
-              : v < 0.28 ? A.moss : v < 0.56 ? A.stone : v < 0.82 ? tuffT : deepT;
+            const isTop = y === H || (y >= H - 1 && b >= frontB - 1);
+            const terrace = (y > 2 && y % 6 === 0) && b >= frontB - 1;
+            const t = isTop ? (v < 0.52 ? azaT : A.moss)
+              : terrace ? (v < 0.42 ? azaT : A.moss)
+              : y <= 3 ? (v < 0.48 ? A.clay : v < 0.78 ? A.moss : deepT)
+              : v < 0.24 ? A.moss : v < 0.56 ? A.stone : v < 0.80 ? tuffT : deepT;
             put(px, y, pz, t);
           }
         }
       }
-      // Flowering azalea canopies crowning the mossy terraced ledges
-      for (const [ta, tb, ty] of [[-5, -1, H + 1], [5, -1, H + 1], [-6, 1, 5], [6, 1, 6]]) {
+      // Flowering azalea canopies perched along the upper mossy overhang & staggered mid-cliff shelves
+      for (const [ta, tb, ty] of [[-6, 0, H + 1], [6, 0, H + 1], [-7, 1, 7], [7, 1, 13], [-5, 1, 16]]) {
         const [tx, tz] = rot(ta, tb);
         if (ty > H) {
           for (let y = H; y <= H + 3; y++) put(tx, y, tz, A.tree);
         }
-        const R = ty > H ? 2 : 1;
+        const R = ty > H ? 3 : 2;
         for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) for (let dy = 0; dy <= 2; dy++) {
-          if (dx * dx + dz * dz + dy * dy > (R === 2 ? 6 : 3)) continue;
+          if (dx * dx + dz * dz + dy * dy * 1.4 > (R === 3 ? 9 : 4)) continue;
           put(tx + dx, (ty > H ? H + 3 : ty) + dy, tz + dz, h(dx + ta, dy, dz + tb) < 0.72 ? azaT : A.moss);
         }
       }
-      // Dense cascading golden glow-berry curtains draping from the overhanging mossy balcony
-      for (let ga = -W + 2; ga <= W - 2; ga++) {
+      // Rich, long, staggered curtains of golden glow-berry vines draping down from the soaring mossy overhang!
+      for (let ga = -W + 1; ga <= W - 1; ga++) {
         if (Math.abs(ga) <= 1) continue;
-        if (h(ga, 3, 17) > 0.72) continue;
-        const [vx, vz] = rot(ga, 2 - Math.floor((ga * ga) / (W * 3)));
-        const vlen = 4 + Math.floor(h(ga, 4, 17) * 7);
-        for (let k = 1; k <= vlen; k++) put(vx, H - 1 - k, vz, gbT);
-      }
-      // Clear terraced waterfall cascade pouring into a shallow clay-and-moss turquoise spring basin
-      for (let y = 0; y <= H; y++) {
-        for (let a = -1; a <= 1; a++) {
-          const [wx, wz] = rot(a, 1);
-          put(wx, y, wz, A.water);
+        const curveB = Math.round((ga * ga) / (W * 2.8));
+        for (let layer = 0; layer < 2; layer++) {
+          if (h(ga, layer, 17) > 0.78) continue;
+          const [vx, vz] = rot(ga, Math.min(4, 3 - curveB + layer));
+          const vlen = 6 + Math.floor(h(ga, layer + 3, 19) * 11);
+          for (let k = 1; k <= vlen; k++) {
+            if (H - 2 - k <= 2) break;
+            put(vx, H - 2 - k, vz, gbT);
+          }
         }
       }
-      for (let a = -7; a <= 7; a++) for (let b = 0; b <= 7; b++) {
-        const d2 = (a * a) / 36 + ((b - 3.5) * (b - 3.5)) / 14;
+      // Broad 3-block-wide turquoise waterfall plunging dramatically from the high overhang into a deep reflective pool
+      for (let y = -1; y <= H; y++) {
+        for (let a = -1; a <= 1; a++) {
+          const [wx, wz] = rot(a, y >= H - 2 ? 2 : 2);
+          put(wx, y, wz, A.water);
+          if (y === H) {
+            const [wx0, wz0] = rot(a, 1);
+            put(wx0, y, wz0, A.water);
+          }
+        }
+      }
+      // Wide, deep reflective turquoise & clay plunge basin ringed with mossy steps & flowering azaleas
+      for (let a = -8; a <= 8; a++) for (let b = 0; b <= 8; b++) {
+        const d2 = (a * a) / 48 + ((b - 4.0) * (b - 4.0)) / 18;
         if (d2 > 1.15) continue;
         const [px, pz] = rot(a, b);
-        put(px, -2, pz, A.stone);
-        put(px, -1, pz, d2 <= 0.55 ? A.clay : A.moss);
-        put(px, 0, pz, d2 <= 0.65 ? A.water : (h(a, b, 4) < 0.55 ? A.moss : A.clay));
-        if (d2 > 0.68 && d2 < 1.05 && h(a, b, 9) < 0.24) put(px, 1, pz, azaT);
+        put(px, -4, pz, deepT);
+        put(px, -3, pz, A.stone);
+        put(px, -2, pz, d2 <= 0.62 ? A.clay : A.moss);
+        put(px, -1, pz, d2 <= 0.62 ? A.water : A.clay);
+        put(px, 0, pz, d2 <= 0.68 ? A.water : (h(a, b, 4) < 0.58 ? A.moss : A.clay));
+        if (d2 > 0.72 && d2 < 1.06 && h(a, b, 9) < 0.28) put(px, 1, pz, azaT);
       }
-      // Warm hidden mineral glow beneath the clear spring & upper alcove
-      const [gx, gz] = rot(0, 2);
-      put(gx, -1, gz, A.shroomlight);
-      const [ux, uz] = rot(0, 0);
-      put(ux, H - 2, uz, A.shroomlight);
+      // Warm hidden natural glow beneath the reflective turquoise plunge pool & behind upper waterfall lip
+      const [gx, gz] = rot(0, 3);
+      put(gx, -2, gz, A.shroomlight);
+      const [gx2, gz2] = rot(-3, 4);
+      put(gx2, -2, gz2, A.shroomlight);
+      const [ux, uz] = rot(0, 1);
+      put(ux, H - 3, uz, A.shroomlight);
       break;
     }
     case 'lush_grotto': {
-      // Terraced Lush Cave spring alcove: smooth stepped stone/clay/moss terraces, azalea bushes & hanging glow-berry curtains
-      const tuffT = A.tuff ?? A.stone, azaT = A.azalea_leaves ?? A.moss, gbT = A.glow_berries ?? A.vine;
-      const H = 10 + Math.floor(st.r * 3);
-      // Broad smooth stepped stone-and-moss terrace tiers cradling shallow clay spring pools
+      // Soaring 16-22m terraced Lush Cave waterfall alcove: shadowed stone/clay terraces, reflective pool & long golden glow-berry curtains (Ref 4!)
+      const deepT = A.deepslate ?? A.stone, tuffT = A.tuff ?? A.stone, azaT = A.azalea_leaves ?? A.moss, gbT = A.glow_berries ?? A.vine;
+      const H = 16 + Math.floor(st.r * 6);
+      // Deeply grounded smooth stepped stone/clay/moss amphitheater cradling a deep reflective turquoise spring
       for (let a = -8; a <= 8; a++) for (let b = -7; b <= 7; b++) {
         const r2 = (a * a) / 64 + (b * b) / 49;
         if (r2 > 1.05) continue;
         const [px, pz] = rot(a, b);
-        const backness = (-b + 6) / 13; // 0 in front, 1 at back alcove wall
+        const backness = (-b + 6) / 13;
         const rimCurve = Math.max(0, 1 - r2);
-        const terraceH = Math.max(0, Math.round(backness * 6.0 * Math.pow(rimCurve, 0.35)));
-        // Shallow terraced clay-rimmed water pools in front & middle steps
-        const isPool = b >= 0 && b <= 5 && Math.abs(a) <= 4 && (a * a) / 18 + ((b - 2.5) * (b - 2.5)) / 7 <= 1.0;
+        const terraceH = Math.max(0, Math.round(backness * 7.5 * Math.pow(rimCurve, 0.35)));
+        const isPool = b >= 0 && b <= 5 && Math.abs(a) <= 4 && (a * a) / 20 + ((b - 2.6) * (b - 2.6)) / 8 <= 1.0;
         if (isPool) {
-          put(px, -2, pz, A.stone);
-          put(px, -1, pz, h(a, b, 3) < 0.72 ? A.clay : A.moss);
+          put(px, -4, pz, deepT);
+          put(px, -3, pz, A.stone);
+          put(px, -2, pz, h(a, b, 3) < 0.72 ? A.clay : A.moss);
+          put(px, -1, pz, A.water);
           put(px, 0, pz, A.water);
           continue;
         }
-        for (let y = -3; y <= terraceH; y++) {
+        for (let y = -6; y <= terraceH; y++) {
           const v = h(a, y, b);
           const isTop = y === terraceH;
-          const t = isTop ? (v < 0.64 ? A.moss : v < 0.84 ? A.clay : A.stone)
-            : y === terraceH - 1 && v < 0.32 ? A.clay
-            : v < 0.58 ? A.stone : tuffT;
+          const t = isTop ? (v < 0.62 ? A.moss : v < 0.84 ? A.clay : A.stone)
+            : y === terraceH - 1 && v < 0.34 ? A.clay
+            : y <= -2 ? deepT : v < 0.56 ? A.stone : tuffT;
           put(px, y, pz, t);
         }
-        // Lush flowering azalea bush clusters nestled on dry moss terraces
-        if (!isPool && terraceH <= 3 && r2 < 0.88 && h(a, b, 11) < 0.16) {
+        if (!isPool && terraceH <= 4 && r2 < 0.88 && h(a, b, 11) < 0.22) {
           put(px, terraceH + 1, pz, azaT);
-          if (h(a, b, 12) < 0.45) put(px, terraceH + 2, pz, azaT);
+          if (h(a, b, 12) < 0.52) put(px, terraceH + 2, pz, azaT);
         }
       }
-      // Sculpted overhanging mossy stone grotto canopy arch framing the back & sides
+      // Soaring shadowed stone & mossy overhang grotto arch framing the back & pouring a clear cascade
       for (let a = -7; a <= 7; a++) {
         const curveZ = -6 + Math.round((a * a) / 14);
-        const archH = Math.round(H - (a * a) / 22);
+        const archH = Math.round(H - (a * a) / 18);
         for (let y = 2; y <= archH; y++) {
-          for (let b = curveZ - 1; b <= curveZ + (y >= archH - 2 ? 4 : 1); b++) {
-            if (y < archH - 2 && b > curveZ + 1) continue;
+          const isCrown = y >= archH - 3;
+          for (let b = curveZ - 1; b <= curveZ + (isCrown ? 5 : 1); b++) {
+            if (!isCrown && b > curveZ + 1) continue;
             const [px, pz] = rot(a, b);
             const v = h(a, y, b);
-            const t = y === archH ? (v < 0.58 ? A.moss : azaT)
-              : y === archH - 2 && b >= curveZ + 2 ? A.moss
-              : v < 0.25 ? A.moss : v < 0.72 ? A.stone : tuffT;
+            const t = y === archH ? (v < 0.52 ? azaT : A.moss)
+              : isCrown && b >= curveZ + 2 ? (v < 0.65 ? A.moss : azaT)
+              : v < 0.22 ? A.moss : v < 0.58 ? A.stone : v < 0.82 ? tuffT : deepT;
             put(px, y, pz, t);
           }
         }
-        // Luminous hanging glow-berry vine curtains dripping from the mossy stone overhang!
-        for (let off = 2; off <= 4; off++) {
-          if (h(a, off, 19) > 0.58) continue;
+        // Dense staggered golden glow-berry curtains draping 5-12m down from the high mossy overhang!
+        for (let off = 2; off <= 5; off++) {
+          if (h(a, off, 19) > 0.68) continue;
           const [vx, vz] = rot(a, curveZ + off);
-          const vlen = 3 + Math.floor(h(a, off, 23) * 5);
+          const vlen = 5 + Math.floor(h(a, off, 23) * 8);
           for (let k = 1; k <= vlen; k++) {
-            if (archH - 2 - k <= 1) break;
-            put(vx, archH - 2 - k, vz, gbT);
+            if (archH - 3 - k <= 2) break;
+            put(vx, archH - 3 - k, vz, gbT);
           }
         }
       }
-      // Soft natural warm glow tucked inside the back moss terrace & under pool
+      // Clear spring waterfall spilling from mid-alcove down into the reflective turquoise pool
+      const [wfx, wfz] = rot(0, -4);
+      for (let y = 0; y <= Math.min(12, H - 4); y++) put(wfx, y, wfz, A.water);
+      // Warm hidden shroomlight glow beneath the reflective pool & high moss alcove
       const [gx1, gz1] = rot(0, 2);
-      put(gx1, -1, gz1, A.shroomlight);
+      put(gx1, -2, gz1, A.shroomlight);
       const [gx2, gz2] = rot(-3, -3);
-      put(gx2, 4, gz2, A.shroomlight);
+      put(gx2, 5, gz2, A.shroomlight);
       break;
     }
     case 'glacial_ridge': {
-      // Broad, sweeping snow-blanketed pyramidal alpine/glacial ridge (Image 14 & Image 12 — zero skinny walls!)
+      // Wide, sweeping, lower-profile terraced snow-and-blue-ice glacial moraine outcrop (Image 14 & Image 12 — ZERO vertical pins!)
       const isPeaks = world.st === 'peaks';
-      const L = 12 + Math.floor(st.r * 3);
-      const maxH = 16 + Math.floor(st.r * 8);
-      const maxW = 7.5;
+      const L = 13 + Math.floor(st.r * 2);
+      const maxH = 10 + Math.floor(st.r * 5);
+      const maxW = 9.2;
       for (let a = -L; a <= L; a++) {
-        const envA = Math.pow(Math.max(0, 1 - Math.abs(a) / (L + 1)), 0.85);
-        // Sculpted dual-shoulder alpine ridgeline curve
-        const ridgeH = Math.round(maxH * envA * (0.86 + 0.14 * Math.cos(a * 0.42 + st.r * 5)));
-        const halfW = Math.max(2, Math.round(maxW * (0.45 + 0.55 * envA)));
+        const envA = Math.pow(Math.max(0, 1 - Math.abs(a) / (L + 1)), 0.78);
+        const ridgeH = Math.round(maxH * envA * (0.88 + 0.12 * Math.cos(a * 0.35 + st.r * 5)));
+        const halfW = Math.max(3, Math.round(maxW * (0.48 + 0.52 * envA)));
         for (let b = -halfW; b <= halfW; b++) {
           const envB = Math.max(0, 1 - Math.abs(b) / (halfW + 0.8));
-          // Graceful pyramidal slope on both flanks of the glacial ridge
-          const colH = Math.floor(ridgeH * Math.pow(envB, 0.92));
+          const colH = Math.floor(ridgeH * Math.pow(envB, 0.86));
           if (colH < -2) continue;
           const [px, pz] = rot(a, b);
-          for (let y = -4; y <= colH; y++) {
+          for (let y = -8; y <= colH; y++) {
             const v = h(a, y, b);
             const isSnow = y >= colH - 1 || (y >= colH - 2 && b >= 0);
             const t = isSnow ? A.snow
-              : isPeaks && y < 4 && v < 0.72 ? (v < 0.35 ? (A.tuff ?? A.stone) : A.stone)
-              : v < 0.42 ? A.blue_ice : v < 0.88 ? A.packed_ice : A.ice;
+              : isPeaks && y < 4 && v < 0.76 ? (v < 0.38 ? (A.tuff ?? A.stone) : A.stone)
+              : v < 0.38 ? A.blue_ice : v < 0.88 ? A.packed_ice : A.ice;
             put(px, y, pz, t);
           }
         }
@@ -1437,8 +1593,8 @@ export function buildStructure(world, st) {
         // Broad sloped abutments transitioning smoothly into a sweeping arch crest
         const archTop = Math.round(H * Math.pow(Math.cos(norm * (Math.PI * 0.47)), 0.85));
         const innerSpan = span - 2.5;
-        const underArch = absA < innerSpan ? Math.round((H - 4.2) * Math.pow(Math.cos((absA / innerSpan) * (Math.PI * 0.5)), 0.78)) : -6;
-        const yMin = absA < innerSpan ? Math.max(underArch, 4) : -6;
+        const underArch = absA < innerSpan ? Math.round((H - 4.2) * Math.pow(Math.cos((absA / innerSpan) * (Math.PI * 0.5)), 0.78)) : -10;
+        const yMin = absA < innerSpan ? Math.max(underArch, 4) : -10;
         // Flared broad stepped shoulders at the base, sleek sculptural ribbon across the span
         for (let y = yMin; y <= archTop; y++) {
           const fy = Math.max(0, y) / Math.max(1, H);
@@ -1554,9 +1710,8 @@ export function buildStructure(world, st) {
       break;
     }
     case 'desert_butte': {
-      // Broad terraced red-rock desert mountain massif rising behind golden dunes (exact Image 4 silhouette!)
+      // 100% pure golden Arabian/Saharan desert sandstone escarpment & towering sand-dune massif (ZERO red terracotta!)
       const H = 19 + Math.floor(st.r * 7);
-      // Multi-crested pyramidal ridge profile (broad main summit + 2 sculpted flanking shoulders)
       const peaks = [
         [0, 0, 13.0, 10.2, H],
         [7.5, 1.5, 7.2, 6.2, Math.floor(H * 0.66)],
@@ -1567,7 +1722,6 @@ export function buildStructure(world, st) {
         for (const [cx, cz, rx, rz, ph] of peaks) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          // Sculpted eroded rock buttress ribs radiating down the mountain flanks
           const rib = 1 + 0.14 * Math.sin(ang * 4 + st.r * 6.28) + 0.08 * Math.cos(ang * 7 - st.r * 4.2);
           const dist = Math.hypot(dx / (rx * rib), dz / (rz * rib));
           if (dist > 1.0) continue;
@@ -1576,24 +1730,23 @@ export function buildStructure(world, st) {
         }
         if (topH < -2) continue;
         const [px, pz] = rot(a, b);
-        for (let y = -5; y <= topH; y++) {
+        for (let y = -7; y <= topH; y++) {
           const v = h(a, y, b);
           let t;
-          if (y <= 1) {
-            // Pale golden desert sandstone & sand talus apron blending smoothly into dunes
-            t = v < 0.45 ? A.sandstone : v < 0.78 ? A.desert_sand : A.desert_sandstone;
-          } else if (y === topH && topH >= H - 4 && v < 0.52) {
-            // Sun-bleached pale sandstone / desert sand dusting the summit ridge (just like Image 4!)
-            t = v < 0.28 ? A.desert_sand : A.sandstone;
+          if (y <= 2) {
+            // Silky pale golden-cream desert sand & sandstone dune apron
+            t = v < 0.52 ? A.desert_sand : v < 0.82 ? A.sand : A.sandstone;
+          } else if (y === topH && v < 0.58) {
+            // Wind-swept golden sand & bright sandstone ridge crests
+            t = v < 0.34 ? A.desert_sand : v < 0.65 ? A.sand : A.sandstone;
           } else {
-            // Rich stratified terracotta red-orange desert mountain rock
-            const band = ((Math.floor(y / 3) % 5) + 5) % 5;
-            t = band === 0 ? A.tc_red
-              : band === 1 ? A.tc_orange
-              : band === 2 ? A.desert_stone
-              : band === 3 ? A.tc_brown
-              : A.tc_orange;
-            if (v < 0.18) t = A.desert_sandstone;
+            // Warm horizontal Arabian golden-sandstone & sunlit ochre escarpment strata (ZERO terracotta!)
+            const band = ((Math.floor(y / 3) % 4) + 4) % 4;
+            t = band === 0 ? A.sandstone
+              : band === 1 ? A.desert_sandstone
+              : band === 2 ? A.sandstone
+              : A.desert_stone;
+            if (v < 0.16) t = A.desert_sand;
           }
           put(px, y, pz, t);
         }
@@ -1608,8 +1761,8 @@ export function buildStructure(world, st) {
         const norm = Math.min(1, absA / (span + 3.2));
         const archTop = Math.round(H * Math.pow(Math.cos(norm * (Math.PI * 0.47)), 0.88));
         const innerSpan = span - 2.2;
-        const underArch = absA < innerSpan ? Math.round((H - 3.6) * Math.pow(Math.cos((absA / innerSpan) * (Math.PI * 0.5)), 0.80)) : -5;
-        const yMin = absA < innerSpan ? Math.max(underArch, 4) : -5;
+        const underArch = absA < innerSpan ? Math.round((H - 3.6) * Math.pow(Math.cos((absA / innerSpan) * (Math.PI * 0.5)), 0.80)) : -7;
+        const yMin = absA < innerSpan ? Math.max(underArch, 4) : -7;
         for (let y = yMin; y <= archTop; y++) {
           const fy = Math.max(0, y) / Math.max(1, H);
           const halfW = absA >= innerSpan ? Math.round(3.2 - fy * 1.3) : (y >= archTop - 1 ? 2 : 1);
@@ -2381,7 +2534,7 @@ export function buildStructure(world, st) {
         }
         if (topH < -2) continue;
         const [px, pz] = rot(a, b);
-        for (let y = -5; y <= topH; y++) {
+        for (let y = -10; y <= topH; y++) {
           const bt = bands[((Math.floor((y + 12) / 2) % bands.length) + bands.length) % bands.length];
           const isCap = y === topH && topH >= H - 2 && h(a, b, 5) < 0.36;
           put(px, y, pz, isCap ? A.red_sand : bt);
@@ -2584,54 +2737,52 @@ export function buildStructure(world, st) {
       break;
     }
     case 'sculk_outcrop': {
-      // Smoothly stepped Deep Dark sculk-blanketed stone/deepslate terrace outcrop with glowing pale sculk_catalyst nodes (Image 1!)
+      // Dramatic multi-stepped Deep Dark sculk amphitheater gleaming with cyan sculk, pale sculk_catalyst blooms & hanging glowing tendrils (Refs 1-2!)
       const sculkT = A.sculk ?? A.deepslate, catT = A.sculk_catalyst ?? sculkT;
-      const deepT = A.deepslate ?? A.basalt, tuffT = A.tuff ?? A.stone;
-      const peakH = 8 + Math.floor(st.r * 4);
-      const R = 8.5;
-      // Primary smooth stepped elliptical stone/deepslate terrace massif + asymmetric secondary terrace lobe
+      const deepT = A.deepslate ?? A.basalt, tuffT = A.tuff ?? A.stone, glowTipT = A.blue_ice ?? catT;
+      const peakH = 12 + Math.floor(st.r * 5);
+      const R = 8.8;
       const lobes = [
         [0, 0, R, R * 0.85, peakH],
-        [4.2, -2.5, 5.2, 4.6, Math.max(4, peakH - 3)],
+        [4.5, -2.5, 5.6, 4.8, Math.max(6, peakH - 4)],
+        [-4.2, 2.2, 5.0, 4.4, Math.max(5, peakH - 5)],
       ];
       const topMap = new Map();
-      for (let a = -10; a <= 10; a++) for (let b = -9; b <= 9; b++) {
+      for (let a = -9; a <= 9; a++) for (let b = -9; b <= 9; b++) {
         let bestH = -99;
         for (const [cx, cz, rx, rz, mh] of lobes) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          // Smooth gentle geological contour wave (no choppy random pixel noise!)
           const wave = 1 + 0.12 * Math.sin(ang * 2 + st.r * 6.28) + 0.08 * Math.cos(ang * 3 - st.r * 4.1);
           const dist = Math.hypot(dx / (rx * wave), dz / (rz * wave));
           if (dist > 1.0) continue;
-          // Crisp terraced horizontal shelves (quantized gentle steps like Minecraft Deep Dark caverns)
+          // Bold multi-stepped terraced amphitheater shelves (2-block step tiers like Ref 1!)
           const rawH = mh * Math.pow(1 - dist, 0.72);
-          const steppedH = Math.floor(rawH);
+          const steppedH = Math.floor(rawH / 2) * 2;
           if (steppedH > bestH) bestH = steppedH;
         }
         if (bestH < 0) continue;
         const [px, pz] = rot(a, b);
         topMap.set(a + ',' + b, bestH);
-        // Sculpted stone/deepslate interior with rich sculk blanketing every horizontal shelf & spilling over step edges
-        const sculkZone = Math.sin(a * 0.35 + st.r * 5) + Math.cos(b * 0.35 - st.r * 3) > -0.65;
-        for (let y = -3; y <= bestH; y++) {
+        const sculkZone = Math.sin(a * 0.32 + st.r * 5) + Math.cos(b * 0.32 - st.r * 3) > -0.95;
+        for (let y = -8; y <= bestH; y++) {
           const isTop = y === bestH;
           const isRim = y === bestH - 1;
           const v = h(a, y, b);
           let t;
           if (isTop) {
-            t = sculkZone ? sculkT : (v < 0.45 ? sculkT : v < 0.78 ? A.stone : tuffT);
-          } else if (isRim && sculkZone && v < 0.62) {
+            t = sculkZone ? sculkT : (v < 0.65 ? sculkT : deepT);
+          } else if (isRim && sculkZone && v < 0.78) {
             t = sculkT;
           } else {
-            t = y <= 1 ? deepT : v < 0.42 ? deepT : v < 0.78 ? A.stone : tuffT;
+            t = y <= 2 ? deepT : v < 0.58 ? deepT : v < 0.82 ? tuffT : A.stone;
           }
           put(px, y, pz, t);
         }
       }
-      // Deliberate pale glowing sculk_catalyst nodes resting cleanly on flat horizontal sculk terrace steps (matching Image 1!)
+      // Glowing pale sculk_catalyst blooms arranged deliberately across the flat dark-sculk amphitheater steps (Ref 1!)
       const catSpots = [
-        [0, 0], [-3, 2], [3, 2], [5, -2], [-5, -1], [1, -4], [-2, 5], [4, 4],
+        [0, 0], [-3, 2], [3, 2], [5, -2], [-5, -1], [1, -4], [-2, 5], [4, 4], [2, 0], [-2, -2],
       ];
       for (let i = 0; i < catSpots.length; i++) {
         const [ca, cb] = catSpots[i];
@@ -2639,7 +2790,78 @@ export function buildStructure(world, st) {
         if (th === undefined || th < 1) continue;
         const [px, pz] = rot(ca, cb);
         put(px, th, pz, catT);
-        if (i < 3) put(px, th + 1, pz, catT);
+        if (i < 4) put(px, th + 1, pz, catT);
+      }
+      // Sculpted overhanging dark-sculk arch lip dripping with bioluminescent cyan hanging tendrils (Ref 2!)
+      for (let a = -3; a <= 3; a++) {
+        const [ox, oz] = rot(a, 4);
+        put(ox, peakH - 1, oz, sculkT);
+        put(ox, peakH, oz, deepT);
+        if (Math.abs(a) % 2 === 1) {
+          const tlen = 4 + Math.floor(h(a, 7, 13) * 4);
+          for (let k = 1; k <= tlen; k++) {
+            put(ox, peakH - 1 - k, oz, k === tlen ? catT : k === tlen - 1 ? glowTipT : sculkT);
+          }
+        }
+      }
+      break;
+    }
+    case 'sculk_abyss_pillar': {
+      // Colossal 31-44m Deep Dark cathedral cavern column with fluted root buttresses, flared vault capital & hanging cyan tendrils (Ref 2!)
+      const sculkT = A.sculk ?? A.deepslate, catT = A.sculk_catalyst ?? sculkT;
+      const deepT = A.deepslate ?? A.basalt, tuffT = A.tuff ?? A.stone, glowTipT = A.blue_ice ?? catT;
+      const H = 31 + Math.floor(st.r * 13);
+      // Monumental floor-to-ceiling hourglass fluted column (deep root flare -> sculpted dark shaft -> soaring vault capital)
+      for (let y = -10; y <= H; y++) {
+        const fy = Math.max(0, y) / H;
+        const baseFlare = y < 11 ? Math.pow(1 - Math.max(0, y) / 11, 1.45) * 3.4 : 0;
+        const topFlare = y > H - 11 ? Math.pow((y - (H - 11)) / 11, 1.55) * 4.2 : 0;
+        const coreR = 2.6 + baseFlare + topFlare;
+        const lim = Math.ceil(coreR + 2);
+        for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+          const ang = Math.atan2(dz, dx);
+          // 6 organic cathedral buttress ribs sweeping vertically along the column
+          const ribBoost = (0.35 + 0.65 * Math.max(0, Math.cos(ang * 6 + st.r * 6.28))) * (0.65 + baseFlare * 0.42 + topFlare * 0.38);
+          const dist = Math.hypot(dx, dz);
+          if (dist > coreR + ribBoost) continue;
+          const [px, pz] = rot(dx, dz);
+          const v = h(dx, y, dz);
+          const isOuter = dist > coreR + ribBoost - 1.15;
+          const isShelf = (y > 4 && y < H - 4 && y % 7 === 0) && isOuter;
+          const sculkBand = Math.sin(y * 0.22 + ang * 2 + st.r * 5) > -0.25;
+          let t;
+          if (isShelf && v < 0.48) t = catT;
+          else if (isOuter && (sculkBand || y >= H - 8 || y <= 4)) t = v < 0.14 ? catT : sculkT;
+          else t = v < 0.62 ? deepT : v < 0.84 ? tuffT : A.stone;
+          put(px, y, pz, t);
+        }
+      }
+      // Dramatic hanging bioluminescent cyan cave tendrils draping down from the flared upper vault ledges (exact Ref 2 vibe!)
+      const nTendrils = 10;
+      for (let i = 0; i < nTendrils; i++) {
+        const ang = (i / nTendrils) * Math.PI * 2 + st.r * 4.5;
+        const dist = 5.4 + (i % 2) * 1.6;
+        const tx = Math.round(Math.cos(ang) * dist), tz = Math.round(Math.sin(ang) * dist);
+        const [px, pz] = rot(tx, tz);
+        const tlen = 6 + Math.floor(h(i, 3, 29) * 11);
+        const startY = H - 3;
+        for (let k = 0; k <= tlen; k++) {
+          const ty = startY - k;
+          if (ty <= 5) break;
+          put(px, ty, pz, k >= tlen - 1 ? catT : k === tlen - 2 ? glowTipT : sculkT);
+        }
+        // Glowing bioluminescent cyan tip bloom (2x1 pure natural sculk_catalyst/blue_ice node)
+        const tipY = Math.max(6, startY - tlen);
+        put(px, tipY - 1, pz, glowTipT);
+        if (i % 2 === 0) put(px + (tx > 0 ? 1 : -1), tipY, pz, catT);
+      }
+      // Terraced sculk & glowing catalyst root shelves anchoring the pillar base
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + st.r * 6.28;
+        const bx = Math.round(Math.cos(ang) * 6.2), bz = Math.round(Math.sin(ang) * 6.2);
+        const [px, pz] = rot(bx, bz);
+        put(px, 1, pz, sculkT);
+        put(px, 2, pz, catT);
       }
       break;
     }
