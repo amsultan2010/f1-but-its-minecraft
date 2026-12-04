@@ -873,6 +873,158 @@ const CIRCUIT_TURNS = {
   vegas: 17, spa: 19, desert: 16, monza: 11, miami: 19, jungle: 15, mexico: 17, forest: 10,
 };
 const ERA_TAB_LABELS = { '2026': '2026 HYBRID', '2010': '2010 V8', '2006': '2006 V8' };
+const TRACK_COUNTRY = {
+  jeddah: 'sa', coast: 'mc', badlands: 'us', vegas: 'us', miami: 'us',
+  plains: 'gb', arctic: 'ca', suzuka: 'jp', spa: 'be', desert: 'qa',
+  monza: 'it', jungle: 'br', mexico: 'mx', forest: 'at',
+};
+const COUNTRY_NAMES = {
+  sa: 'Saudi Arabia', mc: 'Monaco', us: 'United States', gb: 'United Kingdom',
+  ca: 'Canada', jp: 'Japan', be: 'Belgium', qa: 'Qatar',
+  it: 'Italy', br: 'Brazil', mx: 'Mexico', at: 'Austria',
+};
+const pixelFlagCache = new Map();
+function makePixelFlag(rawCode) {
+  const code = String(rawCode || '').toLowerCase();
+  if (!code) return '';
+  const hit = pixelFlagCache.get(code);
+  if (hit) return hit;
+  const cv = document.createElement('canvas');
+  cv.width = 18; cv.height = 12;
+  const g = cv.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  const px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  switch (code) {
+    case 'sa':
+      px(0, 0, 18, 12, '#006c35');
+      // Crisp pixel Arabic calligraphy band
+      px(5, 2, 1, 1, '#fff'); px(12, 2, 1, 1, '#fff');
+      px(4, 3, 2, 1, '#fff'); px(8, 3, 1, 1, '#fff'); px(11, 3, 3, 1, '#fff');
+      px(3, 4, 4, 1, '#fff'); px(8, 4, 2, 1, '#fff'); px(11, 4, 4, 1, '#fff');
+      px(3, 5, 4, 1, '#fff'); px(8, 5, 2, 1, '#fff'); px(11, 5, 4, 1, '#fff');
+      px(4, 6, 3, 1, '#fff'); px(9, 6, 4, 1, '#fff');
+      // Crisp pixel sword below calligraphy
+      px(3, 8, 10, 1, '#fff');
+      px(13, 7, 1, 3, '#fff');
+      px(14, 8, 1, 1, '#fff');
+      break;
+    case 'mc':
+      px(0, 0, 18, 6, '#ce1126');
+      px(0, 6, 18, 6, '#ffffff');
+      break;
+    case 'us':
+      for (let y = 0; y < 12; y++) px(0, y, 18, 1, (y & 1) === 0 ? '#b22234' : '#ffffff');
+      px(0, 0, 8, 7, '#3c3b6e');
+      px(1, 1, 1, 1, '#fff'); px(3, 1, 1, 1, '#fff'); px(5, 1, 1, 1, '#fff');
+      px(2, 3, 1, 1, '#fff'); px(4, 3, 1, 1, '#fff'); px(6, 3, 1, 1, '#fff');
+      px(1, 5, 1, 1, '#fff'); px(3, 5, 1, 1, '#fff'); px(5, 5, 1, 1, '#fff');
+      break;
+    case 'gb':
+      px(0, 0, 18, 12, '#012169');
+      // St Andrew white diagonal saltires
+      for (let x = 0; x < 18; x++) {
+        const yA = Math.round(x * 11 / 17), yB = 11 - yA;
+        px(x, Math.max(0, yA - 1), 1, 3, '#ffffff');
+        px(x, Math.max(0, yB - 1), 1, 3, '#ffffff');
+      }
+      // St Patrick red inner diagonals
+      for (let x = 0; x < 18; x++) {
+        const yA = Math.round(x * 11 / 17), yB = 11 - yA;
+        px(x, yA, 1, 1, '#c8102e');
+        px(x, yB, 1, 1, '#c8102e');
+      }
+      // St George white fimbriation + red cross
+      px(7, 0, 4, 12, '#ffffff');
+      px(0, 4, 18, 4, '#ffffff');
+      px(8, 0, 2, 12, '#c8102e');
+      px(0, 5, 18, 2, '#c8102e');
+      break;
+    case 'ca':
+      px(0, 0, 4, 12, '#d80621');
+      px(4, 0, 10, 12, '#ffffff');
+      px(14, 0, 4, 12, '#d80621');
+      // Crisp symmetric pixel maple leaf
+      px(8, 2, 2, 1, '#d80621');
+      px(7, 3, 4, 1, '#d80621');
+      px(5, 4, 2, 1, '#d80621'); px(8, 4, 2, 1, '#d80621'); px(11, 4, 2, 1, '#d80621');
+      px(5, 5, 8, 1, '#d80621');
+      px(6, 6, 6, 1, '#d80621');
+      px(7, 7, 4, 1, '#d80621');
+      px(8, 8, 2, 2, '#d80621');
+      break;
+    case 'jp':
+      px(0, 0, 18, 12, '#ffffff');
+      for (let y = 2; y <= 9; y++) {
+        for (let x = 5; x <= 12; x++) {
+          const dx = x - 8.5, dy = y - 5.5;
+          if (dx * dx + dy * dy <= 10.5) px(x, y, 1, 1, '#bc002d');
+        }
+      }
+      break;
+    case 'be':
+      px(0, 0, 6, 12, '#141414');
+      px(6, 0, 6, 12, '#fdda24');
+      px(12, 0, 6, 12, '#ef3340');
+      break;
+    case 'qa':
+      px(0, 0, 18, 12, '#8a1538');
+      px(0, 0, 4, 12, '#ffffff');
+      // 5-tooth crisp pixel serrated hoist edge
+      for (let t = 0; t < 5; t++) px(4, 1 + t * 2, 2, 1, '#ffffff');
+      break;
+    case 'it':
+      px(0, 0, 6, 12, '#009246');
+      px(6, 0, 6, 12, '#ffffff');
+      px(12, 0, 6, 12, '#ce2b37');
+      break;
+    case 'br':
+      px(0, 0, 18, 12, '#009c3b');
+      for (let y = 1; y <= 10; y++) {
+        for (let x = 1; x <= 16; x++) {
+          if (Math.abs(x - 8.5) / 7.5 + Math.abs(y - 5.5) / 4.8 <= 1.0) px(x, y, 1, 1, '#ffdf00');
+        }
+      }
+      for (let y = 3; y <= 8; y++) {
+        for (let x = 6; x <= 11; x++) {
+          const dx = x - 8.5, dy = y - 5.5;
+          if (dx * dx + dy * dy <= 6.5) px(x, y, 1, 1, '#002776');
+        }
+      }
+      px(7, 5, 2, 1, '#ffffff'); px(9, 6, 2, 1, '#ffffff');
+      break;
+    case 'mx':
+      px(0, 0, 6, 12, '#006847');
+      px(6, 0, 6, 12, '#ffffff');
+      px(12, 0, 6, 12, '#ce1126');
+      px(8, 4, 2, 3, '#8b5a2b');
+      px(7, 5, 4, 1, '#9c6630');
+      px(8, 4, 1, 1, '#d4a017');
+      px(7, 7, 4, 1, '#2e7d32');
+      break;
+    case 'at':
+      px(0, 0, 18, 4, '#ed2939');
+      px(0, 4, 18, 4, '#ffffff');
+      px(0, 8, 18, 4, '#ed2939');
+      break;
+    default:
+      px(0, 0, 18, 12, '#444');
+      px(1, 1, 16, 10, '#888');
+      break;
+  }
+  const url = cv.toDataURL();
+  pixelFlagCache.set(code, url);
+  return url;
+}
+function trackCountryCode(k, B) {
+  return String(B?.country || TRACK_COUNTRY[k] || '').toLowerCase();
+}
+function trackFlagHtml(k, B) {
+  const code = trackCountryCode(k, B);
+  if (!code) return '';
+  const url = makePixelFlag(code);
+  const label = COUNTRY_NAMES[code] || code.toUpperCase();
+  return `<img class="tflag" src="${url}" alt="${label}" title="${label}">`;
+}
 
 function orderedBiomes() {
   const list = BIOME_ORDER.filter((k) => BIOMES[k] && TRACKS[k]);
@@ -891,6 +1043,18 @@ function updateTitleSel() {
   if ($('selTxt')) $('selTxt').textContent = `${t.name} #${t.num}`;
   if ($('qcEra')) $('qcEra').textContent = ERA_TAB_LABELS[sel.era] || sel.era;
   if ($('qcEngine')) $('qcEngine').textContent = ERAS[sel.era].engine;
+  if ($('qtFlag')) {
+    const code = trackCountryCode(sel.biome, B);
+    const fEl = $('qtFlag');
+    if (code) {
+      fEl.src = makePixelFlag(code);
+      fEl.alt = COUNTRY_NAMES[code] || code.toUpperCase();
+      fEl.title = fEl.alt;
+      fEl.classList.remove('hidden');
+    } else {
+      fEl.classList.add('hidden');
+    }
+  }
   if ($('qtName')) $('qtName').textContent = B.circuit;
   if ($('qtBiome')) {
     const bEl = $('qtBiome');
@@ -1461,7 +1625,7 @@ function renderTrackShowcase(k) {
   scEl.innerHTML = `<div class="scHdr">
       <div class="scIcon" id="scIconBox"></div>
       <div class="scTitleBox">
-        <div class="scName">${B.circuit}</div>
+        <div class="scName">${trackFlagHtml(k, B)}<span>${B.circuit}</span></div>
         <div class="scBadgeRow">
           <span class="scBadge">${biomeDisplayName(k, B).toUpperCase()}</span>
           ${featured ? '<span class="tcard-tag">FEATURED</span>' : ''}
@@ -1545,7 +1709,7 @@ function renderTracks() {
       : (featured ? '<span class="tcard-tag">NEW</span>' : '');
 
     const info = document.createElement('div'); info.className = 'tcard-info';
-    info.innerHTML = `<div class="tcard-top"><span class="tcard-name">${B.circuit}</span>${tagHtml}</div>
+    info.innerHTML = `<div class="tcard-top"><span class="tcard-title">${trackFlagHtml(k, B)}<span class="tcard-name">${B.circuit}</span></span>${tagHtml}</div>
       <div class="tcard-meta"><span class="tcard-biome"><i></i>${biomeCardName(k, B)}</span></div>
       <div class="tcard-foot"><span>${circuitKm(k)} km · ${circuitTurns(k)}T</span><span class="tcard-best${pb.time != null ? '' : ' empty'}">${pb.time != null ? fmt(pb.time) : 'NO PB'}</span></div>`;
 
@@ -1560,7 +1724,7 @@ function renderTracks() {
   const selInfo = $('trackSelInfo');
   if (selInfo) {
     const B = BIOMES[sel.biome];
-    selInfo.innerHTML = `<strong>${B.circuit}</strong><span class="pxt">${biomeDisplayName(sel.biome, B).toUpperCase()} · ${circuitKm(sel.biome)} KM</span>`;
+    selInfo.innerHTML = `${trackFlagHtml(sel.biome, B)}<strong>${B.circuit}</strong><span class="pxt">${biomeDisplayName(sel.biome, B).toUpperCase()} · ${circuitKm(sel.biome)} KM</span>`;
   }
 }
 async function switchWorld() {
@@ -3016,7 +3180,8 @@ function simulate(dt) {
   }
   veh.events.length = 0;
 }
-const _audioOpts = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0.9, lp: 0.7, speed: 0, windMul: 0.6, slip: 0, onPath: true, offroad: false, kerb: 0, onKerb: false, inTunnel: false };
+const _audioOpts = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0.9, lp: 0.7, speed: 0, windMul: 0.6, slip: 0, onPath: true, offroad: false, kerb: 0, onKerb: false, inTunnel: false, camDist: 0, doppler: 1, pan: 0, tvMode: false };
+const _audioSpatial = { prevCarY: 0, init: false };
 function pushAudio(I) {
   if (!audio.ready) return;
   const spd = Math.abs(veh.u);
@@ -3041,6 +3206,60 @@ function pushAudio(I) {
   _audioOpts.kerb = veh.kerbIntensity || 0;
   _audioOpts.onKerb = !!veh.onKerb;
   _audioOpts.inTunnel = inTunnel;
+}
+function flushAudio(dt) {
+  if (!audio.ready || !car || !veh) return;
+  const cm = settings.cam;
+  // Full trackside acoustic fly-by in TV Broadcast (7), gentle 45% aerial blend in Heli (6)
+  const tvMode = cm === 7 ? 1 : (cm === 6 ? 0.45 : 0);
+  if (tvMode > 0) {
+    const px = car.root.position.x, py = car.root.position.y, pz = car.root.position.z;
+    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    const dx = cx - px, dy = cy - py, dz = cz - pz;
+    const camDist = Math.hypot(dx, dy, dz);
+    const invD = camDist > 1e-4 ? 1 / camDist : 0;
+    // Unit vector from car -> camera
+    const ux = dx * invD, uy = dy * invD, uz = dz * invD;
+    const vx = veh.vx != null ? veh.vx : Math.sin(veh.yaw) * veh.u;
+    const vz = veh.vz != null ? veh.vz : Math.cos(veh.yaw) * veh.u;
+    const invDt = dt > 1e-4 ? 1 / dt : 0;
+    const vy = _audioSpatial.init ? clamp((py - _audioSpatial.prevCarY) * invDt, -30, 30) : 0;
+    // Camera 3D velocity: stationary trackside mic in TV Broadcast, smoothed flight velocity in Heli
+    let camVx = 0, camVy = 0, camVz = 0;
+    if (cm === 6) {
+      camVx = camState.posVel.x; camVy = camState.posVel.y; camVz = camState.posVel.z;
+    }
+    // True radial closing velocity (positive approaching camera, negative receding)
+    const vRel = (vx - camVx) * ux + (vy - camVy) * uy + (vz - camVz) * uz;
+    const doppler = clamp(343 / clamp(343 - vRel * 1.18, 175, 540), 0.68, 1.38);
+
+    // Stereo pan from camera's right axis (camera.matrixWorld) dotted with unit vector from camera -> car (-u)
+    const e = camera.matrixWorld.elements;
+    let pan = e[0] * (-ux) + e[1] * (-uy) + e[2] * (-uz);
+    if (cm === 7) {
+      const fx = camState.tvRoadX - cx, fz = camState.tvRoadZ - cz;
+      const fLen = Math.hypot(fx, fz);
+      if (fLen > 0.5) {
+        // Trackside station's fixed horizontal right axis so the car sweeps ear-to-ear as it flies past
+        const rx0 = -fz / fLen, rz0 = fx / fLen;
+        const hLen = Math.hypot(-dx, -dz) || 1;
+        const stationPan = (rx0 * (-dx) + rz0 * (-dz)) / hLen;
+        pan = stationPan * 0.85 + pan * 0.15;
+      }
+    }
+    _audioOpts.camDist = camDist;
+    _audioOpts.doppler = doppler;
+    _audioOpts.pan = clamp(pan, -0.88, 0.88);
+    _audioOpts.tvMode = tvMode;
+    _audioSpatial.prevCarY = py;
+    _audioSpatial.init = true;
+  } else {
+    _audioOpts.camDist = 0;
+    _audioOpts.doppler = 1;
+    _audioOpts.pan = 0;
+    _audioOpts.tvMode = false;
+    _audioSpatial.init = false;
+  }
   audio.update(_audioOpts);
 }
 // points along the track ahead of the car: the next ~4 s of driving (160-360 m)
@@ -3338,6 +3557,8 @@ const camState = {
   bumpY: 0, bumpVel: 0, bumpPitch: 0, bumpPitchVel: 0, kerbDist: 0, offDist: 0, prevBottom: 0,
   heliPhase: 0, heliAngle: 0.42, heliAlt: 18, heliRad: 24, heliBank: 0, heliEnclosed: 0,
   tvStation: -1, tvWorld: null, tvX: 0, tvY: 0, tvZ: 0, tvBaseY: 0, tvMaxY: Infinity, tvZoneCenter: 0,
+  tvRoadX: 0, tvRoadZ: 0, tvSide: 1, tvEscX: 0, tvEscZ: 0, tvBlockedT: 0, tvCutCooldown: 0,
+  tvAltValid: false, tvAltX: 0, tvAltY: 0, tvAltZ: 0, tvAltMaxY: Infinity, tvAltRoadX: 0, tvAltRoadZ: 0,
 };
 function resetCamState() {
   camState.init = false;
@@ -3345,6 +3566,9 @@ function resetCamState() {
   camState.bumpPitch = 0; camState.bumpPitchVel = 0;
   camState.kerbDist = 0; camState.offDist = 0; camState.prevBottom = 0;
   camState.tvStation = -1;
+  camState.tvBlockedT = 0;
+  camState.tvCutCooldown = 0;
+  camState.tvAltValid = false;
 }
 function minCeilingAlong(cx, cz, tx, tz, fx, fz) {
   if (typeof world.ceiling !== 'function') return null;
@@ -3381,6 +3605,111 @@ function onboardPos(c) {
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 const camUpTmp = new THREE.Vector3();
+const _losW = {};
+const _losTb = { rad: 3.0, y0: 0, y1: 14 };
+function getTreeLosBounds(t, out) {
+  const tp = t.type;
+  if (tp === 'wildlife_turtle' || tp === 'wildlife_dolphin' || tp === 'wildlife_fish' || tp === 'deadbush') return false;
+  if (t.rad != null && t.y1 != null) {
+    out.rad = t.rad; out.y0 = t.y0 ?? 0; out.y1 = t.y1;
+    return true;
+  }
+  const r = t.r || 0;
+  switch (tp) {
+    case 'oak': out.rad = 2.8; out.y0 = 0; out.y1 = 7.5 + r * 3; break;
+    case 'bigoak': out.rad = 4.6; out.y0 = 0; out.y1 = 12.5 + r * 4; break;
+    case 'birch': out.rad = 2.4; out.y0 = 0; out.y1 = 9.5 + r * 4; break;
+    case 'spruce': out.rad = 3.2; out.y0 = 0; out.y1 = 11 + r * 9; break;
+    case 'tallspruce': out.rad = 4.0; out.y0 = 0; out.y1 = 17 + r * 10; break;
+    case 'giant': out.rad = 5.6; out.y0 = 0; out.y1 = 24 + r * 10; break;
+    case 'jungle': out.rad = 3.5; out.y0 = 0; out.y1 = 12 + r * 8; break;
+    case 'bush': case 'cbush': out.rad = 2.3; out.y0 = 0; out.y1 = 3.0; break;
+    case 'acacia': out.rad = 3.4; out.y0 = 0; out.y1 = 8.0; break;
+    case 'cactus': out.rad = 1.2; out.y0 = 0; out.y1 = 3.5 + r * 4; break;
+    case 'darkoak': out.rad = 5.2; out.y0 = 0; out.y1 = 10.5 + r * 4; break;
+    case 'redmush': out.rad = 3.2; out.y0 = 0; out.y1 = 7.5 + r * 4; break;
+    case 'brownmush': out.rad = 4.2; out.y0 = 0; out.y1 = 6.5 + r * 4; break;
+    case 'cherry': out.rad = 4.5; out.y0 = 0; out.y1 = 10.5 + r * 2; break;
+    case 'bigcherry': out.rad = 5.5; out.y0 = 0; out.y1 = 13.5 + r * 2; break;
+    case 'coral': out.rad = 2.6; out.y0 = 0; out.y1 = 5.0 + r * 5; break;
+    case 'rock_stack_ocean': out.rad = 2.4; out.y0 = 0; out.y1 = 11 + r * 14; break;
+    case 'magma_vent': out.rad = 1.6; out.y0 = 0; out.y1 = 2.5; break;
+    case 'kelp_grove': out.rad = 2.2; out.y0 = 0; out.y1 = 15; break;
+    case 'palm': out.rad = 2.8; out.y0 = 0; out.y1 = 8 + r * 4; break;
+    case 'spike': out.rad = 1.6; out.y0 = 0; out.y1 = 9 + r * r * 26; break;
+    case 'pillar': out.rad = 1.4; out.y0 = 0; out.y1 = 5 + r * r * 22; break;
+    case 'obsidian_spire': out.rad = 2.0; out.y0 = 0; out.y1 = 9 + r * r * 20; break;
+    case 'soul_vent': out.rad = 2.0; out.y0 = 0; out.y1 = 4.5; break;
+    case 'spire': out.rad = 2.2; out.y0 = 0; out.y1 = 11 + r * r * 30; break;
+    case 'glow': out.rad = 1.6; out.y0 = 0; out.y1 = 3.0; break;
+    case 'crimson': case 'warped': out.rad = 3.4 + r * 1.9; out.y0 = 0; out.y1 = 9.5 + r * 11; break;
+    case 'stalagmite': out.rad = 1.8; out.y0 = 0; out.y1 = 9 + r * r * 19; break;
+    case 'dripstone_col': out.rad = 2.4; out.y0 = 0; out.y1 = 34 + r * 13; break;
+    case 'sculk_spire': out.rad = 2.0; out.y0 = 0; out.y1 = 8 + r * r * 15; break;
+    case 'azalea': out.rad = 3.0; out.y0 = 0; out.y1 = 7.5 + r * 3; break;
+    case 'amethyst_spire': out.rad = 1.8; out.y0 = 0; out.y1 = 6.5 + r * 6; break;
+    case 'glow_cluster': out.rad = 1.5; out.y0 = 0; out.y1 = 2.5; break;
+    default: out.rad = t.rad ?? 3.0; out.y0 = t.y0 ?? 0; out.y1 = t.y1 ?? 14; break;
+  }
+  return true;
+}
+function isPointInTree(rx, ry, rz) {
+  const G = world.treeGrid;
+  if (!G || typeof world.treeAtCell !== 'function') return false;
+  const gcx = Math.floor(rx / G), gcz = Math.floor(rz / G);
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      const tr = world.treeAtCell(gcx + dx, gcz + dz);
+      if (!tr || !getTreeLosBounds(tr, _losTb)) continue;
+      if (ry < tr.y - 0.5 || ry > tr.y + _losTb.y1 + 1.2) continue;
+      const ddx = rx - (tr.x + 0.5), ddz = rz - (tr.z + 0.5);
+      const rad = _losTb.rad + 1.2;
+      if (ddx * ddx + ddz * ddz <= rad * rad) return true;
+    }
+  }
+  return false;
+}
+// Fast, zero-GC 7-sample ray sightline check across terrain, solid blocks/structures/arches, ceilings, and 3x3 tree trunks/canopies
+function isSightlineClear(ax, ay, az, bx, by, bz) {
+  if (isPointInTree(ax, ay, az)) return false;
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const hasCeil = typeof world.ceiling === 'function';
+  for (let k = 1; k <= 7; k++) {
+    const u = k * 0.125;
+    const rx = ax + dx * u, ry = ay + dy * u, rz = az + dz * u;
+    // 1. Terrain height
+    if (world.surface(rx, rz, _losW).y + 0.45 > ry) return false;
+    // 2. Solid blocks, structures, arches, decor & tree trunks
+    const obs = world.obstacle(rx, rz, ry);
+    if (obs != null && obs > ry - 0.35) return false;
+    // 3. Cave / tunnel / arch / bridge ceilings
+    if (hasCeil) {
+      const ceil = world.ceiling(rx, rz);
+      if (ceil != null && ry > ceil - 0.35) return false;
+    }
+    // 4. Tree trunks & canopies in 3x3 treeGrid neighborhood
+    if (isPointInTree(rx, ry, rz)) return false;
+  }
+  return true;
+}
+
+// Preallocated TV Broadcast vantage candidate templates (zero GC)
+// [sideMul, dS, mode (0=normal, 1=elevated, 2=vergeCrane, 3=vergeLow), styleBonus]
+const _tvCandDefs = [
+  [1, 0, 0, 5.5],    // outside-low (preferred primary)
+  [1, 0, 1, 5.0],    // outside-elevated crane
+  [-1, 0, 0, 3.2],   // inside-low
+  [-1, 0, 1, 2.8],   // inside-elevated crane
+  [1, 0, 2, 4.2],    // high crane over outside road verge
+  [-1, 0, 2, 2.6],   // high crane over inside road verge
+  [1, 0, 3, 3.6],    // close outside road-verge flyby
+  [-1, 0, 3, 2.0],   // close inside road-verge flyby
+  [1, -25, 1, 2.2],  // -25m along track, outside elevated
+  [1, 25, 1, 2.2],   // +25m along track, outside elevated
+  [-1, -25, 2, 1.4], // -25m along track, inside verge crane
+  [-1, 25, 2, 1.4],  // +25m along track, inside verge crane
+];
+
 function resolveTvStation(idx, numStations, zoneLen) {
   const trk = world.track, N = trk.N;
   const zoneStart = idx * zoneLen;
@@ -3407,7 +3736,7 @@ function resolveTvStation(idx, numStations, zoneLen) {
     stationS = peakS + 14;
     prefSide = peakK >= 0 ? -1 : 1;
     const style = idx % 3;
-    desiredH = style === 0 ? (4.4 + h1 * 1.4) : style === 1 ? (8.6 + h1 * 1.9) : (2.0 + h1 * 0.6);
+    desiredH = style === 0 ? (4.4 + h1 * 1.4) : style === 1 ? (8.6 + h1 * 1.9) : (2.1 + h1 * 0.6);
     desiredOff = style === 0 ? (10.5 + h0 * 3.0) : style === 1 ? (12.5 + h0 * 3.5) : (8.2 + h0 * 2.2);
   } else if (maxH - minH > 3.2) {
     // Elevation crest zone: dramatic opposite-side crane panning across the rise & drop
@@ -3420,34 +3749,71 @@ function resolveTvStation(idx, numStations, zoneLen) {
     stationS = zoneStart + zoneLen * (0.58 + h0 * 0.18);
     prefSide = (idx & 1) ? 1 : -1;
     const lowShot = (idx % 3) !== 1;
-    desiredH = lowShot ? (1.9 + h1 * 0.65) : (4.5 + h1 * 1.2);
+    desiredH = lowShot ? (2.0 + h1 * 0.65) : (4.5 + h1 * 1.2);
     desiredOff = lowShot ? (8.0 + h0 * 2.8) : (10.0 + h0 * 3.5);
   }
 
-  const si = ((Math.round(stationS) % N) + N) % N;
-  const tx0 = trk.X[si], tz0 = trk.Z[si], th0 = trk.H[si];
-  // +lat unit normal is (-TZ, TX)
-  const nx = -trk.TZ[si], nz = trk.TX[si];
   const isCave = isDeepDark(curBiome);
   const isNether = curBiome?.style === 'nether';
   const isOcean = !!(curBiome?.underwater || curBiome?.style === 'ocean');
-  const inMonTun = curBiome?.style === 'shore' && typeof world.inTunnel === 'function' && world.inTunnel(si);
+  const hasCeil = typeof world.ceiling === 'function';
 
-  // Pick the cleanest trackside side (outside the road, inside caves/tunnels, avoiding sheer cliff walls & obstacles)
+  // 3 zone car checkpoints (entry, apex/mid, exit) to verify completely unobstructed sightlines
+  const si0 = ((Math.round(zoneStart + zoneLen * 0.15) % N) + N) % N;
+  const si1 = ((Math.round(maxAbsK > 0.0052 ? peakS : zoneCenter) % N) + N) % N;
+  const si2 = ((Math.round(zoneStart + zoneLen * 0.85) % N) + N) % N;
+  const c0x = trk.X[si0], c0y = trk.H[si0] + 1.15, c0z = trk.Z[si0];
+  const c1x = trk.X[si1], c1y = trk.H[si1] + 1.15, c1z = trk.Z[si1];
+  const c2x = trk.X[si2], c2y = trk.H[si2] + 1.15, c2z = trk.Z[si2];
+
+  const baseSi = ((Math.round(stationS) % N) + N) % N;
   let bestScore = -1e9;
-  let bestX = tx0 + nx * (world.hw + 8), bestZ = tz0 + nz * (world.hw + 8);
-  let bestBaseY = th0 + desiredH, bestMaxY = Infinity;
+  let bestX = trk.X[baseSi] - trk.TZ[baseSi] * (world.hw + 3.5);
+  let bestZ = trk.Z[baseSi] + trk.TX[baseSi] * (world.hw + 3.5);
+  let bestBaseY = trk.H[baseSi] + desiredH, bestMaxY = Infinity;
+  let bestRoadX = trk.X[baseSi], bestRoadZ = trk.Z[baseSi], bestSide = prefSide;
 
-  for (let pass = 0; pass < 2; pass++) {
-    const side = pass === 0 ? prefSide : -prefSide;
-    let off = inMonTun ? 1.35 : (isCave || isNether) ? (6.0 + h1 * 4.0) : desiredOff;
-    const h = inMonTun ? clamp(desiredH, 2.1, 3.8) : desiredH;
+  let altScore = -1e9, altValid = false;
+  let altX = bestX, altY = bestBaseY, altZ = bestZ, altMaxY = Infinity, altRoadX = bestRoadX, altRoadZ = bestRoadZ;
+
+  for (let ci = 0; ci < _tvCandDefs.length; ci++) {
+    const def = _tvCandDefs[ci];
+    const side = def[0] * prefSide;
+    const candS = stationS + def[1];
+    const mode = def[2];
+    const styleBonus = def[3];
+    const si = ((Math.round(candS) % N) + N) % N;
+    const tx0 = trk.X[si], tz0 = trk.Z[si], th0 = trk.H[si];
+    const nx = -trk.TZ[si], nz = trk.TX[si];
+    const inMonTun = curBiome?.style === 'shore' && typeof world.inTunnel === 'function' && world.inTunnel(si);
+
+    let off, h;
+    if (inMonTun) {
+      off = mode === 2 ? 0.9 : 1.45;
+      h = mode === 1 || mode === 2 ? 4.4 : clamp(desiredH, 2.1, 3.6);
+    } else if (mode === 2) {
+      // High crane right over the road verge (inside tree-clearance corridor!)
+      off = isCave || isNether ? 2.2 : 2.6 + h0 * 1.1;
+      h = isCave || isNether ? 7.4 : Math.max(7.8, desiredH + 3.4);
+    } else if (mode === 3) {
+      // Close road-verge low telephoto flyby
+      off = isCave || isNether ? 2.4 : 3.2 + h0 * 1.2;
+      h = 2.4 + h1 * 1.1;
+    } else if (mode === 1) {
+      // Elevated trackside crane
+      off = (isCave || isNether) ? (5.2 + h1 * 2.5) : (desiredOff + 1.8);
+      h = (isCave || isNether) ? 8.2 : Math.max(9.6, desiredH + 4.4);
+    } else {
+      // Primary low/mid trackside vantage
+      off = (isCave || isNether) ? (5.5 + h1 * 3.0) : desiredOff;
+      h = desiredH;
+    }
+
     let px = tx0 + nx * side * (world.hw + off);
     let pz = tz0 + nz * side * (world.hw + off);
-
-    if ((isCave || isNether) && typeof world.ceiling === 'function') {
+    if ((isCave || isNether) && hasCeil) {
       for (let k = 0; k < 4; k++) {
-        const candOff = k === 0 ? off : k === 1 ? Math.min(off, 7.2) : k === 2 ? 5.0 : 2.6;
+        const candOff = k === 0 ? off : k === 1 ? Math.min(off, 6.2) : k === 2 ? 4.0 : 2.0;
         px = tx0 + nx * side * (world.hw + candOff);
         pz = tz0 + nz * side * (world.hw + candOff);
         off = candOff;
@@ -3458,42 +3824,45 @@ function resolveTvStation(idx, numStations, zoneLen) {
     let surfY = world.surface(px, pz, sW).y;
     if (!isOcean && world.water != null && surfY < world.water) surfY = world.water;
     if (world.lava != null && surfY < world.lava) surfY = world.lava + 1.0;
-    let ceilY = minCeilingAlong(tx0, tz0, px, pz);
-    let maxY = ceilY != null ? ceilY - 1.5 : (isCave ? th0 + 13.5 : Infinity);
+    const ceilY = minCeilingAlong(tx0, tz0, px, pz);
+    let maxY = ceilY != null ? ceilY - 1.4 : (isCave ? th0 + 13.5 : Infinity);
     if (isOcean && world.water != null) maxY = Math.min(maxY, world.water - 2.0);
 
-    let baseY = Math.max(surfY + h, th0 + Math.min(h, 2.6));
+    let baseY = Math.max(surfY + h, th0 + Math.min(h, 2.8));
     let obs = world.obstacle(px, pz, baseY - 0.6);
-    if (obs != null && !inMonTun && !isCave && !isNether) {
-      // Nudge slightly closer to verge if a tree/boulder sits directly on the outer spot
-      const altOff = Math.max(6.2, off - 3.2);
-      const ax = tx0 + nx * side * (world.hw + altOff);
-      const az = tz0 + nz * side * (world.hw + altOff);
-      let aSurf = world.surface(ax, az, sW).y;
-      if (!isOcean && world.water != null && aSurf < world.water) aSurf = world.water;
-      if (world.lava != null && aSurf < world.lava) aSurf = world.lava + 1.0;
-      const aBase = Math.max(aSurf + h, th0 + Math.min(h, 2.6));
-      if (world.obstacle(ax, az, aBase - 0.6) == null) {
-        px = ax; pz = az; surfY = aSurf; baseY = aBase; obs = null;
-        ceilY = minCeilingAlong(tx0, tz0, px, pz);
-        maxY = ceilY != null ? ceilY - 1.5 : (isCave ? th0 + 13.5 : Infinity);
-        if (isOcean && world.water != null) maxY = Math.min(maxY, world.water - 2.0);
-      }
+    if (obs != null && obs + 0.9 < maxY) {
+      baseY = Math.max(baseY, obs + 0.9);
+      obs = world.obstacle(px, pz, baseY - 0.6);
     }
-    if (obs != null && obs + 0.9 < maxY) baseY = Math.max(baseY, obs + 0.9);
     baseY = Math.min(baseY, maxY);
     const floorY = Math.min(maxY, surfY + 1.25);
     if (baseY < floorY) baseY = floorY;
 
-    let score = pass === 0 ? 4.0 : 0.0;
-    // Avoid standing on another track segment at tight hairpins / figure-8 crossings
-    if (!inMonTun && trk.near(px, pz, false).d < world.hw + 2.2) score -= 22.0;
-    if ((isCave || isNether) && typeof world.ceiling === 'function' && world.ceiling(px, pz) == null) score -= 25.0;
-    if (obs != null) score -= 8.0;
-    if (surfY - th0 > 16) score -= (surfY - th0) * 0.6;
-    if (maxY < surfY + 2.0) score -= 12.0;
+    // Evaluate sightlines to entry, apex/mid, and exit car positions
+    const clr0 = isSightlineClear(px, baseY, pz, c0x, c0y, c0z);
+    const clr1 = isSightlineClear(px, baseY, pz, c1x, c1y, c1z);
+    const clr2 = isSightlineClear(px, baseY, pz, c2x, c2y, c2z);
+    const clearN = (clr0 ? 1 : 0) + (clr1 ? 1 : 0) + (clr2 ? 1 : 0);
+
+    let score = styleBonus + clearN * 34.0 + (clearN === 3 ? 16.0 : 0) + (clr1 ? 8.0 : 0);
+    if (isPointInTree(px, baseY, pz)) score -= 42.0;
+    if (!inMonTun && trk.near(px, pz, false).d < world.hw + 1.6) score -= 24.0;
+    if ((isCave || isNether) && hasCeil && world.ceiling(px, pz) == null) score -= 28.0;
+    if (obs != null) score -= 16.0;
+    if (surfY - th0 > 16) score -= (surfY - th0) * 0.55;
+    if (maxY < surfY + 1.8) score -= 14.0;
+
     if (score > bestScore) {
+      // Demote previous best to alt if on opposite side or well separated
+      if (bestScore > -1e8 && (bestSide !== side || Math.hypot(bestX - px, bestZ - pz) > 16) && bestScore > altScore) {
+        altScore = bestScore; altValid = true;
+        altX = bestX; altY = bestBaseY; altZ = bestZ; altMaxY = bestMaxY; altRoadX = bestRoadX; altRoadZ = bestRoadZ;
+      }
       bestScore = score; bestX = px; bestZ = pz; bestBaseY = baseY; bestMaxY = maxY;
+      bestRoadX = tx0; bestRoadZ = tz0; bestSide = side;
+    } else if (score > altScore && (side !== bestSide || Math.hypot(px - bestX, pz - bestZ) > 16)) {
+      altScore = score; altValid = true;
+      altX = px; altY = baseY; altZ = pz; altMaxY = maxY; altRoadX = tx0; altRoadZ = tz0;
     }
   }
 
@@ -3505,6 +3874,19 @@ function resolveTvStation(idx, numStations, zoneLen) {
   camState.tvY = bestBaseY;
   camState.tvZ = bestZ;
   camState.tvMaxY = bestMaxY;
+  camState.tvRoadX = bestRoadX;
+  camState.tvRoadZ = bestRoadZ;
+  camState.tvSide = bestSide;
+  camState.tvEscX = bestX;
+  camState.tvEscZ = bestZ;
+  camState.tvBlockedT = 0;
+  camState.tvAltValid = altValid;
+  camState.tvAltX = altX;
+  camState.tvAltY = altY;
+  camState.tvAltZ = altZ;
+  camState.tvAltMaxY = altMaxY;
+  camState.tvAltRoadX = altRoadX;
+  camState.tvAltRoadZ = altRoadZ;
 }
 function raceCamera(dt) {
   const cdt = Math.min(dt, 0.05);
@@ -3899,6 +4281,7 @@ function raceCamera(dt) {
     const zoneLen = N / numStations;
 
     // Clean station cut with 6% hysteresis past half-zone so cameras NEVER flicker back and forth
+    if (camState.tvCutCooldown > 0) camState.tvCutCooldown -= cdt;
     let cut = !camState.init || camState.tvStation < 0 || camState.tvWorld !== worldKey;
     if (!cut) {
       let dS = curS - camState.tvZoneCenter;
@@ -3912,28 +4295,160 @@ function raceCamera(dt) {
       camState.init = true;
     }
 
-    const sx = camState.tvX, sz = camState.tvZ;
-    const carAimY = cy + 0.85;
-    // Super-cheap 2-point midpoint terrain check (1/3 & 2/3 along ray): smoothly lift crane above blocking hill crests
+    const isOcean = !!(curBiome?.underwater || curBiome?.style === 'ocean');
+    const isCave = isDeepDark(curBiome);
+    const hasCeil = typeof world.ceiling === 'function';
+    const carAimY = cy + 1.15;
+
+    let sx = camState.tvEscX, sz = camState.tvEscZ;
+    // Fast 2-point midpoint terrain check (1/3 & 2/3 along ray): baseline crane lift over hill crests
     const m1x = sx + (cx - sx) * 0.3333, m1z = sz + (cz - sz) * 0.3333;
     const m2x = sx + (cx - sx) * 0.6667, m2z = sz + (cz - sz) * 0.6667;
-    const g1 = world.surface(m1x, m1z, sW).y + 1.2;
-    const g2 = world.surface(m2x, m2z, sW).y + 1.2;
+    const g1 = world.surface(m1x, m1z, sW).y + 1.15;
+    const g2 = world.surface(m2x, m2z, sW).y + 1.15;
     const reqY1 = (3 * g1 - carAimY) * 0.5;
     const reqY2 = 3 * g2 - 2 * carAimY;
 
     let maxLiftY = camState.tvMaxY;
-    if (typeof world.ceiling === 'function') {
+    if (hasCeil) {
+      const c0 = world.ceiling(sx, sz);
+      if (c0 != null) maxLiftY = Math.min(maxLiftY, c0 - 1.4);
       const c1 = world.ceiling(m1x, m1z);
-      if (c1 != null) maxLiftY = Math.min(maxLiftY, c1 - 1.5);
+      if (c1 != null) maxLiftY = Math.min(maxLiftY, c1 - 1.4);
     }
-    const desiredY = Math.min(Math.max(camState.tvBaseY, reqY1, reqY2), maxLiftY);
-    if (cut) camState.tvY = desiredY;
-    else camState.tvY = lerp(camState.tvY, desiredY, 1 - Math.exp(-cdt * 6.5));
-    camState.pos.set(sx, camState.tvY, sz);
+    if (isOcean && world.water != null) maxLiftY = Math.min(maxLiftY, world.water - 2.0);
+    let desiredY = Math.min(Math.max(camState.tvBaseY, reqY1, reqY2), maxLiftY);
+
+    // Live per-frame 7-point sightline guard: trees, blocks, arches & crests NEVER block the car
+    let sightClear = isSightlineClear(sx, desiredY, sz, cx, carAimY, cz);
+    if (!sightClear) {
+      let foundEscape = false;
+      // 1. Try smooth vertical crane lift first (+2.5m, +5.5m, +9.5m, +14m) clamped below ceiling & ocean surface
+      for (let ei = 0; ei < 4; ei++) {
+        const tryY = Math.min(desiredY + (ei === 0 ? 2.5 : ei === 1 ? 5.5 : ei === 2 ? 9.5 : 14.0), maxLiftY);
+        if (tryY <= desiredY + 0.25) break;
+        if (isSightlineClear(sx, tryY, sz, cx, carAimY, cz)) {
+          desiredY = tryY;
+          foundEscape = true;
+          break;
+        }
+      }
+      // 2. Try lateral escape sliding inward toward the clear road-verge corridor (and optional lift)
+      if (!foundEscape) {
+        const toRoadX = camState.tvRoadX - camState.tvX;
+        const toRoadZ = camState.tvRoadZ - camState.tvZ;
+        const toRoadLen = Math.hypot(toRoadX, toRoadZ);
+        if (toRoadLen > 1.5) {
+          for (let li = 0; li < 3 && !foundEscape; li++) {
+            const frac = li === 0 ? 0.35 : li === 1 ? 0.65 : 0.88;
+            const ex = camState.tvX + toRoadX * frac;
+            const ez = camState.tvZ + toRoadZ * frac;
+            let eMaxY = Infinity;
+            if (hasCeil) {
+              const ec = minCeilingAlong(camState.tvRoadX, camState.tvRoadZ, ex, ez);
+              if (ec != null) eMaxY = Math.min(eMaxY, ec - 1.4);
+              else if (isCave) eMaxY = Math.min(eMaxY, cy + 13.5);
+            }
+            if (isOcean && world.water != null) eMaxY = Math.min(eMaxY, world.water - 2.0);
+            const eFloor = Math.min(eMaxY, world.surface(ex, ez, sW).y + 1.35);
+            for (let yi = 0; yi < 3; yi++) {
+              const ey = clamp(desiredY + (yi === 0 ? 0 : yi === 1 ? 4.0 : 8.5), eFloor, eMaxY);
+              if (isSightlineClear(ex, ey, ez, cx, carAimY, cz)) {
+                camState.tvEscX = ex;
+                camState.tvEscZ = ez;
+                sx = ex; sz = ez;
+                desiredY = ey;
+                maxLiftY = eMaxY;
+                foundEscape = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+      if (foundEscape) {
+        camState.tvBlockedT = 0;
+        sightClear = true;
+      } else {
+        camState.tvBlockedT += cdt;
+        // 3. Clean broadcast cut to an unobstructed alternate station or ahead-of-car verge crane
+        if (cut || (camState.tvBlockedT > 0.08 && camState.tvCutCooldown <= 0)) {
+          let cutDone = false;
+          if (camState.tvAltValid && isSightlineClear(camState.tvAltX, camState.tvAltY, camState.tvAltZ, cx, carAimY, cz)) {
+            camState.tvX = camState.tvAltX; camState.tvBaseY = camState.tvAltY; camState.tvY = camState.tvAltY;
+            camState.tvZ = camState.tvAltZ; camState.tvMaxY = camState.tvAltMaxY;
+            camState.tvRoadX = camState.tvAltRoadX; camState.tvRoadZ = camState.tvAltRoadZ;
+            camState.tvEscX = camState.tvAltX; camState.tvEscZ = camState.tvAltZ;
+            camState.tvAltValid = false;
+            sx = camState.tvX; sz = camState.tvZ; desiredY = camState.tvBaseY;
+            cut = true; cutDone = true;
+          }
+          if (!cutDone) {
+            // Try next station along the track if it has a clear view of the car right now
+            const fwdIdx = (camState.tvStation + 1) % numStations;
+            const prevStation = camState.tvStation;
+            const prevX = camState.tvX, prevY = camState.tvBaseY, prevZ = camState.tvZ, prevMaxY = camState.tvMaxY;
+            const prevRX = camState.tvRoadX, prevRZ = camState.tvRoadZ, prevZC = camState.tvZoneCenter;
+            resolveTvStation(fwdIdx, numStations, zoneLen);
+            if (isSightlineClear(camState.tvX, camState.tvBaseY, camState.tvZ, cx, carAimY, cz)) {
+              sx = camState.tvX; sz = camState.tvZ; desiredY = camState.tvBaseY;
+              cut = true; cutDone = true;
+            } else {
+              // Restore and place an emergency clear high crane right on the road verge ahead of the car
+              camState.tvStation = prevStation; camState.tvZoneCenter = prevZC;
+              camState.tvX = prevX; camState.tvBaseY = prevY; camState.tvZ = prevZ; camState.tvMaxY = prevMaxY;
+              camState.tvRoadX = prevRX; camState.tvRoadZ = prevRZ;
+              const aSi = ((Math.round(curS + 34) % N) + N) % N;
+              const ax0 = trk.X[aSi], az0 = trk.Z[aSi], ah0 = trk.H[aSi];
+              const anx = -trk.TZ[aSi], anz = trk.TX[aSi];
+              for (let sPass = 0; sPass < 2 && !cutDone; sPass++) {
+                const sgn = sPass === 0 ? -camState.tvSide : camState.tvSide;
+                const ex = ax0 + anx * sgn * (world.hw + 2.2);
+                const ez = az0 + anz * sgn * (world.hw + 2.2);
+                let eMaxY = Infinity;
+                if (hasCeil) {
+                  const ec = minCeilingAlong(ax0, az0, ex, ez);
+                  if (ec != null) eMaxY = Math.min(eMaxY, ec - 1.4);
+                  else if (isCave) eMaxY = Math.min(eMaxY, ah0 + 13.5);
+                }
+                if (isOcean && world.water != null) eMaxY = Math.min(eMaxY, world.water - 2.0);
+                const eSurf = world.surface(ex, ez, sW).y;
+                const ey = clamp(Math.max(eSurf + 5.5, ah0 + 5.5), Math.min(eMaxY, eSurf + 1.4), eMaxY);
+                if (isSightlineClear(ex, ey, ez, cx, carAimY, cz)) {
+                  camState.tvX = ex; camState.tvBaseY = ey; camState.tvY = ey;
+                  camState.tvZ = ez; camState.tvMaxY = eMaxY;
+                  camState.tvRoadX = ax0; camState.tvRoadZ = az0;
+                  camState.tvEscX = ex; camState.tvEscZ = ez;
+                  sx = ex; sz = ez; desiredY = ey;
+                  cut = true; cutDone = true;
+                }
+              }
+            }
+          }
+          if (cutDone) {
+            camState.tvBlockedT = 0;
+            camState.tvCutCooldown = 0.65;
+          }
+        }
+      }
+    } else {
+      camState.tvBlockedT = 0;
+    }
+
+    if (cut) {
+      camState.tvX = sx;
+      camState.tvZ = sz;
+      camState.tvY = desiredY;
+    } else {
+      const kEsc = 1 - Math.exp(-cdt * 9.0);
+      camState.tvX = lerp(camState.tvX, sx, kEsc);
+      camState.tvZ = lerp(camState.tvZ, sz, kEsc);
+      camState.tvY = lerp(camState.tvY, desiredY, 1 - Math.exp(-cdt * 7.5));
+    }
+    camState.pos.set(camState.tvX, camState.tvY, camState.tvZ);
 
     // Smooth broadcast pan slightly ahead of car velocity + dynamic telephoto auto-zoom (26°-34° far -> 46°-54° flyby)
-    const dist = Math.hypot(cx - sx, carAimY - camState.tvY, cz - sz);
+    const dist = Math.hypot(cx - camState.tvX, carAimY - camState.tvY, cz - camState.tvZ);
     const leadT = clamp(dist / 95, 0.035, 0.13);
     const vx = veh.vx != null ? veh.vx : Math.sin(yaw) * spd;
     const vz = veh.vz != null ? veh.vz : Math.cos(yaw) * spd;
@@ -3999,7 +4514,7 @@ function raceCamera(dt) {
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.8));
     camState.init = false;
   }
-  camera.fov = camState.fov; camera.updateProjectionMatrix();
+  camera.fov = camState.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 let menuT = 0;
 const garageOrbit = { angle: 0.56, pitch: 0.21, drag: false, lastX: 0, lastY: 0, idle: 9 };
@@ -4127,7 +4642,7 @@ function frame(now) {
   if (screen === 'race') {
     if (!paused) simulate(dt);
     raceCamera(dt);
-    if (!paused) updateHud(dt);
+    if (!paused) { flushAudio(dt); updateHud(dt); }
     world.update(camera.position.x, camera.position.z, perf.tileBudget, range, Q.detail, aheadPts(Math.abs(veh.u)));
     if (settings.particles) { debris.update(paused ? 0 : dt); if (!vfx) smoke.update(paused ? 0 : dt); }
   } else if (screen !== 'loading') {

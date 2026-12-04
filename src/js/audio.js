@@ -31,8 +31,8 @@ const ERA = [
 class Eng {
   constructor(sr){
     this.sr=sr; this.seed=1234567; this.n=0;
-    this.p={rpm:4000,load:0,cyl:6,era:0,boost:0,lim:0,gwF:0,gwA:0,vol:0,lp:1,rmax:12000};
-    this.s={rpm:4000,load:0,boost:0,gwF:0,gwA:0,vol:0,lp:1};
+    this.p={rpm:4000,load:0,cyl:6,era:0,boost:0,lim:0,gwF:0,gwA:0,vol:0,lp:1,rmax:12000,doppler:1};
+    this.s={rpm:4000,load:0,boost:0,gwF:0,gwA:0,vol:0,lp:1,doppler:1};
     this.fph=0; this.hph=0; this.k=0; this.carry=0; this.cnt=0; this.env=0;
     this.pop=0; this.popF=0; this.crackleN=0; this.crackleWait=0;
     this.shiftCut=0; this.shiftBark=0; this.bov=0; this.bovPh=0; this.prevLoad=0;
@@ -83,6 +83,8 @@ class Eng {
     const p=this.p, s=this.s, e=this.e, sr=this.sr;
     s.rpm += (p.rpm - s.rpm) * 0.004; s.load += (p.load - s.load) * 0.004; s.boost += (p.boost - s.boost) * 0.0025;
     s.gwF += (p.gwF - s.gwF) * 0.01; s.gwA += (p.gwA - s.gwA) * 0.003; s.vol += (p.vol - s.vol) * 0.003; s.lp += (p.lp - s.lp) * 0.002;
+    s.doppler += (p.doppler - s.doppler) * 0.006;
+    const dop = s.doppler < 0.68 ? 0.68 : (s.doppler > 1.38 ? 1.38 : s.doppler);
     const load=s.load, nC=e.cylOverride || p.cyl, rn=s.rpm/Math.max(1000, p.rmax);
     // ---- upshift ignition cut envelope
     let cutMul = 1;
@@ -95,7 +97,7 @@ class Eng {
       }
     }
     // ---- combustion pulses (fractional timing, so the pitch is clean even at 1,600 Hz)
-    const fireHz = s.rpm/60*nC/2;
+    const fireHz = (s.rpm/60*nC/2) * dop;
     const inc = fireHz/sr;
     let x = this.carry; this.carry = 0;
     this.fph += inc;
@@ -151,13 +153,13 @@ class Eng {
     // ---- saturation and tone: brighter and harder with load and rpm
     const dr = e.sat*(0.6 + 0.6*load);
     y = Math.tanh(y*2.2*dr)/Math.tanh(dr);
-    const fc = (e.lpLo + (e.lpHi - e.lpLo)*Math.pow(0.35*load + 0.65*rn, 1.15))*(0.75 + 0.25*s.lp);
+    const fc = (e.lpLo + (e.lpHi - e.lpLo)*Math.pow(0.35*load + 0.65*rn, 1.15))*(0.75 + 0.25*s.lp)*(0.55 + 0.45*dop);
     const a1 = 1 - Math.exp(-6.2831853*Math.min(fc, sr*0.45)/sr);
     this.lp1 += a1*(y - this.lp1); this.lp2 += a1*(this.lp1 - this.lp2);
     y = this.lp2;
     // ---- turbo whistle + wastegate flutter, MGU-K whine, straight-cut gear whine
     if (e.turbo > 0) {
-      const tf = 2700 + 7400*s.boost*rn;
+      const tf = Math.min(sr*0.45, (2700 + 7400*s.boost*rn) * dop);
       this.tph += tf/sr; if(this.tph>1)this.tph-=1;
       y += (Math.sin(this.tph*6.2831853) + 0.35*Math.sin(this.tph*9.424778))*s.boost*e.turbo;
       if (this.bov > 0.004) {
@@ -168,11 +170,11 @@ class Eng {
       }
     }
     if (e.mguk > 0) {
-      const kf = s.rpm/60*(load > 0.15 ? 7.5 : 6.8);
+      const kf = Math.min(sr*0.45, (s.rpm/60*(load > 0.15 ? 7.5 : 6.8)) * dop);
       this.kph += kf/sr; if(this.kph>1)this.kph-=1;
       y += (Math.sin(this.kph*6.2831853) + 0.32*Math.sin(this.kph*12.566) + 0.12*Math.sin(this.kph*18.85))*e.mguk*(0.24+0.76*load);
     }
-    this.gph += s.gwF/sr; if(this.gph>1)this.gph-=1;
+    this.gph += Math.min(sr*0.45, s.gwF * dop)/sr; if(this.gph>1)this.gph-=1;
     y += Math.sin(this.gph*6.2831853)*s.gwA;
     // DC block
     const out = y - this.hpx + 0.995*this.hp; this.hpx = y; this.hp = out;
@@ -196,7 +198,7 @@ export class Audio {
     this.vol = 0.8; this.level = 1; this._rawVol = 1; this._init = null;
     this._cavernBase = 0;
     // Preallocated worklet message object (zero GC in update loop)
-    this._engMsg = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0, lp: 1 };
+    this._engMsg = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0, lp: 1, doppler: 1 };
     this._shiftMsg = { shift: 0, shiftInt: 1 };
   }
   init() {
@@ -210,11 +212,25 @@ export class Audio {
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -12; comp.ratio.value = 3.5; comp.attack.value = 0.004; comp.release.value = 0.15;
     this.master.connect(comp); comp.connect(ctx.destination);
     this.ui = ctx.createGain(); this.ui.gain.value = this.muted ? 0 : 0.9 * this.level; this.ui.connect(ctx.destination);
+    // Vehicle spatialization bus (TV Broadcast / Heli: air-absorption LP -> distance gain -> stereo panner -> master)
+    this.vehBus = ctx.createGain(); this.vehBus.gain.value = 1;
+    this.distLP = ctx.createBiquadFilter(); this.distLP.type = 'lowpass'; this.distLP.frequency.value = 20000; this.distLP.Q.value = 0.65;
+    this.distGain = ctx.createGain(); this.distGain.gain.value = 1;
+    this.camPan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+    this.vehBus.connect(this.distLP);
+    this.distLP.connect(this.distGain);
+    if (this.camPan) {
+      this.camPan.pan.value = 0;
+      this.distGain.connect(this.camPan);
+      this.camPan.connect(this.master);
+    } else {
+      this.distGain.connect(this.master);
+    }
     this.engGain = ctx.createGain(); this.engGain.gain.value = 0.7;
     // body resonance / onboard EQ
     this.engEQ = ctx.createBiquadFilter(); this.engEQ.type = 'peaking'; this.engEQ.frequency.value = 220; this.engEQ.Q.value = 0.8; this.engEQ.gain.value = 4;
-    this.engGain.connect(this.engEQ); this.engEQ.connect(this.master);
-    // Cavern reverb/echo send: lightweight dual-tap damped feedback delay for Deep Dark / cave tracks
+    this.engGain.connect(this.engEQ); this.engEQ.connect(this.vehBus);
+    // Cavern & outdoor trackside reverb/echo send: lightweight dual-tap damped feedback delay
     this.cavernWet = ctx.createGain(); this.cavernWet.gain.value = this._cavernBase;
     const cTapA = ctx.createDelay(0.25); cTapA.delayTime.value = 0.058;
     const cTapB = ctx.createDelay(0.25); cTapB.delayTime.value = 0.097;
@@ -222,7 +238,7 @@ export class Audio {
     const cHp = ctx.createBiquadFilter(); cHp.type = 'highpass'; cHp.frequency.value = 140;
     const cFbA = ctx.createGain(); cFbA.gain.value = 0.34;
     const cFbB = ctx.createGain(); cFbB.gain.value = 0.28;
-    this.engEQ.connect(cHp);
+    this.distGain.connect(cHp);
     cHp.connect(cTapA); cHp.connect(cTapB);
     cTapA.connect(cDamp); cTapB.connect(cDamp);
     cDamp.connect(cFbA); cFbA.connect(cTapB);
@@ -249,30 +265,30 @@ export class Audio {
     const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = nb.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = 0.97 * b + 0.03 * w; d[i] = w * 0.5 + b * 2; }
-    const noise = (type, f, Q) => {
+    const noise = (type, f, Q, dest = this.master) => {
       const s = ctx.createBufferSource(); s.buffer = nb; s.loop = true;
       const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = Q;
       const g = ctx.createGain(); g.gain.value = 0;
-      s.connect(fl); fl.connect(g); g.connect(this.master); s.start();
+      s.connect(fl); fl.connect(g); g.connect(dest); s.start();
       return { g, fl };
     };
-    // Aerodynamic wind rush (low cockpit buffet + high-speed air hiss)
-    this.wind = noise('bandpass', 420, 0.55);
-    this.windHi = noise('bandpass', 1500, 0.75);
-    // Tyre scrub (early slip grain) + dual-resonance tyre squeal
-    this.scrub = noise('bandpass', 520, 1.6);
-    this.squeal = noise('bandpass', 1150, 9);
-    this.squeal2 = noise('bandpass', 1650, 12);
+    // Aerodynamic wind rush (low cockpit buffet + high-speed air hiss; routed straight to master, muted in TV Broadcast)
+    this.wind = noise('bandpass', 420, 0.55, this.master);
+    this.windHi = noise('bandpass', 1500, 0.75, this.master);
+    // Tyre scrub (early slip grain) + dual-resonance tyre squeal (routed through vehicle spatial bus)
+    this.scrub = noise('bandpass', 520, 1.6, this.vehBus);
+    this.squeal = noise('bandpass', 1150, 9, this.vehBus);
+    this.squeal2 = noise('bandpass', 1650, 12, this.vehBus);
     // Surface rumble (off-track gravel/grass) & tarmac road hum
-    this.rumble = noise('lowpass', 260, 0.7);
-    this.road = noise('lowpass', 140, 0.9);
+    this.rumble = noise('lowpass', 260, 0.7, this.vehBus);
+    this.road = noise('lowpass', 140, 0.9, this.vehBus);
     // Kerb rumble thump: speed-locked periodic thump oscillator + lowpass impact body
     const kOsc = ctx.createOscillator(); kOsc.type = 'sawtooth'; kOsc.frequency.value = 32;
     const kLp = ctx.createBiquadFilter(); kLp.type = 'lowpass'; kLp.frequency.value = 155; kLp.Q.value = 1.6;
     const kG = ctx.createGain(); kG.gain.value = 0;
-    kOsc.connect(kLp); kLp.connect(kG); kG.connect(this.master); kOsc.start();
+    kOsc.connect(kLp); kLp.connect(kG); kG.connect(this.vehBus); kOsc.start();
     this.kerb = { osc: kOsc, fl: kLp, g: kG };
-    this.kerbNoise = noise('bandpass', 190, 1.1);
+    this.kerbNoise = noise('bandpass', 190, 1.1, this.vehBus);
     this.noiseBuf = nb;
     this.ready = true;
     if (this.pendingEra) this.post(this.pendingEra);
@@ -331,6 +347,14 @@ export class Audio {
     if (!this.ready || !st) return;
     const t = this.ctx.currentTime;
     const m = this._engMsg;
+    // TV Broadcast / Heli spatial acoustics (defaults keep onboard & chase cams 100% unchanged)
+    const tvAmt = typeof st.tvMode === 'number'
+      ? Math.max(0, Math.min(1, st.tvMode))
+      : (st.tvMode ? 1 : 0);
+    const camDist = Number.isFinite(st.camDist) ? Math.max(0, st.camDist) : 0;
+    const rawDop = Number.isFinite(st.doppler) ? Math.max(0.68, Math.min(1.38, st.doppler)) : 1;
+    const rawPan = Number.isFinite(st.pan) ? Math.max(-0.88, Math.min(0.88, st.pan)) : 0;
+
     m.rpm = Number.isFinite(st.rpm) ? st.rpm : 4000;
     m.load = Number.isFinite(st.load) ? st.load : 0;
     m.boost = Number.isFinite(st.boost) ? st.boost : 0;
@@ -339,11 +363,30 @@ export class Audio {
     m.gwA = Number.isFinite(st.gwA) ? st.gwA : 0;
     m.vol = Number.isFinite(st.vol) ? st.vol : 0;
     m.lp = Number.isFinite(st.lp) ? st.lp : 1;
+    m.doppler = 1 + (rawDop - 1) * tvAmt;
     this.post(m);
     this.engEQ.gain.setTargetAtTime(m.lp > 0.9 ? 6 : 3, t, 0.2);
 
+    if (this.distLP && this.distGain) {
+      if (tvAmt > 0.001) {
+        const distVol = Math.max(0.10, Math.min(1.38, 14 / Math.max(7.5, camDist)));
+        const targetGain = 1 + (distVol - 1) * tvAmt;
+        const dNorm = Math.max(0, Math.min(1, (camDist - 8) / 122));
+        const tvLP = 16000 * Math.pow(950 / 16000, dNorm);
+        const targetLP = 20000 * Math.pow(tvLP / 20000, tvAmt);
+        this.distGain.gain.setTargetAtTime(targetGain, t, 0.032);
+        this.distLP.frequency.setTargetAtTime(targetLP, t, 0.038);
+        if (this.camPan) this.camPan.pan.setTargetAtTime(rawPan * tvAmt, t, 0.035);
+      } else {
+        this.distGain.gain.setTargetAtTime(1, t, 0.05);
+        this.distLP.frequency.setTargetAtTime(20000, t, 0.05);
+        if (this.camPan) this.camPan.pan.setTargetAtTime(0, t, 0.05);
+      }
+    }
+
     const sp = Number.isFinite(st.speed) ? Math.max(0, st.speed) : 0;
-    const wm = Number.isFinite(st.windMul) ? st.windMul : 1;
+    // Suppress driver cockpit wind rush in TV Broadcast (and attenuate in Heli) so fly-by engine dominates
+    const wm = (Number.isFinite(st.windMul) ? st.windMul : 1) * Math.max(0, 1 - tvAmt);
     // Dual-band aerodynamic wind rush (low buffeting + high-speed air hiss)
     this.wind.g.gain.setTargetAtTime(Math.min(0.42, sp * sp / 10500) * wm, t, 0.05);
     this.wind.fl.frequency.setTargetAtTime(280 + sp * 10, t, 0.1);
@@ -384,10 +427,12 @@ export class Audio {
       this.kerb.g.gain.setTargetAtTime(0, t, 0.03);
       this.kerbNoise.g.gain.setTargetAtTime(0, t, 0.03);
     }
-    // Cavern / tunnel echo modulation
+    // Cavern / tunnel & outdoor TV broadcast trackside echo modulation
     if (this.cavernWet) {
-      const cav = Number.isFinite(st.cavern) ? st.cavern : (st.inTunnel ? Math.max(this._cavernBase, 0.28) : this._cavernBase);
-      this.cavernWet.gain.setTargetAtTime(Math.max(0, Math.min(0.45, cav)), t, 0.12);
+      const baseCav = Number.isFinite(st.cavern) ? st.cavern : (st.inTunnel ? Math.max(this._cavernBase, 0.28) : this._cavernBase);
+      const distFrac = Math.max(0, Math.min(1, (camDist - 12) / 110));
+      const tvEcho = tvAmt > 0.001 ? (0.12 + 0.12 * distFrac) * tvAmt : 0;
+      this.cavernWet.gain.setTargetAtTime(Math.max(0, Math.min(0.45, baseCav + tvEcho)), t, 0.08);
     }
   }
   thump(strength) {
@@ -404,7 +449,7 @@ export class Audio {
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 2;
     const g = ctx.createGain(); const t = ctx.currentTime;
     g.gain.setValueAtTime(strength, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-    s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + 0.08);
+    s.connect(f); f.connect(g); g.connect(this.vehBus || this.master); s.start(t, Math.random()); s.stop(t + 0.08);
   }
   // Minecraft-style menu click: a dry, crisp wooden "tick" (tight resonant snap + a short
   // body knock), no tone tail
