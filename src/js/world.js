@@ -87,9 +87,9 @@ export class Track {
     }
   }
   // heights from a sampler, smoothed + grade-limited
-  setHeights(sample, minH, maxGrade = 0.085) {
+  setHeights(sample, minH, maxGrade = 0.085, maxH = Infinity) {
     const N = this.N, raw = new Float32Array(N);
-    for (let i = 0; i < N; i++) raw[i] = sample(this.X[i], this.Z[i]);
+    for (let i = 0; i < N; i++) raw[i] = sample(this.X[i], this.Z[i], i);
     const blur = (src, sig) => {
       const r = Math.ceil(sig * 2.5), ker = [];
       let sum = 0;
@@ -103,7 +103,7 @@ export class Track {
     // crests never unload an F1 car (|k| <= KMAX means < 1 g of lift even near 320 km/h).
     const D = 8, M = Math.floor(N / D), KMAX = 0.0011 * D * D, G = maxGrade * D;
     const c = new Float32Array(M), tgt = new Float32Array(M);
-    for (let j = 0; j < M; j++) { tgt[j] = Math.max(minH, h0[Math.floor(j * N / M)]); c[j] = tgt[j]; }
+    for (let j = 0; j < M; j++) { tgt[j] = clamp(h0[Math.floor(j * N / M)], minH, maxH); c[j] = tgt[j]; }
     for (let it = 0; it < 900; it++) {
       // pull gently toward the land so the solution keeps its relief
       if (it < 600) for (let j = 0; j < M; j++) c[j] += (tgt[j] - c[j]) * 0.02;
@@ -115,7 +115,7 @@ export class Track {
       }
       for (let j = 1; j < M * 2; j++) { const a = c[(j - 1) % M], k = j % M; c[k] = clamp(c[k], a - G, a + G); }
       for (let j = M * 2; j > 0; j--) { const a = c[(j + 1) % M], k = j % M; c[k] = clamp(c[k], a - G, a + G); }
-      for (let j = 0; j < M; j++) c[j] = Math.max(c[j], minH);
+      for (let j = 0; j < M; j++) c[j] = clamp(c[j], minH, maxH);
     }
     // back to 1 m with Catmull-Rom, then a light blur to remove any kink
     let h = new Float32Array(N);
@@ -125,6 +125,7 @@ export class Track {
       h[i] = 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
     }
     h = blur(h, 6);
+    if (maxH < Infinity) for (let i = 0; i < N; i++) h[i] = clamp(h[i], minH, maxH);
     this.H.set(h);
   }
   _buildGrid() {
@@ -644,8 +645,16 @@ export class World {
     this.track = new Track(trackPts);
     this.under = !!biome.underwater;   // the whole circuit lies on the sea floor
     this.isCave = !!biome.cave || this.st === 'deepdark';
+    this._crossHint = biome.bridge ? this._findCrossing() : null;
     const minH = this.under ? -999 : Math.max(this.water, this.lava) + (biome.lava ? 7 : 2.5);
-    this.track.setHeights((x, z) => this.terrainRaw(x, z, 0), minH, { taiga: 0.115, arctic: 0.06, plains: 0.03, shore: 0.1, darkforest: 0.03, cherry: 0.09, peaks: 0.05, ocean: 0.06, badlands: 0.1, meadow: 0.115, deepdark: 0.045 }[this.st] ?? 0.1);
+    const maxH = this.under ? this.water - 10 : Infinity;
+    const maxGrade = {
+      shore: 0.1, jungle: 0.1, // STRICT EXCLUSION: Monaco & Interlagos elevation untouched!
+      taiga: 0.115, meadow: 0.115, badlands: 0.105, cherry: 0.10,
+      peaks: 0.098, nether: 0.088, desert: 0.085, arctic: 0.082,
+      ocean: 0.082, plains: 0.075, darkforest: 0.072, deepdark: 0.072,
+    }[this.st] ?? 0.1;
+    this.track.setHeights((x, z, i) => this.terrainRaw(x, z, 0, i), minH, maxGrade, maxH);
     if (biome.bridge) this._bridgeSetup(minH);
     this.group = new THREE.Group();
     this.tiles = new Map();
@@ -1195,8 +1204,8 @@ export class World {
   }
   inTunnel(s) { const T = this.B.tunnel; return !!T && s >= T[0] && s <= T[1]; }
 
-  // figure-8: find where the lap crosses itself, lift the second pass onto a bridge
-  _bridgeSetup(minH) {
+  // figure-8: find where the lap crosses itself (reused before setHeights & in _bridgeSetup)
+  _findCrossing() {
     const t = this.track, N = t.N;
     let best = 1e18, ia = 0, ib = 0;
     for (let i = 0; i < N; i += 4) for (let j = i + 300; j < N; j += 4) {
@@ -1208,6 +1217,12 @@ export class World {
       const i = (ia + k + N) % N, j = (ib + m + N) % N, d = (t.X[i] - t.X[j]) ** 2 + (t.Z[i] - t.Z[j]) ** 2;
       if (d < best) { best = d; ia = i; ib = j; }
     }
+    return { ia, ib, x: (t.X[ia] + t.X[ib]) * 0.5, z: (t.Z[ia] + t.Z[ib]) * 0.5 };
+  }
+  // figure-8: lift the second pass onto a bridge
+  _bridgeSetup(minH) {
+    const t = this.track, N = t.N;
+    const { ia, ib } = this._crossHint || this._findCrossing();
     t.setCrossing(ia, ib, this.hw + 7);
     // clearance: the upper pass rises, the lower one dips a little, both with gentle ramps
     const need = t.H[ia] + 10.5 - t.H[ib];
@@ -1532,19 +1547,72 @@ export class World {
     };
   }
 
+  // ---- Deterministic rhythmic track & flanking-terrain elevation sculpture
+  // STRICT EXCLUSION: returns 0 for `shore` (Monaco) and `jungle` (Interlagos) so their elevation is untouched.
+  // For the other 12 tracks: adds smooth periodic climbs, crests, swooping dips, and deliberate flat breather
+  // plateaus that blend seamlessly into surrounding terrain with zero harsh trenches or cliffs.
+  trackElevationWave(x, z, d, s = -1) {
+    const st = this.st;
+    if (st === 'shore' || st === 'jungle' || !this.track || d > 175) return 0;
+    const cfg = {
+      plains:     { amp: 13.5, bias: 6.5,  fadeR: 155, w: [[2, 0.35, 0.52], [3, -0.80, 0.34], [5, 1.10, 0.14]], flats: [[0.0, 0.055], [0.46, 0.055], [0.80, 0.045]] },
+      darkforest: { amp: 15.5, bias: 7.0,  fadeR: 150, w: [[2, -0.45, 0.50], [3, 1.05, 0.36], [4, 2.20, 0.14]], flats: [[0.0, 0.070], [0.36, 0.055], [0.72, 0.055]] },
+      peaks:      { amp: 19.5, bias: 9.5,  fadeR: 165, w: [[2, 0.20, 0.48], [3, -1.15, 0.34], [4, 0.70, 0.18]], flats: [[0.0, 0.065], [0.54, 0.055], [0.84, 0.045]] },
+      arctic:     { amp: 14.0, bias: 6.5,  fadeR: 92,  w: [[2, 0.85, 0.52], [3, -0.60, 0.32], [5, 1.85, 0.16]], flats: [[0.0, 0.060], [0.48, 0.055], [0.82, 0.045]] },
+      ocean:      { amp: 13.5, bias: 3.5,  fadeR: 145, w: [[2, -0.30, 0.50], [3, 0.90, 0.34], [5, -1.40, 0.16]], flats: [[0.0, 0.055], [0.44, 0.050], [0.78, 0.045]] },
+      deepdark:   { amp: 14.5, bias: 6.5,  fadeR: 130, w: [[2, 0.55, 0.48], [3, -0.95, 0.34], [5, 0.40, 0.18]], flats: [[0.0, 0.060], [0.42, 0.050], [0.76, 0.050]] },
+      nether:     { amp: 15.5, bias: 6.0,  fadeR: 155, w: [[2, -0.65, 0.50], [3, 0.75, 0.34], [4, -1.80, 0.16]], flats: [[0.0, 0.060], [0.52, 0.065], [0.85, 0.045]] },
+      desert:     { amp: 16.5, bias: 6.5,  fadeR: 155, w: [[2, 1.10, 0.48], [3, -0.45, 0.36], [5, 2.05, 0.16]], flats: [[0.0, 0.060], [0.46, 0.055], [0.78, 0.045]] },
+      badlands:   { amp: 19.0, bias: 9.0,  fadeR: 165, w: [[2, 0.10, 0.44], [3, -0.70, 0.38], [5, 1.35, 0.18]], flats: [[0.0, 0.055], [0.56, 0.055], [0.86, 0.040]] },
+      cherry:     { amp: 14.5, bias: 5.5,  fadeR: 145, w: [[2, -0.85, 0.50], [3, 0.65, 0.34], [5, -0.40, 0.16]], flats: [[0.0, 0.055], [0.50, 0.050]] },
+      taiga:      { amp: 13.0, bias: 3.0,  fadeR: 160, w: [[2, 0.45, 0.50], [3, -1.10, 0.34], [4, 1.60, 0.16]], flats: [[0.0, 0.050], [0.34, 0.055], [0.74, 0.045]] },
+      meadow:     { amp: 15.0, bias: 4.5,  fadeR: 160, w: [[2, -0.25, 0.52], [3, 1.15, 0.32], [4, -0.90, 0.16]], flats: [[0.0, 0.055], [0.42, 0.050], [0.76, 0.045]] },
+    }[st];
+    if (!cfg) return 0;
+    const radFade = 1 - smoothstep(26, cfg.fadeR, d);
+    if (radFade <= 0.0001) return 0;
+    let ss = s;
+    if (ss < 0) {
+      const q = this.track.near(x + 0.5, z + 0.5, false);
+      if (q.d > 1e8) return 0;
+      ss = q.s;
+    }
+    const N = this.track.N;
+    const u = (((ss % N) + N) % N) / N;
+    const TAU = Math.PI * 2;
+    let wave = 0;
+    for (let i = 0; i < cfg.w.length; i++) {
+      const [freq, ph, wt] = cfg.w[i];
+      wave += Math.sin(TAU * freq * u + ph) * wt;
+    }
+    // Deliberate flat breather plateaus gated cleanly with smoothstep
+    let flatMask = 1;
+    for (let i = 0; i < cfg.flats.length; i++) {
+      const [uc, hw] = cfg.flats[i];
+      const du = Math.min(Math.abs(u - uc), 1 - Math.abs(u - uc));
+      flatMask *= smoothstep(hw, hw + 0.055, du);
+    }
+    // Figure-8 safety (Suzuka): fade wave cleanly to 0 around crossing so _bridgeSetup stays pristine
+    let crossFade = 1;
+    const ch = this._crossHint || this.track.cross;
+    if (ch) crossFade = smoothstep(55, 130, Math.hypot(x - ch.x, z - ch.z));
+    return (cfg.bias + cfg.amp * wave) * flatMask * crossFade * radFade;
+  }
+
   // ---- raw terrain (absolute block height). d = distance to track centreline
-  terrainRaw(x, z, d) {
+  terrainRaw(x, z, d, s = -1) {
     const n = this.noise, n2 = this.noise2, n3 = this.noise3, B = this.B, b = B.base;
     const away = smoothstep(28, 210, d);
     const nearSide = smoothstep(this.hw + 11, this.hw + 26, d);
     const wx = x + 55 * n3.n2(x / 340 + 7.1, z / 340 - 3.3), wz = z + 55 * n3.n2(x / 340 - 11.7, z / 340 + 5.9);
+    const ew = (this.st === 'shore' || this.st === 'jungle') ? 0 : this.trackElevationWave(x, z, d, s);
     let h;
     switch (this.st) {
       case 'taiga': {
         const hills = 42 * n.fbm(wx / 520, wz / 520, 4) + 16 * n.fbm(wx / 170, wz / 170, 3) + 4 * n.fbm(wx / 40, wz / 40, 2);
         const mask = smoothstep(-0.55, 0.15, n2.fbm(x / 1500 + 3, z / 1500, 3));
         const mount = 190 * Math.pow(n.ridge(wx / 600, wz / 600, 5), 2.1) * mask * (0.15 + 0.85 * away);
-        h = b + hills + mount;
+        h = b + hills + mount + ew;
         const rv = Math.abs(n2.n2(wx / 720, wz / 720));
         const river = (1 - smoothstep(0.025, 0.08, rv)) * nearSide;
         const lake = smoothstep(0.28, 0.44, n2.fbm(wx / 240, wz / 240, 2)) * nearSide * (1 - smoothstep(130, 260, d));
@@ -1570,14 +1638,14 @@ export class World {
         const m = n2.fbm(x / 650, z / 650, 4);
         let mesa = smoothstep(0.12, 0.2, m) * (34 + 22 * n.fbm(x / 170, z / 170, 2));
         mesa = Math.floor(mesa / 6) * 6 + smoothstep(0, 1, (mesa % 6) / 6) * 0.0;
-        h = b + dunes + mesa * (0.1 + 0.9 * away);
+        h = b + dunes + mesa * (0.1 + 0.9 * away) + ew;
         // Shimmering desert oasis lagoons nestled between dunes near the circuit
         const oasis = smoothstep(0.28, 0.44, n2.fbm(wx / 200 + 3.1, wz / 200 - 2.4, 2)) * nearSide * (1 - smoothstep(0.06, 0.15, m));
         h = lerp(h, this.water - 4.2, oasis);
         break;
       }
       case 'arctic': {
-        const land = b + 4 + 14 * n.fbm(wx / 300, wz / 300, 4) + 4 * n.fbm(wx / 60, wz / 60, 2);
+        const land = b + 4 + 14 * n.fbm(wx / 300, wz / 300, 4) + 4 * n.fbm(wx / 60, wz / 60, 2) + ew;
         const lake = b - 9 + 3 * n.fbm(wx / 90, wz / 90, 3);
         const island = 1 - smoothstep(42, 130, d + 48 * n2.n2(x / 260, z / 260));
         const mask = smoothstep(-0.1, 0.4, n2.fbm(x / 1300, z / 1300, 3));
@@ -1598,7 +1666,7 @@ export class World {
       }
       case 'darkforest': {
         // royal-park ground with tranquil woodland lakes & clearings beside the circuit
-        h = b + 4 * n.fbm(wx / 520, wz / 520, 3) + 2 * n.fbm(wx / 120, wz / 120, 2) + 30 * Math.pow(n.ridge(wx / 900, wz / 900, 3), 2.5) * smoothstep(300, 800, d);
+        h = b + 7 * n.fbm(wx / 460, wz / 460, 3) + 3 * n.fbm(wx / 120, wz / 120, 2) + 34 * Math.pow(n.ridge(wx / 900, wz / 900, 3), 2.5) * smoothstep(260, 760, d) + ew;
         const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 185, wz / 185, 2)) * nearSide;
         const stream = (1 - smoothstep(0.02, 0.065, Math.abs(n3.n2(wx / 680, wz / 680)))) * nearSide;
         h = lerp(h, this.water - 4.2, Math.max(pond, stream));
@@ -1608,7 +1676,7 @@ export class World {
         const hills = 24 * n.fbm(wx / 420, wz / 420, 4) + 9 * n.fbm(wx / 130, wz / 130, 3);
         const mask = smoothstep(-0.4, 0.2, n2.fbm(x / 1300, z / 1300, 3));
         const mount = 150 * Math.pow(n.ridge(wx / 560, wz / 560, 5), 2.2) * mask * (0.1 + 0.9 * away);
-        h = b + hills + mount;
+        h = b + hills + mount + ew;
         const cr = this.track && this.track.cross;
         const awayCross = cr ? smoothstep(65, 110, Math.hypot(x - cr.x, z - cr.z)) : 1;
         const rv = Math.abs(n2.n2(wx / 720, wz / 720));
@@ -1618,8 +1686,8 @@ export class World {
         break;
       }
       case 'peaks': {
-        // a high plateau ringed by jagged, snow-capped peaks + crystal glacial alpine lakes in the valley beside the track
-        const plat = b + 5 * n.fbm(wx / 400, wz / 400, 3) + 3 * n.fbm(wx / 110, wz / 110, 2);
+        // a high alpine plateau with rhythmic pass climbs ringed by jagged snow-capped peaks + crystal glacial lakes
+        const plat = b + 9 * n.fbm(wx / 360, wz / 360, 3) + 4 * n.fbm(wx / 110, wz / 110, 2) + ew;
         const big = 300 * Math.pow(n.ridge(wx / 420, wz / 420, 5), 1.9) * smoothstep(70, 420, d);
         const jag = 90 * Math.pow(n.ridge(wx / 150, wz / 150, 3), 3) * smoothstep(60, 240, d);
         h = plat + big + jag;
@@ -1635,14 +1703,15 @@ export class World {
         const rv = Math.abs(n3.n2(wx / 460, wz / 460));
         const ravine = (1 - smoothstep(0.02, 0.08, rv)) * 18 * nearSide;
         const outerStack = 34 * Math.pow(n.ridge(wx / 340, wz / 340, 4), 2.6) * smoothstep(90, 320, d);
-        h = b + 4.5 * n.fbm(wx / 280, wz / 280, 3) + 2.4 * n.fbm(wx / 72, wz / 72, 2) + rip + reef - ravine + outerStack;
-        // Never breach the ocean ceiling at y = 72
-        h = Math.min(h, this.water - 5);
+        h = b + 5.5 * n.fbm(wx / 280, wz / 280, 3) + 2.6 * n.fbm(wx / 72, wz / 72, 2) + rip + reef - ravine + outerStack + ew;
+        // Strictly keep road & near crests below water - 10 (y=62) and outer stacks below water - 5 (y=67)
+        const seaCap = d < 32 ? this.water - 10 : this.water - 5;
+        h = Math.min(h, seaCap);
         break;
       }
       case 'badlands': {
-        // red sand flats, stepped terracotta mesas and eroded hoodoo spires
-        const flats = b + 3 * n.fbm(wx / 300, wz / 300, 3);
+        // red sand flats, stepped terracotta mesas, rhythmic canyon climbs & eroded hoodoo spires
+        const flats = b + 6 * n.fbm(wx / 280, wz / 280, 3) + ew;
         const m = n2.fbm(x / 520, z / 520, 4);
         let mesa = smoothstep(0.05, 0.13, m) * (34 + 26 * n.fbm(x / 190, z / 190, 2));
         mesa = Math.floor(mesa / 5) * 5;
@@ -1656,7 +1725,7 @@ export class World {
         const hills = 30 * n.fbm(wx / 460, wz / 460, 4) + 12 * n.fbm(wx / 150, wz / 150, 3);
         const mask = smoothstep(-0.55, 0.15, n2.fbm(x / 1500 + 3, z / 1500, 3));
         const mount = 200 * Math.pow(n.ridge(wx / 600, wz / 600, 5), 2.1) * mask * (0.12 + 0.88 * away);
-        h = b + hills + mount;
+        h = b + hills + mount + ew;
         // Sparkling Styrian alpine lakes & mountain brooks right beside the meadow slopes
         const rv = Math.abs(n2.n2(wx / 700, wz / 700));
         const brook = (1 - smoothstep(0.025, 0.085, rv)) * nearSide;
@@ -1665,10 +1734,10 @@ export class World {
         break;
       }
       case 'plains': {
-        // gently rolling English countryside with winding streams & scenic wildflower ponds near the track
-        const roll = 7 * n.fbm(wx / 650, wz / 650, 3) + 3 * n.fbm(wx / 180, wz / 180, 2);
-        const ridge = 60 * Math.pow(n.ridge(wx / 900, wz / 900, 4), 2.4) * smoothstep(380, 900, d);
-        h = b + roll + ridge;
+        // rolling English countryside with sculpted crests, winding streams & scenic wildflower ponds near the track
+        const roll = 10 * n.fbm(wx / 560, wz / 560, 3) + 4 * n.fbm(wx / 170, wz / 170, 2);
+        const ridge = 68 * Math.pow(n.ridge(wx / 860, wz / 860, 4), 2.3) * smoothstep(320, 860, d);
+        h = b + roll + ridge + ew;
         const rv = Math.abs(n2.n2(wx / 760, wz / 760));
         const stream = (1 - smoothstep(0.02, 0.07, rv)) * nearSide;
         const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 215 + 1.9, wz / 215 - 3.7, 2)) * nearSide;
@@ -1691,16 +1760,16 @@ export class World {
         const lavaMask = Math.max(lavaSea, lavaChan);
         // Outer vaulted cavern walls rise sharply beyond 85m so the Nether feels cavernous and monumental
         const outerWall = smoothstep(78, 165, d) * (36 + 22 * n.ridge(wx / 140, wz / 140, 3));
-        h = b + hills + peaks + outerWall;
+        h = b + hills + peaks + outerWall + ew;
         h = lerp(h, this.lava - 5.5, lavaMask * 0.96);
         break;
       }
       case 'deepdark': {
         // Grand 7-zone subterranean mega-cavern: track flows smoothly through organically varying caverns
         // (50-96m wide) with zone-specific rivers, lava gorges, mineral pools, and stepped stone/moss/dripstone cliffs!
-        const floorUndul = 5.5 * n.fbm(wx / 380, wz / 380, 3) + 2.2 * n.fbm(wx / 110, wz / 110, 2);
-        const q = this.track.near(x + 0.5, z + 0.5, false);
-        const prof = this.caveProfile(q.s);
+        const floorUndul = 6.5 * n.fbm(wx / 360, wz / 360, 3) + 2.6 * n.fbm(wx / 110, wz / 110, 2);
+        const ss = s >= 0 ? s : this.track.near(x + 0.5, z + 0.5, false).s;
+        const prof = this.caveProfile(ss);
         const sub = prof.sub;
         const wallStart = Math.max(22, prof.halfW - 14);
         const wallMask = smoothstep(wallStart, prof.halfW + 18, d);
@@ -1727,7 +1796,7 @@ export class World {
           // Amethyst Sanctuary shallow mineral basins
           basinDrop = smoothstep(0.14, 0.42, basinNoise) * sideBand * 12;
         }
-        h = b + floorUndul + cavernWall - basinDrop;
+        h = b + floorUndul + ew + cavernWall - basinDrop;
         break;
       }
     }
@@ -1793,7 +1862,7 @@ export class World {
     }
     c.smooth = 0; c.kind = 0;
     const qh = q.h, qd = q.d;
-    const tr = this.terrainRaw(x, z, qd);
+    const tr = this.terrainRaw(x, z, qd, q.s);
     let H;
     if (qd > 1e8) H = Math.round(tr);
     else {
@@ -4066,8 +4135,8 @@ export class World {
         if (q.d < roadClearR && chVal > q.h - 0.18) chVal = Math.min(chVal, q.h - 0.18);
       } else if (S >= 4 && !c.smooth && !c.fluid && c.d > roadClearR + 10 && chVal > peakThresh) {
         // Peak-preserving mountain ridge sampling: prevents tall cliffs, peaks, mesas & karst spires from shrinking/popping at range!
-        const h1 = this.terrainRaw(sx + qS, sz + qS, c.d);
-        const h2 = this.terrainRaw(sx - qS, sz + qS, c.d);
+        const h1 = this.terrainRaw(sx + qS, sz + qS, c.d, c.s);
+        const h2 = this.terrainRaw(sx - qS, sz + qS, c.d, c.s);
         const hMax = h1 > h2 ? (h1 > chVal ? h1 : chVal) : (h2 > chVal ? h2 : chVal);
         if (hMax > chVal + 1.2) {
           chVal = Math.round(chVal * 0.35 + hMax * 0.65);
@@ -4541,13 +4610,19 @@ export class World {
           ceilGeo.bottomH(x0, z0, x1, z1, y00, y10, y11, y01, rt, 0.80, wx, wz);
         }
       }
-      // Lightweight non-shadow-casting far-LOD organic cave roof so long Jeddah straights stay richly vaulted
+      // Watertight stitched non-shadow-casting far-LOD organic cave roof so sloped Jeddah climbs have zero sky slits!
       if (this.isCave && S <= 8) {
         const deepT = A.deepslate ?? A.basalt;
         const tuffT = A.tuff ?? A.stone;
         const dripT = A.dripstone ?? A.tc_brown;
         const sculkT = A.sculk ?? A.dark_prismarine;
         const calT = A.calcite ?? A.tc_white;
+        const caveCeilAt = (wx, wz) => {
+          const q = this.track.near(wx, wz, false);
+          const prof = this.caveProfile(q.s);
+          const u = clamp(q.d / prof.halfW, 0, 1);
+          return q.h + prof.ceilH - 16 * u * u;
+        };
         for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
           const k = j * W + i;
           if (dd[k] > 52) continue;
@@ -4556,8 +4631,8 @@ export class World {
           const q = this.track.near(wx + S * 0.5, wz + S * 0.5, false);
           const prof = this.caveProfile(q.s);
           if (dd[k] > prof.halfW + 4) continue;
-          const u = clamp(dd[k] / prof.halfW, 0, 1);
-          const cy = q.h + prof.ceilH - 16 * u * u;
+          const y00 = caveCeilAt(wx, wz), y10 = caveCeilAt(wx + S, wz);
+          const y11 = caveCeilAt(wx + S, wz + S), y01 = caveCeilAt(wx, wz + S);
           const sub = prof.sub;
           const rr = hash2(wx, wz, 87);
           let rt;
@@ -4565,7 +4640,7 @@ export class World {
           else if (sub === 'dripstone_cathedral' || sub === 'lava_dripstone') rt = rr < 0.56 ? dripT : rr < 0.80 ? tuffT : deepT;
           else if (sub === 'amethyst_geode') rt = rr < 0.16 ? calT : rr < 0.55 ? deepT : tuffT;
           else rt = rr < 0.42 ? A.moss : rr < 0.72 ? tuffT : deepT;
-          ceilGeo.bottom(x0, z0, x1, z1, cy, rt, 0.78, wx, wz);
+          ceilGeo.bottomH(x0, z0, x1, z1, y00, y10, y11, y01, rt, 0.78, wx, wz);
         }
       }
       const tKeep = S >= 16 ? 0.075 : S >= 8 ? 0.22 : 1.0;
