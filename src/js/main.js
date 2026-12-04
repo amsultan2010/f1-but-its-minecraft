@@ -34,16 +34,16 @@ const QUALITY = [
   { key: 'low', name: 'Low', pr: isTouch ? Math.min(DPR, 1.0) : 1, range: 420, detail: 0.72, shadow: 1, clouds: false, particles: false, dist: 0, resScale: 1, budget: 3, probe: false, pbr: false, ao: false, vox: 1, msaa: 0, postQ: 0, fx: null },
   // Medium: Vibrant BSL/Complementary Minecraft Shaders direct render (60-120fps)
   { key: 'medium', name: 'Medium', pr: Math.min(DPR, 1.25), range: 620, detail: 0.86, shadow: 2, clouds: true, particles: true, dist: 1, resScale: 2, budget: 4, probe: false, pbr: true, ao: false, vox: 1, msaa: 0, postQ: 0, fx: { bloom: 0, rays: 0, sharp: 0, aoAmt: 0, bump: 0.65, env: 0.50 } },
-  // High: full Luminous RTX Shaders + bloom + sun god rays + crisp 2048 shadows + 850m horizon (DPR capped <= 1.5 for crisp Retina perf)
-  { key: 'high', name: 'High', pr: Math.min(DPR, 1.5), range: 850, detail: 0.94, shadow: 3, clouds: true, particles: true, dist: 2, resScale: 2, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: 2, postQ: 1, fx: { bloom: 0.22, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.75, env: 0.54 } },
-  // Ultra: massive 1100m vista draw distance + full shaders + high-detail voxel flora
-  { key: 'ultra', name: 'Ultra', pr: Math.min(DPR, 1.75), range: 1100, detail: 1.0, shadow: 3, clouds: true, particles: true, dist: 3, resScale: 3, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: 4, postQ: 2, fx: { bloom: 0.26, rays: 0.42, sharp: 0.34, aoAmt: 0.85, bump: 0.85, env: 0.58 } },
+  // High: full Luminous RTX Shaders + bloom + sun god rays + crisp 2048 shadows + 850m horizon (DPR <= 1.5, skip FBO MSAA on Retina)
+  { key: 'high', name: 'High', pr: Math.min(DPR, 1.5), range: 850, detail: 0.94, shadow: 3, clouds: true, particles: true, dist: 2, resScale: 2, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: DPR >= 1.4 ? 0 : 2, postQ: 1, fx: { bloom: 0.22, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.75, env: 0.54 } },
+  // Ultra: massive 1100m vista draw distance + full shaders + high-detail voxel flora (DPR <= 1.5 for rock-solid 60 FPS on Retina)
+  { key: 'ultra', name: 'Ultra', pr: Math.min(DPR, 1.5), range: 1100, detail: 1.0, shadow: 3, clouds: true, particles: true, dist: 3, resScale: 3, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: DPR >= 1.4 ? 0 : 2, postQ: 2, fx: { bloom: 0.26, rays: 0.42, sharp: 0.34, aoAmt: 0.85, bump: 0.85, env: 0.58 } },
 ];
 const SHADOW_SIZES = [0, 512, 1024, 2048];
 const SHADOW_LABELS = ['Off', 'Low', 'Medium', 'High'];
 const DIST_RANGES = [420, 620, 850, 1100];
 const DIST_LABELS = ['420m · Near', '620m · Normal', '850m · Far', '1100m · Ultra'];
-const RES_SCALES = [0.5, 0.75, 1.0, Math.min(DPR, 1.75)];
+const RES_SCALES = [0.5, 0.75, 1.0, Math.min(DPR, 1.5)];
 const RES_LABELS = ['50%', '75%', '100%', 'Native'];
 const CAMS = ['Pro Chase', 'Low Action', 'TV Pod', 'Cockpit', 'Nose', 'Scenic Chase', 'Heli', 'TV Broadcast'];
 const isChaseCam = (cm) => cm === 0 || cm === 1 || cm === 5;
@@ -78,8 +78,8 @@ function applyPreset(idx) {
 function getBaseDPR() {
   const Q = QUALITY[settings.q];
   return settings.resScale === 3
-    ? Math.min(DPR, 1.75)
-    : Math.max(0.5, Math.min(Q.pr, 1.75) * RES_SCALES[settings.resScale]);
+    ? Math.min(DPR, 1.5)
+    : Math.max(0.5, Math.min(Q.pr, 1.5) * RES_SCALES[settings.resScale]);
 }
 // Reusable quality config object (zero per-frame GC allocations in frame())
 const _qCfg = {};
@@ -90,7 +90,7 @@ function getQualityCfg() {
   _qCfg.clouds = settings.clouds; _qCfg.particles = settings.particles; _qCfg.dist = settings.dist;
   _qCfg.resScale = settings.resScale; _qCfg.budget = Q.budget; _qCfg.probe = Q.probe;
   _qCfg.pbr = Q.pbr; _qCfg.ao = Q.ao; _qCfg.vox = Q.vox; _qCfg.msaa = Q.msaa;
-  _qCfg.postQ = Q.postQ; _qCfg.fx = Q.fx; _qCfg.baseDpr = getBaseDPR(); _qCfg.minResScale = 0.92;
+  _qCfg.postQ = Q.postQ; _qCfg.fx = Q.fx; _qCfg.baseDpr = getBaseDPR(); _qCfg.minResScale = 0.85;
   return _qCfg;
 }
 function getRenderRange() { return DIST_RANGES[settings.dist] || QUALITY[settings.q].range; }
@@ -139,7 +139,7 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 3);
 sun.castShadow = true;
-const SCAM = sun.shadow.camera; SCAM.left = -52; SCAM.right = 52; SCAM.top = 52; SCAM.bottom = -52; SCAM.near = 25; SCAM.far = 480;
+const SCAM = sun.shadow.camera; SCAM.left = -42; SCAM.right = 42; SCAM.top = 42; SCAM.bottom = -42; SCAM.near = 25; SCAM.far = 420;
 sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.035;
 scene.add(sun, sun.target);
 const rtx = createRTXSystem({ renderer, scene, camera, sun, hemi });
@@ -382,6 +382,11 @@ function applyBiomeLook(B) {
     hemi.groundColor.setHex(B.hemi[1]).lerp(DAY_GND_TINT, 0.14);
   }
   sun.color.copy(sunCol);
+  const shSize = SHADOW_SIZES[settings.shadows] || 0;
+  const wantShadow = shSize > 0 && !deepDark && B.style !== 'nether';
+  sun.castShadow = wantShadow;
+  renderer.shadowMap.enabled = wantShadow;
+  renderer.shadowMap.autoUpdate = wantShadow;
   applyFogDensity();
   applyLightLevels();
   buildSkyEnv();
@@ -1894,9 +1899,12 @@ window.addEventListener('mousemove', (e) => {
 function applyQuality() {
   const Q = QUALITY[settings.q];
   const shSize = SHADOW_SIZES[settings.shadows] || 0;
-  sun.castShadow = shSize > 0;
-  renderer.shadowMap.enabled = shSize > 0;
-  if (shSize > 0 && sun.shadow.mapSize.x !== shSize) {
+  const vaulted = !!(curBiome && (isDeepDark(curBiome) || curBiome.style === 'nether'));
+  const wantShadow = shSize > 0 && !vaulted;
+  sun.castShadow = wantShadow;
+  renderer.shadowMap.enabled = wantShadow;
+  renderer.shadowMap.autoUpdate = wantShadow;
+  if (wantShadow && sun.shadow.mapSize.x !== shSize) {
     sun.shadow.mapSize.set(shSize, shSize);
     sun.shadow.map?.dispose();
     sun.shadow.map = null;
@@ -5077,8 +5085,8 @@ function frame(now) {
   watchPerf(clampedRaw);
   if (settings.adaptiveFps && !window.__noPerf && screen !== 'loading' && !paused) {
     rtx.stepAdaptiveFPS(clampedRaw, qCfg);
-    // Safeguard: never let adaptive scaling drop canvas DPR into blurry driving pixelation (< 92% base)
-    const minPr = qCfg.baseDpr * 0.92;
+    // Safeguard: keep Retina DPR crisp (>= 85% base) while allowing smooth 60 FPS lock
+    const minPr = qCfg.baseDpr * 0.85;
     if (renderer.getPixelRatio() < minPr - 0.005) {
       renderer.setPixelRatio(minPr);
       rtx.resize(view.w, view.h, minPr);
@@ -5109,8 +5117,13 @@ function frame(now) {
   const focus = car.root.position;
   sky.position.copy(camera.position);
   const deepDark = isDeepDark(curBiome);
-  if (sunShafts) sunShafts.update(camera, sunDir, sunCol, t, !curBiome?.night && !deepDark);
-  cloudLayer.update(t, camera.position.x, camera.position.z);
+  const vaulted = deepDark || curBiome?.style === 'nether';
+  if (sunShafts) {
+    const showShafts = !curBiome?.night && !vaulted;
+    if (showShafts) sunShafts.update(camera, sunDir, sunCol, t, true);
+    else if (sunShafts.mesh) sunShafts.mesh.visible = false;
+  }
+  if (!vaulted && !curBiome?.underwater) cloudLayer.update(t, camera.position.x, camera.position.z);
   if (seaTop.visible) { seaTop.position.x = camera.position.x; seaTop.position.z = camera.position.z; seaTop.material.uniforms.t.value = t; fogU.uCausT.value = t; }
   // the reflection probe renders one cube face every third frame (it re-draws the world)
   if (probe && screen !== 'loading' && (++probeTick % 3) === 0) { tmpV.copy(focus); tmpV.y += 0.8; probe.update(renderer, scene, tmpV, hideForProbe); }
