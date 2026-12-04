@@ -3951,8 +3951,8 @@ const camState = {
   yaw: 0, yawVel: 0, look: new THREE.Vector3(),
   fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0,
   bumpY: 0, bumpVel: 0, bumpPitch: 0, bumpPitchVel: 0, kerbDist: 0, offDist: 0, prevBottom: 0,
-  heliPhase: 0, heliAngle: 0.42, heliAlt: 18, heliRad: 24, heliBank: 0, heliEnclosed: 0,
-  heliRelX: 0, heliRelY: 18, heliRelZ: -24, heliLookRelX: 0, heliLookRelY: 0.9, heliLookRelZ: 0, heliAvailH: 26,
+  heliPhase: 0, heliAngle: 0.42, heliAlt: 12.2, heliRad: 18.8, heliBank: 0, heliEnclosed: 0,
+  heliRelX: 0, heliRelY: 12.2, heliRelZ: -18.8, heliLookRelX: 0, heliLookRelY: 0.9, heliLookRelZ: 0, heliAvailH: 20,
   tvStation: -1, tvWorld: null, tvX: 0, tvY: 0, tvZ: 0, tvBaseY: 0, tvMaxY: Infinity, tvZoneCenter: 0,
   tvRoadX: 0, tvRoadZ: 0, tvSide: 1, tvEscX: 0, tvEscZ: 0, tvBlockedT: 0, tvCutCooldown: 0,
   tvAltValid: false, tvAltX: 0, tvAltY: 0, tvAltZ: 0, tvAltMaxY: Infinity, tvAltRoadX: 0, tvAltRoadZ: 0,
@@ -3986,10 +3986,10 @@ function minCeilingAlong(cx, cz, tx, tz, fx, fz) {
 const _onboardPts = [[0.11, 1.40, 0], [0, 0.90, 0], [0, 0.46, 0]];
 function onboardPos(c) {
   const cz = c.frontAxleZ - (sel.era === '2026' ? 1.46 : 1.32);
-  // TV Pod: authentic slightly-offset F1 broadcast T-Cam over airbox/halo framing nose, front tyres & steering wheel top
+  // TV Pod: wider, zoomed-out F1 broadcast T-Cam over airbox/halo framing halo, front wheels, nose & sweeping corners
   _onboardPts[0][0] = 0.11;
-  _onboardPts[0][1] = Math.max(1.38, c.height + 0.12);
-  _onboardPts[0][2] = cz - 0.24;
+  _onboardPts[0][1] = Math.max(1.54, c.height + 0.24);
+  _onboardPts[0][2] = cz - 0.42;
   // Cockpit: true driver visor height with clear view of front wheels turning into the apex
   _onboardPts[1][0] = 0;
   _onboardPts[1][1] = clamp(c.height - 0.32, 0.86, 0.94);
@@ -4569,7 +4569,7 @@ function raceCamera(dt) {
     if (!wasInit) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
       camState.posVel.set(0, 0, 0);
-      camState.heliAngle = 0.55; camState.heliAlt = 18.5; camState.heliRad = 24.0;
+      camState.heliAngle = 0.55; camState.heliAlt = 12.2; camState.heliRad = 18.8;
       camState.heliBank = 0; camState.heliEnclosed = isTightEnclosed ? 1 : 0;
       camState.heliAvailH = rawAvailH;
     }
@@ -4598,9 +4598,9 @@ function raceCamera(dt) {
       tgtAngle = lerp(tgtAngle, safeAngle, camState.heliEnclosed);
     }
 
-    // Dynamic altitude (13.5m-23.5m) & horizontal radius (17.5m-30m) evolving smoothly with flight phase & speed
-    const tgtAlt = clamp(18.5 + Math.cos(p * 0.74) * 3.4 + clamp(spdNorm, 0, 1) * 1.6 - turnMag * 2.0, 13.5, 23.5);
-    const tgtRad = clamp(24.0 + Math.sin(p * 0.58 + 0.85) * 4.6 + clamp(spdNorm, 0, 1) * 2.2 - turnMag * 3.0, 17.5, 30.0);
+    // Dynamic low-sweeping altitude (9.5m-15.5m) & tighter radius (15m-23m) evolving smoothly with flight phase & speed
+    const tgtAlt = clamp(12.2 + Math.cos(p * 0.74) * 2.4 + clamp(spdNorm, 0, 1) * 1.2 - turnMag * 1.4, 9.5, 15.5);
+    const tgtRad = clamp(18.8 + Math.sin(p * 0.58 + 0.85) * 3.4 + clamp(spdNorm, 0, 1) * 1.8 - turnMag * 2.2, 15.0, 23.0);
     camState.heliAngle = lerp(camState.heliAngle, tgtAngle, 1 - Math.exp(-cdt * 1.7));
     camState.heliAlt = lerp(camState.heliAlt, tgtAlt, 1 - Math.exp(-cdt * 1.8));
     camState.heliRad = lerp(camState.heliRad, tgtRad, 1 - Math.exp(-cdt * 1.8));
@@ -4716,10 +4716,10 @@ function raceCamera(dt) {
     camera.position.copy(camState.pos);
     camera.up.copy(camUpTmp);
     camera.lookAt(camState.look);
-    // Subtle broadcast telephoto auto-zoom (38° far -> 52° close)
+    // Subtle broadcast telephoto auto-zoom (40° far -> 54° close)
     const camDist = camState.pos.distanceTo(root.position);
-    const distT = clamp((camDist - 17) / 23, 0, 1);
-    const targetFov = lerp(52, 38, distT);
+    const distT = clamp((camDist - 13) / 18, 0, 1);
+    const targetFov = lerp(54, 40, distT);
     camState.fov = wasInit ? lerp(camState.fov, targetFov, Math.min(1, cdt * 3.2)) : targetFov;
   } else if (cm === 7) {
     // TV Broadcast: cheap deterministic trackside F1 TV camera stations with telephoto auto-zoom, sightline crest-lift & ZERO shake
@@ -4960,8 +4960,8 @@ function raceCamera(dt) {
     camera.up.copy(camUpTmp);
     camera.lookAt(tmpV);
 
-    // TV Pod: 64° -> 77° | Cockpit: 67° -> 79° | Nose: 72° -> 86°
-    const baseFov = isTcam ? 64 : isCockpit ? 67 : 72;
+    // TV Pod: 72° -> 85° (wide zoomed-out broadcast T-Cam) | Cockpit: 67° -> 79° | Nose: 72° -> 86°
+    const baseFov = isTcam ? 72 : isCockpit ? 67 : 72;
     const spdSpan = isTcam ? 13 : isCockpit ? 12 : 14;
     const targetFov = baseFov + spdSpan * Math.pow(clamp(spdNorm, 0, 1), 1.18) + fovKick * (isNose ? 0.80 : isCockpit ? 0.72 : 0.65);
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.8));
