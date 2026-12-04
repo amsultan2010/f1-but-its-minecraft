@@ -24,7 +24,7 @@ const SPAWN_CHANCE = {
 
 const MAJOR_STRUCTS = new Set([
   'lavaspire', 'obsidian_spire', 'basalt_cluster', 'soul_fossil', 'lava_arch', 'nether_fungi_grove',
-  'glacial_ridge', 'iceberg', 'ice_cathedral', 'ice_arch', 'ice_spire_cluster',
+  'glacial_ridge', 'iceberg', 'ice_cathedral', 'ice_arch', 'ice_spire_cluster', 'alpine_massif', 'frozen_pine_outcrop',
   'hoodoo', 'mesa_arch', 'mesa_butte', 'sandstone_arch', 'sandstone_monolith', 'desert_butte', 'desert_oasis',
   'waterfall_cliff', 'lush_waterfall', 'lush_grotto', 'dripstone_cluster', 'magma_fissure', 'amethyst_geode', 'sculk_outcrop', 'sculk_abyss_pillar',
   'shroom_grove', 'mossy_arch', 'bamboo_grove', 'cherry_pond',
@@ -41,7 +41,7 @@ const VALID_STRUCTS = new Set([
 
 const LARGE_STRUCTS = new Set([
   'desert_oasis', 'waterfall_cliff', 'lush_waterfall', 'sculk_abyss_pillar',
-  'ice_cathedral', 'iceberg', 'glacial_ridge', 'ice_arch', 'ice_spire_cluster',
+  'ice_cathedral', 'iceberg', 'glacial_ridge', 'ice_arch', 'ice_spire_cluster', 'alpine_massif',
   'mesa_arch', 'mesa_butte', 'hoodoo', 'sandstone_arch', 'sandstone_monolith', 'desert_butte', 'mossy_arch',
   'coral_arch', 'reef', 'sea_arch', 'kelp_spire', 'coastal_arch',
   'soul_fossil', 'lavaspire', 'obsidian_spire', 'lava_arch', 'nether_fungi_grove',
@@ -76,10 +76,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'obsidian_spire': {
-      const H = 20 + Math.floor(st.r * 12);
-      box(-7.5, -3, -6.5, 7.5, H * 0.34, 6.5, A.basalt);
-      box(-5.0, H * 0.34, -4.4, 5.0, H * 0.68, 4.4, A.obsidian);
-      box(-2.6, H * 0.68, -2.4, 2.6, H + 0.5, 2.4, A.obsidian);
+      const H = 16 + Math.floor(st.r * 10);
+      box(-8.5, -4, -7.5, 8.5, H * 0.34, 7.5, A.basalt);
+      box(-5.8, H * 0.34, -5.2, 5.8, H * 0.68, 5.2, A.obsidian);
+      box(-3.2, H * 0.68, -2.8, 3.2, H + 0.5, 2.8, A.obsidian);
       return true;
     }
     case 'basalt_cluster': {
@@ -163,20 +163,33 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'glacial_ridge': case 'iceberg': case 'ice_spire_cluster': {
-      const H = 15 + Math.floor(st.r * 8);
+      const H = 10 + Math.floor(st.r * 5);
       const baseT = world.st === 'peaks' ? A.stone : A.packed_ice;
-      box(-11.5, -4, -8.2, 11.5, H * 0.30, 8.2, baseT);
-      box(-8.4, H * 0.30, -6.0, 8.4, H * 0.60, 6.0, A.packed_ice);
-      box(-5.2, H * 0.60, -4.0, 5.2, H * 0.85, 4.0, A.blue_ice);
-      box(-2.8, H * 0.85, -2.4, 2.8, H + 0.8, 2.4, A.snow);
+      box(-12.5, -6, -9.2, 12.5, H * 0.34, 9.2, baseT);
+      box(-9.2, H * 0.34, -7.0, 9.2, H * 0.68, 7.0, A.packed_ice);
+      box(-6.0, H * 0.68, -4.8, 6.0, H + 0.5, 4.8, A.snow);
+      return true;
+    }
+    case 'alpine_massif': {
+      const H = 14 + Math.floor(st.r * 5);
+      box(-13.5, -8, -11.5, 13.5, H * 0.34, 11.5, A.stone);
+      box(-10.0, H * 0.34, -8.4, 10.0, H * 0.68, 8.4, A.tuff ?? A.stone);
+      box(-6.5, H * 0.68, -5.4, 6.5, H + 0.6, 5.4, A.snow);
+      box(-11.5, 1, -4.0, -7.5, 8.5, 0.0, A.pine_needles_o);
+      return true;
+    }
+    case 'frozen_pine_outcrop': {
+      box(-8.0, -6, -7.0, 8.0, 3.0, 7.0, A.stone);
+      box(-6.5, 3.0, -5.5, 6.5, 5.0, 5.5, A.snow);
+      box(-5.0, 5.0, -3.5, 0.5, 11.5, 2.0, A.pine_needles_o);
+      box(1.5, 4.0, -1.0, 6.0, 9.5, 3.5, A.pine_needles_o);
       return true;
     }
     case 'ice_cathedral': {
-      const H = 22 + Math.floor(st.r * 5);
-      box(-12.5, -4, -9.2, 12.5, H * 0.30, 9.2, A.packed_ice);
-      box(-9.2, H * 0.30, -7.0, 9.2, H * 0.58, 7.0, A.blue_ice);
-      box(-5.8, H * 0.58, -4.6, 5.8, H * 0.84, 4.6, A.packed_ice);
-      box(-3.0, H * 0.84, -2.6, 3.0, H + 1.0, 2.6, A.snow);
+      const H = 16 + Math.floor(st.r * 5);
+      box(-12.5, -6, -9.5, 12.5, H * 0.36, 9.5, A.packed_ice);
+      box(-9.2, H * 0.36, -7.2, 9.2, H * 0.70, 7.2, A.blue_ice);
+      box(-5.8, H * 0.70, -4.6, 5.8, H + 0.6, 4.6, A.snow);
       return true;
     }
     case 'rock_spire': {
@@ -187,10 +200,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
         return true;
       }
       const snowTop = world.st === 'peaks' || world.st === 'arctic';
-      const H = (snowTop ? 15 : 13) + Math.floor(st.r * 7);
-      box(-9.2, -4, -7.8, 9.2, H * 0.34, 7.8, A.stone);
-      box(-6.2, H * 0.34, -5.4, 6.2, H * 0.68, 5.4, snowTop ? A.tuff ?? A.stone : A.mossycobble);
-      box(-3.4, H * 0.68, -3.0, 3.4, H + 0.6, 3.0, snowTop ? A.snow : A.moss);
+      const H = 12 + Math.floor(st.r * 5);
+      box(-10.5, -6, -9.0, 10.5, H * 0.36, 9.0, A.stone);
+      box(-7.2, H * 0.36, -6.2, 7.2, H * 0.70, 6.2, snowTop ? A.tuff ?? A.stone : A.mossycobble);
+      box(-4.2, H * 0.70, -3.6, 4.2, H + 0.6, 3.6, snowTop ? A.snow : A.moss);
       return true;
     }
     case 'sea_stack': {
@@ -221,9 +234,9 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     }
     case 'dripstone_cluster': {
       const dripT = A.dripstone ?? A.tc_brown;
-      box(-6, -2, -6, 6, 7, 6, dripT);
-      box(-3, 7, -3, 3, 20, 3, dripT);
-      box(-1.5, 20, -1.5, 1.5, 30, 1.5, dripT);
+      box(-8.5, -4, -8.5, 8.5, 7, 8.5, dripT);
+      box(-5.5, 7, -5.5, 5.5, 16, 5.5, dripT);
+      box(-3.0, 16, -3.0, 3.0, 23, 3.0, dripT);
       return true;
     }
     case 'magma_fissure': {
@@ -386,10 +399,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'kelp_spire': {
-      const H = 18 + Math.floor(st.r * 7);
-      box(-7.5, -2, -7.5, 7.5, 5.5, 7.5, A.deepslate ?? A.stone);
-      box(-5.0, 5.5, -5.0, 5.0, H * 0.65, 5.0, A.mossycobble);
-      box(-3.0, H * 0.65, -3.0, 3.0, H, 3.0, A.moss);
+      const H = 14 + Math.floor(st.r * 5);
+      box(-8.2, -3, -8.2, 8.2, 5.0, 8.2, A.deepslate ?? A.stone);
+      box(-5.6, 5.0, -5.6, 5.6, H * 0.68, 5.6, A.mossycobble);
+      box(-3.4, H * 0.68, -3.4, 3.4, H, 3.4, A.moss);
       return true;
     }
     case 'lava_arch': {
@@ -515,7 +528,8 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.46 ? 'ancient_oak' : r < 0.80 ? 'boulder_cairn' : r < 0.90 ? 'limestone_arch' : 'waterfall_cliff';
       break;
     case 'peaks':
-      type = c.fluid ? null : r < 0.28 ? 'glacial_ridge' : r < 0.52 ? 'ice_spire_cluster' : r < 0.72 ? 'ice_arch' : r < 0.88 ? 'rock_spire' : 'waterfall_cliff';
+      // Mexico City: broad snow-blanketed alpine massifs, pine-skirted granite crags & wide glacial moraines (ZERO skinny ice columns!)
+      type = c.fluid ? null : r < 0.34 ? 'alpine_massif' : r < 0.56 ? 'glacial_ridge' : r < 0.74 ? 'rock_spire' : r < 0.90 ? 'frozen_pine_outcrop' : 'waterfall_cliff';
       break;
     case 'badlands': {
       if (c.fluid) break;
@@ -532,9 +546,10 @@ export function pickStructure(world, gx, gz) {
       break;
     }
     case 'arctic':
+      // Montreal: sweeping snow-covered tundra hills, riverside spruce outcrops & broad glacier moraines (ZERO ice-spike columns!)
       type = c.top === A.ice
-        ? (r < 0.34 ? 'iceberg' : r < 0.66 ? 'glacial_ridge' : r < 0.86 ? 'ice_cathedral' : 'ice_arch')
-        : (r < 0.28 ? 'glacial_ridge' : r < 0.52 ? 'rock_spire' : r < 0.74 ? 'boulder_cairn' : r < 0.88 ? 'ice_cathedral' : 'ice_arch');
+        ? (r < 0.46 ? 'iceberg' : r < 0.84 ? 'glacial_ridge' : 'boulder_cairn')
+        : (r < 0.34 ? 'frozen_pine_outcrop' : r < 0.58 ? 'alpine_massif' : r < 0.78 ? 'glacial_ridge' : r < 0.92 ? 'boulder_cairn' : 'rock_spire');
       break;
     case 'deepdark': {
       // Jeddah is strictly Deep Dark + Lush Caves ONLY (zero dripstone, zero magma fissures, zero amethyst!)
@@ -611,45 +626,133 @@ export function buildStructure(world, st) {
         }
         break;
       }
-      // Broad pyramidal alpine peak / snow-blanketed ridge crag (Image 14 & Image 12 — NEVER a skinny box column!)
+      // Broad pyramidal alpine granite peak / snow-blanketed ridge crag (Image 14 & Image 12 — NEVER a skinny box column!)
       const snowTop = world.st === 'peaks' || world.st === 'arctic';
       const isTaiga = world.st === 'taiga', isMeadow = world.st === 'meadow';
-      const H = (snowTop ? 15 : 13) + Math.floor(st.r * 7);
-      const baseRx = 8.4 + st.r * 1.8, baseRz = 7.2 + st.r * 1.5;
+      const H = 12 + Math.floor(st.r * 5);
+      const baseRx = 10.2 + st.r * 1.4, baseRz = 8.8 + st.r * 1.2;
       const tuffT = A.tuff ?? A.stone, deepT = A.deepslate ?? A.stone;
       const peaks = [
         [0, 0, baseRx, baseRz, H],
-        [4.5, -2.5, baseRx * 0.58, baseRz * 0.56, Math.floor(H * 0.62)],
+        [5.2, -2.8, baseRx * 0.60, baseRz * 0.58, Math.floor(H * 0.64)],
       ];
-      for (let a = -11; a <= 11; a++) for (let b = -10; b <= 10; b++) {
+      for (let a = -12; a <= 12; a++) for (let b = -11; b <= 11; b++) {
         let topH = -99;
         for (const [cx, cz, rx, rz, ph] of peaks) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          // Bold pyramidal alpine ridge facets (4-5 clean mountain spurs radiating from peak)
-          const facet = 1 + 0.16 * Math.cos(ang * 4 + st.r * 6.28) + 0.08 * Math.sin(ang * 3 - st.r * 3.14);
+          // Broad sweeping alpine ridge spurs (4-5 clean mountain facets)
+          const facet = 1 + 0.14 * Math.cos(ang * 4 + st.r * 6.28) + 0.07 * Math.sin(ang * 3 - st.r * 3.14);
           const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
           if (dist > 1.0) continue;
-          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.88));
+          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.85));
           if (hVal > topH) topH = hVal;
         }
         if (topH < -2) continue;
         const [px, pz] = rot(a, b);
-        const snowLine = world.st === 'arctic' ? 2 : Math.floor(H * 0.42);
-        for (let y = -4; y <= topH; y++) {
+        const snowLine = world.st === 'arctic' ? 1 : Math.floor(H * 0.36);
+        for (let y = -8; y <= topH; y++) {
           const v = h(a, y, b);
           const isTop = y === topH;
           let t;
           if (snowTop) {
-            t = (isTop && y >= snowLine) || y >= H - 3 ? A.snow
-              : y >= snowLine && v < 0.30 ? A.snow
-              : v < 0.25 ? deepT : v < 0.55 ? tuffT : A.stone;
+            t = (isTop && y >= snowLine) || y >= H - 2 ? A.snow
+              : y >= snowLine && v < 0.32 ? A.snow
+              : v < 0.25 ? deepT : v < 0.56 ? tuffT : A.stone;
           } else {
             t = isTop ? (isMeadow && v < 0.32 ? (A.azalea_leaves ?? A.moss) : A.moss)
               : v < 0.30 ? A.mossycobble : v < 0.58 ? A.stone : tuffT;
           }
           put(px, y, pz, t);
         }
+      }
+      break;
+    }
+    case 'alpine_massif': {
+      // Broad, monumental, deeply grounded snow-blanketed pyramidal alpine granite massif with pine-skirted foothills (Image 14 & Image 12!)
+      const H = 14 + Math.floor(st.r * 5);
+      const tuffT = A.tuff ?? A.stone, deepT = A.deepslate ?? A.stone;
+      const isArctic = world.st === 'arctic';
+      const peaks = [
+        [0, 0, 13.5, 11.2, H],
+        [7.2, -2.5, 8.2, 7.0, Math.floor(H * 0.68)],
+        [-6.8, 2.8, 7.5, 6.4, Math.floor(H * 0.58)],
+      ];
+      for (let a = -15; a <= 15; a++) for (let b = -13; b <= 13; b++) {
+        let topH = -99;
+        for (const [cx, cz, rx, rz, ph] of peaks) {
+          const dx = a - cx, dz = b - cz;
+          const ang = Math.atan2(dz, dx);
+          const facet = 1 + 0.13 * Math.cos(ang * 4 + st.r * 6.28) + 0.07 * Math.sin(ang * 3 - st.r * 3.14);
+          const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
+          if (dist > 1.0) continue;
+          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.84));
+          if (hVal > topH) topH = hVal;
+        }
+        if (topH < -2) continue;
+        const [px, pz] = rot(a, b);
+        const snowLine = isArctic ? 1 : Math.floor(H * 0.32);
+        for (let y = -10; y <= topH; y++) {
+          const v = h(a, y, b);
+          const isTop = y === topH;
+          const isSub = y === topH - 1;
+          const t = (isTop && y >= snowLine) || (isSub && y >= snowLine + 2 && v < 0.62) ? A.snow
+            : isTop && y < snowLine ? (v < 0.55 ? A.grass : A.moss)
+            : v < 0.24 ? deepT : v < 0.58 ? tuffT : A.stone;
+          put(px, y, pz, t);
+        }
+      }
+      // Sculpted snow-dusted dark-spruce pines rooted around the lower alpine granite foothills
+      const pineSpots = [[-9, -3, 2, 8], [8, 5, 2, 7], [-5, -8, 1, 7]];
+      for (const [pa, pb, baseY, sh] of pineSpots) {
+        const [tx, tz] = rot(pa, pb);
+        for (let y = baseY - 2; y <= baseY + sh - 1; y++) put(tx, y, tz, A.pine);
+        for (let y = baseY + 2; y <= baseY + sh; y++) {
+          const f = (y - (baseY + 2)) / Math.max(1, sh - 1);
+          const rad = Math.max(0, Math.round((1 - f) * 2.8) + (((baseY + sh - y) % 2 === 0) ? 0 : -1));
+          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+            if (Math.abs(dx) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
+            if (dx === 0 && dz === 0 && y < baseY + sh) continue;
+            put(tx + dx, y, tz + dz, (y === baseY + sh || h(tx + dx, y, tz + dz) < 0.18) ? A.snow : A.pine_needles_o);
+          }
+        }
+        put(tx, baseY + sh + 1, tz, A.snow);
+      }
+      break;
+    }
+    case 'frozen_pine_outcrop': {
+      // Deeply grounded snow-draped tundra/alpine boulder outcrop crowned with layered dark-spruce evergreens (Image 12 & Image 14!)
+      const tuffT = A.tuff ?? A.stone;
+      const topMap = new Map();
+      for (let a = -8; a <= 8; a++) for (let b = -7; b <= 7; b++) {
+        const ang = Math.atan2(b, a);
+        const wave = 1 + 0.12 * Math.sin(ang * 3 + st.r * 6.28);
+        const dist = Math.hypot(a / (8.0 * wave), b / (6.8 * wave));
+        if (dist > 1.0) continue;
+        const topH = Math.floor(5.2 * Math.pow(1 - dist, 0.72));
+        const [px, pz] = rot(a, b);
+        topMap.set(a + ',' + b, topH);
+        for (let y = -7; y <= topH; y++) {
+          const v = h(a, y, b);
+          put(px, y, pz, y === topH ? A.snow : v < 0.45 ? A.stone : v < 0.78 ? tuffT : A.cobble);
+        }
+      }
+      // 3 staggered snow-dusted conical dark-spruce pines framing the rocky snow bank
+      const spruces = [[-2, -1, 10], [3, 1, 8], [-4, 3, 7]];
+      for (const [sa, sb, sh] of spruces) {
+        const baseY = topMap.get(sa + ',' + sb) ?? 3;
+        const [tx, tz] = rot(sa, sb);
+        for (let y = baseY - 1; y <= baseY + sh - 1; y++) put(tx, y, tz, A.pine);
+        for (let y = baseY + 2; y <= baseY + sh; y++) {
+          const f = (y - (baseY + 2)) / Math.max(1, sh - 1);
+          const rad = Math.max(0, Math.round((1 - f) * 3.0) + (((baseY + sh - y) % 2 === 0) ? 0 : -1));
+          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+            if (Math.abs(dx) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
+            if (dx === 0 && dz === 0 && y < baseY + sh) continue;
+            put(tx + dx, y, tz + dz, (y === baseY + sh || h(tx + dx, y, tz + dz) < 0.20) ? A.snow : A.pine_needles_o);
+          }
+        }
+        put(tx, baseY + sh + 1, tz, A.snow);
       }
       break;
     }
@@ -1047,30 +1150,31 @@ export function buildStructure(world, st) {
       break;
     }
     case 'iceberg': {
-      // Broad terraced snow-capped glacial iceberg ridge with sculpted blue-ice facets (Image 12 — never a skinny needle!)
-      const H = 13 + Math.floor(st.r * 8);
+      // Broad, low-profile terraced snow-blanketed glacial shelf / tabular floe (Image 12 — ZERO skinny spikes!)
+      const H = 9 + Math.floor(st.r * 4);
       const lobes = [
-        [0, 0, 10.5, 8.2, H],
-        [5.8, 2.2, 6.2, 5.4, Math.floor(H * 0.62)],
-        [-5.4, -2.0, 5.8, 4.8, Math.floor(H * 0.52)],
+        [0, 0, 12.2, 9.5, H],
+        [6.5, 2.2, 7.2, 6.0, Math.floor(H * 0.68)],
+        [-6.0, -2.0, 6.8, 5.5, Math.floor(H * 0.58)],
       ];
-      for (let a = -12; a <= 12; a++) for (let b = -10; b <= 10; b++) {
+      for (let a = -14; a <= 14; a++) for (let b = -11; b <= 11; b++) {
         let topH = -99;
         for (const [cx, cz, rx, rz, ph] of lobes) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          const facet = 1 + 0.14 * Math.cos(ang * 4 + st.r * 6.28);
+          const facet = 1 + 0.12 * Math.cos(ang * 4 + st.r * 6.28);
           const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
           if (dist > 1.0) continue;
-          const hVal = Math.floor(ph * Math.pow(1 - dist, 0.84));
+          // Broad flat-topped stepped glacial plateau sloping gently to water/snow
+          const hVal = dist < 0.38 ? ph : Math.floor(ph * Math.pow(1 - (dist - 0.38) / 0.62, 0.85));
           if (hVal > topH) topH = hVal;
         }
         if (topH < -2) continue;
         const [px, pz] = rot(a, b);
-        for (let y = -5; y <= topH; y++) {
+        for (let y = -8; y <= topH; y++) {
           const v = h(a, y, b);
           const t = y >= topH - 1 ? A.snow
-            : (Math.abs(a - b) <= 1 && v < 0.42) || v < 0.28 ? A.blue_ice
+            : v < 0.34 ? A.blue_ice
             : v < 0.88 ? A.packed_ice : A.ice;
           put(px, y, pz, t);
         }
@@ -1453,28 +1557,26 @@ export function buildStructure(world, st) {
       break;
     }
     case 'glacial_ridge': {
-      // Broad, sweeping snow-blanketed pyramidal alpine/glacial ridge (Image 14 & Image 12 — zero skinny walls!)
+      // Wide, sweeping, lower-profile terraced snow-and-blue-ice glacial moraine outcrop (Image 14 & Image 12 — ZERO vertical pins!)
       const isPeaks = world.st === 'peaks';
-      const L = 12 + Math.floor(st.r * 3);
-      const maxH = 16 + Math.floor(st.r * 8);
-      const maxW = 7.5;
+      const L = 13 + Math.floor(st.r * 2);
+      const maxH = 10 + Math.floor(st.r * 5);
+      const maxW = 9.2;
       for (let a = -L; a <= L; a++) {
-        const envA = Math.pow(Math.max(0, 1 - Math.abs(a) / (L + 1)), 0.85);
-        // Sculpted dual-shoulder alpine ridgeline curve
-        const ridgeH = Math.round(maxH * envA * (0.86 + 0.14 * Math.cos(a * 0.42 + st.r * 5)));
-        const halfW = Math.max(2, Math.round(maxW * (0.45 + 0.55 * envA)));
+        const envA = Math.pow(Math.max(0, 1 - Math.abs(a) / (L + 1)), 0.78);
+        const ridgeH = Math.round(maxH * envA * (0.88 + 0.12 * Math.cos(a * 0.35 + st.r * 5)));
+        const halfW = Math.max(3, Math.round(maxW * (0.48 + 0.52 * envA)));
         for (let b = -halfW; b <= halfW; b++) {
           const envB = Math.max(0, 1 - Math.abs(b) / (halfW + 0.8));
-          // Graceful pyramidal slope on both flanks of the glacial ridge
-          const colH = Math.floor(ridgeH * Math.pow(envB, 0.92));
+          const colH = Math.floor(ridgeH * Math.pow(envB, 0.86));
           if (colH < -2) continue;
           const [px, pz] = rot(a, b);
-          for (let y = -4; y <= colH; y++) {
+          for (let y = -8; y <= colH; y++) {
             const v = h(a, y, b);
             const isSnow = y >= colH - 1 || (y >= colH - 2 && b >= 0);
             const t = isSnow ? A.snow
-              : isPeaks && y < 4 && v < 0.72 ? (v < 0.35 ? (A.tuff ?? A.stone) : A.stone)
-              : v < 0.42 ? A.blue_ice : v < 0.88 ? A.packed_ice : A.ice;
+              : isPeaks && y < 4 && v < 0.76 ? (v < 0.38 ? (A.tuff ?? A.stone) : A.stone)
+              : v < 0.38 ? A.blue_ice : v < 0.88 ? A.packed_ice : A.ice;
             put(px, y, pz, t);
           }
         }
