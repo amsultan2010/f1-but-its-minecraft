@@ -771,17 +771,31 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 #toast .a{color:var(--mc-yellow);font-size:17px;text-shadow:2px 2px 0 #000}
 #toast .b{color:#fff;font-size:17px;text-shadow:2px 2px 0 #000}
 #camName{
-  position:absolute;left:12px;bottom:50px;font-size:15px;
-  background:rgba(0,0,0,.55);padding:3px 8px;border:2px solid #000;color:#fff;text-shadow:2px 2px 0 #000;
+  position:absolute;left:12px;bottom:50px;font-size:15px;pointer-events:auto;cursor:pointer;
+  background:rgba(12,14,20,.74);padding:4px 10px;border:2px solid #000;color:#fff;text-shadow:2px 2px 0 #000;
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.18),inset -1px -1px 0 rgba(0,0,0,.65);
 }
-#menuBtn{
+#camName:hover{color:var(--mc-yellow);border-color:var(--mc-yellow)}
+#hudTopBar{
   position:absolute;top:12px;left:50%;transform:translateX(-50%);pointer-events:auto;
-  height:34px;font-size:16px;padding:0 12px;color:#e6e6e6;text-shadow:2px 2px 0 #2b2b2b;cursor:pointer;
+  display:flex;align-items:center;gap:6px;z-index:4;
+}
+#menuBtn,.hudBtn{
+  height:34px;font-size:15px;padding:0 11px;color:#e6e6e6;text-shadow:2px 2px 0 #2b2b2b;cursor:pointer;
   border:2px solid #000;background:var(--btn-bg) center/64px repeat, var(--stone);image-rendering:pixelated;
   box-shadow:inset 2px 2px 0 rgba(255,255,255,.35),inset -2px -2px 0 rgba(0,0,0,.48);
+  white-space:nowrap;
 }
-#menuBtn:hover{color:#ffffa0;border-color:#fff}
-.touch #menuBtn{display:none}
+#menuBtn:hover,.hudBtn:hover{color:#ffffa0;border-color:#fff;background-color:#7480b8;background-blend-mode:multiply}
+.hudBtn.recArmed,.hudBtn.recLive{
+  background-color:#a8201a;background-blend-mode:multiply;color:#fff;border-color:#ff7272;
+}
+.hudBtn.recLive{animation:recPulse 0.85s ease-in-out infinite alternate}
+@keyframes recPulse{from{filter:brightness(1)}to{filter:brightness(1.28)}}
+.hudBtn.autoOn{
+  background-color:#267c32;background-blend-mode:multiply;color:var(--mc-yellow);border-color:var(--mc-green);
+}
+.touch #hudTopBar{display:none}
 
 /* ---------- Touch Controls ---------- */
 #touch{position:fixed;inset:0;pointer-events:none;touch-action:none}
@@ -1169,8 +1183,12 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
     </div>
   </div>
   <div id="lights" class="hidden"></div>
-  <div id="camName" class="mct"></div>
-  <button id="menuBtn">Menu · Esc</button>
+  <div id="camName" class="mct" title="Cycle Camera (C)"></div>
+  <div id="hudTopBar">
+    <button class="hudBtn" id="btnRecPath" title="Record a full lap path for Auto-Drive">● REC PATH</button>
+    <button class="hudBtn" id="btnAutoDrive" title="Toggle Auto-Drive (V)">AUTO · V</button>
+    <button id="menuBtn">Menu · Esc</button>
+  </div>
   <div id="msg" class="mct"></div>
   <div id="toast"><canvas id="toastIcon" width="16" height="16" class="px"></canvas><div><div class="a" id="toastA">Advancement Made!</div><div class="b" id="toastB"></div></div></div>
 </div>
@@ -1187,11 +1205,13 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
     <h2 class="mct">Game Menu</h2>
     <div id="pauseMeta"></div>
     <button class="mcb emerald" id="pResume">Back to Game<span class="kerb"></span></button>
+    <button class="mcb" id="pAuto">Auto-Drive: Off</button>
+    <button class="mcb" id="pRec">Record Auto-Drive Lap</button>
     <button class="mcb" id="pRestart">Restart Grid</button>
     <button class="mcb" id="pGhost">Ghost Car: On</button>
     <button class="mcb" id="pOptions">Options...</button>
     <button class="mcb" id="pMenu">Save and Quit to Title</button>
-    <div class="pauseHints">C Camera · E Active Aero · R Reset · M Mute · Esc Resume</div>
+    <div class="pauseHints">C Camera · V Auto-Drive · E Active Aero · R Reset · M Mute</div>
   </div>
 </div>
 
