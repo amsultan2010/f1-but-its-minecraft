@@ -279,7 +279,7 @@ void main() {
 ${THREE.ShaderChunk.fog_vertex}
 }`;
 
-const RTX_WATER_FRAG = `uniform float uTime, cover, uWaterCave, uWaterGlow, uWaterClarity, uWaterFoam, uWaterAurora;
+const RTX_WATER_FRAG = `uniform float uTime, cover, uWaterCave, uWaterGlow, uWaterClarity, uWaterFoam, uWaterAurora, uWaterSunset;
 uniform vec3 zen, hor, sunDir, sunCol, deep, uWaterMid, uWaterShallow;
 varying vec3 vW;
 varying vec2 vDepthUv;
@@ -370,6 +370,12 @@ vec3 skyReflect(vec3 R, vec3 sd) {
     vec3 aCol = mix(vec3(0.04, 1.02, 0.50), vec3(0.58, 0.18, 1.02), clamp(dy1 * 5.0, 0.0, 1.0));
     c *= mix(1.0, 0.55, smoothstep(0.06, 0.30, y) * uWaterAurora);
     c += aCol * env1 * (0.45 + 0.55 * fold1) * uWaterAurora * 0.85;
+  } else if (uWaterSunset > 0.01) {
+    // Dreamy sakura pastel peach-gold-rose sunset reflection across Suzuka waterways
+    float sBand = exp(-max(y, 0.0) * 7.2);
+    vec3 sunsetTint = mix(vec3(1.02, 0.68, 0.72), vec3(1.12, 0.76, 0.44), clamp(m2 * 0.85 + 0.15, 0.0, 1.0));
+    c = mix(c, sunsetTint, sBand * 0.48 * uWaterSunset);
+    c += vec3(1.06, 0.74, 0.48) * m4 * 0.30 * uWaterSunset;
   }
   return c;
 }
@@ -509,6 +515,7 @@ export function upgradeWaterMaterial(wm) {
   if (!u.uWaterClarity) u.uWaterClarity = { value: 0.86 };
   if (!u.uWaterFoam) u.uWaterFoam = { value: 0.85 };
   if (!u.uWaterAurora) u.uWaterAurora = { value: 0 };
+  if (!u.uWaterSunset) u.uWaterSunset = { value: 0 };
   Object.assign(u, fogU);
   wm.vertexShader = RTX_WATER_VERT;
   wm.fragmentShader = RTX_WATER_FRAG;
@@ -543,6 +550,7 @@ export function makeRTXWaterMaterial() {
       uWaterClarity: { value: 0.86 },
       uWaterFoam: { value: 0.85 },
       uWaterAurora: { value: 0 },
+      uWaterSunset: { value: 0 },
     }]),
     vertexShader: RTX_WATER_VERT,
     fragmentShader: RTX_WATER_FRAG,
@@ -552,16 +560,143 @@ export function makeRTXWaterMaterial() {
   return wm;
 }
 
-// ---------------------------------------------------------------- sky + Northern Lights (Aurora Borealis)
+// ---------------------------------------------------------------- sky + signature biome atmospheric spectacles
 export const skyU = {
   zen: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
   sunCol: { value: new THREE.Color() }, cover: { value: 0.4 }, time: { value: 0 }, night: { value: 0 }, camPos: { value: new THREE.Vector3() },
   uAurora: { value: 0 }, uShaftBoost: { value: 1.0 },
+  // Biome-signature sky phenomena (all 0 on Monaco/Interlagos -> untouched)
+  uSunset: { value: 0 },       // Suzuka pastel peach-pink-gold sunset halo & twilight cloud-glow
+  uAtmoScatter: { value: 0 },  // High-altitude alpine mist / canyon atmospheric horizon scatter
+  uAtmoTint: { value: new THREE.Color(0xcce2ff) },
+  uCorona: { value: 0 },       // Shimmering solar corona & sunlit haze halo (Desert/Badlands/Redwoods/Suzuka)
+  uSkyWisps: { value: 0 },     // Soft sunlit high-altitude cirrus/cumulus wisps catching golden rims
+  uLavaGlow: { value: 0 },     // Vegas volcanic crimson-ember lava-horizon shimmer
+  uOceanSurface: { value: 0 }, // Miami underwater sunlit surface caustic shimmer
+  uCaveGlow: { value: 0 },     // Jeddah dual cyan sculk + warm golden glow-berry cavern haze
 };
 
-// Self-contained 360-degree panoramic Aurora Borealis curtain & crisp polar twilight star snippet
+// Lightweight value-noise helpers injected safely into upgraded sky shaders (unique names prevent collisions)
+const SKY_NOISE_HELPERS_GLSL = `
+      float _svN(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x),
+          mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+      float _svFbm(vec2 p){
+        float s = 0.0;
+        s += 0.54 * _svN(p); p = p * 2.04 + vec2(13.7, 7.9);
+        s += 0.29 * _svN(p); p = p * 2.03 + vec2(5.3, 19.1);
+        s += 0.17 * _svN(p);
+        return s;
+      }
+`;
+
+// Self-contained 360-degree biome-signature sky phenomena:
+// - Montreal Aurora Borealis curtains & polar twilight stars
+// - Suzuka Sakura pastel peach-pink-gold sunset halo & backlit twilight clouds
+// - Alpine mountain mist, high-altitude sun-corona & sunlit wispy cloud-rims
+// - Vegas volcanic lava-horizon shimmer, Miami underwater surface caustics, Jeddah dual cavern glow
 // (works identically inside both fx.makeSky() and main.js's makeShaderSky() via upgradeSkyMaterial)
-const AURORA_SKY_GLSL = `
+const SIGNATURE_SKY_GLSL = `
+        // ---- Suzuka Sakura Pastel Peach-Pink-Gold Sunset Halo & Backlit Twilight Cloud-Glow ----
+        if (uSunset > 0.001) {
+          float yPos = max(y, 0.0);
+          float m2s = mu * mu;
+          float m4s = m2s * m2s;
+          float m8s = m4s * m4s;
+          // 3-stop dreamy sunset dome: radiant peach-gold horizon -> soft blossom-rose mid -> pastel lavender zenith
+          vec3 sHor = mix(vec3(1.02, 0.72, 0.64), vec3(1.16, 0.76, 0.44), clamp(m2s * 0.78 + 0.12, 0.0, 1.0));
+          vec3 sMid = mix(vec3(0.96, 0.66, 0.80), vec3(1.06, 0.74, 0.64), m2s * 0.55);
+          vec3 sZen = vec3(0.56, 0.46, 0.86);
+          vec3 sunsetDome = mix(sHor, sMid, smoothstep(0.0, 0.24, yPos));
+          sunsetDome = mix(sunsetDome, sZen, smoothstep(0.18, 0.76, yPos));
+          if (y < 0.0) sunsetDome = mix(sHor * 0.92, vec3(0.52, 0.34, 0.42), clamp(-y * 3.2, 0.0, 1.0));
+          c = mix(c, sunsetDome, 0.68 * uSunset);
+          // Radiant low-horizon golden-peach sunset glow band wrapping softly around the sun
+          float peachBand = exp(-abs(y - 0.025) * 9.5) * (0.48 + 0.52 * m2s);
+          c += vec3(0.52, 0.28, 0.14) * peachBand * uSunset;
+          // Luminous warm sunset sun halo & soft pastel pink-gold twilight cloud wisps
+          c += vec3(1.10, 0.76, 0.46) * (m4s * 0.28 + m8s * 0.42) * uSunset;
+          if (y > 0.015) {
+            vec2 sp = d.xz / (y + 0.11) * 0.62 + vec2(time * 0.0042, -time * 0.0018);
+            float sw = _svFbm(sp * 1.45);
+            float sCloud = smoothstep(0.52, 0.84, sw) * smoothstep(0.015, 0.16, y) * (1.0 - smoothstep(0.55, 0.92, y));
+            vec3 rimCol = mix(vec3(1.02, 0.80, 0.88), vec3(1.24, 0.88, 0.60), clamp(m2s * 1.15, 0.0, 1.0));
+            c = mix(c, rimCol, sCloud * 0.46 * uSunset);
+          }
+        }
+        // ---- High-Altitude Alpine Mist, Shimmering Solar Corona & Sunlit Cloud-Rims ----
+        if (uAtmoScatter > 0.001 && night < 0.5) {
+          float yA = max(y, 0.0);
+          float mistBand = exp(-yA * 6.4) * (1.0 - smoothstep(0.18, 0.56, yA));
+          float m2a = mu * mu;
+          vec3 scatterCol = mix(uAtmoTint, uAtmoTint * 1.12 + sunCol * 0.18, m2a * 0.62);
+          c = mix(c, scatterCol, clamp(mistBand * 0.56 * uAtmoScatter, 0.0, 0.68));
+        }
+        if (uCorona > 0.001 && night < 0.5) {
+          float m2c = mu * mu;
+          float m4c = m2c * m2c;
+          float m16c = (m4c * m4c) * (m4c * m4c);
+          float shimmer = 0.94 + 0.06 * sin(atan(d.z, d.x + 1e-5) * 14.0 + time * 0.55);
+          c += sunCol * (m4c * 0.16 + m16c * 0.34 * shimmer) * uCorona;
+        }
+        if (uSkyWisps > 0.001 && night < 0.5 && y > 0.02) {
+          vec2 wp = d.xz / (y + 0.13) * 0.68 + camPos.xz * 0.00018 + vec2(time * 0.0038, time * 0.0014);
+          float wn1 = _svFbm(wp * 1.35);
+          float wn2 = _svFbm(wp * 1.35 + sd.xz * 0.075);
+          float wMask = smoothstep(0.56 - uSkyWisps * 0.16, 0.86 - uSkyWisps * 0.08, wn1);
+          float wHorizon = smoothstep(0.02, 0.17, y) * (1.0 - smoothstep(0.68, 0.96, y));
+          float wLit = clamp(0.58 + (wn1 - wn2) * 3.6, 0.0, 1.0);
+          float m2w = mu * mu;
+          vec3 wBase = mix(uAtmoTint * 0.92, vec3(1.04, 1.02, 0.99), wLit);
+          vec3 wRim = wBase + sunCol * (m2w * m2w * 0.42 + 0.08 * wLit);
+          c = mix(c, wRim, clamp(wMask * wHorizon * 0.52 * uSkyWisps, 0.0, 0.68));
+        }
+        // ---- Vegas Volcanic Lava-Horizon Shimmer ----
+        if (uLavaGlow > 0.001) {
+          float azL = atan(d.z, d.x + 1e-5);
+          float heatWave = 0.5 + 0.5 * sin(azL * 7.0 + time * 0.55 + sin(azL * 3.0 - time * 0.25) * 1.4);
+          float lavaBand = exp(-abs(y + 0.02) * 5.8);
+          vec3 lavaCol = mix(vec3(0.72, 0.10, 0.03), vec3(1.18, 0.44, 0.06), heatWave * 0.72);
+          c += lavaCol * lavaBand * 0.68 * uLavaGlow;
+          float smokeV = _svFbm(d.xz / (abs(y) + 0.24) * 1.85 + vec2(time * 0.022, -time * 0.015));
+          c += vec3(0.36, 0.06, 0.02) * smoothstep(0.45, 0.85, smokeV) * exp(-abs(y) * 2.2) * 0.48 * uLavaGlow;
+          // Faint distant warped-teal spore shimmer low on one horizon arc
+          float warpArc = smoothstep(0.35, 0.92, sin(azL * 2.0 - 0.8)) * exp(-abs(y - 0.06) * 10.0);
+          c += vec3(0.04, 0.28, 0.30) * warpArc * 0.32 * uLavaGlow;
+        }
+        // ---- Miami Underwater Surface Caustic Shimmer ----
+        if (uOceanSurface > 0.001) {
+          float upO = smoothstep(-0.18, 0.68, y);
+          vec3 oceanDome = mix(vec3(0.05, 0.42, 0.72), vec3(0.18, 0.80, 0.98), upO);
+          c = mix(c, oceanDome, 0.58 * uOceanSurface);
+          if (y > 0.02) {
+            vec2 op = d.xz / (y + 0.22) * 2.4;
+            float c1 = sin(op.x * 1.4 + op.y * 0.6 + time * 0.95);
+            float c2 = cos(op.y * 1.3 - op.x * 0.7 - time * 0.80);
+            float caustic = clamp(1.0 - abs(c1 * c2), 0.0, 1.0);
+            caustic = caustic * caustic * caustic;
+            float snell = smoothstep(0.18, 0.82, y);
+            float m2o = mu * mu;
+            c += vec3(0.36, 0.94, 1.02) * caustic * snell * 0.34 * uOceanSurface;
+            c += vec3(0.56, 0.98, 1.04) * (m2o * m2o) * snell * 0.42 * uOceanSurface;
+          }
+        }
+        // ---- Jeddah Dual Deep Dark Sculk + Warm Lush Glow-Berry Cavern Haze ----
+        if (uCaveGlow > 0.001) {
+          float azC = atan(d.z, d.x + 1e-5);
+          float sculkBand = smoothstep(0.55, 0.92, sin(d.x * 9.0 + time * 0.16) * cos(d.z * 9.0 - time * 0.13));
+          float lushSide = 0.5 + 0.5 * sin(azC * 2.0 + 0.9);
+          float horC = exp(-abs(y) * 4.8);
+          c += vec3(0.03, 0.34, 0.38) * sculkBand * smoothstep(0.04, 0.55, abs(y)) * 0.38 * uCaveGlow;
+          c += mix(vec3(0.04, 0.24, 0.30), vec3(0.34, 0.24, 0.06), lushSide) * horC * 0.38 * uCaveGlow;
+        }
+        // ---- Montreal Aurora Borealis Curtains & Polar Twilight Stars ----
         if (uAurora > 0.001 && y > 0.0) {
           float sunAvoid = 1.0 - smoothstep(0.72, 0.98, mu) * 0.55;
           // Deepen upper/mid polar twilight backdrop while preserving a crisp rose-gold alpenglow horizon rim
@@ -616,20 +751,33 @@ const AURORA_SKY_GLSL = `
           }
         }`;
 
+const SKY_EXTRA_UNIFORMS_DECL = `uniform float uAurora, uSunset, uAtmoScatter, uCorona, uSkyWisps, uLavaGlow, uOceanSurface, uCaveGlow; uniform vec3 uAtmoTint;`;
+
 export function upgradeSkyMaterial(mat) {
   if (!mat || !mat.isShaderMaterial || mat.userData?._rtxSky) return mat;
   if (!mat.uniforms) mat.uniforms = {};
   if (!mat.uniforms.uAurora) mat.uniforms.uAurora = skyU.uAurora;
-  if (typeof mat.fragmentShader === 'string' && !mat.fragmentShader.includes('uAurora')) {
+  if (!mat.uniforms.uSunset) mat.uniforms.uSunset = skyU.uSunset;
+  if (!mat.uniforms.uAtmoScatter) mat.uniforms.uAtmoScatter = skyU.uAtmoScatter;
+  if (!mat.uniforms.uAtmoTint) mat.uniforms.uAtmoTint = skyU.uAtmoTint;
+  if (!mat.uniforms.uCorona) mat.uniforms.uCorona = skyU.uCorona;
+  if (!mat.uniforms.uSkyWisps) mat.uniforms.uSkyWisps = skyU.uSkyWisps;
+  if (!mat.uniforms.uLavaGlow) mat.uniforms.uLavaGlow = skyU.uLavaGlow;
+  if (!mat.uniforms.uOceanSurface) mat.uniforms.uOceanSurface = skyU.uOceanSurface;
+  if (!mat.uniforms.uCaveGlow) mat.uniforms.uCaveGlow = skyU.uCaveGlow;
+  if (typeof mat.fragmentShader === 'string' && !mat.fragmentShader.includes('uSunset')) {
     let fs = mat.fragmentShader;
     if (fs.includes('uniform float cover, time, night;')) {
-      fs = fs.replace('uniform float cover, time, night;', 'uniform float cover, time, night, uAurora;');
+      fs = fs.replace('uniform float cover, time, night;', `uniform float cover, time, night; ${SKY_EXTRA_UNIFORMS_DECL}`);
     } else {
-      fs = `uniform float uAurora;\n${fs}`;
+      fs = `${SKY_EXTRA_UNIFORMS_DECL}\n${fs}`;
+    }
+    if (!fs.includes('_svFbm')) {
+      fs = fs.replace(/void\s+main\s*\(\s*\)\s*\{/, `${SKY_NOISE_HELPERS_GLSL}\n      void main(){`);
     }
     const outIdx = fs.lastIndexOf('gl_FragColor = vec4(c, 1.0);');
     if (outIdx !== -1) {
-      fs = fs.slice(0, outIdx) + AURORA_SKY_GLSL + '\n        ' + fs.slice(outIdx);
+      fs = fs.slice(0, outIdx) + SIGNATURE_SKY_GLSL + '\n        ' + fs.slice(outIdx);
       mat.fragmentShader = fs;
     }
   }
@@ -643,11 +791,12 @@ export function makeSky() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1500, 48, 24), new THREE.ShaderMaterial({
     uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*p; gl_Position.z = gl_Position.w; }',
-    fragmentShader: `uniform vec3 zen, hor, sunDir, sunCol, camPos; uniform float cover, time, night, uAurora; varying vec3 vD;
+    fragmentShader: `uniform vec3 zen, hor, sunDir, sunCol, camPos; uniform float cover, time, night; ${SKY_EXTRA_UNIFORMS_DECL} varying vec3 vD;
       float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
         return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
       float fbm(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+vec2(17.1,9.3); a*=0.5; } return s; }
+      ${SKY_NOISE_HELPERS_GLSL}
       void main(){
         vec3 d = normalize(vD);
         float y = d.y;
@@ -675,7 +824,7 @@ export function makeSky() {
         if (night > 0.5) {
           c += vec3(0.5, 0.08, 0.0) * exp(-abs(y) * 4.0) * 0.6;
           c += vec3(0.25, 0.04, 0.0) * fbm(d.xz / (abs(y) + 0.2) * 2.0 + time * 0.01) * 0.35;
-        }${AURORA_SKY_GLSL}
+        }${SIGNATURE_SKY_GLSL}
         gl_FragColor = vec4(c, 1.0);
       }`,
   }));
@@ -847,28 +996,28 @@ const BIOME_GRADE_MOODS = {
   default:    { sh: [0.87, 0.96, 1.12], hi: [1.10, 1.02, 0.90], sat: 1.21, bloom: 1.04, thresh: 1.06, contrast: 1.21 },
   shore:      { sh: [0.84, 0.96, 1.15], hi: [1.11, 1.03, 0.90], sat: 1.23, bloom: 1.06, thresh: 1.06, contrast: 1.22 },
   coast:      { sh: [0.84, 0.96, 1.15], hi: [1.11, 1.03, 0.90], sat: 1.23, bloom: 1.06, thresh: 1.06, contrast: 1.22 },
-  plains:     { sh: [0.88, 0.96, 1.11], hi: [1.10, 1.03, 0.90], sat: 1.21, bloom: 1.00, thresh: 1.08, contrast: 1.21 },
-  meadow:     { sh: [0.85, 0.97, 1.13], hi: [1.11, 1.03, 0.89], sat: 1.23, bloom: 1.05, thresh: 1.06, contrast: 1.22 },
-  forest:     { sh: [0.85, 0.97, 1.13], hi: [1.11, 1.03, 0.89], sat: 1.23, bloom: 1.05, thresh: 1.06, contrast: 1.22 },
-  darkforest: { sh: [0.83, 0.96, 1.10], hi: [1.13, 1.03, 0.86], sat: 1.23, bloom: 1.12, thresh: 1.03, contrast: 1.23 },
-  monza:      { sh: [0.83, 0.96, 1.10], hi: [1.13, 1.03, 0.86], sat: 1.23, bloom: 1.12, thresh: 1.03, contrast: 1.23 },
-  taiga:      { sh: [0.84, 0.95, 1.15], hi: [1.14, 1.01, 0.86], sat: 1.21, bloom: 1.10, thresh: 1.04, contrast: 1.22 },
-  spa:        { sh: [0.84, 0.95, 1.15], hi: [1.14, 1.01, 0.86], sat: 1.21, bloom: 1.10, thresh: 1.04, contrast: 1.22 },
+  plains:     { sh: [0.86, 0.96, 1.13], hi: [1.11, 1.04, 0.89], sat: 1.23, bloom: 1.04, thresh: 1.07, contrast: 1.21 },
+  meadow:     { sh: [0.84, 0.95, 1.15], hi: [1.14, 1.03, 0.86], sat: 1.23, bloom: 1.12, thresh: 1.03, contrast: 1.22 },
+  forest:     { sh: [0.84, 0.95, 1.15], hi: [1.14, 1.03, 0.86], sat: 1.23, bloom: 1.12, thresh: 1.03, contrast: 1.22 },
+  darkforest: { sh: [0.85, 0.95, 1.13], hi: [1.12, 1.03, 0.90], sat: 1.25, bloom: 1.12, thresh: 1.04, contrast: 1.22 },
+  monza:      { sh: [0.85, 0.95, 1.13], hi: [1.12, 1.03, 0.90], sat: 1.25, bloom: 1.12, thresh: 1.04, contrast: 1.22 },
+  taiga:      { sh: [0.84, 0.95, 1.15], hi: [1.14, 1.02, 0.86], sat: 1.23, bloom: 1.12, thresh: 1.03, contrast: 1.22 },
+  spa:        { sh: [0.84, 0.95, 1.15], hi: [1.14, 1.02, 0.86], sat: 1.23, bloom: 1.12, thresh: 1.03, contrast: 1.22 },
   jungle:     { sh: [0.85, 0.99, 1.08], hi: [1.11, 1.05, 0.88], sat: 1.25, bloom: 1.10, thresh: 1.04, contrast: 1.21 },
-  cherry:     { sh: [0.93, 0.93, 1.11], hi: [1.11, 0.99, 0.97], sat: 1.23, bloom: 1.12, thresh: 1.03, contrast: 1.20 },
-  suzuka:     { sh: [0.93, 0.93, 1.11], hi: [1.11, 0.99, 0.97], sat: 1.23, bloom: 1.12, thresh: 1.03, contrast: 1.20 },
-  desert:     { sh: [0.89, 0.94, 1.10], hi: [1.14, 1.03, 0.85], sat: 1.21, bloom: 1.08, thresh: 1.06, contrast: 1.23 },
-  badlands:   { sh: [0.88, 0.92, 1.11], hi: [1.16, 1.00, 0.84], sat: 1.23, bloom: 1.08, thresh: 1.06, contrast: 1.24 },
-  peaks:      { sh: [0.82, 0.94, 1.16], hi: [1.07, 1.03, 0.97], sat: 1.18, bloom: 1.00, thresh: 1.10, contrast: 1.22 },
-  mexico:     { sh: [0.82, 0.94, 1.16], hi: [1.07, 1.03, 0.97], sat: 1.18, bloom: 1.00, thresh: 1.10, contrast: 1.22 },
-  arctic:     { sh: [0.80, 0.92, 1.18], hi: [1.10, 1.00, 0.97], sat: 1.20, bloom: 1.06, thresh: 1.06, contrast: 1.21 },
-  ocean:      { sh: [0.82, 0.98, 1.16], hi: [1.05, 1.08, 1.10], sat: 1.27, bloom: 1.24, thresh: 0.98, contrast: 1.20 },
-  miami:      { sh: [0.82, 0.98, 1.16], hi: [1.05, 1.08, 1.10], sat: 1.27, bloom: 1.24, thresh: 0.98, contrast: 1.20 },
-  nether:     { sh: [1.05, 0.82, 0.86], hi: [1.20, 0.98, 0.80], sat: 1.26, bloom: 1.48, thresh: 0.84, contrast: 1.27 },
-  vegas:      { sh: [1.05, 0.82, 0.86], hi: [1.20, 0.98, 0.80], sat: 1.26, bloom: 1.48, thresh: 0.84, contrast: 1.27 },
-  // Jeddah multi-biome cavern (Ancient City cyan, Dripstone lava amber, Lush moss emerald, Amethyst violet)
-  deepdark:   { sh: [0.84, 0.93, 1.12], hi: [1.08, 1.04, 1.10], sat: 1.24, bloom: 1.44, thresh: 0.88, contrast: 1.22 },
-  jeddah:     { sh: [0.84, 0.93, 1.12], hi: [1.08, 1.04, 1.10], sat: 1.24, bloom: 1.44, thresh: 0.88, contrast: 1.22 },
+  cherry:     { sh: [0.94, 0.91, 1.12], hi: [1.14, 0.98, 0.92], sat: 1.24, bloom: 1.18, thresh: 0.98, contrast: 1.19 },
+  suzuka:     { sh: [0.94, 0.91, 1.12], hi: [1.14, 0.98, 0.92], sat: 1.24, bloom: 1.18, thresh: 0.98, contrast: 1.19 },
+  desert:     { sh: [0.87, 0.95, 1.13], hi: [1.08, 1.03, 0.93], sat: 1.20, bloom: 1.02, thresh: 1.10, contrast: 1.21 },
+  badlands:   { sh: [0.84, 0.93, 1.16], hi: [1.13, 1.02, 0.87], sat: 1.24, bloom: 1.06, thresh: 1.06, contrast: 1.22 },
+  peaks:      { sh: [0.81, 0.93, 1.17], hi: [1.06, 1.03, 0.98], sat: 1.19, bloom: 1.02, thresh: 1.12, contrast: 1.21 },
+  mexico:     { sh: [0.81, 0.93, 1.17], hi: [1.06, 1.03, 0.98], sat: 1.19, bloom: 1.02, thresh: 1.12, contrast: 1.21 },
+  arctic:     { sh: [0.80, 0.92, 1.18], hi: [1.10, 1.01, 0.97], sat: 1.21, bloom: 1.08, thresh: 1.06, contrast: 1.21 },
+  ocean:      { sh: [0.80, 0.98, 1.17], hi: [1.06, 1.09, 1.11], sat: 1.28, bloom: 1.26, thresh: 0.96, contrast: 1.19 },
+  miami:      { sh: [0.80, 0.98, 1.17], hi: [1.06, 1.09, 1.11], sat: 1.28, bloom: 1.26, thresh: 0.96, contrast: 1.19 },
+  nether:     { sh: [1.06, 0.80, 0.86], hi: [1.22, 0.98, 0.78], sat: 1.27, bloom: 1.52, thresh: 0.82, contrast: 1.26 },
+  vegas:      { sh: [1.06, 0.80, 0.86], hi: [1.22, 0.98, 0.78], sat: 1.27, bloom: 1.52, thresh: 0.82, contrast: 1.26 },
+  // Jeddah dual cavern: Abyssal Deep Dark luminous cyan sculk + Lush Caves warm golden glow-berry radiance
+  deepdark:   { sh: [0.82, 0.92, 1.10], hi: [1.10, 1.04, 1.00], sat: 1.26, bloom: 1.48, thresh: 0.84, contrast: 1.22 },
+  jeddah:     { sh: [0.82, 0.92, 1.10], hi: [1.10, 1.04, 1.00], sat: 1.26, bloom: 1.48, thresh: 0.84, contrast: 1.22 },
 };
 
 export class Post {
@@ -1197,6 +1346,8 @@ export class SunShafts {
       uCol: { value: new THREE.Color(0xffe0a8) },
       uTime: { value: 0 },
       uIntensity: { value: 0.72 },
+      uSunset: { value: 0 },
+      uCorona: { value: 0 },
     };
     const geo = new THREE.PlaneGeometry(1, 1);
     const mat = new THREE.ShaderMaterial({
@@ -1218,6 +1369,8 @@ export class SunShafts {
         uniform vec3 uCol;
         uniform float uTime;
         uniform float uIntensity;
+        uniform float uSunset;
+        uniform float uCorona;
         varying vec2 vUv;
         void main() {
           vec2 p = vUv * 2.0 - 1.0;
@@ -1227,19 +1380,22 @@ export class SunShafts {
           float edgeFade = 1.0 - smoothstep(0.16, 0.92, r);
           float edgePow = edgeFade * edgeFade;
           float a = atan(p.y, p.x);
-          // Soft multi-frequency volumetric sun rays slowly breathing (3 harmonics, zero texture fetches)
+          // Soft multi-frequency volumetric cathedral sun rays slowly breathing (3 harmonics, zero texture fetches)
           float ray1 = 0.5 + 0.5 * sin(a * 7.0 + uTime * 0.14);
           float ray2 = 0.5 + 0.5 * sin(a * 13.0 - uTime * 0.09 + 1.3);
           float ray3 = 0.5 + 0.5 * sin(a * 19.0 + uTime * 0.06 + 2.4);
           float shafts = (ray1 * 0.52 + ray2 * 0.30 + ray3 * 0.18);
           shafts = shafts * shafts;
-          float core = exp(-r * 6.8) * 1.18;
-          float corona = exp(-r * 2.55) * 0.48;
+          float core = exp(-r * 6.5) * (1.22 + 0.28 * uCorona);
+          float corona = exp(-r * 2.35) * (0.50 + 0.24 * uSunset + 0.18 * uCorona);
           float rad1 = clamp(1.0 - r * 1.075, 0.0, 1.0);
-          float radial = rad1 * rad1 * (0.26 + 0.74 * shafts);
-          float glow = (core + corona + radial * 0.72) * edgePow * uIntensity;
+          float radial = rad1 * rad1 * (0.28 + 0.72 * shafts);
+          // Subtle warm pastel halo ring in sunset/high-altitude biomes
+          float haloRing = exp(-abs(r - 0.38) * 14.0) * 0.16 * max(uSunset, uCorona * 0.65);
+          float glow = (core + corona + radial * 0.78 + haloRing) * edgePow * uIntensity;
           if (glow <= 0.0005) discard;
-          vec3 col = mix(uCol, vec3(1.0, 0.97, 0.90), clamp(core * 0.65, 0.0, 1.0));
+          vec3 sunsetTint = mix(uCol, vec3(1.05, 0.72, 0.62), clamp(r * 1.15 * uSunset, 0.0, 0.62));
+          vec3 col = mix(sunsetTint, vec3(1.0, 0.97, 0.90), clamp(core * 0.62, 0.0, 1.0));
           gl_FragColor = vec4(col * glow, 1.0);
         }`,
     });
@@ -1260,16 +1416,20 @@ export class SunShafts {
     // Stay strictly inside camera.far * 0.72 and sky sphere so the billboard can never clip
     const dist = Math.max(120, Math.min((camera.far || 2000) * 0.72, 1320));
     const boost = skyU.uShaftBoost ? skyU.uShaftBoost.value : 1.0;
-    const sc = dist * (0.42 + 0.05 * Math.min(boost, 1.4));
+    const sunsetAmt = skyU.uSunset ? skyU.uSunset.value : 0.0;
+    const coronaAmt = skyU.uCorona ? skyU.uCorona.value : 0.0;
+    const sc = dist * (0.42 + 0.06 * Math.min(boost, 1.5) + 0.07 * sunsetAmt);
     this.mesh.scale.set(sc, sc, 1);
     this.mesh.position.copy(camera.position).addScaledVector(sunDir, dist);
     this.mesh.quaternion.copy(camera.quaternion);
     this.uniforms.uCol.value.copy(sunCol);
     this.uniforms.uTime.value = time;
+    this.uniforms.uSunset.value = sunsetAmt;
+    this.uniforms.uCorona.value = coronaAmt;
     // Stronger warm shafts when looking toward the sun, amplified gently in golden-hour/canopy biomes
     const vis = THREE.MathUtils.smoothstep(dot, -0.1, 0.52);
-    const elevBoost = 1.0 + (1.0 - THREE.MathUtils.clamp(sunDir.y, 0.0, 1.0)) * 0.54;
-    this.uniforms.uIntensity.value = 0.66 * vis * elevBoost * boost;
+    const elevBoost = 1.0 + (1.0 - THREE.MathUtils.clamp(sunDir.y, 0.0, 1.0)) * 0.58;
+    this.uniforms.uIntensity.value = 0.68 * vis * elevBoost * boost;
   }
   dispose() {
     this.mesh.geometry?.dispose?.();
@@ -1903,23 +2063,24 @@ export function createSkidMarks(opts) { return new SkidMarks(opts); }
 // ---------------------------------------------------------------- biome ambient weather & atmosphere (zero-GC dual-layer points)
 // Shape IDs: 0=pixel/glow orb, 1=tumbling petal/leaf, 2=translucent bubble ring, 3=wind dust streak, 4=sparkling crystal/snow, 5=dandelion/spray mote
 const WEATHER_PRESETS = {
-  snow:         { colA: [0.97, 0.99, 1.00], colB: [0.70, 0.94, 1.00], sizeA: 11, sizeB: 9,  fall: 2.35,  windX: 2.2, windZ: 0.8,  sway: 1.05, opacity: 0.92, shapeA: 4, shapeB: 4, glowA: 0.15, glowB: 1.08, split: 0.68 },
-  alpineSnow:   { colA: [0.98, 0.99, 1.00], colB: [0.76, 0.93, 1.00], sizeA: 10, sizeB: 8,  fall: 2.05,  windX: 1.6, windZ: 0.6,  sway: 0.90, opacity: 0.90, shapeA: 4, shapeB: 4, glowA: 0.18, glowB: 1.15, split: 0.66 },
-  petals:       { colA: [1.00, 0.60, 0.82], colB: [1.00, 0.90, 0.95], sizeA: 12, sizeB: 13, fall: 1.10,  windX: 1.5, windZ: 0.65, sway: 1.85, opacity: 0.94, shapeA: 1, shapeB: 1, glowA: 0.08, glowB: 0.16, split: 0.62 },
-  embers:       { colA: [1.00, 0.56, 0.12], colB: [0.26, 0.16, 0.14], sizeA: 10, sizeB: 10, fall: -1.75, windX: 0.9, windZ: 0.4,  sway: 1.15, opacity: 0.94, shapeA: 0, shapeB: 1, glowA: 1.40, glowB: 0.00, split: 0.62 },
-  ash:          { colA: [1.00, 0.50, 0.14], colB: [0.34, 0.20, 0.16], sizeA: 9,  sizeB: 9,  fall: -1.25, windX: 0.8, windZ: 0.35, sway: 0.95, opacity: 0.90, shapeA: 0, shapeB: 1, glowA: 1.10, glowB: 0.00, split: 0.58 },
-  dust:         { colA: [0.96, 0.80, 0.48], colB: [1.00, 0.90, 0.58], sizeA: 14, sizeB: 7,  fall: 0.18,  windX: 5.8, windZ: 1.8,  sway: 0.65, opacity: 0.64, shapeA: 3, shapeB: 0, glowA: 0.10, glowB: 0.88, split: 0.64 },
-  badlandsDust: { colA: [0.92, 0.52, 0.28], colB: [1.00, 0.78, 0.40], sizeA: 14, sizeB: 7,  fall: 0.20,  windX: 5.2, windZ: 1.6,  sway: 0.65, opacity: 0.66, shapeA: 3, shapeB: 0, glowA: 0.10, glowB: 0.90, split: 0.64 },
-  bubbles:      { colA: [0.84, 0.98, 1.00], colB: [0.24, 0.96, 0.94], sizeA: 12, sizeB: 7,  fall: -2.85, windX: 0.4, windZ: 0.25, sway: 0.95, opacity: 0.78, shapeA: 2, shapeB: 0, glowA: 0.25, glowB: 0.98, split: 0.58 },
-  fireflies:    { colA: [0.98, 0.92, 0.32], colB: [0.42, 0.74, 0.26], sizeA: 10, sizeB: 12, fall: 0.45,  windX: 0.8, windZ: 0.4,  sway: 1.65, opacity: 0.90, shapeA: 0, shapeB: 1, glowA: 1.28, glowB: 0.00, split: 0.56 },
-  jungle:       { colA: [0.88, 1.00, 0.42], colB: [0.34, 0.80, 0.30], sizeA: 9,  sizeB: 12, fall: 0.55,  windX: 0.9, windZ: 0.45, sway: 1.70, opacity: 0.88, shapeA: 0, shapeB: 1, glowA: 1.22, glowB: 0.00, split: 0.54 },
-  taiga:        { colA: [1.00, 0.84, 0.42], colB: [0.64, 0.60, 0.26], sizeA: 8,  sizeB: 11, fall: 0.68,  windX: 1.2, windZ: 0.55, sway: 1.45, opacity: 0.86, shapeA: 0, shapeB: 1, glowA: 1.08, glowB: 0.00, split: 0.56 },
-  leaves:       { colA: [0.46, 0.76, 0.28], colB: [0.92, 0.84, 0.32], sizeA: 12, sizeB: 8,  fall: 0.85,  windX: 1.1, windZ: 0.5,  sway: 1.55, opacity: 0.88, shapeA: 1, shapeB: 0, glowA: 0.00, glowB: 0.85, split: 0.60 },
-  plains:       { colA: [1.00, 0.98, 0.90], colB: [1.00, 0.90, 0.44], sizeA: 11, sizeB: 7,  fall: 0.22,  windX: 2.1, windZ: 0.85, sway: 1.50, opacity: 0.78, shapeA: 5, shapeB: 0, glowA: 0.22, glowB: 0.86, split: 0.58 },
-  meadow:       { colA: [1.00, 0.99, 0.92], colB: [0.94, 0.98, 0.48], sizeA: 11, sizeB: 7,  fall: 0.24,  windX: 1.8, windZ: 0.75, sway: 1.55, opacity: 0.80, shapeA: 5, shapeB: 0, glowA: 0.25, glowB: 0.92, split: 0.56 },
-  seaSpray:     { colA: [0.88, 0.96, 1.00], colB: [1.00, 0.97, 0.88], sizeA: 9,  sizeB: 7,  fall: 0.35,  windX: 2.6, windZ: 1.0,  sway: 0.85, opacity: 0.62, shapeA: 5, shapeB: 4, glowA: 0.28, glowB: 0.96, split: 0.64 },
-  mist:         { colA: [0.86, 0.94, 0.98], colB: [0.96, 0.98, 1.00], sizeA: 9,  sizeB: 7,  fall: 0.45,  windX: 2.2, windZ: 0.7,  sway: 0.70, opacity: 0.58, shapeA: 5, shapeB: 4, glowA: 0.20, glowB: 0.80, split: 0.64 },
-  sculk:        { colA: [0.06, 0.98, 0.96], colB: [0.74, 0.44, 1.00], sizeA: 11, sizeB: 10, fall: -0.42, windX: 0.3, windZ: 0.22, sway: 1.35, opacity: 0.95, shapeA: 0, shapeB: 4, glowA: 1.35, glowB: 1.22, split: 0.60 },
+  snow:         { colA: [0.97, 0.99, 1.00], colB: [0.70, 0.94, 1.00], sizeA: 11,   sizeB: 9,    fall: 2.35,  windX: 2.2, windZ: 0.8,  sway: 1.05, opacity: 0.92, shapeA: 4, shapeB: 4, glowA: 0.18, glowB: 1.12, split: 0.68 },
+  alpineSnow:   { colA: [0.98, 0.99, 1.00], colB: [0.78, 0.94, 1.00], sizeA: 11.5, sizeB: 9.5,  fall: 1.75,  windX: 2.1, windZ: 0.85, sway: 1.15, opacity: 0.92, shapeA: 4, shapeB: 4, glowA: 0.34, glowB: 1.32, split: 0.62 },
+  petals:       { colA: [1.00, 0.62, 0.80], colB: [1.00, 0.88, 0.84], sizeA: 14,   sizeB: 15,   fall: 0.95,  windX: 2.6, windZ: 1.15, sway: 2.25, opacity: 0.96, shapeA: 1, shapeB: 1, glowA: 0.22, glowB: 0.34, split: 0.56 },
+  embers:       { colA: [1.00, 0.64, 0.16], colB: [1.00, 0.26, 0.06], sizeA: 11,   sizeB: 9.5,  fall: -1.90, windX: 1.0, windZ: 0.45, sway: 1.25, opacity: 0.96, shapeA: 0, shapeB: 1, glowA: 1.55, glowB: 0.95, split: 0.60 },
+  ash:          { colA: [1.00, 0.50, 0.14], colB: [0.34, 0.20, 0.16], sizeA: 9,    sizeB: 9,    fall: -1.25, windX: 0.8, windZ: 0.35, sway: 0.95, opacity: 0.90, shapeA: 0, shapeB: 1, glowA: 1.10, glowB: 0.00, split: 0.58 },
+  dust:         { colA: [0.98, 0.90, 0.70], colB: [1.00, 0.92, 0.62], sizeA: 13,   sizeB: 8.5,  fall: 0.14,  windX: 4.4, windZ: 1.4,  sway: 0.75, opacity: 0.70, shapeA: 3, shapeB: 4, glowA: 0.24, glowB: 1.12, split: 0.48 },
+  badlandsDust: { colA: [0.95, 0.64, 0.38], colB: [1.00, 0.84, 0.46], sizeA: 13,   sizeB: 8.5,  fall: 0.16,  windX: 4.2, windZ: 1.4,  sway: 0.75, opacity: 0.72, shapeA: 3, shapeB: 4, glowA: 0.22, glowB: 1.15, split: 0.48 },
+  bubbles:      { colA: [0.88, 0.99, 1.00], colB: [0.32, 0.98, 1.00], sizeA: 13,   sizeB: 9.5,  fall: -2.45, windX: 0.45, windZ: 0.30, sway: 1.05, opacity: 0.84, shapeA: 2, shapeB: 4, glowA: 0.42, glowB: 1.25, split: 0.54 },
+  fireflies:    { colA: [1.00, 0.92, 0.30], colB: [0.92, 0.96, 0.52], sizeA: 10.5, sizeB: 11,   fall: 0.22,  windX: 0.75, windZ: 0.38, sway: 1.75, opacity: 0.92, shapeA: 0, shapeB: 5, glowA: 1.45, glowB: 0.62, split: 0.54 },
+  jungle:       { colA: [0.88, 1.00, 0.42], colB: [0.34, 0.80, 0.30], sizeA: 9,    sizeB: 12,   fall: 0.55,  windX: 0.9, windZ: 0.45, sway: 1.70, opacity: 0.88, shapeA: 0, shapeB: 1, glowA: 1.22, glowB: 0.00, split: 0.54 },
+  taiga:        { colA: [1.00, 0.88, 0.42], colB: [0.96, 0.82, 0.44], sizeA: 9.5,  sizeB: 11,   fall: 0.28,  windX: 1.0, windZ: 0.45, sway: 1.55, opacity: 0.90, shapeA: 0, shapeB: 5, glowA: 1.32, glowB: 0.58, split: 0.52 },
+  leaves:       { colA: [0.46, 0.76, 0.28], colB: [0.92, 0.84, 0.32], sizeA: 12,   sizeB: 8,    fall: 0.85,  windX: 1.1, windZ: 0.5,  sway: 1.55, opacity: 0.88, shapeA: 1, shapeB: 0, glowA: 0.00, glowB: 0.85, split: 0.60 },
+  plains:       { colA: [1.00, 0.98, 0.88], colB: [1.00, 0.90, 0.42], sizeA: 11.5, sizeB: 8,    fall: 0.20,  windX: 2.2, windZ: 0.90, sway: 1.55, opacity: 0.82, shapeA: 5, shapeB: 0, glowA: 0.28, glowB: 0.96, split: 0.56 },
+  meadow:       { colA: [1.00, 0.92, 0.56], colB: [1.00, 0.94, 0.34], sizeA: 10.5, sizeB: 9.5,  fall: 0.18,  windX: 1.35, windZ: 0.60, sway: 1.65, opacity: 0.88, shapeA: 5, shapeB: 0, glowA: 0.52, glowB: 1.38, split: 0.55 },
+  seaSpray:     { colA: [0.88, 0.96, 1.00], colB: [1.00, 0.97, 0.88], sizeA: 9,    sizeB: 7,    fall: 0.35,  windX: 2.6, windZ: 1.0,  sway: 0.85, opacity: 0.62, shapeA: 5, shapeB: 4, glowA: 0.28, glowB: 0.96, split: 0.64 },
+  mist:         { colA: [0.86, 0.94, 0.98], colB: [0.96, 0.98, 1.00], sizeA: 9,    sizeB: 7,    fall: 0.45,  windX: 2.2, windZ: 0.7,  sway: 0.70, opacity: 0.58, shapeA: 5, shapeB: 4, glowA: 0.20, glowB: 0.80, split: 0.64 },
+  // Jeddah: bioluminescent cyan sculk spores + warm golden glow-berry light motes
+  sculk:        { colA: [0.06, 0.98, 0.96], colB: [1.00, 0.82, 0.28], sizeA: 11.5, sizeB: 12.5, fall: -0.36, windX: 0.32, windZ: 0.24, sway: 1.45, opacity: 0.96, shapeA: 0, shapeB: 0, glowA: 1.42, glowB: 1.52, split: 0.48 },
 };
 
 const BIOME_TO_WEATHER = {
@@ -2155,11 +2316,12 @@ export class BiomeWeather {
     const bud = this.budget, R = this.radius, R2 = R * 2, H = this.height;
     const pos = this.pos, vel = this.vel;
     const fallDt = p.fall * cdt;
-    const wxDt = p.windX * cdt;
-    const wzDt = p.windZ * cdt;
-    const swayDt = p.sway * cdt;
     const txBase = (this.time * 14.26) | 0;
     const tzBase = ((this.time * 11.20) | 0) + 16;
+    const gust = this.kind === 'petals' ? (1.0 + 0.42 * _SIN_LUT[(txBase >> 2) & 63]) : 1.0;
+    const wxDt = p.windX * gust * cdt;
+    const wzDt = p.windZ * gust * cdt;
+    const swayDt = p.sway * cdt;
     const minY = cy - 8, maxY = cy + H - 8;
 
     for (let i = 0; i < bud; i++) {
