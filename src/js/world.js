@@ -679,6 +679,8 @@ export class World {
     if (biome.bridge) this._bridgeSetup(minH);
     this._arches = this._setupBiomeArches();
     this.group = new THREE.Group();
+    this.group.matrixAutoUpdate = false;
+    this.group.updateMatrix();
     this.tiles = new Map();
     this.col = { h: 0, top: 0, smooth: 0, d: 0, s: 0, kind: 0, sideTop: 0, sub: 0, deep: 0, fluid: 0, raw: 0, band: 0 };
     this.pathTiles = biome.path.map((n) => A[n]);
@@ -1301,7 +1303,7 @@ export class World {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.setIndex(idx);
+    geo.setIndex(pos.length / 3 < 65535 ? new THREE.BufferAttribute(new Uint16Array(idx), 1) : idx);
     geo.computeBoundingSphere();
     const mat = new THREE.MeshBasicMaterial({
       vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: true,
@@ -4434,11 +4436,12 @@ export class World {
     this._prevCx = cx; this._prevCz = cz;
     const fx = this._fwdX, fz = this._fwdZ;
 
-    // Fast-path early exit when displacement < 2m & range/detail unchanged:
+    // Fast-path early exit when displacement < 4m & range/detail unchanged:
     // drains any queued worker uploads without rebuilding the entire quadtree every frame!
     const disp = Math.hypot(cx - this._lastUpdateX, cz - this._lastUpdateZ);
     const sameCfg = this.want && range === this._lastUpdateRange && detail === this._lastUpdateDetail;
-    if (budgetMs < 20 && sameCfg && disp < 2.0) {
+    const isIdle = this._uploadQueue.length === 0 && this.inflight.size === 0 && this._lastPending === 0;
+    if (budgetMs < 20 && sameCfg && (disp < 2.0 || (isIdle && disp < 4.0))) {
       if (this._uploadQueue.length > 0) {
         this._drainUploads(this.uploadBudgetMs, this.maxUploadsPerFrame);
         this._updateShadowCasters(cx, cz);
@@ -4718,12 +4721,14 @@ export class World {
   buildTile(ox, oz, S) { return this.meshesFrom(this.buildTileData(ox, oz, S), ox, oz, S); }
   meshesFrom(parts, ox, oz, S) {
     const meshes = [];
+    const nearShadow = S <= 2;
     for (const p of parts) {
       const m = new THREE.Mesh(GeoBuilder.toGeometry(p.a), this.mats[p.kind]);
       m.position.set(ox, 0, oz);
-      m.userData.canCast = !!p.cast;
-      m.castShadow = !!p.cast;
-      m.receiveShadow = p.kind !== 'lava';
+      const canCast = nearShadow && !!p.cast;
+      m.userData.canCast = canCast;
+      m.castShadow = canCast;
+      m.receiveShadow = nearShadow && p.kind !== 'lava' && p.kind !== 'water';
       m.matrixAutoUpdate = false; m.updateMatrix();
       this.group.add(m); meshes.push(m);
     }
@@ -5711,7 +5716,7 @@ export class GeoBuilder {
   // plain typed arrays (transferable from a worker)
   arrays() {
     const v = this.vCount, ic = this.iCount;
-    const ix = v > 65535 ? this.ix.slice(0, ic) : new Uint16Array(this.ix.subarray(0, ic));
+    const ix = v >= 65535 ? this.ix.slice(0, ic) : new Uint16Array(this.ix.subarray(0, ic));
     return {
       p: this.p.slice(0, v * 3),
       nm: this.nm.slice(0, v * 3),
