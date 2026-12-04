@@ -824,6 +824,19 @@ export function buildStructure(world, st) {
   const h = (a, b, c) => hash2(st.x + a * 7 + c * 3, st.z + b * 13 + c * 5, 31);
   const rot = (x, z) => (st.dir ? [z, x] : [x, z]);
   const Hsc = (v) => Math.max(4, Math.round(v * sv.scY));
+  // Strict 6-neighbor face-connected orthogonal segment builder (ZERO floating diagonal blocks!)
+  const connect = (x0, y0, z0, x1, y1, z1, t) => {
+    let cx = Math.round(x0), cy = Math.round(y0), cz = Math.round(z0);
+    const tx = Math.round(x1), ty = Math.round(y1), tz = Math.round(z1);
+    put(cx, cy, cz, t);
+    while (cx !== tx || cy !== ty || cz !== tz) {
+      const dx = tx - cx, dy = ty - cy, dz = tz - cz;
+      if (Math.abs(dy) >= Math.abs(dx) && Math.abs(dy) >= Math.abs(dz)) cy += Math.sign(dy);
+      else if (Math.abs(dx) >= Math.abs(dz)) cx += Math.sign(dx);
+      else cz += Math.sign(dz);
+      put(cx, cy, cz, t);
+    }
+  };
 
   switch (st.type) {
     case 'boulder': {
@@ -1104,13 +1117,14 @@ export function buildStructure(world, st) {
           if (v < 0.18 && d > 4.2) put(x, 1, z, v < 0.09 ? A.mossycobble : A.cherry_leaves_o);
         }
       }
-      // Graceful diagonal leaning cherry blossom tree arching out over the spring (exact Image 8 silhouette!)
-      const [tx, tz] = rot(-4, -3);
-      for (let y = 0; y <= 7; y++) {
+      // Graceful diagonal leaning cherry blossom tree arching out over the spring (100% face-connected cherry_log!)
+      let prevLx = rot(-4, -3)[0], prevLz = rot(-4, -3)[1], prevLy = -2;
+      for (let y = -1; y <= 7; y++) {
         const lean = y < 3 ? 0 : y < 5 ? 1 : 2;
         const [lx, lz] = rot(-4 + lean, -3 + Math.floor(lean * 0.6));
-        put(lx, y, lz, A.cherry_log);
-        if (y <= 2) put(lx - 1, y, lz, A.cherry_log);
+        connect(prevLx, prevLy, prevLz, lx, y, lz, A.cherry_log);
+        if (y >= 0 && y <= 2) put(lx - 1, y, lz, A.cherry_log);
+        prevLx = lx; prevLy = y; prevLz = lz;
       }
       const [cx, cz] = rot(-2, -2);
       // Flat-bottomed layered stepped pink blossom cloud canopies
@@ -1141,11 +1155,14 @@ export function buildStructure(world, st) {
       }
       // Reusable fairytale giant mushroom sculptor: graceful flared pale stem + smooth dome-curved cap with crisp white spots!
       const buildMushroom = (ox, oz, H, capR, capH, isRed, leanX = 0, leanZ = 0) => {
-        // Graceful pale stem with subtle root flare and gentle organic curve
+        // Graceful pale stem with subtle root flare and 100% face-connected gentle organic curve
+        let prevSx = ox, prevSz = oz, prevSy = -2;
         for (let y = -2; y <= H; y++) {
           const fy = Math.max(0, y) / Math.max(1, H);
           const sx = ox + Math.round(leanX * Math.sin(fy * Math.PI * 0.65));
           const sz = oz + Math.round(leanZ * Math.sin(fy * Math.PI * 0.65));
+          connect(prevSx, prevSy, prevSz, sx, y, sz, A.mush_stem);
+          prevSx = sx; prevSy = y; prevSz = sz;
           const sr = (y <= 1 && capR >= 6) ? 2.1 : (capR >= 6 ? 1.35 : capR >= 4 ? 1.05 : 0.75);
           const lim = Math.ceil(sr);
           for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
@@ -1303,14 +1320,16 @@ export function buildStructure(world, st) {
         const scale = 1 - Math.abs(a) / (L + 4);
         const maxB = Math.max(2, Math.round(4 * scale));
         for (const s of [-1, 1]) {
+          let [prx, prz] = rot(a, 0), pry = 0;
           for (let b = 1; b <= maxB; b++) {
             const ry = b <= 2 ? b : maxB + 1 - Math.floor((b - 2) * 0.5);
             const [px, pz] = rot(a, s * b);
-            put(px, ry, pz, boneT);
+            connect(prx, pry, prz, px, ry, pz, boneT);
+            prx = px; pry = ry; prz = pz;
             if (b === maxB) {
               put(px, ry + 1, pz, boneT);
               const [ix, iz] = rot(a, s * (b - 1));
-              put(ix, ry + 2, iz, boneT);
+              connect(px, ry + 1, pz, ix, ry + 2, iz, boneT);
             }
           }
         }
@@ -1355,10 +1374,17 @@ export function buildStructure(world, st) {
           const armH = 3 + Math.floor(h(k, a, 23) * 4);
           let cx = bx, cz = bz, cy = stemH;
           for (let s = 1; s <= armH; s++) {
-            if (s === 1 || s === 3) { cx += dx; cz += dz; }
-            cy += (s === 1 ? 0 : 1);
-            putR(cx, cy, cz, (s === armH && h(k, a, 27) < 0.35) ? ctAccent : ct);
+            const nx = (s === 1 || s === 3) ? cx + dx : cx;
+            const nz = (s === 1 || s === 3) ? cz + dz : cz;
+            const ny = cy + (s === 1 ? 0 : 1);
+            const bt = (s === armH && h(k, a, 27) < 0.35) ? ctAccent : ct;
+            // Face-connected orthogonal bridge along every coral antler step!
+            if (nx !== cx) putR(nx, cy, cz, bt);
+            if (nz !== cz) putR(nx, cy, nz, bt);
+            putR(nx, ny, nz, bt);
+            cx = nx; cy = ny; cz = nz;
             if (s === 2 && armH >= 5) {
+              putR(cx - dz, cy, cz, ct);
               putR(cx - dz, cy, cz + dx, ct);
               putR(cx - dz, cy + 1, cz + dx, ct);
             }
@@ -1886,20 +1912,23 @@ export function buildStructure(world, st) {
           put(x, 0, z, d <= 5.8 ? (v < 0.68 ? A.grass : A.moss) : (v < 0.55 ? A.grass : A.sand));
         }
       }
-      // 5 tall slender curving oasis palms (11-15m tall) with wide arching layered frond umbrellas (Image 4!)
+      // 5 tall slender curving oasis palms (100% face-connected trunks & arching layered frond umbrellas!)
       const palms = [
         [5, 3, 1, 0, 14], [-5, 3, -1, 0, 12], [1, -6, 0, -1, 15],
         [-5, -4, -1, -1, 11], [6, -3, 1, -1, 13],
       ];
       for (let pi = 0; pi < palms.length; pi++) {
         const [ox, oz, dx, dz, baseH] = palms[pi];
-        const ph = baseH + Math.floor(h(pi, 1, 13) * 2);
-        let px = ox, pz = oz;
+        const ph = Hsc(baseH + Math.floor(h(pi, 1, 13) * 2));
+        let px = ox, pz = oz, py = -1;
+        put(px, -1, pz, A.jungletree);
         for (let y = 0; y <= ph; y++) {
-          if (y === 4 || y === 8 || y === 11) { px += dx; pz += dz; }
-          put(px, y, pz, A.jungletree);
+          let nx = px, nz = pz;
+          if (y === 4 || y === 8 || y === 11) { nx += dx; nz += dz; }
+          connect(px, py, pz, nx, y, nz, A.jungletree);
+          px = nx; py = y; pz = nz;
         }
-        // Central palm crown heart + 8 graceful arching layered palm fronds
+        // Central palm crown heart + 8 face-connected arching palm fronds
         const leafA = A.leaves_o, leafB = A.jungleleaves_o;
         put(px, ph + 1, pz, leafB);
         put(px, ph + 2, pz, leafA);
@@ -1911,16 +1940,16 @@ export function buildStructure(world, st) {
           const [fx, fz] = dirs[di];
           const diag = fx !== 0 && fz !== 0;
           const lt = (di & 1) ? leafB : leafA;
-          put(px + fx, ph + 1, pz + fz, lt);
+          connect(px, ph + 1, pz, px + fx, ph + 1, pz + fz, lt);
           put(px + fx, ph + 2, pz + fz, leafA);
-          put(px + fx * 2, ph + 1, pz + fz * 2, lt);
+          connect(px + fx, ph + 1, pz + fz, px + fx * 2, ph + 1, pz + fz * 2, lt);
           put(px + fx * 2, ph, pz + fz * 2, leafB);
           if (!diag) {
             put(px + fx * 3, ph, pz + fz * 3, lt);
             put(px + fx * 3, ph - 1, pz + fz * 3, leafB);
             put(px + fx * 4, ph - 1, pz + fz * 4, leafA);
           } else {
-            put(px + fx * 3, ph - 1, pz + fz * 3, lt);
+            connect(px + fx * 2, ph, pz + fz * 2, px + fx * 3, ph - 1, pz + fz * 3, lt);
           }
         }
       }
@@ -2082,16 +2111,16 @@ export function buildStructure(world, st) {
             put(px, y, pz, ct);
           }
         }
-        // Intricate forked staghorn coral branches blooming off the arch shoulders & crest
+        // Intricate face-connected forked staghorn coral branches blooming off the arch shoulders & crest
         if (Math.abs(a) % 3 === 0 && absA <= span + 1) {
           const [sx, sz] = rot(a, 0);
           const ct = cs[(Math.abs(a) + 2) % 5];
           const [fx, fz] = rot(a > 0 ? 1 : -1, (a & 1) ? 1 : -1);
           put(sx, archTop + 1, sz, ct);
           put(sx, archTop + 2, sz, ct);
-          put(sx + fx, archTop + 2, sz + fz, ct);
+          connect(sx, archTop + 2, sz, sx + fx, archTop + 2, sz + fz, ct);
           put(sx + fx, archTop + 3, sz + fz, ct);
-          put(sx - fx, archTop + 3, sz, ct);
+          connect(sx, archTop + 2, sz, sx - fx, archTop + 3, sz, ct);
           if (A.sea_pickle != null && Math.abs(a) <= 3) put(sx, archTop + 3, sz, A.sea_pickle);
           if (a === 0 && A.bubbles != null) {
             for (let by = archTop + 4; by <= archTop + 9; by++) put(sx, by, sz, A.bubbles);
@@ -2202,13 +2231,8 @@ export function buildStructure(world, st) {
       const baseY = Math.floor(H * 0.52);
       for (let li = 0; li < limbs.length; li++) {
         const [tx, tz, ty, cr] = limbs[li];
-        const steps = 6;
-        for (let s = 1; s <= steps; s++) {
-          const bx = Math.round((tx * s) / steps), bz = Math.round((tz * s) / steps);
-          const by = Math.round(baseY + ((ty - baseY) * s) / steps);
-          put(bx, by, bz, A.tree);
-          if (s <= 4) put(bx, by - 1, bz, A.tree);
-        }
+        connect(0, baseY, 0, tx, ty, tz, A.tree);
+        connect(0, baseY - 1, 0, Math.round(tx * 0.65), Math.round(baseY + (ty - baseY) * 0.65) - 1, Math.round(tz * 0.65), A.tree);
         const R = Math.ceil(cr);
         for (let dy = -2; dy <= 3; dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
           const d2 = dx * dx + dz * dz + (dy * 1.45) ** 2;
@@ -2362,12 +2386,8 @@ export function buildStructure(world, st) {
       ];
       for (let li = 0; li < lobes.length; li++) {
         const [tx, tz, ty, cr] = lobes[li];
-        for (let s = 1; s <= 6; s++) {
-          const bx = Math.round((tx * s) / 6), bz = Math.round((tz * s) / 6);
-          const by = Math.round(trunkTop - 2 + ((ty - (trunkTop - 2)) * s) / 6);
-          put(bx, by, bz, A.darkoak);
-          put(bx, by - 1, bz, A.darkoak);
-        }
+        connect(0, trunkTop - 2, 0, tx, ty, tz, A.darkoak);
+        connect(0, trunkTop - 3, 0, Math.round(tx * 0.7), Math.round(trunkTop - 3 + (ty - trunkTop + 2) * 0.7), Math.round(tz * 0.7), A.darkoak);
         const R = Math.ceil(cr);
         for (let dy = -2; dy <= 3; dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
           const d2 = dx * dx + dz * dz + (dy * 1.55) ** 2;
@@ -2532,18 +2552,21 @@ export function buildStructure(world, st) {
           for (let y = -1; y <= ry; y++) put(rx, y, rz, A.cherry_log);
         }
       }
-      // Iconic Minecraft bent diagonal cherry trunk curving gracefully upward
+      // Iconic Minecraft 100% face-connected bent diagonal cherry trunk curving gracefully upward
       const leanX = st.dir ? 1 : -1;
       const forkY = Math.floor(H * 0.56);
-      for (let y = 0; y <= forkY; y++) {
-        const shift = Math.round(Math.pow(y / Math.max(1, forkY), 1.2) * 3.0 * leanX);
+      let prevShift = 0;
+      for (let y = -1; y <= forkY; y++) {
+        const shift = y <= 0 ? 0 : Math.round(Math.pow(y / Math.max(1, forkY), 1.2) * 3.0 * leanX);
+        connect(prevShift, Math.max(-1, y - 1), 0, shift, y, 0, A.cherry_log);
+        prevShift = shift;
         const rad = y < 3 ? 2 : 1;
         for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
           if (Math.abs(dx) + Math.abs(dz) > rad) continue;
           put(shift + dx, y, dz, A.cherry_log);
         }
       }
-      // 5 sweeping diagonal branch arms supporting crisp, wide, flat-bottomed layered pink cloud canopies (Image 8!)
+      // 5 sweeping face-connected diagonal branch arms supporting crisp, wide, flat-bottomed layered pink cloud canopies (Image 8!)
       const clouds = [
         [leanX * 3 + 6, 2, H - 4, 5.2], [leanX * 3 - 5, 3, H - 3, 4.8],
         [leanX * 3 + 2, -5, H - 5, 4.6], [leanX * 3 - 4, -4, H - 4, 4.4],
@@ -2551,11 +2574,7 @@ export function buildStructure(world, st) {
       ];
       for (let ci = 0; ci < clouds.length; ci++) {
         const [tx, tz, ty, cr] = clouds[ci];
-        for (let s = 1; s <= 6; s++) {
-          const bx = Math.round(leanX * 3 + ((tx - leanX * 3) * s) / 6), bz = Math.round((tz * s) / 6);
-          const by = Math.round(forkY - 1 + ((ty - (forkY - 1)) * s) / 6);
-          put(bx, by, bz, A.cherry_log);
-        }
+        connect(leanX * 3, forkY - 1, 0, tx, ty, tz, A.cherry_log);
         // Crisp layered flat-bottomed cherry cloud cushion (3 clean stepped layers)
         for (let dy = 0; dy <= 3; dy++) {
           const rr = dy === 0 ? cr * 0.96 : dy === 1 ? cr : dy === 2 ? cr * 0.78 : cr * 0.45;
@@ -2643,11 +2662,7 @@ export function buildStructure(world, st) {
       ];
       for (let li = 0; li < limbs.length; li++) {
         const [tx, tz, ty, cr] = limbs[li];
-        for (let s = 1; s <= 6; s++) {
-          const bx = Math.round((tx * s) / 6), bz = Math.round((tz * s) / 6);
-          const by = Math.round(crownY - 3 + ((ty - (crownY - 3)) * s) / 6);
-          put(bx, by, bz, A.jungletree);
-        }
+        connect(0, crownY - 3, 0, tx, ty, tz, A.jungletree);
         const R = Math.ceil(cr);
         for (let dy = -1; dy <= 2; dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
           const d2 = dx * dx + dz * dz + (dy * 2.0) ** 2;
@@ -2824,7 +2839,9 @@ export function buildStructure(world, st) {
         const kh = 8 + Math.floor(h(k, 2, 23) * (H - 4));
         for (let y = 0; y <= kh; y++) {
           const sway = (y % 4 === 0) ? 1 : 0;
-          put(kx + sway, y, kz, y % 3 === 0 ? A.moss : y === kh ? A.jungleleaves_o : A.vine);
+          const kt = y % 3 === 0 ? A.moss : y === kh ? A.jungleleaves_o : A.vine;
+          put(kx + sway, y, kz, kt);
+          if (sway === 1 && y > 0) put(kx, y, kz, A.vine);
         }
       }
       if (A.bubbles != null) {
