@@ -25,6 +25,9 @@ export const fogU = {
   uShadowCenter: { value: new THREE.Vector3(0, 0, 0) },
   uShadowRadius: { value: 168.0 },
   uShadowFarAmt: { value: 1.0 },
+  // Dreamy low-altitude valley mist hugging mountain passes & river basins (0 in caves/underwater)
+  uValleyMist: { value: 0.0 },
+  uValleyMistCol: { value: new THREE.Color(0xcce4ff) },
 };
 const SC = THREE.ShaderChunk;
 SC.fog_pars_vertex = '#ifdef USE_FOG\nvarying float vFogDepth;\nvarying vec3 vFogW;\n#endif';
@@ -38,6 +41,7 @@ SC.fog_pars_fragment = `#ifdef USE_FOG
   #endif
   uniform vec3 uFogSun; uniform vec3 uFogSunCol; uniform float uFogBase;
   uniform vec3 uFogHazeCol; uniform float uFogHazeAmt;
+  uniform float uValleyMist; uniform vec3 uValleyMistCol;
   uniform float uCaus, uCausT, uCausTop;
   uniform float uCaveCaus, uCaveWaterY;
   // Fast shimmering dual-wave underwater caustics net (zero pow / nested trig)
@@ -97,6 +101,14 @@ SC.fog_fragment = `#ifdef USE_FOG
     mie *= 0.85;
   }
   vec3 fc = baseFog + uFogSunCol * mie;
+  // Subtle sunlit valley mist cradling low river basins & alpine passes while peaks stay crystal clear
+  if (uValleyMist > 0.001 && uCaus < 0.001) {
+    float vLow = exp(-max(vFogW.y - (uFogBase - 4.0), 0.0) * 0.048);
+    float vDist = smoothstep(52.0, 265.0, fd);
+    float vAmt = clamp(vLow * vDist * uValleyMist, 0.0, 0.56);
+    vec3 vCol = uValleyMistCol + uFogSunCol * (s4 * 0.24 + 0.04);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vCol, vAmt);
+  }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fc, clamp(fogF, 0.0, 0.96));
 #endif`;
 
@@ -178,6 +190,8 @@ function bindFogUniforms(sh) {
   sh.uniforms.uShadowCenter = fogU.uShadowCenter;
   sh.uniforms.uShadowRadius = fogU.uShadowRadius;
   sh.uniforms.uShadowFarAmt = fogU.uShadowFarAmt;
+  sh.uniforms.uValleyMist = fogU.uValleyMist;
+  sh.uniforms.uValleyMistCol = fogU.uValleyMistCol;
 }
 
 export function fogPatch(mat, extra) {
@@ -314,14 +328,14 @@ void waterWave(vec2 p, float t, float dist, float calm, out float h, out vec2 gr
   // Medium cross-chop wind waves
   float a3 = p.x * 0.64 + p.y * -0.49 + t * 1.48;
   float a4 = p.x * -0.82 + p.y * -0.61 - t * 1.26;
-  // Fine capillary surface detail (attenuates cleanly before sub-pixel aliasing)
+  // Fine capillary surface detail (attenuates cleanly before sub-pixel aliasing; 6th harmonic only close-up)
   float a5 = p.x * 1.52 + p.y * 1.14 + t * 2.15;
 
   float w1 = 0.088 * swellFade * calm;
   float w2 = 0.068 * swellFade * calm;
-  float w3 = 0.044 * midFade * calm;
-  float w4 = 0.032 * midFade * calm;
-  float w5 = 0.020 * fineFade * calm;
+  float w3 = 0.046 * midFade * calm;
+  float w4 = 0.034 * midFade * calm;
+  float w5 = 0.022 * fineFade * calm;
 
   float s1 = sin(a1), s2 = sin(a2), s3 = sin(a3), s4 = sin(a4), s5 = sin(a5);
   float c1 = cos(a1) * (1.0 + 0.24 * s1);
@@ -338,23 +352,35 @@ void waterWave(vec2 p, float t, float dist, float calm, out float h, out vec2 gr
     c1 * 0.29 * w1 + c2 * -0.23 * w2 + c3 * 0.64 * w3 + c4 * -0.82 * w4 + c5 * 1.52 * w5,
     c1 * 0.21 * w1 + c2 *  0.37 * w2 + c3 * -0.49 * w3 + c4 * -0.61 * w4 + c5 * 1.14 * w5
   );
+  if (dist < 65.0) {
+    float a6 = p.x * -1.34 + p.y * 1.76 - t * 1.92;
+    float w6 = 0.015 * fineFade * calm;
+    float c6 = cos(a6);
+    h += sin(a6) * w6;
+    grad += vec2(c6 * -1.34 * w6, c6 * 1.76 * w6);
+  }
 }
 
 vec3 skyReflect(vec3 R, vec3 sd) {
   float y = max(R.y, 0.0);
-  vec3 c = mix(hor, zen, pow(clamp(y, 0.0, 1.0), 0.42));
+  vec3 c = mix(hor, zen, sqrt(clamp(y, 0.0, 1.0)));
   float horGlow = exp(-y * 7.5);
   float mu = max(dot(R, sd), 0.0);
   float m2 = mu * mu;
   float m4 = m2 * m2;
   c = mix(c, hor * 1.14 + sunCol * 0.16 * (1.0 - uWaterCave), horGlow * 0.62);
   c += sunCol * (m4 * mu * 0.28 + m4 * m4 * 0.36) * (1.0 - uWaterCave);
-  if (cover > 0.01 && uWaterCave < 0.5) {
-    vec2 cp = R.xz / (y + 0.09) * 0.82 + cameraPosition.xz * 0.00038 + vec2(uTime * 0.0055, uTime * 0.002);
-    float cl = wNoise(cp * 1.55) * 0.68 + wNoise(cp * 3.2 + vec2(5.7, 2.3)) * 0.32;
-    float dens = smoothstep(0.92 - cover * 0.62, 1.14 - cover * 0.50, cl) * smoothstep(0.02, 0.22, y);
-    vec3 cloudCol = mix(vec3(0.96, 0.98, 1.02), vec3(1.06, 1.02, 0.96) + sunCol * 0.14, m2);
-    c = mix(c, cloudCol * 1.08, dens * 0.82);
+  if (cover > 0.01 && uWaterCave < 0.5 && y > 0.015) {
+    vec2 cp = R.xz / (y + 0.12) * 0.78 + cameraPosition.xz * 0.00034 + vec2(uTime * 0.0052, uTime * 0.0018);
+    float cl = wNoise(cp * 1.45) * 0.64 + wNoise(cp * 3.1 + vec2(5.7, 2.3)) * 0.36;
+    float dens = smoothstep(0.90 - cover * 0.58, 1.12 - cover * 0.46, cl) * smoothstep(0.015, 0.20, y);
+    if (dens > 0.005) {
+      float clSun = wNoise((cp + sd.xz * 0.08) * 1.45);
+      float clLit = clamp(0.56 + (cl - clSun) * 2.8, 0.0, 1.0);
+      vec3 cShade = mix(zen * 0.65 + hor * 0.35, vec3(0.76, 0.84, 0.96), 0.45);
+      vec3 cBright = mix(vec3(0.98, 0.99, 1.02), vec3(1.10, 1.02, 0.94) + sunCol * 0.18, m2);
+      c = mix(c, mix(cShade, cBright, clLit) * 1.06, dens * 0.84);
+    }
   }
   if (uWaterCave > 0.5) {
     // Warm dripstone/lava & cool amethyst/sculk reflections dancing on cave pools
@@ -448,26 +474,32 @@ ${THREE.ShaderChunk.fog_fragment}
   float sss = (sssView * sssView * sssView * 0.55 + 0.14) * sssCrest * (1.0 - uWaterCave) * (0.45 + 0.55 * (1.0 - depth01));
   waterBody += uWaterShallow * sunCol * sss * 0.36;
 
-  // Refracted dancing caustics visible in clear shallow & mid water (skipped beyond 175m)
-  if (dist < 175.0) {
-    float cFade = (1.0 - smoothstep(105.0, 175.0, dist)) * (1.0 - depth01 * 0.72) * (1.0 - fres * 0.65);
+  // Refracted dancing caustics visible in clear shallow & mid water (boosted near riverbanks & shallows)
+  if (dist < 185.0) {
+    float shoreBoost = 1.0 + shoreEdge * 0.65;
+    float cFade = (1.0 - smoothstep(110.0, 185.0, dist)) * (1.0 - depth01 * 0.70) * (1.0 - fres * 0.62);
     if (cFade > 0.005) {
-      float caust = causNet(vW.xz * 0.32 + n.xz * 0.95 + vec2(uTime * 0.07, -uTime * 0.05));
-      waterBody += mix(uWaterShallow, vec3(0.72, 1.0, 1.0), 0.45) * caust * cFade * (0.28 + 0.34 * uWaterClarity);
+      float caust = causNet(vW.xz * 0.34 + n.xz * 1.05 + vec2(uTime * 0.075, -uTime * 0.055));
+      waterBody += mix(uWaterShallow, vec3(0.76, 1.0, 1.0), 0.48) * caust * cFade * shoreBoost * (0.32 + 0.38 * uWaterClarity);
     }
   }
 
-  // Distance-stabilized dual-lobe warm solar glint path (silky golden sun ribbon, zero noisy distant flicker)
+  // Distance-stabilized dual-lobe warm solar glint + subtle sunlit crest diamond sparkle
   float rds = max(dot(R, sd), 0.0);
   float r2 = rds * rds;
   float r4 = r2 * r2;
   float r16 = r4 * r4;
   float r32 = r16 * r16;
   float r128 = r32 * r32 * r32 * r32;
-  float glintFade = 1.0 / (1.0 + dist * 0.0075);
-  float tightGlint = r128 * r128 * (9.5 * glintFade + 1.8);
-  float broadGlint = r32 * (0.42 + 0.24 * (1.0 - glintFade)) + r16 * 0.10;
-  vec3 specCol = sunCol * (tightGlint + broadGlint) * (1.0 - uWaterCave * 0.72);
+  float glintFade = 1.0 / (1.0 + dist * 0.0072);
+  float tightGlint = r128 * r128 * (10.5 * glintFade + 2.0);
+  float broadGlint = r32 * (0.46 + 0.24 * (1.0 - glintFade)) + r16 * 0.12;
+  float diamondSpark = 0.0;
+  if (r32 > 0.002 && dist < 180.0) {
+    float sparkWave = smoothstep(0.74, 0.98, sin(vW.x * 2.1 + uTime * 2.4) * cos(vW.z * 2.3 - uTime * 1.9));
+    diamondSpark = r32 * sparkWave * (1.0 / (1.0 + dist * 0.018)) * 1.35;
+  }
+  vec3 specCol = sunCol * (tightGlint + broadGlint + diamondSpark) * (1.0 - uWaterCave * 0.74);
 
   // Subtle organic shoreline foam lapping against cliffs, beaches, piers & rocks
   float foam = 0.0;
@@ -565,15 +597,17 @@ export const skyU = {
   zen: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
   sunCol: { value: new THREE.Color() }, cover: { value: 0.4 }, time: { value: 0 }, night: { value: 0 }, camPos: { value: new THREE.Vector3() },
   uAurora: { value: 0 }, uShaftBoost: { value: 1.0 },
-  // Biome-signature sky phenomena (all 0 on Monaco/Interlagos -> untouched)
-  uSunset: { value: 0 },       // Suzuka pastel peach-pink-gold sunset halo & twilight cloud-glow
-  uAtmoScatter: { value: 0 },  // High-altitude alpine mist / canyon atmospheric horizon scatter
+  // Biome-signature volumetric sky phenomena & BSL/Complementary atmospheric scattering
+  uSunset: { value: 0 },       // Suzuka pastel peach-pink-gold sunset halo & backlit twilight clouds
+  uAtmoScatter: { value: 0 },  // Rayleigh/Mie horizon aerial perspective & alpine valley glow
   uAtmoTint: { value: new THREE.Color(0xcce2ff) },
-  uCorona: { value: 0 },       // Shimmering solar corona & sunlit haze halo (Desert/Badlands/Redwoods/Suzuka)
-  uSkyWisps: { value: 0 },     // Soft sunlit high-altitude cirrus/cumulus wisps catching golden rims
+  uCorona: { value: 0 },       // Radiant solar corona & sunlit haze halo
+  uSkyWisps: { value: 0 },     // Volumetric-style multi-layered sunlit cumulus & cirrus cloudscapes
+  uCloudTint: { value: new THREE.Color(0xfffaf2) },   // Sunlit silver/golden/peach cloud highlight tint
+  uCloudShadow: { value: new THREE.Color(0x88a4cc) }, // Soft cool/lavender cloud underside shadow tint
   uLavaGlow: { value: 0 },     // Vegas volcanic crimson-ember lava-horizon shimmer
   uOceanSurface: { value: 0 }, // Miami underwater sunlit surface caustic shimmer
-  uCaveGlow: { value: 0 },     // Jeddah dual cyan sculk + warm golden glow-berry cavern haze
+  uCaveGlow: { value: 0 },     // Jeddah pitch-dark subterranean void
 };
 
 // Lightweight value-noise helpers injected safely into upgraded sky shaders (unique names prevent collisions)
@@ -594,68 +628,100 @@ const SKY_NOISE_HELPERS_GLSL = `
         s += 0.17 * _svN(p);
         return s;
       }
+      float _svFbm2(vec2 p){
+        return 0.64 * _svN(p) + 0.36 * _svN(p * 2.05 + vec2(9.2, 14.3));
+      }
 `;
 
-// Self-contained 360-degree biome-signature sky phenomena:
-// - Montreal Aurora Borealis curtains & polar twilight stars
-// - Suzuka Sakura pastel peach-pink-gold sunset halo & backlit twilight clouds
-// - Alpine mountain mist, high-altitude sun-corona & sunlit wispy cloud-rims
-// - Vegas volcanic lava-horizon shimmer, Miami underwater surface caustics, Jeddah dual cavern glow
-// (works identically inside both fx.makeSky() and main.js's makeShaderSky() via upgradeSkyMaterial)
+// Self-contained 360-degree BSL/Complementary Unbound sky phenomena:
+// - Volumetric-style multi-layered sunlit cumulus banks + high-altitude cirrus veils with self-shadowing & silver-lining rims
+// - Rayleigh/Mie atmospheric horizon scatter, anti-solar belt, radiant solar corona
+// - Suzuka pastel peach-pink-gold sunset halo & backlit twilight clouds
+// - Ethereal enhanced Montreal Aurora Borealis curtains & polar twilight stars
+// - Vegas volcanic lava-horizon shimmer, Miami underwater surface caustics, Jeddah pitch-dark void
 const SIGNATURE_SKY_GLSL = `
-        // ---- Suzuka Sakura Pastel Peach-Pink-Gold Sunset Halo & Backlit Twilight Cloud-Glow ----
+        // ---- Suzuka Sakura Pastel Peach-Pink-Gold Sunset Halo ----
         if (uSunset > 0.001) {
           float yPos = max(y, 0.0);
           float m2s = mu * mu;
           float m4s = m2s * m2s;
           float m8s = m4s * m4s;
           // 3-stop dreamy sunset dome: radiant peach-gold horizon -> soft blossom-rose mid -> pastel lavender zenith
-          vec3 sHor = mix(vec3(1.02, 0.72, 0.64), vec3(1.16, 0.76, 0.44), clamp(m2s * 0.78 + 0.12, 0.0, 1.0));
-          vec3 sMid = mix(vec3(0.96, 0.66, 0.80), vec3(1.06, 0.74, 0.64), m2s * 0.55);
-          vec3 sZen = vec3(0.56, 0.46, 0.86);
+          vec3 sHor = mix(vec3(1.02, 0.72, 0.64), vec3(1.18, 0.78, 0.44), clamp(m2s * 0.80 + 0.12, 0.0, 1.0));
+          vec3 sMid = mix(vec3(0.96, 0.66, 0.82), vec3(1.08, 0.74, 0.64), m2s * 0.58);
+          vec3 sZen = vec3(0.54, 0.44, 0.88);
           vec3 sunsetDome = mix(sHor, sMid, smoothstep(0.0, 0.24, yPos));
-          sunsetDome = mix(sunsetDome, sZen, smoothstep(0.18, 0.76, yPos));
+          sunsetDome = mix(sunsetDome, sZen, smoothstep(0.18, 0.78, yPos));
           if (y < 0.0) sunsetDome = mix(sHor * 0.92, vec3(0.52, 0.34, 0.42), clamp(-y * 3.2, 0.0, 1.0));
-          c = mix(c, sunsetDome, 0.68 * uSunset);
+          c = mix(c, sunsetDome, 0.70 * uSunset);
           // Radiant low-horizon golden-peach sunset glow band wrapping softly around the sun
-          float peachBand = exp(-abs(y - 0.025) * 9.5) * (0.48 + 0.52 * m2s);
-          c += vec3(0.52, 0.28, 0.14) * peachBand * uSunset;
-          // Luminous warm sunset sun halo & soft pastel pink-gold twilight cloud wisps
-          c += vec3(1.10, 0.76, 0.46) * (m4s * 0.28 + m8s * 0.42) * uSunset;
-          if (y > 0.015) {
-            vec2 sp = d.xz / (y + 0.11) * 0.62 + vec2(time * 0.0042, -time * 0.0018);
-            float sw = _svFbm(sp * 1.45);
-            float sCloud = smoothstep(0.52, 0.84, sw) * smoothstep(0.015, 0.16, y) * (1.0 - smoothstep(0.55, 0.92, y));
-            vec3 rimCol = mix(vec3(1.02, 0.80, 0.88), vec3(1.24, 0.88, 0.60), clamp(m2s * 1.15, 0.0, 1.0));
-            c = mix(c, rimCol, sCloud * 0.46 * uSunset);
-          }
+          float peachBand = exp(-abs(y - 0.025) * 9.0) * (0.48 + 0.52 * m2s);
+          c += vec3(0.56, 0.30, 0.14) * peachBand * uSunset;
+          // Luminous warm sunset sun halo
+          c += vec3(1.12, 0.78, 0.46) * (m4s * 0.30 + m8s * 0.46) * uSunset;
         }
-        // ---- High-Altitude Alpine Mist, Shimmering Solar Corona & Sunlit Cloud-Rims ----
-        if (uAtmoScatter > 0.001 && night < 0.5) {
+        // ---- Rayleigh/Mie Horizon Aerial Perspective & Solar Corona ----
+        if (uAtmoScatter > 0.001 && night < 0.5 && uOceanSurface < 0.5) {
           float yA = max(y, 0.0);
-          float mistBand = exp(-yA * 6.4) * (1.0 - smoothstep(0.18, 0.56, yA));
+          float mistBand = exp(-yA * 5.8) * (1.0 - smoothstep(0.18, 0.58, yA));
           float m2a = mu * mu;
-          vec3 scatterCol = mix(uAtmoTint, uAtmoTint * 1.12 + sunCol * 0.18, m2a * 0.62);
-          c = mix(c, scatterCol, clamp(mistBand * 0.56 * uAtmoScatter, 0.0, 0.68));
+          float antiSun = clamp(-dot(d, sd), 0.0, 1.0);
+          vec3 scatterCol = mix(uAtmoTint, uAtmoTint * 1.12 + sunCol * 0.22, m2a * 0.65);
+          // Subtle warm-rose Belt of Venus on the anti-solar horizon for photographic sky depth
+          scatterCol += vec3(0.10, 0.04, 0.07) * antiSun * antiSun * exp(-yA * 10.0) * (1.0 - uSunset * 0.6);
+          c = mix(c, scatterCol, clamp(mistBand * 0.58 * uAtmoScatter, 0.0, 0.72));
         }
-        if (uCorona > 0.001 && night < 0.5) {
+        if (uCorona > 0.001 && night < 0.5 && uOceanSurface < 0.5) {
           float m2c = mu * mu;
           float m4c = m2c * m2c;
-          float m16c = (m4c * m4c) * (m4c * m4c);
+          float m8c = m4c * m4c;
+          float m16c = m8c * m8c;
           float shimmer = 0.94 + 0.06 * sin(atan(d.z, d.x + 1e-5) * 14.0 + time * 0.55);
-          c += sunCol * (m4c * 0.16 + m16c * 0.34 * shimmer) * uCorona;
+          c += sunCol * (m4c * 0.18 + m8c * 0.16 + m16c * 0.42 * shimmer) * uCorona;
         }
-        if (uSkyWisps > 0.001 && night < 0.5 && y > 0.02) {
-          vec2 wp = d.xz / (y + 0.13) * 0.68 + camPos.xz * 0.00018 + vec2(time * 0.0038, time * 0.0014);
-          float wn1 = _svFbm(wp * 1.35);
-          float wn2 = _svFbm(wp * 1.35 + sd.xz * 0.075);
-          float wMask = smoothstep(0.56 - uSkyWisps * 0.16, 0.86 - uSkyWisps * 0.08, wn1);
-          float wHorizon = smoothstep(0.02, 0.17, y) * (1.0 - smoothstep(0.68, 0.96, y));
-          float wLit = clamp(0.58 + (wn1 - wn2) * 3.6, 0.0, 1.0);
+        // ---- Volumetric-Style Multi-Layered Sunlit Cumulus & High-Altitude Cirrus Cloudscapes (lean 3-octave FBM + early-out) ----
+        if (uSkyWisps > 0.01 && night < 0.5 && uOceanSurface < 0.5 && uCaveGlow < 0.5 && uLavaGlow < 0.5 && y > 0.012) {
           float m2w = mu * mu;
-          vec3 wBase = mix(uAtmoTint * 0.92, vec3(1.04, 1.02, 0.99), wLit);
-          vec3 wRim = wBase + sunCol * (m2w * m2w * 0.42 + 0.08 * wLit);
-          c = mix(c, wRim, clamp(wMask * wHorizon * 0.52 * uSkyWisps, 0.0, 0.68));
+          float m4w = m2w * m2w;
+          float m8w = m4w * m4w;
+          // Curved dome projection prevents horizon stretching and creates panoramic cloud perspective
+          vec2 domeP = d.xz / (y + 0.155) + camPos.xz * 0.00014;
+          vec2 cDrift = vec2(time * 0.0036, time * 0.0014);
+          // Layer 1: High-altitude silky swept cirrus veil catching warm sunlight (only evaluated above y > 0.04)
+          if (y > 0.04) {
+            vec2 cirP = domeP * vec2(0.55, 0.95) + cDrift * 0.72 + vec2(4.2, -2.7);
+            float cirN = _svFbm2(cirP * 1.65);
+            float cirMask = smoothstep(0.56, 0.84, cirN) * smoothstep(0.04, 0.22, y) * (1.0 - smoothstep(0.76, 0.98, y));
+            if (cirMask > 0.005) {
+              vec3 cirCol = mix(uCloudTint, uCloudTint + sunCol * 0.35, m2w * 0.75);
+              c = mix(c, cirCol, clamp(cirMask * 0.26 * (0.35 + 0.65 * uSkyWisps), 0.0, 0.38));
+            }
+          }
+          // Layer 2: Volumetric-style puffy cumulus cloud banks with directional self-shadowing & silver-lining rim
+          vec2 cumP = domeP * 0.74 + cDrift;
+          float dn = _svFbm(cumP * 1.42);
+          float covThresh = mix(0.64, 0.41, clamp(uSkyWisps, 0.0, 1.0));
+          float cloudDens = smoothstep(covThresh, covThresh + 0.24, dn);
+          if (cloudDens > 0.005) {
+            // Fast 1-tap directional sunward optical depth estimate for sunlit cloud tops vs cool shadowed undersides
+            float dnSun1 = _svN((cumP + sd.xz * 0.095) * 1.42) * 0.66 + _svN((cumP + sd.xz * 0.19) * 2.84 + vec2(13.7, 7.9)) * 0.34;
+            float lightTrans = clamp(0.56 + (dn - dnSun1) * 3.4, 0.0, 1.0);
+            float thickShadow = smoothstep(0.25, 0.88, cloudDens);
+            float shadeMix = clamp(lightTrans * (1.0 - thickShadow * 0.34) + 0.14 * y, 0.0, 1.0);
+            vec3 cUnder = mix(uCloudShadow, mix(hor, uAtmoTint, 0.5) * 0.84, 0.35);
+            vec3 cTop = uCloudTint * 1.06;
+            vec3 cloudCol = mix(cUnder, cTop, shadeMix);
+            // Forward silver-lining / golden-sunset rim glow on cloud edges facing the sun
+            float edgeFactor = (1.0 - cloudDens * 0.62);
+            float silverLine = (m4w * 0.42 + m8w * 0.78) * edgeFactor;
+            cloudCol += sunCol * (silverLine * (0.72 + 0.55 * uSunset) + 0.08 * lightTrans);
+            // Dreamy horizon aerial blend so distant clouds melt organically into valley mist
+            float horFade = smoothstep(0.012, 0.15, y) * (1.0 - smoothstep(0.84, 0.99, y) * 0.22);
+            vec3 mistBlend = mix(hor, uAtmoTint, 0.45);
+            cloudCol = mix(mistBlend, cloudCol, smoothstep(0.012, 0.20, y));
+            float finalAlpha = clamp(cloudDens * horFade * (0.58 + 0.34 * uSkyWisps), 0.0, 0.90);
+            c = mix(c, cloudCol, finalAlpha);
+          }
         }
         // ---- Vegas Volcanic Lava-Horizon Shimmer ----
         if (uLavaGlow > 0.001) {
@@ -683,8 +749,8 @@ const SIGNATURE_SKY_GLSL = `
             caustic = caustic * caustic * caustic;
             float snell = smoothstep(0.18, 0.82, y);
             float m2o = mu * mu;
-            c += vec3(0.36, 0.94, 1.02) * caustic * snell * 0.34 * uOceanSurface;
-            c += vec3(0.56, 0.98, 1.04) * (m2o * m2o) * snell * 0.42 * uOceanSurface;
+            c += vec3(0.36, 0.94, 1.02) * caustic * snell * 0.36 * uOceanSurface;
+            c += vec3(0.56, 0.98, 1.04) * (m2o * m2o) * snell * 0.44 * uOceanSurface;
           }
         }
         // ---- Jeddah Pitch-Dark Subterranean Void (zero bright sky or horizon bleed through distant tunnel gaps) ----
@@ -692,62 +758,62 @@ const SIGNATURE_SKY_GLSL = `
           vec3 caveVoid = mix(vec3(0.002, 0.005, 0.009), vec3(0.008, 0.022, 0.030), exp(-abs(y) * 5.2));
           c = mix(c, caveVoid, clamp(uCaveGlow, 0.0, 1.0));
         }
-        // ---- Montreal Aurora Borealis Curtains & Polar Twilight Stars ----
+        // ---- Ethereal Montreal Aurora Borealis Curtains & Polar Twilight Stars ----
         if (uAurora > 0.001 && y > 0.0) {
-          float sunAvoid = 1.0 - smoothstep(0.72, 0.98, mu) * 0.55;
+          float sunAvoid = 1.0 - smoothstep(0.72, 0.98, mu) * 0.52;
           // Deepen upper/mid polar twilight backdrop while preserving a crisp rose-gold alpenglow horizon rim
           float twilightDip = smoothstep(0.05, 0.30, y) * uAurora * (1.0 - smoothstep(0.65, 0.96, mu) * 0.65);
-          c *= mix(1.0, 0.42, twilightDip);
-          float alpenRim = exp(-abs(y - 0.025) * 19.0) * (0.45 + 0.55 * pow(mu, 2.0));
-          c += vec3(0.46, 0.22, 0.28) * alpenRim * uAurora * 0.55;
-          // Panoramic azimuth + elevation Aurora Borealis curtains visible across ALL driving headings (y = 0.08..0.46)
+          c *= mix(1.0, 0.38, twilightDip);
+          float alpenRim = exp(-abs(y - 0.025) * 18.0) * (0.45 + 0.55 * mu * mu);
+          c += vec3(0.50, 0.24, 0.32) * alpenRim * uAurora * 0.58;
+          // Panoramic azimuth + elevation Aurora Borealis curtains visible across ALL driving headings (y = 0.07..0.52)
           float az = atan(d.z, d.x + 1e-5);
-          float horMask = smoothstep(0.03, 0.095, y) * (1.0 - smoothstep(0.56, 0.88, y));
-          // Hero sweeping emerald -> cyan -> violet curtain with sharp luminous lower edge & tall vertical rays
-          float y1 = 0.155 + 0.068 * sin(az * 2.0 + time * 0.18)
+          float horMask = smoothstep(0.025, 0.09, y) * (1.0 - smoothstep(0.58, 0.90, y));
+          // Hero sweeping emerald -> luminous turquoise -> royal violet curtain with breathing vertical rays
+          float y1 = 0.150 + 0.070 * sin(az * 2.0 + time * 0.18)
                    + 0.038 * sin(az * 5.0 - time * 0.13 + 1.1)
                    + 0.018 * cos(az * 9.0 + time * 0.22);
           float dy1 = y - y1;
-          float env1 = smoothstep(-0.030, 0.012, dy1) * exp(-max(dy1, 0.0) * 7.8);
-          float fold1 = 0.42 + 0.58 * sin(az * 18.0 + time * 0.85 + sin(az * 6.0 - time * 0.30) * 2.2);
-          float fine1 = 0.66 + 0.34 * sin(az * 42.0 - time * 1.35 + dy1 * 6.0);
-          float cur1 = env1 * (0.40 + 0.60 * fold1 * fine1);
-          float h1 = clamp(dy1 * 5.2, 0.0, 1.0);
+          float env1 = smoothstep(-0.028, 0.010, dy1) * exp(-max(dy1, 0.0) * 7.2);
+          float fold1 = 0.40 + 0.60 * sin(az * 18.0 + time * 0.85 + sin(az * 6.0 - time * 0.30) * 2.2);
+          float fine1 = 0.62 + 0.38 * sin(az * 44.0 - time * 1.40 + dy1 * 7.0);
+          float cur1 = env1 * (0.38 + 0.62 * fold1 * fine1);
+          float h1 = clamp(dy1 * 4.9, 0.0, 1.0);
           vec3 col1 = mix(
-            mix(vec3(0.04, 1.08, 0.48), vec3(0.05, 0.76, 1.06), smoothstep(0.0, 0.52, h1)),
-            vec3(0.68, 0.14, 1.05),
-            smoothstep(0.42, 1.0, h1)
+            mix(vec3(0.04, 1.18, 0.52), vec3(0.05, 0.84, 1.14), smoothstep(0.0, 0.50, h1)),
+            vec3(0.74, 0.16, 1.12),
+            smoothstep(0.40, 1.0, h1)
           );
           // Secondary higher intersecting cyan-magenta aurora ribbon arching across the upper sky
-          float y2 = 0.225 + 0.078 * cos(az * 3.0 - time * 0.15 + 0.7)
+          float y2 = 0.225 + 0.080 * cos(az * 3.0 - time * 0.15 + 0.7)
                    + 0.034 * sin(az * 7.0 + time * 0.19);
           float dy2 = y - y2;
-          float env2 = smoothstep(-0.026, 0.014, dy2) * exp(-max(dy2, 0.0) * 6.8);
-          float fold2 = 0.44 + 0.56 * cos(az * 24.0 - time * 0.72 + cos(az * 5.0 + time * 0.25) * 1.9);
-          float cur2 = env2 * (0.38 + 0.62 * fold2);
-          float h2 = clamp(dy2 * 4.8, 0.0, 1.0);
-          vec3 col2 = mix(vec3(0.08, 0.96, 0.76), vec3(0.78, 0.18, 1.04), smoothstep(0.12, 0.88, h2));
+          float env2 = smoothstep(-0.024, 0.014, dy2) * exp(-max(dy2, 0.0) * 6.4);
+          float fold2 = 0.42 + 0.58 * cos(az * 24.0 - time * 0.72 + cos(az * 5.0 + time * 0.25) * 1.9);
+          float cur2 = env2 * (0.36 + 0.64 * fold2);
+          float h2 = clamp(dy2 * 4.5, 0.0, 1.0);
+          vec3 col2 = mix(vec3(0.08, 1.04, 0.82), vec3(0.84, 0.20, 1.10), smoothstep(0.12, 0.88, h2));
           // Subtle lower horizon emerald shimmer veil for layered depth above the treeline
-          float y3 = 0.105 + 0.036 * sin(az * 4.0 + time * 0.11 + 2.3);
+          float y3 = 0.102 + 0.036 * sin(az * 4.0 + time * 0.11 + 2.3);
           float dy3 = y - y3;
-          float env3 = smoothstep(-0.020, 0.010, dy3) * exp(-max(dy3, 0.0) * 11.0);
-          float fold3 = 0.50 + 0.50 * sin(az * 28.0 + time * 0.95);
-          float cur3 = env3 * fold3 * 0.62;
-          vec3 col3 = mix(vec3(0.05, 0.98, 0.54), vec3(0.10, 0.80, 0.98), clamp(dy3 * 6.5, 0.0, 1.0));
-          // Compose vivid ACES-friendly Northern Lights (saturates cleanly without white-out)
-          vec3 aurora = (col1 * cur1 * 1.08 + col2 * cur2 * 0.84 + col3 * cur3 * 0.72) * horMask * sunAvoid * uAurora;
+          float env3 = smoothstep(-0.018, 0.010, dy3) * exp(-max(dy3, 0.0) * 10.5);
+          float fold3 = 0.48 + 0.52 * sin(az * 28.0 + time * 0.95);
+          float cur3 = env3 * fold3 * 0.68;
+          vec3 col3 = mix(vec3(0.05, 1.06, 0.58), vec3(0.10, 0.86, 1.04), clamp(dy3 * 6.2, 0.0, 1.0));
+          // Compose vivid ACES-friendly ethereal Northern Lights
+          vec3 aurora = (col1 * cur1 * 1.18 + col2 * cur2 * 0.92 + col3 * cur3 * 0.78) * horMask * sunAvoid * uAurora;
           c += aurora;
           // Crisp polar twilight stars gleaming in the deep indigo upper sky
-          if (y > 0.14) {
-            vec2 sg = floor(d.xz / (y + 0.16) * 40.0);
-            float st = step(0.991, h21(sg));
-            float tw = 0.58 + 0.42 * sin(time * 2.8 + h21(sg + 11.3) * 6.283);
-            float starVis = smoothstep(0.14, 0.36, y) * (1.0 - smoothstep(0.45, 0.88, mu)) * uAurora;
-            c += vec3(0.84, 0.94, 1.0) * st * tw * starVis * 0.92;
+          if (y > 0.12) {
+            vec2 sg = floor(d.xz / (y + 0.16) * 42.0);
+            float st = step(0.989, h21(sg));
+            float tw = 0.55 + 0.45 * sin(time * 2.9 + h21(sg + 11.3) * 6.283);
+            float starVis = smoothstep(0.12, 0.34, y) * (1.0 - smoothstep(0.45, 0.88, mu)) * uAurora;
+            c += vec3(0.86, 0.95, 1.0) * st * tw * starVis * 1.04;
           }
         }`;
 
-const SKY_EXTRA_UNIFORMS_DECL = `uniform float uAurora, uSunset, uAtmoScatter, uCorona, uSkyWisps, uLavaGlow, uOceanSurface, uCaveGlow; uniform vec3 uAtmoTint;`;
+const SKY_EXTRA_UNIFORMS_DECL = `uniform float uAurora, uSunset, uAtmoScatter, uCorona, uSkyWisps, uLavaGlow, uOceanSurface, uCaveGlow; uniform vec3 uAtmoTint, uCloudTint, uCloudShadow;`;
 
 export function upgradeSkyMaterial(mat) {
   if (!mat || !mat.isShaderMaterial || mat.userData?._rtxSky) return mat;
@@ -758,6 +824,8 @@ export function upgradeSkyMaterial(mat) {
   if (!mat.uniforms.uAtmoTint) mat.uniforms.uAtmoTint = skyU.uAtmoTint;
   if (!mat.uniforms.uCorona) mat.uniforms.uCorona = skyU.uCorona;
   if (!mat.uniforms.uSkyWisps) mat.uniforms.uSkyWisps = skyU.uSkyWisps;
+  if (!mat.uniforms.uCloudTint) mat.uniforms.uCloudTint = skyU.uCloudTint;
+  if (!mat.uniforms.uCloudShadow) mat.uniforms.uCloudShadow = skyU.uCloudShadow;
   if (!mat.uniforms.uLavaGlow) mat.uniforms.uLavaGlow = skyU.uLavaGlow;
   if (!mat.uniforms.uOceanSurface) mat.uniforms.uOceanSurface = skyU.uOceanSurface;
   if (!mat.uniforms.uCaveGlow) mat.uniforms.uCaveGlow = skyU.uCaveGlow;
@@ -1083,7 +1151,7 @@ export class Post {
   }
   _calcBloomSize(width, height) {
     // 1/4-res selective bloom (4x fewer pixels than half-res -> massive bandwidth & fan savings)
-    const maxBloomW = this.q >= 2 ? 480 : 384;
+    const maxBloomW = this.q >= 2 ? 420 : 320;
     const sc = 0.25 * this._bloomResScale;
     const tw = Math.max(48, Math.min(maxBloomW, Math.round(width * sc)));
     const th = Math.max(28, Math.round(tw * (Math.max(1, height) / Math.max(1, width))));
@@ -1282,7 +1350,7 @@ export class Post {
       g.rays.value = (this.fx.rays ?? 0.40) * this._raysMul;
       g.sharp.value = this.fx.sharp ?? 0.28;
     }
-    const runBloom = bStr > 0.002;
+    const runBloom = bStr > 0.001;
     this.bloom.enabled = runBloom;
 
     // Pass 1: Render scene once into single HDR MSAA target
@@ -1373,25 +1441,26 @@ export class SunShafts {
           float r = length(p);
           if (r >= 0.94) discard;
           // Smooth radial envelope guaranteed to reach exact 0.0 well before quad edges
-          float edgeFade = 1.0 - smoothstep(0.16, 0.92, r);
+          float edgeFade = 1.0 - smoothstep(0.14, 0.92, r);
           float edgePow = edgeFade * edgeFade;
           float a = atan(p.y, p.x);
-          // Soft multi-frequency volumetric cathedral sun rays slowly breathing (3 harmonics, zero texture fetches)
-          float ray1 = 0.5 + 0.5 * sin(a * 7.0 + uTime * 0.14);
-          float ray2 = 0.5 + 0.5 * sin(a * 13.0 - uTime * 0.09 + 1.3);
-          float ray3 = 0.5 + 0.5 * sin(a * 19.0 + uTime * 0.06 + 2.4);
-          float shafts = (ray1 * 0.52 + ray2 * 0.30 + ray3 * 0.18);
+          // Silky multi-frequency volumetric cathedral sunbeams slowly breathing (4 harmonics, zero texture fetches)
+          float ray1 = 0.5 + 0.5 * sin(a * 6.0 + uTime * 0.12);
+          float ray2 = 0.5 + 0.5 * sin(a * 11.0 - uTime * 0.08 + 1.3);
+          float ray3 = 0.5 + 0.5 * sin(a * 17.0 + uTime * 0.06 + 2.4);
+          float ray4 = 0.5 + 0.5 * cos(a * 25.0 - uTime * 0.05 + 0.7);
+          float shafts = (ray1 * 0.44 + ray2 * 0.28 + ray3 * 0.18 + ray4 * 0.10);
           shafts = shafts * shafts;
-          float core = exp(-r * 6.5) * (1.22 + 0.28 * uCorona);
-          float corona = exp(-r * 2.35) * (0.50 + 0.24 * uSunset + 0.18 * uCorona);
+          float core = exp(-r * 6.2) * (1.26 + 0.30 * uCorona);
+          float corona = exp(-r * 2.25) * (0.54 + 0.26 * uSunset + 0.20 * uCorona);
           float rad1 = clamp(1.0 - r * 1.075, 0.0, 1.0);
-          float radial = rad1 * rad1 * (0.28 + 0.72 * shafts);
+          float radial = rad1 * rad1 * (0.28 + 0.76 * shafts);
           // Subtle warm pastel halo ring in sunset/high-altitude biomes
-          float haloRing = exp(-abs(r - 0.38) * 14.0) * 0.16 * max(uSunset, uCorona * 0.65);
-          float glow = (core + corona + radial * 0.78 + haloRing) * edgePow * uIntensity;
+          float haloRing = exp(-abs(r - 0.38) * 14.0) * 0.18 * max(uSunset, uCorona * 0.65);
+          float glow = (core + corona + radial * 0.84 + haloRing) * edgePow * uIntensity;
           if (glow <= 0.0005) discard;
-          vec3 sunsetTint = mix(uCol, vec3(1.05, 0.72, 0.62), clamp(r * 1.15 * uSunset, 0.0, 0.62));
-          vec3 col = mix(sunsetTint, vec3(1.0, 0.97, 0.90), clamp(core * 0.62, 0.0, 1.0));
+          vec3 sunsetTint = uSunset > 0.01 ? mix(uCol, vec3(1.06, 0.70, 0.60), clamp(r * 1.15 * uSunset, 0.0, 0.64)) : uCol;
+          vec3 col = mix(sunsetTint, vec3(1.0, 0.97, 0.90), clamp(core * 0.60, 0.0, 1.0));
           gl_FragColor = vec4(col * glow, 1.0);
         }`,
     });
@@ -1445,12 +1514,26 @@ export class EnvProbe {
       depthBuffer: true,
       stencilBuffer: false,
     });
-    this.cam = new THREE.CubeCamera(0.5, 160, this.rt);
+    this.cam = new THREE.CubeCamera(0.5, 120, this.rt);
     this.cam.coordinateSystem = renderer.coordinateSystem;
     this.cam.updateCoordinateSystem();
     this.face = 0;
+    this._seeded = 0;
+    this._skip = 0;
+    this._lastPos = new THREE.Vector3(1e9, 1e9, 1e9);
   }
   update(renderer, scene, pos, hide) {
+    // Seed all 6 faces immediately on startup/world switch; during racing, throttle cube re-renders
+    // so the entire 3D world isn't redundantly re-drawn every 3rd frame for metallic car reflections!
+    if (this._seeded >= 6) {
+      const d2 = this._lastPos.distanceToSquared(pos);
+      if (d2 < 324 && ++this._skip < 6) return;
+      if (d2 < 16 && this._skip < 18) return;
+      this._skip = 0;
+    } else {
+      this._seeded++;
+    }
+    this._lastPos.copy(pos);
     this.cam.position.copy(pos);
     this.cam.updateMatrixWorld(true);
     const prev = renderer.getRenderTarget();
