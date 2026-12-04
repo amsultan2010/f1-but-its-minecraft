@@ -147,17 +147,17 @@ const BIOME_RTX = {
   },
   arctic: {
     mood: 'arctic',
-    sunWarm: [1.22, 0.99, 0.90], // crisp low-sun rose-gold alpenglow
-    skyBounce: [0.60, 0.86, 1.34], // deep polar twilight-blue shadow bounce
-    groundBounce: [0.085, 0.115, 0.16],
-    hazeCol: 0xead0e6,
-    hazeAmt: 0.40,
-    emissive: 1.32,
-    specBoost: 1.28, // crisp crystalline specular glints on ice spikes & snow
+    sunWarm: [1.22, 1.00, 0.90], // crisp low-sun rose-gold alpenglow keeping snow/ice sparkling bright
+    skyBounce: [0.62, 0.88, 1.34], // crisp polar twilight-blue shadow bounce
+    groundBounce: [0.095, 0.125, 0.175],
+    hazeCol: 0x8ea4cc,
+    hazeAmt: 0.34,
+    emissive: 1.36,
+    specBoost: 1.30, // crisp crystalline specular glints on ice spikes & snow
     roadSheen: 0.48, // frosty crisp icy tarmac sheen
-    sunMul: 1.22,
-    hemiMul: 1.12,
-    exposureMul: 1.02,
+    sunMul: 1.24,
+    hemiMul: 1.18,
+    exposureMul: 1.03,
     // Tundra dark arctic sea -> cold sapphire -> crisp icy turquoise shallows + Aurora reflection
     waterDeep: 0x072646,
     waterMid: 0x126696,
@@ -169,8 +169,8 @@ const BIOME_RTX = {
     caveCaus: 0,
     rays: 0.54,
     flare: 0.38,
-    bloomMul: 1.04,
-    shaftBoost: 1.24,
+    bloomMul: 1.08,
+    shaftBoost: 1.22,
     aurora: 1.0,
   },
   peaks: {

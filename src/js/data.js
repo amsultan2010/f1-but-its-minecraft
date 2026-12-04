@@ -217,9 +217,9 @@ export const BIOMES = {
   arctic: {
     name: 'Tundra', track: 'Montreal-shaped', circuit: 'Montreal', seed: 71, icon: 'snow',
     turns: 14, badge: 'ICE SPIKES · GLACIER', accent: '#7dd3fc', thumbIdx: 3,
-    sunElev: 13, sunAz: 248, sunColor: 0xffc6a8, sun: 4.05,
-    zenith: 0x112b64, horizon: 0xf2d0e6, fogDensity: 0.00078, fogColor: 0xdccce4, clouds: 0.24, exposure: 1.02,
-    hemi: [0xa6c8f6, 0xd8e8fa, 1.06],
+    sunElev: 13, sunAz: 248, sunColor: 0xffceb0, sun: 4.15,
+    zenith: 0x050e28, horizon: 0x6c6a98, fogDensity: 0.00074, fogColor: 0x8ea4c8, clouds: 0.18, exposure: 1.04,
+    hemi: [0xa4ccf8, 0xdceafc, 1.15],
     base: 66, water: 63, ice: true, grass: 'snow',
     path: ['stone_block', 'gravel', 'stone', 'stone_block', 'cobble'],
     offGrip: 0.45, offDrag: 0.6, particle: [0.90, 0.96, 1.0],
