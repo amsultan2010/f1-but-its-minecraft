@@ -687,14 +687,10 @@ const SIGNATURE_SKY_GLSL = `
             c += vec3(0.56, 0.98, 1.04) * (m2o * m2o) * snell * 0.42 * uOceanSurface;
           }
         }
-        // ---- Jeddah Dual Deep Dark Sculk + Warm Lush Glow-Berry Cavern Haze ----
+        // ---- Jeddah Pitch-Dark Subterranean Void (zero bright sky or horizon bleed through distant tunnel gaps) ----
         if (uCaveGlow > 0.001) {
-          float azC = atan(d.z, d.x + 1e-5);
-          float sculkBand = smoothstep(0.55, 0.92, sin(d.x * 9.0 + time * 0.16) * cos(d.z * 9.0 - time * 0.13));
-          float lushSide = 0.5 + 0.5 * sin(azC * 2.0 + 0.9);
-          float horC = exp(-abs(y) * 4.8);
-          c += vec3(0.03, 0.34, 0.38) * sculkBand * smoothstep(0.04, 0.55, abs(y)) * 0.38 * uCaveGlow;
-          c += mix(vec3(0.04, 0.24, 0.30), vec3(0.34, 0.24, 0.06), lushSide) * horC * 0.38 * uCaveGlow;
+          vec3 caveVoid = mix(vec3(0.002, 0.005, 0.009), vec3(0.008, 0.022, 0.030), exp(-abs(y) * 5.2));
+          c = mix(c, caveVoid, clamp(uCaveGlow, 0.0, 1.0));
         }
         // ---- Montreal Aurora Borealis Curtains & Polar Twilight Stars ----
         if (uAurora > 0.001 && y > 0.0) {
@@ -1015,9 +1011,9 @@ const BIOME_GRADE_MOODS = {
   miami:      { sh: [0.80, 0.98, 1.17], hi: [1.06, 1.09, 1.11], sat: 1.28, bloom: 1.26, thresh: 0.96, contrast: 1.19 },
   nether:     { sh: [1.06, 0.80, 0.86], hi: [1.22, 0.98, 0.78], sat: 1.27, bloom: 1.52, thresh: 0.82, contrast: 1.26 },
   vegas:      { sh: [1.06, 0.80, 0.86], hi: [1.22, 0.98, 0.78], sat: 1.27, bloom: 1.52, thresh: 0.82, contrast: 1.26 },
-  // Jeddah dual cavern: Abyssal Deep Dark luminous cyan sculk + Lush Caves warm golden glow-berry radiance
-  deepdark:   { sh: [0.82, 0.92, 1.10], hi: [1.10, 1.04, 1.00], sat: 1.26, bloom: 1.48, thresh: 0.84, contrast: 1.22 },
-  jeddah:     { sh: [0.82, 0.92, 1.10], hi: [1.10, 1.04, 1.00], sat: 1.26, bloom: 1.48, thresh: 0.84, contrast: 1.22 },
+  // Jeddah dark moody cavern: deep shadowy rock + radiant cyan sculk & warm golden glow-berry bloom halos
+  deepdark:   { sh: [0.78, 0.92, 1.08], hi: [1.12, 1.05, 1.02], sat: 1.30, bloom: 1.85, thresh: 0.62, contrast: 1.26 },
+  jeddah:     { sh: [0.78, 0.92, 1.08], hi: [1.12, 1.05, 1.02], sat: 1.30, bloom: 1.85, thresh: 0.62, contrast: 1.26 },
 };
 
 export class Post {
@@ -2079,8 +2075,8 @@ const WEATHER_PRESETS = {
   meadow:       { colA: [1.00, 0.92, 0.56], colB: [1.00, 0.94, 0.34], sizeA: 10.5, sizeB: 9.5,  fall: 0.18,  windX: 1.35, windZ: 0.60, sway: 1.65, opacity: 0.88, shapeA: 5, shapeB: 0, glowA: 0.52, glowB: 1.38, split: 0.55 },
   seaSpray:     { colA: [0.88, 0.96, 1.00], colB: [1.00, 0.97, 0.88], sizeA: 9,    sizeB: 7,    fall: 0.35,  windX: 2.6, windZ: 1.0,  sway: 0.85, opacity: 0.62, shapeA: 5, shapeB: 4, glowA: 0.28, glowB: 0.96, split: 0.64 },
   mist:         { colA: [0.86, 0.94, 0.98], colB: [0.96, 0.98, 1.00], sizeA: 9,    sizeB: 7,    fall: 0.45,  windX: 2.2, windZ: 0.7,  sway: 0.70, opacity: 0.58, shapeA: 5, shapeB: 4, glowA: 0.20, glowB: 0.80, split: 0.64 },
-  // Jeddah: bioluminescent cyan sculk spores + warm golden glow-berry light motes
-  sculk:        { colA: [0.06, 0.98, 0.96], colB: [1.00, 0.82, 0.28], sizeA: 11.5, sizeB: 12.5, fall: -0.36, windX: 0.32, windZ: 0.24, sway: 1.45, opacity: 0.96, shapeA: 0, shapeB: 0, glowA: 1.42, glowB: 1.52, split: 0.48 },
+  // Jeddah: glowing bioluminescent cyan sculk spores + warm golden-amber lush cave firefly/pollen motes
+  sculk:        { colA: [0.04, 1.00, 0.95], colB: [1.00, 0.76, 0.20], sizeA: 10.5, sizeB: 11.5, fall: -0.28, windX: 0.26, windZ: 0.18, sway: 1.65, opacity: 0.96, shapeA: 0, shapeB: 0, glowA: 1.68, glowB: 1.78, split: 0.50 },
 };
 
 const BIOME_TO_WEATHER = {
