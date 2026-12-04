@@ -1992,7 +1992,21 @@ function closeOptions() {
   else showScreen('title');
 }
 $('cDone').onclick = () => showScreen('title');
-document.addEventListener('pointerdown', (e) => { if (e.target.closest('button, .slot, .tab, .tcard, .fchip, #legal')) { audio.init().then(() => { audio.setVolume(settings.vol); audio.setMuted(!settings.sound); audio.resume(); audio.uiClick(); }); } });
+function playUiSfx(select = false) {
+  audio.init().then(() => {
+    audio.setVolume(settings.vol);
+    audio.setMuted(!settings.sound);
+    audio.resume();
+    if (select && typeof audio.select === 'function') audio.select();
+    else audio.click();
+  });
+}
+document.addEventListener('pointerdown', (e) => {
+  const hit = e.target.closest('button, .mcb, .cmdPill, .slot, .tab, .tcard, .fchip, .tbtn, #volBar, #optVolBar, #camName, #legal');
+  if (!hit) return;
+  const isSelect = !!hit.closest('.tcard, .slot, .tab, .fchip, #volBar, #optVolBar, .optgrid .mcb');
+  playUiSfx(isSelect);
+});
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
@@ -2043,7 +2057,7 @@ window.addEventListener('keydown', (e) => {
   // in race: Esc opens the menu; inside the menu it steps back (options -> menu -> race)
   if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); if (overlay === 'options') closeOptions(); else togglePause(); return; }
   if (paused) return;
-  if (e.code === 'KeyC') cycleCam();
+  if (e.code === 'KeyC') { cycleCam(); playUiSfx(true); }
   if (e.code === 'KeyR') respawn(true);
   if (e.code === 'KeyM') setSound(!settings.sound);
   if (e.code === 'KeyE' && veh) veh.drsReq = !veh.drsReq;

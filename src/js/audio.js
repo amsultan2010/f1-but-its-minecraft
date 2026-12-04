@@ -341,7 +341,7 @@ export class Audio {
     this._shiftMsg.shift = isDown ? -1 : 1;
     this._shiftMsg.shiftInt = Number.isFinite(intensity) ? intensity : 1;
     this.post(this._shiftMsg);
-    this.click((isDown ? 0.18 : 0.14) * this._shiftMsg.shiftInt, isDown ? 1450 : 2150);
+    this._gearSnap((isDown ? 0.18 : 0.14) * this._shiftMsg.shiftInt, isDown ? 1450 : 2150);
   }
   update(st) {
     if (!this.ready || !st) return;
@@ -443,7 +443,7 @@ export class Audio {
     g.gain.setValueAtTime(Math.min(1.5, strength), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + 0.4);
   }
-  click(strength = 0.25, freq = 1800) {
+  _gearSnap(strength = 0.2, freq = 1800) {
     if (!this.ready) return;
     const ctx = this.ctx, s = ctx.createBufferSource(); s.buffer = this.noiseBuf;
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 2;
@@ -451,22 +451,43 @@ export class Audio {
     g.gain.setValueAtTime(strength, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
     s.connect(f); f.connect(g); g.connect(this.vehBus || this.master); s.start(t, Math.random()); s.stop(t + 0.08);
   }
-  // Minecraft-style menu click: a dry, crisp wooden "tick" (tight resonant snap + a short
-  // body knock), no tone tail
-  uiClick() {
+  // Authentic crisp Minecraft stone-button UI click (punchy pitched stone-pop + woody micro-snap, zero harsh buzz)
+  click(pitch = 1.0, vol = 1.0) {
     if (!this.ready || this.muted) return;
     const ctx = this.ctx, t = ctx.currentTime;
-    const burst = (f, q, peak, dec, delay = 0, type = 'bandpass') => {
+    const p = Math.max(0.65, Math.min(1.6, Number.isFinite(pitch) ? pitch : 1.0));
+    const v = Math.max(0.2, Math.min(1.4, Number.isFinite(vol) ? vol : 1.0));
+    // 1. Pitched woody-stone pop transient (the unmistakable Minecraft button "tok")
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(760 * p, t);
+    osc.frequency.exponentialRampToValueAtTime(285 * p, t + 0.017);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.32 * v, t + 0.0012);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.024);
+    osc.connect(og); og.connect(this.ui);
+    osc.start(t); osc.stop(t + 0.028);
+    // 2. Crisp filtered woody micro-snap + tiny release tick
+    const burst = (f, q, peak, dec, delay = 0) => {
       const n = ctx.createBufferSource(); n.buffer = this.noiseBuf;
-      const bp = ctx.createBiquadFilter(); bp.type = type; bp.frequency.value = f; bp.Q.value = q;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
       const g = ctx.createGain(), t0 = t + delay;
-      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + 0.0008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dec);
-      n.connect(bp); bp.connect(g); g.connect(this.ui); n.start(t0, Math.random() * 1.5); n.stop(t0 + dec + 0.01);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(peak * v, t0 + 0.0008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dec);
+      n.connect(bp); bp.connect(g); g.connect(this.ui);
+      n.start(t0, Math.random() * 1.5); n.stop(t0 + dec + 0.01);
     };
-    burst(2300, 5, 1.1, 0.022);          // the snap
-    burst(3900, 3, 0.35, 0.01);          // bright edge
-    burst(620, 2.5, 0.7, 0.03);          // hollow body knock
-    burst(1500, 4, 0.25, 0.012, 0.016);  // tiny release tick
+    burst(2350 * p, 3.4, 0.58, 0.015);
+    burst(1380 * p, 3.2, 0.16, 0.010, 0.012);
+  }
+  // Slightly higher-pitched tactile Minecraft select click for toggling & picking cards/tabs/options
+  select() {
+    this.click(1.24, 0.86);
+  }
+  uiClick() {
+    this.click(1.0, 1.0);
   }
   beep(freq, dur = 0.12, vol = 0.25) {
     if (!this.ready || this.muted) return;
