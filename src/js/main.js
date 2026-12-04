@@ -2343,7 +2343,7 @@ function setGhostEnabled(on) {
 // ---------------------------------------------------------------- race flow
 const lap = {
   n: 0, start: 0, armed: false, prevS: null, last: null, valid: true,
-  splits: [], bestSplits: null, off: 0, curS: 0,
+  splits: [], bestSplits: null, curS: 0,
   secDone: [false, false, false], curSec: [null, null, null],
   secColor: [null, null, null], lastSec: [null, null, null],
 };
@@ -2953,7 +2953,7 @@ function simulate(dt) {
       const s1End = Math.floor(N / 3), s2End = Math.floor((2 * N) / 3);
       if (ds < -N / 2) {
         if (lap.n > 0 && lap.armed) completeLap();
-        lap.n++; lap.start = raceTime; lap.armed = false; lap.valid = true; lap.splits = []; lap.off = 0;
+        lap.n++; lap.start = raceTime; lap.armed = false; lap.valid = true; lap.splits = [];
         resetLapSectors();
         ghostSys.resetRec();
         ghostSys.sampleRec(0, car.root.position.x, carY, car.root.position.z, veh.yaw, -gTilt.p, gTilt.r, true);
@@ -2972,7 +2972,6 @@ function simulate(dt) {
       if (lap.n && lap.splits[k] == null) lap.splits[k] = raceTime - lap.start;
     }
     lap.prevS = s;
-    if (q.d > world.hw + car.halfW + 1.0) { lap.off += dt; if (lap.off > 0.6 && lap.valid && lap.n) { lap.valid = false; flash('Track limits · lap invalidated', 1.6, '#ffb400'); } }
   }
   if (lap.n > 0) {
     const lapT = raceTime - lap.start;
