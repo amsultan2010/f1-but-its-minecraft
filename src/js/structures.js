@@ -94,15 +94,15 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     case 'hoodoo': {
       const H = 16 + Math.floor(st.r * 6);
-      box(-9.5, -4, -8.0, 9.5, H * 0.34, 8.0, A.tc_orange);
+      box(-9.5, -8, -8.0, 9.5, H * 0.34, 8.0, A.tc_orange);
       box(-6.8, H * 0.34, -5.8, 6.8, H * 0.68, 5.8, A.tc_red);
       box(-4.8, H * 0.68, -4.2, 4.8, H + 0.5, 4.2, A.tc_yellow);
       return true;
     }
     case 'mesa_arch': {
       const span = 10 + Math.floor(st.r * 3), H = 14 + Math.floor(st.r * 5);
-      box(-span - 3.5, -4, -3.8, -span + 3.0, H * 0.55, 3.8, A.tc_orange);
-      box(span - 3.0, -4, -3.8, span + 3.5, H * 0.55, 3.8, A.tc_red);
+      box(-span - 3.5, -8, -3.8, -span + 3.0, H * 0.55, 3.8, A.tc_orange);
+      box(span - 3.0, -8, -3.8, span + 3.5, H * 0.55, 3.8, A.tc_red);
       box(-span - 2.0, H * 0.55, -2.8, -span + 2.5, H, 2.8, A.tc_red);
       box(span - 2.5, H * 0.55, -2.8, span + 2.0, H, 2.8, A.tc_orange);
       box(-span - 1.0, H - 3.5, -2.6, span + 1.0, H + 1.2, 2.6, A.tc_yellow);
@@ -141,10 +141,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     case 'desert_butte': {
       const H = 19 + Math.floor(st.r * 7);
-      box(-12.5, -4, -10.0, 12.5, H * 0.25, 10.0, A.sandstone);
-      box(-9.8, H * 0.25, -7.8, 9.8, H * 0.58, 7.8, A.tc_orange);
-      box(-6.8, H * 0.58, -5.4, 6.8, H * 0.86, 5.4, A.tc_red);
-      box(-4.0, H * 0.86, -3.2, 4.0, H + 0.5, 3.2, A.desert_sandstone);
+      box(-12.5, -6, -10.0, 12.5, H * 0.25, 10.0, A.desert_sand);
+      box(-9.8, H * 0.25, -7.8, 9.8, H * 0.58, 7.8, A.sandstone);
+      box(-6.8, H * 0.58, -5.4, 6.8, H * 0.86, 5.4, A.desert_sandstone);
+      box(-4.0, H * 0.86, -3.2, 4.0, H + 0.5, 3.2, A.desert_sand);
       return true;
     }
     case 'ice_arch': {
@@ -269,6 +269,7 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-8, 0, -1.5, 8, 2.5, 1.5, world.st === 'darkforest' ? A.darkoak : world.st === 'taiga' ? A.pine : A.tree);
       return true;
     case 'fossil':
+      box(-6.5, -5, -4.0, 6.5, 0, 4.0, world.st === 'badlands' ? A.tc_orange : A.sandstone);
       box(-6, 0, -3.5, 6, 4.5, 3.5, A.calcite ?? A.silver_sand);
       return true;
     case 'ancient_oak': {
@@ -364,7 +365,7 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     }
     case 'mesa_butte': {
       const H = 18 + Math.floor(st.r * 6);
-      box(-13.0, -4, -10.5, 13.0, H * 0.30, 10.5, A.tc_brown);
+      box(-13.0, -8, -10.5, 13.0, H * 0.30, 10.5, A.tc_brown);
       box(-10.0, H * 0.30, -8.2, 10.0, H * 0.60, 8.2, A.tc_orange);
       box(-7.2, H * 0.60, -5.8, 7.2, H * 0.85, 5.8, A.tc_red);
       box(-4.6, H * 0.85, -3.8, 4.6, H + 0.8, 3.8, A.tc_yellow);
@@ -516,9 +517,20 @@ export function pickStructure(world, gx, gz) {
     case 'peaks':
       type = c.fluid ? null : r < 0.28 ? 'glacial_ridge' : r < 0.52 ? 'ice_spire_cluster' : r < 0.72 ? 'ice_arch' : r < 0.88 ? 'rock_spire' : 'waterfall_cliff';
       break;
-    case 'badlands':
-      type = c.fluid ? null : r < 0.30 ? 'mesa_arch' : r < 0.58 ? 'hoodoo' : r < 0.84 ? 'mesa_butte' : 'fossil';
+    case 'badlands': {
+      if (c.fluid) break;
+      // Reject steep river banks & cliff drops so Austin structures sit cleanly grounded on solid canyon terraces
+      let minH = c.h, maxH = c.h, wetBank = false;
+      for (const [ox, oz] of [[8, 0], [-8, 0], [0, 8], [0, -8]]) {
+        const nc = world.column(x + ox, z + oz);
+        if (nc.fluid) { wetBank = true; break; }
+        if (nc.h < minH) minH = nc.h;
+        if (nc.h > maxH) maxH = nc.h;
+      }
+      if (wetBank || (maxH - minH) > 9.0) break;
+      type = r < 0.30 ? 'mesa_arch' : r < 0.58 ? 'hoodoo' : r < 0.84 ? 'mesa_butte' : 'fossil';
       break;
+    }
     case 'arctic':
       type = c.top === A.ice
         ? (r < 0.34 ? 'iceberg' : r < 0.66 ? 'glacial_ridge' : r < 0.86 ? 'ice_cathedral' : 'ice_arch')
@@ -885,7 +897,7 @@ export function buildStructure(world, st) {
         }
         if (topH < -2) continue;
         const [px, pz] = rot(a, b);
-        for (let y = -5; y <= topH; y++) {
+        for (let y = -10; y <= topH; y++) {
           const bt = bands[((Math.floor((y + 12) / 2) % bands.length) + bands.length) % bands.length];
           const isCap = y === topH && topH >= 2 && h(a, b, 5) < 0.32;
           put(px, y, pz, isCap ? A.red_sand : bt);
@@ -942,12 +954,23 @@ export function buildStructure(world, st) {
       break;
     }
     case 'fossil': {
-      // Ancient weathered canyon/desert ribcage fossil half-buried in sand
+      // Ancient weathered canyon/desert ribcage fossil grounded on a deep sand/stone mound skirt (never floats!)
       const boneT = A.calcite ?? A.silver_sand;
+      const isBad = world.st === 'badlands';
+      const baseTop = isBad ? A.red_sand : A.desert_sand;
+      const baseSub = isBad ? A.tc_orange : A.sandstone;
       const L = 5 + Math.floor(st.r * 4);
+      // Solid grounded foundation skirt extending deeply into sloped dunes / canyon flanks
+      for (let a = -L - 1; a <= L + 1; a++) for (let b = -4; b <= 4; b++) {
+        const edge = Math.abs(a) === L + 1 || Math.abs(b) === 4;
+        for (let y = -6; y <= -1; y++) {
+          if (edge && y >= -1) continue;
+          const [px, pz] = rot(a, b);
+          put(px, y, pz, y === -1 ? baseTop : baseSub);
+        }
+      }
       for (let a = -L; a <= L; a++) {
         const [px, pz] = rot(a, 0);
-        put(px, -1, pz, world.st === 'badlands' ? A.red_sand : A.desert_sand);
         put(px, 0, pz, boneT);
         if ((a & 1) === 0) put(px, 1, pz, boneT);
       }
@@ -1468,8 +1491,8 @@ export function buildStructure(world, st) {
         // Broad sloped abutments transitioning smoothly into a sweeping arch crest
         const archTop = Math.round(H * Math.pow(Math.cos(norm * (Math.PI * 0.47)), 0.85));
         const innerSpan = span - 2.5;
-        const underArch = absA < innerSpan ? Math.round((H - 4.2) * Math.pow(Math.cos((absA / innerSpan) * (Math.PI * 0.5)), 0.78)) : -6;
-        const yMin = absA < innerSpan ? Math.max(underArch, 4) : -6;
+        const underArch = absA < innerSpan ? Math.round((H - 4.2) * Math.pow(Math.cos((absA / innerSpan) * (Math.PI * 0.5)), 0.78)) : -10;
+        const yMin = absA < innerSpan ? Math.max(underArch, 4) : -10;
         // Flared broad stepped shoulders at the base, sleek sculptural ribbon across the span
         for (let y = yMin; y <= archTop; y++) {
           const fy = Math.max(0, y) / Math.max(1, H);
@@ -1585,9 +1608,8 @@ export function buildStructure(world, st) {
       break;
     }
     case 'desert_butte': {
-      // Broad terraced red-rock desert mountain massif rising behind golden dunes (exact Image 4 silhouette!)
+      // 100% pure golden Arabian/Saharan desert sandstone escarpment & towering sand-dune massif (ZERO red terracotta!)
       const H = 19 + Math.floor(st.r * 7);
-      // Multi-crested pyramidal ridge profile (broad main summit + 2 sculpted flanking shoulders)
       const peaks = [
         [0, 0, 13.0, 10.2, H],
         [7.5, 1.5, 7.2, 6.2, Math.floor(H * 0.66)],
@@ -1598,7 +1620,6 @@ export function buildStructure(world, st) {
         for (const [cx, cz, rx, rz, ph] of peaks) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          // Sculpted eroded rock buttress ribs radiating down the mountain flanks
           const rib = 1 + 0.14 * Math.sin(ang * 4 + st.r * 6.28) + 0.08 * Math.cos(ang * 7 - st.r * 4.2);
           const dist = Math.hypot(dx / (rx * rib), dz / (rz * rib));
           if (dist > 1.0) continue;
@@ -1607,24 +1628,23 @@ export function buildStructure(world, st) {
         }
         if (topH < -2) continue;
         const [px, pz] = rot(a, b);
-        for (let y = -5; y <= topH; y++) {
+        for (let y = -7; y <= topH; y++) {
           const v = h(a, y, b);
           let t;
-          if (y <= 1) {
-            // Pale golden desert sandstone & sand talus apron blending smoothly into dunes
-            t = v < 0.45 ? A.sandstone : v < 0.78 ? A.desert_sand : A.desert_sandstone;
-          } else if (y === topH && topH >= H - 4 && v < 0.52) {
-            // Sun-bleached pale sandstone / desert sand dusting the summit ridge (just like Image 4!)
-            t = v < 0.28 ? A.desert_sand : A.sandstone;
+          if (y <= 2) {
+            // Silky pale golden-cream desert sand & sandstone dune apron
+            t = v < 0.52 ? A.desert_sand : v < 0.82 ? A.sand : A.sandstone;
+          } else if (y === topH && v < 0.58) {
+            // Wind-swept golden sand & bright sandstone ridge crests
+            t = v < 0.34 ? A.desert_sand : v < 0.65 ? A.sand : A.sandstone;
           } else {
-            // Rich stratified terracotta red-orange desert mountain rock
-            const band = ((Math.floor(y / 3) % 5) + 5) % 5;
-            t = band === 0 ? A.tc_red
-              : band === 1 ? A.tc_orange
-              : band === 2 ? A.desert_stone
-              : band === 3 ? A.tc_brown
-              : A.tc_orange;
-            if (v < 0.18) t = A.desert_sandstone;
+            // Warm horizontal Arabian golden-sandstone & sunlit ochre escarpment strata (ZERO terracotta!)
+            const band = ((Math.floor(y / 3) % 4) + 4) % 4;
+            t = band === 0 ? A.sandstone
+              : band === 1 ? A.desert_sandstone
+              : band === 2 ? A.sandstone
+              : A.desert_stone;
+            if (v < 0.16) t = A.desert_sand;
           }
           put(px, y, pz, t);
         }
@@ -1639,8 +1659,8 @@ export function buildStructure(world, st) {
         const norm = Math.min(1, absA / (span + 3.2));
         const archTop = Math.round(H * Math.pow(Math.cos(norm * (Math.PI * 0.47)), 0.88));
         const innerSpan = span - 2.2;
-        const underArch = absA < innerSpan ? Math.round((H - 3.6) * Math.pow(Math.cos((absA / innerSpan) * (Math.PI * 0.5)), 0.80)) : -5;
-        const yMin = absA < innerSpan ? Math.max(underArch, 4) : -5;
+        const underArch = absA < innerSpan ? Math.round((H - 3.6) * Math.pow(Math.cos((absA / innerSpan) * (Math.PI * 0.5)), 0.80)) : -7;
+        const yMin = absA < innerSpan ? Math.max(underArch, 4) : -7;
         for (let y = yMin; y <= archTop; y++) {
           const fy = Math.max(0, y) / Math.max(1, H);
           const halfW = absA >= innerSpan ? Math.round(3.2 - fy * 1.3) : (y >= archTop - 1 ? 2 : 1);
@@ -2412,7 +2432,7 @@ export function buildStructure(world, st) {
         }
         if (topH < -2) continue;
         const [px, pz] = rot(a, b);
-        for (let y = -5; y <= topH; y++) {
+        for (let y = -10; y <= topH; y++) {
           const bt = bands[((Math.floor((y + 12) / 2) % bands.length) + bands.length) % bands.length];
           const isCap = y === topH && topH >= H - 2 && h(a, b, 5) < 0.36;
           put(px, y, pz, isCap ? A.red_sand : bt);
