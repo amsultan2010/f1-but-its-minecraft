@@ -67,24 +67,25 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
   };
   switch (st.type) {
     case 'lavaspire': {
-      const H = 26 + Math.floor(st.r * 20);
-      box(-4.5, -2, -4.5, 4.5, H * 0.45, 4.5, A.netherrack);
-      box(-2.5, H * 0.45, -2.5, 2.5, H, 2.5, A.netherrack);
-      box(-1.5, H, -1.5, 1.5, H + 2, 1.5, A.glowstone);
-      box(-0.8, 0, 2.5, 0.8, H * 0.78, 4.2, A.lava);
+      const H = 24 + Math.floor(st.r * 14);
+      box(-9.2, -4, -8.0, 9.2, H * 0.30, 8.0, A.blackstone ?? A.basalt);
+      box(-6.8, H * 0.30, -5.8, 6.8, H * 0.60, 5.8, A.netherrack);
+      box(-4.2, H * 0.60, -3.6, 4.2, H * 0.86, 3.6, A.netherrack);
+      box(-2.0, H * 0.86, -1.8, 2.0, H + 1.0, 1.8, A.glowstone);
+      box(-1.0, 0, 4.5, 1.0, H * 0.72, 6.2, A.lava);
       return true;
     }
     case 'obsidian_spire': {
-      const H = 22 + Math.floor(st.r * 18);
-      box(-3.8, -2, -3.8, 3.8, H * 0.5, 3.8, A.obsidian);
-      box(-2.2, H * 0.5, -2.2, 2.2, H, 2.2, A.obsidian);
-      box(-1.2, H, -1.2, 1.2, H + 2, 1.2, A.magma ?? A.glowstone);
+      const H = 20 + Math.floor(st.r * 12);
+      box(-7.5, -3, -6.5, 7.5, H * 0.34, 6.5, A.basalt);
+      box(-5.0, H * 0.34, -4.4, 5.0, H * 0.68, 4.4, A.obsidian);
+      box(-2.6, H * 0.68, -2.4, 2.6, H + 0.5, 2.4, A.obsidian);
       return true;
     }
     case 'basalt_cluster': {
-      box(-5, -2, -5, 5, 7, 5, A.basalt);
-      box(-3, 7, -3, 3, 15, 3, A.blackstone ?? A.basalt);
-      box(2, 5, 1, 6, 13, 5, A.basalt);
+      box(-7.5, -2, -7.0, 7.5, 5.5, 7.0, A.basalt);
+      box(-5.0, 5.5, -4.8, 5.0, 11.0, 4.8, A.blackstone ?? A.basalt);
+      box(-2.8, 11.0, -2.6, 2.8, 15.5, 2.6, A.basalt);
       return true;
     }
     case 'soul_fossil':
@@ -108,17 +109,18 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'coral_arch': {
-      const span = 8 + Math.floor(st.r * 3), H = 14 + Math.floor(st.r * 4);
-      box(-span - 1.5, -3, -2, -span + 2, H, 2, A.coral_pink);
-      box(span - 2, -3, -2, span + 1.5, H, 2, A.coral_blue);
-      box(-span, H - 3, -2, span, H + 1.5, 2, A.coral_yellow);
-      box(-3, H + 1.5, -1.5, 3, H + 4.5, 1.5, A.coral_purple);
+      const span = 9 + Math.floor(st.r * 3), H = 13 + Math.floor(st.r * 4);
+      box(-span - 3.2, -3, -3.2, -span + 2.4, H * 0.62, 3.2, A.coral_pink);
+      box(span - 2.4, -3, -3.2, span + 3.2, H * 0.62, 3.2, A.coral_blue);
+      box(-span - 1.5, H * 0.62, -2.4, span + 1.5, H + 1.0, 2.4, A.coral_yellow);
+      box(-3.5, H + 1.0, -2.0, 3.5, H + 3.5, 2.0, A.coral_purple);
       return true;
     }
     case 'reef':
-      box(-9, -1, -9, 9, 4, 9, A.coral_blue);
-      box(-5, 4, -5, 5, 8, 5, A.coral_pink);
-      box(2, 4, -6, 8, 9, 1, A.coral_yellow);
+      box(-10.5, -1, -10.5, 10.5, 3.5, 10.5, A.coral_blue);
+      box(-6.5, 3.5, -6.5, 4.5, 7.0, 5.5, A.coral_pink);
+      box(2.0, 3.5, -7.0, 9.0, 7.5, 2.0, A.coral_yellow);
+      box(-7.5, 3.5, 1.5, -1.5, 7.2, 7.5, A.coral_purple);
       return true;
     case 'sandstone_arch': {
       const span = 8 + Math.floor(st.r * 3), H = 11 + Math.floor(st.r * 4);
@@ -132,9 +134,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     case 'desert_oasis':
       box(-8, -1, -8, 8, 1, 8, A.grass);
       box(-4.5, 0, -4.5, 4.5, 1.2, 4.5, A.water);
-      box(4, 1, 2, 7.5, 13, 5.5, A.leaves_o);
-      box(-7.5, 1, -5.5, -4, 12, -2, A.leaves_o);
-      box(-1, 1, -8, 3, 14, -4.5, A.jungleleaves_o);
+      box(5.0, 1, 2.5, 6.5, 12, 4.0, A.jungletree);
+      box(2.5, 11.5, 0.0, 9.0, 14.5, 6.5, A.leaves_o);
+      box(-6.5, 1, -4.5, -5.0, 11, -3.0, A.jungletree);
+      box(-9.0, 10.5, -7.0, -2.5, 13.5, -0.5, A.jungleleaves_o);
       return true;
     case 'desert_butte': {
       const H = 19 + Math.floor(st.r * 7);
@@ -160,23 +163,34 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'glacial_ridge': case 'iceberg': case 'ice_spire_cluster': {
-      const H = 13 + Math.floor(st.r * 13);
-      box(-6.5, -2, -4.5, 6.5, H * 0.55, 4.5, A.packed_ice);
-      box(-3.8, H * 0.55, -2.8, 3.8, H, 2.8, A.blue_ice);
-      box(-2.2, H, -1.8, 2.2, H + 2.5, 1.8, A.snow);
+      const H = 15 + Math.floor(st.r * 8);
+      const baseT = world.st === 'peaks' ? A.stone : A.packed_ice;
+      box(-11.5, -4, -8.2, 11.5, H * 0.30, 8.2, baseT);
+      box(-8.4, H * 0.30, -6.0, 8.4, H * 0.60, 6.0, A.packed_ice);
+      box(-5.2, H * 0.60, -4.0, 5.2, H * 0.85, 4.0, A.blue_ice);
+      box(-2.8, H * 0.85, -2.4, 2.8, H + 0.8, 2.4, A.snow);
       return true;
     }
-    case 'ice_cathedral':
-      box(-8.5, -4, -5.5, 8.5, 10, 5.5, A.packed_ice);
-      box(-7.5, 10, -3.5, -3.5, 22, 3.5, A.blue_ice);
-      box(3.5, 10, -3.5, 7.5, 21, 3.5, A.blue_ice);
-      box(-3, 10, -3, 3, 27, 3, A.packed_ice);
-      box(-2, 25, -2, 2, 29, 2, A.snow);
+    case 'ice_cathedral': {
+      const H = 22 + Math.floor(st.r * 5);
+      box(-12.5, -4, -9.2, 12.5, H * 0.30, 9.2, A.packed_ice);
+      box(-9.2, H * 0.30, -7.0, 9.2, H * 0.58, 7.0, A.blue_ice);
+      box(-5.8, H * 0.58, -4.6, 5.8, H * 0.84, 4.6, A.packed_ice);
+      box(-3.0, H * 0.84, -2.6, 3.0, H + 1.0, 2.6, A.snow);
       return true;
+    }
     case 'rock_spire': {
-      const H = 11 + Math.floor(st.r * 13);
-      box(-4.2, -3, -4.2, 4.2, H * 0.55, 4.2, A.stone);
-      box(-2.5, H * 0.55, -2.5, 2.5, H, 2.5, world.st === 'peaks' ? A.snow : world.st === 'taiga' ? A.mossycobble : A.stone);
+      if (world.st === 'shore') {
+        const H = 11 + Math.floor(st.r * 13);
+        box(-4.2, -3, -4.2, 4.2, H * 0.55, 4.2, A.stone);
+        box(-2.5, H * 0.55, -2.5, 2.5, H, 2.5, A.stone);
+        return true;
+      }
+      const snowTop = world.st === 'peaks' || world.st === 'arctic';
+      const H = (snowTop ? 15 : 13) + Math.floor(st.r * 7);
+      box(-9.2, -4, -7.8, 9.2, H * 0.34, 7.8, A.stone);
+      box(-6.2, H * 0.34, -5.4, 6.2, H * 0.68, 5.4, snowTop ? A.tuff ?? A.stone : A.mossycobble);
+      box(-3.4, H * 0.68, -3.0, 3.4, H + 0.6, 3.0, snowTop ? A.snow : A.moss);
       return true;
     }
     case 'sea_stack': {
@@ -241,9 +255,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-2, 0, 4, 1, 15, 6.5, A.jungleleaves_o);
       return true;
     case 'cherry_pond':
-      box(-5, -1, -5, 5, 1, 5, A.moss);
-      box(-3.2, 0, -3.2, 3.2, 1.1, 3.2, A.water);
-      box(-6, 1, -5, -1, 9, 0, A.cherry_leaves_o);
+      box(-6, -1, -6, 6, 1, 6, A.moss);
+      box(-3.6, 0, -3.6, 3.6, 1.1, 3.6, A.water);
+      box(-4.5, 1, -3.5, -2.5, 7.0, -1.5, A.cherry_log);
+      box(-6.5, 6.5, -5.5, 2.5, 9.5, 1.5, A.cherry_leaves_o);
       return true;
     case 'boulder':
       box(-3.5, -1, -3.5, 3.5, 3.5, 3.5, world.st === 'desert' ? A.sandstone : A.mossycobble);
@@ -271,6 +286,17 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'boulder_cairn': {
+      if (world.st === 'plains') {
+        box(-4.2, -2, -3.6, 4.2, 2.0, 3.6, A.mossycobble);
+        box(-2.6, 2.0, -2.2, 2.6, 3.2, 2.2, A.grass);
+        return true;
+      }
+      if (world.st === 'arctic') {
+        box(-7.0, -2, -6.0, 7.0, 3.5, 6.0, A.stone);
+        box(-5.5, 3.5, -4.5, 5.5, 5.5, 4.5, A.snow);
+        box(-4.5, 5.5, -2.5, 0.5, 12.5, 2.5, A.pine_needles_o);
+        return true;
+      }
       const topT = world.st === 'taiga' || world.st === 'shore' ? A.pine_needles_o : (A.azalea_leaves ?? A.moss);
       box(-5.5, -2, -5.5, 5.5, 4, 5.5, world.st === 'shore' ? A.sandstone : A.mossycobble);
       box(-3.2, 4, -3.2, 3.2, 8, 3.2, A.stone);
@@ -358,10 +384,9 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     }
     case 'kelp_spire': {
       const H = 18 + Math.floor(st.r * 7);
-      box(-5, -2, -5, 5, 5, 5, A.deepslate ?? A.stone);
-      box(-3, 5, -3, 3, H, 3, A.mossycobble);
-      box(-4, 6, -4, 4, H * 0.75, 4, A.moss);
-      box(3.5, 0, -2, 7.5, H * 0.58, 2, A.basalt);
+      box(-7.5, -2, -7.5, 7.5, 5.5, 7.5, A.deepslate ?? A.stone);
+      box(-5.0, 5.5, -5.0, 5.0, H * 0.65, 5.0, A.mossycobble);
+      box(-3.0, H * 0.65, -3.0, 3.0, H, 3.0, A.moss);
       return true;
     }
     case 'lava_arch': {
@@ -374,10 +399,11 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'nether_fungi_grove':
-      box(-8, -2, -8, 8, 1.5, 8, A.crimson_nylium);
-      box(-2, 1, -2, 2, 13, 2, A.crimson_stem);
-      box(-6.5, 13, -6.5, 6.5, 18, 6.5, A.wart);
-      box(3, 1, 2, 10, 14, 9, A.warped_wart);
+      box(-10, -3, -9.2, 10, 1.5, 9.2, A.netherrack);
+      box(-5.5, 1.5, -5.0, 5.5, 3.2, 5.0, A.crimson_nylium);
+      box(-2.2, 3.2, -2.2, 1.5, 19.0, 1.5, A.crimson_stem);
+      box(-7.5, 18.0, -7.5, 5.5, 23.5, 5.5, A.wart);
+      box(1.5, 13.0, -1.0, 10.5, 18.5, 8.0, A.warped_wart);
       return true;
     case 'sculk_outcrop':
       box(-8.5, -2, -8.5, 8.5, 3.0, 8.5, A.deepslate ?? A.basalt);
