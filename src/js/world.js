@@ -4203,7 +4203,8 @@ export class World {
         const mouthJagged = 2.6 * n2.n2(x / 6.5, z / 6.5);
         if (distEnd + mouthJagged < 0 && q.d < R + 1.0) continue;
         // Rough coastal limestone sea-cave vault: >= 10m center clearance, walls strictly outside kerbs
-        const yb = Math.round(h) + 10 + Math.round(2.0 * n.n2(x / 7, z / 7) + 0.9 * n2.n2(x / 3.8, z / 3.8) + (q.d / (R + 6.5)) ** 2 * -3.2);
+        const rockNoise = Math.round(2.0 * n.n2(x / 7, z / 7) + 0.9 * n2.n2(x / 3.8, z / 3.8));
+        const yb = Math.round(h) + Math.max(10, 11 + rockNoise) + Math.round((q.d / (R + 6.5)) ** 2 * -3.0);
         const rock = (y) => {
           const h1 = hash2(x * 3 + y, z * 5 - y, 72);
           const h2 = hash2(x, z * 7 + y, 73);
@@ -4354,7 +4355,8 @@ export class World {
       const q = t.near(x, z, false);
       const R = this.runoff(x, z);
       if (this.inTunnel(q.s) && q.d <= R + 6.5) {
-        return Math.round(q.h) + 10 + Math.round(1.6 * this.noise3.n2(x / 7, z / 7) + (q.d / (R + 6.5)) ** 2 * -3.2) - 0.5;
+        const rockNoise = Math.round(2.0 * this.noise3.n2(x / 7, z / 7) + 0.9 * this.noise2.n2(x / 3.8, z / 3.8));
+        return Math.round(q.h) + Math.max(10, 11 + rockNoise) + Math.round((q.d / (R + 6.5)) ** 2 * -3.0) - 0.5;
       }
     }
     if (this._arches && this._arches.length) {
