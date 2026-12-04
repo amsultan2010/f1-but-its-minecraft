@@ -646,6 +646,7 @@ export class World {
     this.under = !!biome.underwater;   // the whole circuit lies on the sea floor
     this.isCave = !!biome.cave || this.st === 'deepdark';
     this._crossHint = biome.bridge ? this._findCrossing() : null;
+    this._ewGrid = this._buildElevWaveGrid();
     const minH = this.under ? -999 : Math.max(this.water, this.lava) + (biome.lava ? 7 : 2.5);
     const maxH = this.under ? this.water - 10 : Infinity;
     const maxGrade = {
@@ -1646,52 +1647,99 @@ export class World {
   // STRICT EXCLUSION: returns 0 for `shore` (Monaco) and `jungle` (Interlagos) so their elevation is untouched.
   // For the other 12 tracks: adds smooth periodic climbs, crests, swooping dips, and deliberate flat breather
   // plateaus that blend seamlessly into surrounding terrain with zero harsh trenches or cliffs.
-  trackElevationWave(x, z, d, s = -1) {
-    const st = this.st;
-    if (st === 'shore' || st === 'jungle' || !this.track || d > 175) return 0;
+  // ---- Precomputed C-infinity smooth 2D Gaussian elevation-wave field (ZERO Voronoi tears on tight esses/hairpins!)
+  // STRICT EXCLUSION: returns null for `shore` (Monaco) and `jungle` (Interlagos) so their elevation is bit-identical to main.
+  _buildElevWaveGrid() {
+    const st = this.st, t = this.track;
+    if (st === 'shore' || st === 'jungle' || !t) return null;
     const cfg = {
-      plains:     { amp: 13.5, bias: 6.5,  fadeR: 155, w: [[2, 0.35, 0.52], [3, -0.80, 0.34], [5, 1.10, 0.14]], flats: [[0.0, 0.055], [0.46, 0.055], [0.80, 0.045]] },
-      darkforest: { amp: 15.5, bias: 7.0,  fadeR: 150, w: [[2, -0.45, 0.50], [3, 1.05, 0.36], [4, 2.20, 0.14]], flats: [[0.0, 0.070], [0.36, 0.055], [0.72, 0.055]] },
-      peaks:      { amp: 19.5, bias: 9.5,  fadeR: 165, w: [[2, 0.20, 0.48], [3, -1.15, 0.34], [4, 0.70, 0.18]], flats: [[0.0, 0.065], [0.54, 0.055], [0.84, 0.045]] },
-      arctic:     { amp: 14.0, bias: 6.5,  fadeR: 92,  w: [[2, 0.85, 0.52], [3, -0.60, 0.32], [5, 1.85, 0.16]], flats: [[0.0, 0.060], [0.48, 0.055], [0.82, 0.045]] },
-      ocean:      { amp: 13.5, bias: 3.5,  fadeR: 145, w: [[2, -0.30, 0.50], [3, 0.90, 0.34], [5, -1.40, 0.16]], flats: [[0.0, 0.055], [0.44, 0.050], [0.78, 0.045]] },
-      deepdark:   { amp: 14.5, bias: 6.5,  fadeR: 130, w: [[2, 0.55, 0.48], [3, -0.95, 0.34], [5, 0.40, 0.18]], flats: [[0.0, 0.060], [0.42, 0.050], [0.76, 0.050]] },
-      nether:     { amp: 15.5, bias: 6.0,  fadeR: 155, w: [[2, -0.65, 0.50], [3, 0.75, 0.34], [4, -1.80, 0.16]], flats: [[0.0, 0.060], [0.52, 0.065], [0.85, 0.045]] },
-      desert:     { amp: 16.5, bias: 6.5,  fadeR: 155, w: [[2, 1.10, 0.48], [3, -0.45, 0.36], [5, 2.05, 0.16]], flats: [[0.0, 0.060], [0.46, 0.055], [0.78, 0.045]] },
-      badlands:   { amp: 19.0, bias: 9.0,  fadeR: 165, w: [[2, 0.10, 0.44], [3, -0.70, 0.38], [5, 1.35, 0.18]], flats: [[0.0, 0.055], [0.56, 0.055], [0.86, 0.040]] },
-      cherry:     { amp: 14.5, bias: 5.5,  fadeR: 145, w: [[2, -0.85, 0.50], [3, 0.65, 0.34], [5, -0.40, 0.16]], flats: [[0.0, 0.055], [0.50, 0.050]] },
-      taiga:      { amp: 13.0, bias: 3.0,  fadeR: 160, w: [[2, 0.45, 0.50], [3, -1.10, 0.34], [4, 1.60, 0.16]], flats: [[0.0, 0.050], [0.34, 0.055], [0.74, 0.045]] },
-      meadow:     { amp: 15.0, bias: 4.5,  fadeR: 160, w: [[2, -0.25, 0.52], [3, 1.15, 0.32], [4, -0.90, 0.16]], flats: [[0.0, 0.055], [0.42, 0.050], [0.76, 0.045]] },
+      plains:     { amp: 14.5, bias: 6.5,  fadeR: 155, w: [[2, 0.35, 0.52], [3, -0.80, 0.34], [5, 1.10, 0.14]], flats: [[0.0, 0.055], [0.46, 0.055], [0.80, 0.045]] },
+      darkforest: { amp: 16.5, bias: 7.0,  fadeR: 150, w: [[2, -0.45, 0.50], [3, 1.05, 0.36], [4, 2.20, 0.14]], flats: [[0.0, 0.070], [0.36, 0.055], [0.72, 0.055]] },
+      peaks:      { amp: 20.5, bias: 9.5,  fadeR: 165, w: [[2, 0.20, 0.48], [3, -1.15, 0.34], [4, 0.70, 0.18]], flats: [[0.0, 0.065], [0.54, 0.055], [0.84, 0.045]] },
+      arctic:     { amp: 15.0, bias: 6.5,  fadeR: 98,  w: [[2, 0.85, 0.52], [3, -0.60, 0.32], [5, 1.85, 0.16]], flats: [[0.0, 0.060], [0.48, 0.055], [0.82, 0.045]] },
+      ocean:      { amp: 14.5, bias: 3.5,  fadeR: 145, w: [[2, -0.30, 0.50], [3, 0.90, 0.34], [5, -1.40, 0.16]], flats: [[0.0, 0.055], [0.44, 0.050], [0.78, 0.045]] },
+      deepdark:   { amp: 15.5, bias: 6.5,  fadeR: 135, w: [[2, 0.55, 0.48], [3, -0.95, 0.34], [5, 0.40, 0.18]], flats: [[0.0, 0.060], [0.42, 0.050], [0.76, 0.050]] },
+      nether:     { amp: 16.5, bias: 6.0,  fadeR: 155, w: [[2, -0.65, 0.50], [3, 0.75, 0.34], [4, -1.80, 0.16]], flats: [[0.0, 0.060], [0.52, 0.065], [0.85, 0.045]] },
+      desert:     { amp: 17.5, bias: 6.5,  fadeR: 155, w: [[2, 1.10, 0.48], [3, -0.45, 0.36], [5, 2.05, 0.16]], flats: [[0.0, 0.060], [0.46, 0.055], [0.78, 0.045]] },
+      badlands:   { amp: 20.5, bias: 9.0,  fadeR: 165, w: [[2, 0.10, 0.44], [3, -0.70, 0.38], [5, 1.35, 0.18]], flats: [[0.0, 0.055], [0.56, 0.055], [0.86, 0.040]] },
+      cherry:     { amp: 15.5, bias: 5.5,  fadeR: 145, w: [[2, -0.85, 0.50], [3, 0.65, 0.34], [5, -0.40, 0.16]], flats: [[0.0, 0.055], [0.50, 0.050]] },
+      taiga:      { amp: 14.0, bias: 3.0,  fadeR: 160, w: [[2, 0.45, 0.50], [3, -1.10, 0.34], [4, 1.60, 0.16]], flats: [[0.0, 0.050], [0.34, 0.055], [0.74, 0.045]] },
+      meadow:     { amp: 16.0, bias: 4.5,  fadeR: 160, w: [[2, -0.25, 0.52], [3, 1.15, 0.32], [4, -0.90, 0.16]], flats: [[0.0, 0.055], [0.42, 0.050], [0.76, 0.045]] },
     }[st];
-    if (!cfg) return 0;
-    const radFade = 1 - smoothstep(26, cfg.fadeR, d);
-    if (radFade <= 0.0001) return 0;
-    let ss = s;
-    if (ss < 0) {
-      const q = this.track.near(x + 0.5, z + 0.5, false);
-      if (q.d > 1e8) return 0;
-      ss = q.s;
+    if (!cfg) return null;
+    const N = t.N, TAU = Math.PI * 2, ch = this._crossHint || t.cross;
+    const stepS = 10;
+    const count = Math.ceil(N / stepS);
+    const sx = new Float32Array(count), sz = new Float32Array(count), sv = new Float32Array(count);
+    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (let k = 0; k < count; k++) {
+      const i = (k * stepS) % N;
+      const px = t.X[i], pz = t.Z[i];
+      sx[k] = px; sz[k] = pz;
+      if (px < minX) minX = px; if (px > maxX) maxX = px;
+      if (pz < minZ) minZ = pz; if (pz > maxZ) maxZ = pz;
+      const u = i / N;
+      let wave = 0;
+      for (let j = 0; j < cfg.w.length; j++) {
+        const [freq, ph, wt] = cfg.w[j];
+        wave += Math.sin(TAU * freq * u + ph) * wt;
+      }
+      let flatMask = 1;
+      for (let j = 0; j < cfg.flats.length; j++) {
+        const [uc, hw] = cfg.flats[j];
+        const du = Math.min(Math.abs(u - uc), 1 - Math.abs(u - uc));
+        flatMask *= smoothstep(hw, hw + 0.055, du);
+      }
+      let crossFade = 1;
+      if (ch) crossFade = smoothstep(55, 130, Math.hypot(px - ch.x, pz - ch.z));
+      sv[k] = (cfg.bias + cfg.amp * wave) * flatMask * crossFade;
     }
-    const N = this.track.N;
-    const u = (((ss % N) + N) % N) / N;
-    const TAU = Math.PI * 2;
-    let wave = 0;
-    for (let i = 0; i < cfg.w.length; i++) {
-      const [freq, ph, wt] = cfg.w[i];
-      wave += Math.sin(TAU * freq * u + ph) * wt;
+    const G = 12;
+    const pad = cfg.fadeR + 36;
+    const x0 = Math.floor((minX - pad) / G) * G;
+    const z0 = Math.floor((minZ - pad) / G) * G;
+    const W = Math.ceil((maxX + pad - x0) / G) + 2;
+    const H = Math.ceil((maxZ + pad - z0) / G) + 2;
+    const data = new Float32Array(W * H);
+    const fadeR = cfg.fadeR, fadeR2 = fadeR * fadeR;
+    const cutR = fadeR + 64, cutR2 = cutR * cutR;
+    // Smooth Gaussian IDW kernel (sigma = 50m) eliminates every Voronoi discontinuity across close esses & hairpins
+    const inv2Sig2 = 1 / (2 * 50 * 50);
+    for (let j = 0; j < H; j++) {
+      const gz = z0 + j * G;
+      const row = j * W;
+      for (let i = 0; i < W; i++) {
+        const gx = x0 + i * G;
+        let num = 0, den = 0, minD2 = 1e18;
+        for (let k = 0; k < count; k++) {
+          const dx = gx - sx[k], dz = gz - sz[k], d2 = dx * dx + dz * dz;
+          if (d2 < minD2) minD2 = d2;
+          if (d2 > cutR2) continue;
+          const w = Math.exp(-d2 * inv2Sig2);
+          num += sv[k] * w;
+          den += w;
+        }
+        if (minD2 >= fadeR2 || den <= 1e-12) continue;
+        const radFade = 1 - smoothstep(26, fadeR, Math.sqrt(minD2));
+        let val = (num / den) * radFade;
+        if (ch) val *= smoothstep(55, 130, Math.hypot(gx - ch.x, gz - ch.z));
+        data[row + i] = val;
+      }
     }
-    // Deliberate flat breather plateaus gated cleanly with smoothstep
-    let flatMask = 1;
-    for (let i = 0; i < cfg.flats.length; i++) {
-      const [uc, hw] = cfg.flats[i];
-      const du = Math.min(Math.abs(u - uc), 1 - Math.abs(u - uc));
-      flatMask *= smoothstep(hw, hw + 0.055, du);
-    }
-    // Figure-8 safety (Suzuka): fade wave cleanly to 0 around crossing so _bridgeSetup stays pristine
-    let crossFade = 1;
-    const ch = this._crossHint || this.track.cross;
-    if (ch) crossFade = smoothstep(55, 130, Math.hypot(x - ch.x, z - ch.z));
-    return (cfg.bias + cfg.amp * wave) * flatMask * crossFade * radFade;
+    return { x0, z0, G, W, H, data };
+  }
+
+  trackElevationWave(x, z, d, s = -1) {
+    const g = this._ewGrid;
+    if (!g) return 0;
+    const fx = (x - g.x0) / g.G, fz = (z - g.z0) / g.G;
+    const i0 = Math.floor(fx), j0 = Math.floor(fz);
+    if (i0 < 0 || j0 < 0 || i0 >= g.W - 1 || j0 >= g.H - 1) return 0;
+    const tx = fx - i0, tz = fz - j0;
+    const r0 = j0 * g.W + i0, r1 = r0 + g.W;
+    const a = g.data[r0] + (g.data[r0 + 1] - g.data[r0]) * tx;
+    const b = g.data[r1] + (g.data[r1 + 1] - g.data[r1]) * tx;
+    return a + (b - a) * tz;
   }
 
   // ---- raw terrain (absolute block height). d = distance to track centreline
@@ -1822,16 +1870,17 @@ export class World {
         const valley = b + 5.0 * n.fbm(wx / 380, wz / 380, 3) + ew;
         const mainRange = 88 * Math.pow(n.ridge(wx / 470, wz / 470, 4), 1.38);
         const canyonSpur = 42 * Math.pow(n2.ridge(wx / 250 + 3.2, wz / 250 - 4.7, 3), 1.55);
-        const foothill = 20 * smoothstep(0.02, 0.44, n2.fbm(wx / 260, wz / 260, 3)) * smoothstep(26, 118, d);
-        const mountains = (mainRange + canyonSpur * (0.35 + 0.65 * Math.min(1, mainRange / 50))) * smoothstep(38, 225, d) + foothill;
+        const foothill = 20 * smoothstep(0.02, 0.44, n2.fbm(wx / 260, wz / 260, 3)) * smoothstep(28, 125, d);
+        const mountains = (mainRange + canyonSpur * (0.35 + 0.65 * Math.min(1, mainRange / 50))) * smoothstep(42, 235, d) + foothill;
         h = valley + mountains;
-        // Glistening crystal-blue desert canyon river winding alongside the circuit through the valley floor (100% clear of road/kerbs!)
+        // Smooth, wide-banked crystal-blue desert canyon river winding alongside lower canyon floor (zero vertical sinkholes or curb slivers!)
+        const badNear = smoothstep(this.hw + 14, this.hw + 36, d);
         const rv = Math.abs(n2.n2(wx / 460 + 1.8, wz / 460 - 2.3));
-        const canyonRiver = (1 - smoothstep(0.032, 0.115, rv)) * nearSide * (1 - smoothstep(155, 320, d));
-        const valleyBend = smoothstep(0.18, 0.36, n3.fbm(wx / 215 - 2.4, wz / 215 + 3.8, 2)) * nearSide * (1 - smoothstep(105, 225, d));
+        const canyonRiver = (1 - smoothstep(0.032, 0.115, rv)) * badNear * (1 - smoothstep(155, 320, d));
+        const valleyBend = smoothstep(0.18, 0.36, n3.fbm(wx / 215 - 2.4, wz / 215 + 3.8, 2)) * badNear * (1 - smoothstep(105, 225, d));
         const waterMask = Math.max(canyonRiver, valleyBend);
-        // Only carve river along the canyon floor (never slicing vertically through high canyon massifs)
-        const floorGate = 1 - smoothstep(b + 14, b + 46, h);
+        // Gate smoothly by BOTH local terrain elevation AND track elevation wave so high canyon climbs never get abrupt sinkholes
+        const floorGate = (1 - smoothstep(b + 8, b + 34, h)) * (1 - smoothstep(9, 22, ew));
         h = lerp(h, this.water - 3.6, waterMask * floorGate);
         break;
       }
