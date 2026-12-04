@@ -45,7 +45,7 @@ const LARGE_STRUCTS = new Set([
   'stone_aqueduct', 'stone_watchtower', 'woodland_manor', 'taiga_watchtower', 'alpine_castle',
   'cherry_pavilion', 'alpine_observatory', 'ice_cathedral', 'frozen_beacon',
   'mineshaft_trestle', 'mesa_arch', 'hoodoo', 'desert_obelisk', 'jungle_ziggurat',
-  'bastion_keep', 'shipwreck', 'coral_arch', 'amethyst_geode',
+  'bastion_keep', 'shipwreck', 'coral_arch', 'iceberg', 'soul_fossil', 'glacial_ridge',
 ]);
 
 // Ultra-lean 2..5 box architectural proxy for far LOD tiles (S=8, S=16):
@@ -457,6 +457,7 @@ export function pickStructure(world, gx, gz) {
   }
   if (!type) return null;
   if (LARGE_STRUCTS.has(type) && c.d < 36) return null;
+  if (type === 'ancient_portal' && c.d < 29) return null;
   if (type === 'bridge' || type === 'bastion_bridge') {
     for (const e of [-42, 42]) {
       const ex = dir ? x : x + e, ez = dir ? z + e : z;
