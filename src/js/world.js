@@ -671,7 +671,6 @@ export class World {
     this.structCache = new Map();
     this._structVoxKeys = [];
     this._fixedStructs = null;
-    if (this.st === 'shore') this._setupCoastLandmarks();
     this.inflight = new Set();
     this.voxTreeMaxS = 2;   // real voxel trees out to the 64 m tiles, so trees never visibly swap
     this.floraDensity = 1.0;
@@ -1176,27 +1175,6 @@ export class World {
       f[j * W + i] = inside(x, z) ? -d : d;
     }
     this.coastF = { f, G, x0, z0, W, H };
-  }
-  // Monaco deterministic harbor landmarks: EXACTLY ONE iconic lighthouse on the harbor headland
-  // and a small curated handful of 6 well-spaced sailboats/yachts across the scenic bay.
-  _setupCoastLandmarks() {
-    const G = this.structGrid;
-    const map = this._fixedStructs = new Map();
-    const place = (type, x, z, dir, r) => {
-      const gx = Math.floor(x / G), gz = Math.floor(z / G);
-      const c = this.column(x, z);
-      const y = type === 'sailboat' ? Math.floor(this.water) : Math.floor(c.h);
-      map.set(gx + ',' + gz, { type, x, z, y, r, dir, key: gx + ',' + gz, fixed: true });
-    };
-    // 1 iconic lighthouse on Monaco's prominent harbor headland point (visible across the whole bay!)
-    place('lighthouse', 110, 615, 0, 0.5);
-    // 6 well-spaced sailboats/yachts across the harbor bay (open, scenic Mediterranean water!)
-    place('sailboat', -142, 165, 1, 0.2);
-    place('sailboat', -132, 355, 0, 0.5);
-    place('sailboat', 24, 198, 0, 0.7);
-    place('sailboat', 68, 398, 1, 0.3);
-    place('sailboat', 222, 265, 0, 0.8);
-    place('sailboat', 368, 128, 1, 0.4);
   }
   inland(x, z) {
     const c = this.coastF, fx = clamp((x - c.x0) / c.G, 0, c.W - 1.001), fz = clamp((z - c.z0) / c.G, 0, c.H - 1.001);
@@ -1846,7 +1824,7 @@ export class World {
       if (q.d < this.hw) {
         c.kind = 1;
         c.top = this.pathTile(x, z, q);
-        c.sideTop = c.top; c.sub = this.st === 'nether' ? A.nether_brick : A.stone_brick; c.deep = c.sub;
+        c.sideTop = c.top; c.sub = this.st === 'nether' ? A.basalt : A.stone; c.deep = c.sub;
       } else {
         c.kind = 2;
         // tidy F1 shoulder: gravel trap on outside of corners, neat biome verge on straights
@@ -4215,37 +4193,44 @@ export class World {
     }
   }
 
-  // Stony Shore: the sea cave the road runs through (natural rock + recessed warm tunnel lights & masonry portals)
+  // Stony Shore: raw eroded Mediterranean limestone sea cave with organic daylight skylight fissures (100% natural rock)
   buildStreet(ox, oz, size, put) {
-    const A = this.A, n = this.noise3, T = this.B.tunnel;
+    const A = this.A, n = this.noise3, n2 = this.noise2, T = this.B.tunnel;
     for (let z = oz - 1; z <= oz + size; z++) for (let x = ox - 1; x <= ox + size; x++) {
       const q = this.track.near(x + 0.5, z + 0.5, false);
       const R = this.runoff(x + 0.5, z + 0.5);
       if (q.d > R + 6.5) continue;
       const tun = this.inTunnel(q.s), h = q.h, rr = hash2(x, z, 71);
       if (tun) {
-        // rough coastal sea-cave vault: 10m center clearance (never clips Far Chase camera), walls strictly outside kerbs
-        const yb = Math.round(h) + 10 + Math.round(1.6 * n.n2(x / 7, z / 7) + (q.d / (R + 6.5)) ** 2 * -3.2);
-        const isPortal = !!T && (Math.abs(q.s - T[0]) < 3.2 || Math.abs(q.s - T[1]) < 3.2);
-        const rock = (y) => isPortal ? (y % 3 === 0 ? A.stone_block : A.stone_brick)
-          : (hash2(x * 3 + y, z * 5 - y, 72) < 0.18 ? A.cobble : hash2(x, z * 7 + y, 73) < 0.12 ? A.gravel : A.stone);
+        // Organic ragged sea-cave entrance & exit edges modulated by noise (no masonry portals!)
+        const distEnd = T ? Math.min(q.s - T[0], T[1] - q.s) : 99;
+        const mouthJagged = 2.6 * n2.n2(x / 6.5, z / 6.5);
+        if (distEnd + mouthJagged < 0 && q.d < R + 1.0) continue;
+        // Rough coastal limestone sea-cave vault: >= 10m center clearance, walls strictly outside kerbs
+        const yb = Math.round(h) + 10 + Math.round(2.0 * n.n2(x / 7, z / 7) + 0.9 * n2.n2(x / 3.8, z / 3.8) + (q.d / (R + 6.5)) ** 2 * -3.2);
+        const rock = (y) => {
+          const h1 = hash2(x * 3 + y, z * 5 - y, 72);
+          const h2 = hash2(x, z * 7 + y, 73);
+          return h1 < 0.20 ? A.cobble : h2 < 0.14 ? A.mossycobble : h2 < 0.26 ? A.gravel : A.stone;
+        };
         const wallStart = R + 0.6;
-        const sMod = ((q.s % 16) + 16) % 16;
-        const isLightBand = sMod < 1.3;
         if (q.d >= wallStart) {
-          const isWallLight = q.d < wallStart + 1.2 && isLightBand;
           for (let y = Math.floor(h) - 1; y <= yb + 2; y++) {
-            const tile = (isWallLight && (y === Math.round(h) + 4 || y === Math.round(h) + 5))
-              ? (y === Math.round(h) + 4 ? (A.lantern ?? A.glowstone) : A.glowstone)
-              : rock(y);
-            put(x, y, z, tile);
+            put(x, y, z, rock(y));
           }
         }
-        // Subtle warm recessed sea-cave crown lights every 16m along centerline (y = yb, zero clearance loss!)
-        const isCrownLight = isLightBand && q.d < 1.2;
-        put(x, yb, z, isCrownLight ? A.shroomlight : rock(yb));
-        for (let y = yb + 1; y <= yb + 3 + Math.floor(rr * 2); y++) put(x, y, z, rock(y));
-        if (rr > 0.52 && q.d > 2) put(x, yb + 4, z, rr > 0.84 ? A.leaves : A.grass, rr > 0.84);
+        // Organic eroded skylight cracks in the sea-cave crown letting natural Mediterranean daylight stream in!
+        const crackN = n2.fbm(x / 19 + 4.3, z / 19 - 2.7, 2) + 0.25 * n.n2(x / 6.5, z / 6.5);
+        const isSkylight = distEnd > 14 && q.d < this.hw * 0.68 && crackN > 0.34;
+        if (!isSkylight) {
+          put(x, yb, z, rock(yb));
+          const capThick = 2 + Math.floor(rr * 3);
+          for (let y = yb + 1; y <= yb + capThick; y++) put(x, y, z, rock(y));
+          if (rr > 0.48 && q.d > 1.8) put(x, yb + capThick + 1, z, rr > 0.82 ? A.leaves : A.grass, rr > 0.82);
+        } else if (rr < 0.24) {
+          // Trailing mossy lip along eroded skylight rims
+          put(x, yb + 1, z, A.mossycobble);
+        }
         continue;
       }
     }
@@ -4963,7 +4948,7 @@ export class World {
         const hh = hTop;
         const fsh = FACE_SHADE[dIdx];
         if (retainingWall) {
-          geo.side(dIdx, x0, z0, x1, z1, hn, hh, this.st === 'nether' ? A.nether_brick : A.stone_brick, fsh * 0.86, wx, wz, fsh * 0.84, fsh, fsh, fsh * 0.84);
+          geo.side(dIdx, x0, z0, x1, z1, hn, hh, this.st === 'nether' ? A.basalt : A.stone, fsh * 0.86, wx, wz, fsh * 0.84, fsh, fsh, fsh * 0.84);
           continue;
         }
         if (S >= 8) {
