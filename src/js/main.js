@@ -158,14 +158,14 @@ scene.add(sky);
 const sunShafts = typeof fx.createSunShafts === 'function' ? fx.createSunShafts() : null;
 if (sunShafts) scene.add(sunShafts.mesh);
 
-// Forward-only headlamp SpotLight (aims strictly onto asphalt 5..28m AHEAD of nose — NEVER washes back onto car body!)
-const carHeadLight = new THREE.SpotLight(0xfff4df, 0, 54, Math.PI * 0.24, 0.72, 1.35);
+// Forward-only headlamp SpotLight (rakes strictly onto asphalt & kerbs ahead of nose — clear at 300 km/h in dark caves!)
+const carHeadLight = new THREE.SpotLight(0xfff5e4, 0, 96, Math.PI * 0.27, 0.68, 1.22);
 const carHeadTarget = new THREE.Object3D();
 carHeadLight.target = carHeadTarget;
 // Subtle localized rear rain/brake light glow strictly behind the diffuser
 const carTailLight = new THREE.PointLight(0xff2414, 0, 7.5, 2.0);
-// Soft overhead cavern-ceiling bounce light (active only inside Jeddah's lantern/glow-berry caverns)
-const carCaveBounce = new THREE.PointLight(0x98dce8, 0, 19, 1.45);
+// Tight localized car/road illumination halo in dark caves & nether (keeps walls/ceilings dark & moody)
+const carCaveBounce = new THREE.PointLight(0x42d8f0, 0, 17, 1.65);
 scene.add(carHeadLight, carHeadTarget, carTailLight, carCaveBounce);
 
 function makeShaderSky() {
@@ -444,12 +444,14 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
 
   let envMul, shadowFactor, lightScale, ambientTint = null, groundBounce = null;
   if (deepDark) {
-    // Jeddah 7-biome cavern: grounded ambient bounce from soul lanterns, lava & glow berries so livery stays legible
-    envMul = lerp(0.20, 0.16, clamp(occ, 0, 1));
-    shadowFactor = 0.64;
+    // Jeddah dark cave (Deep Dark sculk cyan vs Lush Caves golden glow-berry): moody cavern lighting with crisp car livery legibility
+    const cz = typeof world?.caveZone === 'function' ? world.caveZone(curS) : 'deepdark';
+    const isLush = cz === 'lush';
+    envMul = lerp(0.17, 0.13, clamp(occ, 0, 1));
+    shadowFactor = 0.58;
     lightScale = lerp(0.84, 0.76, clamp(occ, 0, 1));
-    ambientTint = 0xa8dce6;
-    groundBounce = 0x3298a8;
+    ambientTint = isLush ? 0xecc470 : 0x58cce4;
+    groundBounce = isLush ? 0x5c8a42 : 0x187e96;
   } else if (inTunnel) {
     envMul = 0.08;
     shadowFactor = 0.28;
@@ -512,9 +514,11 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
 
   carEnvCur = envMul;
   const sunScale = (deepDark ? 0.52 : (isNether ? 0.48 : (night ? 0.36 : 0.80))) * shadowFactor;
-  carLightU.uCarSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunScale);
-  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.28 + 0.38 * shadowFactor));
-  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.52);
+  const carSunInt = deepDark ? Math.max(sun.intensity, 1.15) : sun.intensity;
+  const carHemiInt = deepDark ? Math.max(hemi.intensity, 0.92) : hemi.intensity;
+  carLightU.uCarSun.value.copy(sun.color).multiplyScalar(carSunInt * sunScale);
+  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(carHemiInt * (0.28 + 0.38 * shadowFactor));
+  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(carHemiInt * 0.52);
   car?.setWorldLighting?.((_worldLightOpts.envMul = envMul, _worldLightOpts.shadowFactor = shadowFactor, _worldLightOpts.ambientTint = ambientTint, _worldLightOpts.lightScale = lightScale, _worldLightOpts.groundBounce = groundBounce, _worldLightOpts));
 }
 const _worldLightOpts = { envMul: 0.14, shadowFactor: 1, ambientTint: null, lightScale: 0.76, groundBounce: null };
@@ -546,14 +550,14 @@ function applyLightLevels() {
     ? ((st === 'cherry' || st === 'darkforest' || st === 'taiga' || st === 'jungle') ? 1.42 : 1.28)
     : 1.0;
   hemi.intensity = deepDark
-    ? (B.hemi?.[2] ?? 0.92) * (pbr ? 0.92 : 1.08)
+    ? (B.hemi?.[2] ?? 0.58) * (pbr ? 0.90 : 1.02)
     : B.hemi[2] * (B.night ? (pbr ? 0.65 : 0.86) : (pbr ? 1.04 : 1.14) * shadowBoost);
-  sun.intensity = deepDark ? (B.sun ?? 1.55) * (pbr ? 1.05 : 0.98) : B.sun * (pbr ? 1.18 : 1.10);
-  renderer.toneMappingExposure = (B.exposure || 1.0) * (deepDark ? 1.08 : (pbr ? 1.03 : 0.98));
+  sun.intensity = deepDark ? (B.sun ?? 0.68) * (pbr ? 0.98 : 0.94) : B.sun * (pbr ? 1.18 : 1.10);
+  renderer.toneMappingExposure = (B.exposure || 1.0) * (deepDark ? 1.0 : (pbr ? 1.03 : 0.98));
   if (matsP) {
     const envBase = QUALITY[settings.q].fx?.env ?? 0.54;
     for (const k of ['solid', 'plant', 'lava']) {
-      matsP[k].envMapIntensity = (deepDark ? 0.95 : (B.night ? 0.78 : 1.02)) * envBase;
+      matsP[k].envMapIntensity = (deepDark ? 0.42 : (B.night ? 0.78 : 1.02)) * envBase;
     }
   }
   carStudio();
@@ -1069,7 +1073,13 @@ function updateTitleSel() {
     th.innerHTML = '';
     th.appendChild(makeTrackThumb(sel.biome, B, 64));
   }
-  if ($('qtDist')) $('qtDist').textContent = `${circuitKm(sel.biome)} km · ${circuitTurns(sel.biome)} turns`;
+  if ($('qtDist')) $('qtDist').textContent = `${circuitKm(sel.biome)} km · ${circuitTurns(sel.biome)}T`;
+  if ($('qtPb')) {
+    const pb = getTrackBest(sel.biome);
+    const pbEl = $('qtPb');
+    pbEl.textContent = pb.time != null ? `PB ${fmt(pb.time)}` : 'NO PB';
+    pbEl.className = 'pillPb' + (pb.time != null ? '' : ' empty');
+  }
   if ($('qtSub')) $('qtSub').textContent = isDeepDark(B) ? 'FEATURED' : 'CIRCUITS';
 }
 function stepBiome(dir) {
@@ -1101,14 +1111,11 @@ function getTrackBest(k) {
   };
 }
 function biomeDisplayName(k, B) {
-  if (k === 'jeddah') {
-    if (B.name && /dripstone|lush/i.test(B.name)) return B.name;
-    return 'Dripstone · Deep Dark · Lush';
-  }
+  if (k === 'jeddah') return 'Deep Dark · Lush Caves';
   return B.name;
 }
 function biomeCardName(k, B) {
-  if (k === 'jeddah') return 'Caves · Deep Dark · Lush';
+  if (k === 'jeddah') return 'Deep Dark · Lush Caves';
   return B.name;
 }
 function biomeSurfaceTag(k, B) {
@@ -1183,59 +1190,38 @@ function nearestCoarse(ct, wx, wz) {
   return { d: Math.sqrt(bestD2), frac: bestF };
 }
 
-// Jeddah 7-zone cave-biome floor palette (matches deepdark / dripstone / lush / amethyst families, ZERO ceiling static)
+// Jeddah dual-biome cavern floor palette: strictly Deep Dark (abyssal sculk + cyan catalysts) & Lush Caves (moss + pools + golden glow-berries)
 function sampleJeddahCaveRGB(wx, wz, dTrack, frac, seed) {
   const n1 = mFbm(wx * 0.0055, wz * 0.0055, seed + 3);
   const n2 = mFbm(wx * 0.014, wz * 0.014, seed + 29);
   const n3 = mValNoise(wx * 0.032, wz * 0.032, seed + 71);
-  // Smooth zone progression matching Jeddah's 7 landmark cavern zones (wrapped seamlessly around start/finish)
-  const f = (frac + (n1 - 0.5) * 0.055 + 1) % 1;
-  let zone = 'deepdark';
-  if (f < 0.14 || f > 0.88) zone = 'deepdark';
-  else if (f < 0.30) zone = 'dripstone';
-  else if (f < 0.44) zone = 'lush';
-  else if (f < 0.55) zone = 'amethyst';
-  else if (f < 0.72) zone = 'lava_dripstone';
-  else zone = 'lush';
+  const f = (frac + (n1 - 0.5) * 0.045 + 1) % 1;
+  const isLush = (f >= 0.24 && f < 0.48) || (f >= 0.72 && f < 0.94);
 
-  const deepSlate = [16, 24, 36];
-  const slateWall = [26, 36, 52];
-  const sculkDark = [11, 50, 62];
-  const sculkGlow = [32, 206, 214];
-  const dripBase = [92, 62, 46];
-  const dripWarm = [132, 92, 66];
-  const lavaOrange = [235, 108, 28];
-  const mossDark = [38, 76, 34];
-  const mossBright = [76, 134, 48];
-  const caveWater = [24, 152, 168];
-  const ameDark = [78, 42, 128];
-  const ameBright = [178, 106, 242];
+  const deepSlate = [12, 18, 28];
+  const slateWall = [22, 32, 46];
+  const sculkDark = [8, 44, 56];
+  const sculkGlow = [32, 224, 232];
+  const mossDark = [30, 68, 28];
+  const mossBright = [74, 146, 46];
+  const caveWater = [24, 162, 178];
+  const glowGold = [246, 188, 64];
 
   let col;
-  if (zone === 'deepdark') {
+  let isFluid = false;
+  if (!isLush) {
     col = blendRgb(deepSlate, slateWall, clamp(n1 * 1.15, 0, 1));
-    if (n2 > 0.53) col = blendRgb(col, sculkDark, clamp((n2 - 0.53) * 3.2, 0, 0.9));
-    if (n2 > 0.66 && n3 > 0.56) col = blendRgb(col, sculkGlow, 0.72);
-  } else if (zone === 'dripstone' || zone === 'lava_dripstone') {
-    col = blendRgb(deepSlate, dripBase, 0.45 + 0.55 * n1);
-    if (n2 > 0.48) col = blendRgb(col, dripWarm, clamp((n2 - 0.48) * 2.2, 0, 0.85));
-    const lavaThresh = zone === 'lava_dripstone' ? 0.63 : 0.74;
-    if (n2 > lavaThresh && dTrack > 32) col = blendRgb(col, lavaOrange, clamp((n2 - lavaThresh) * 5.2, 0.25, 0.92));
-  } else if (zone === 'amethyst') {
-    col = blendRgb(deepSlate, ameDark, 0.35 + 0.55 * n1);
-    if (n2 > 0.52) col = blendRgb(col, ameBright, clamp((n2 - 0.52) * 3.0, 0, 0.88));
-    if (n3 > 0.74 && n2 > 0.45) col = blendRgb(col, [215, 185, 245], 0.45);
+    if (n2 > 0.48) col = blendRgb(col, sculkDark, clamp((n2 - 0.48) * 3.0, 0, 0.92));
+    if (n2 > 0.64 && n3 > 0.52) col = blendRgb(col, sculkGlow, 0.78);
   } else {
     col = blendRgb(mossDark, mossBright, clamp(n1 * 1.25, 0, 1));
-    if (n2 < 0.36 && dTrack > 26) col = blendRgb(col, caveWater, clamp((0.36 - n2) * 4.5, 0.2, 0.9));
-    else if (n2 > 0.73) col = blendRgb(col, ameBright, 0.65);
-    else if (n3 > 0.78) col = blendRgb(col, [238, 178, 62], 0.55); // glow-berries
+    if (n2 < 0.38 && dTrack > 24) { col = blendRgb(col, caveWater, clamp((0.38 - n2) * 4.8, 0.3, 0.94)); isFluid = true; }
+    else if (n3 > 0.72) col = blendRgb(col, glowGold, 0.68);
   }
-  // Subtle carved cavern canyon corridor shading so the gorge reads cleanly around the 27 turns
   const wallFade = clamp((dTrack - 18) / 140, 0, 1);
   const ridge = n1 * 0.7 + n2 * 0.3;
-  const shade = lerp(0.96, 0.66 + ridge * 0.44, wallFade);
-  return { r: clamp(col[0] * shade, 6, 250), g: clamp(col[1] * shade, 8, 250), b: clamp(col[2] * shade, 12, 250), h: ridge * 18 + wallFade * 16 };
+  const shade = lerp(0.96, 0.64 + ridge * 0.46, wallFade);
+  return { r: clamp(col[0] * shade, 6, 250), g: clamp(col[1] * shade, 8, 250), b: clamp(col[2] * shade, 12, 250), h: ridge * 20 + wallFade * 18, fluid: isFluid };
 }
 
 function sampleBiomeMapRGB(k, B, wx, wz, dTrack, frac, ct) {
@@ -1660,7 +1646,7 @@ function renderTrackShowcase(k) {
       </div>
     </div>
     <div class="scActions">
-      <button class="mcb primary" id="scRaceBtn">Race ${B.circuit}<span class="kerb"></span></button>
+      <button class="mcb emerald" id="scRaceBtn">Race ${B.circuit}<span class="kerb"></span></button>
     </div>`;
 
   const iconBox = $('scIconBox');
@@ -1772,9 +1758,9 @@ function renderGarage() {
       ${bar('Power', hp + ' HP', hp / 1080)}
       ${bar('Downforce', P.claZ.toFixed(1) + ' Cl', P.claZ / 4.8)}
       ${bar('Top Speed', topKmh + ' km/h', (topKmh - 270) / 95)}
-      ${bar('Grip', P.mu.toFixed(2) + ' μ', (P.mu - 1.35) / 0.72)}
+      ${bar('Rev Limit', (P.rpmMax / 1000).toFixed(1) + 'k RPM', (P.rpmMax - 9000) / 11000)}
     </div>
-    <div class="tg">${P.mass} kg · ${P.gearsKmh.length}-speed · ${aeroTag}</div>`;
+    <div class="tg">${P.mass} kg · ${P.gearsKmh.length}-speed · ${P.mu.toFixed(2)} μ grip · ${aeroTag}</div>`;
 }
 
 function optBtn(label, get, cycle) {
@@ -1797,6 +1783,16 @@ function syncOptionsSummary() {
   if (badge) badge.textContent = `RTX ${Q.name.toUpperCase()}`;
   const rtxTag = $('optRtxTag');
   if (rtxTag) rtxTag.textContent = Q.pbr ? (Q.postQ > 0 ? 'VIBRANT RTX + BLOOM' : 'VIBRANT SHADERS') : 'FAST VOXEL';
+  const pDesc = $('optPresetDesc');
+  if (pDesc) {
+    const descs = [
+      'Maximum FPS direct voxel lighting, compact 420m horizon, zero post-processing.',
+      'Crisp BSL/Complementary PBR shaders, 1024px shadows, clouds & 620m horizon.',
+      'Full Luminous RTX bloom, volumetric sky clouds, sunbeams, 2048px shadows & 850m horizon.',
+      'Maximum 1100m vista draw distance, high-density voxel flora, full RTX bloom & crisp Retina DPR.',
+    ];
+    pDesc.textContent = descs[settings.q] || descs[2];
+  }
   const assistTag = $('optAssistTag');
   if (assistTag) {
     const nAssists = (settings.tc > 0 ? 1 : 0) + (settings.abs ? 1 : 0) + (settings.steer ? 1 : 0);
@@ -2658,7 +2654,14 @@ let overlay = null; // null | 'pause' | 'options' (in-race menus)
 function togglePause() {
   paused = !paused;
   overlay = paused ? 'pause' : null;
-  if (paused) syncGhostHudBadge();
+  if (paused) {
+    syncGhostHudBadge();
+    const pm = $('pauseMeta');
+    if (pm) {
+      const B = BIOMES[sel.biome], t = teamOf();
+      pm.innerHTML = `<span class="pmSide">${trackFlagHtml(sel.biome, B)}<span>${B.circuit}</span></span><span class="pmSide"><i class="pmSw" style="background:linear-gradient(125deg,${t.base} 56%,${t.accent} 56%)"></i><span>#${t.num} ${t.name} · ${sel.era}</span></span>`;
+    }
+  }
   $('pause').classList.toggle('hidden', !paused);
   $('options').classList.add('hidden'); $('options').classList.remove('ingame');
   document.documentElement.classList.toggle('menuopen', paused);
@@ -2683,6 +2686,12 @@ function setupHud() {
   $('teamSw').style.background = `linear-gradient(${t.base} 60%, ${t.accent} 60%)`;
   $('teamLbl').textContent = `#${t.num} ${t.name} · ${sel.era}`;
   $('trkName').textContent = BIOMES[sel.biome].circuit;
+  if ($('hudFlag')) {
+    const code = trackCountryCode(sel.biome, BIOMES[sel.biome]);
+    const hf = $('hudFlag');
+    if (code) { hf.src = makePixelFlag(code); hf.alt = COUNTRY_NAMES[code] || code.toUpperCase(); hf.classList.remove('hidden'); }
+    else hf.classList.add('hidden');
+  }
   vmax = 0;
   $('camName').textContent = CAMS[settings.cam] + ' · C';
   const accent = $('towerAccent');
@@ -2742,8 +2751,8 @@ function paintMap(world, W, full) {
   const useSampleMap = isCave || (hasMinimapSample && (isNether || isOcean || world.minimapSample(Math.floor(cx), Math.floor(cz)) != null));
 
   if (useSampleMap) {
-    // Clean floor-biome minimap for Jeddah caverns, Las Vegas Nether (zero roof static!), & Miami Ocean reefs
-    const step = W >= 200 ? 2 : 1;
+    // Crisp 2D hill-shaded floor-biome minimap for Jeddah caverns, Las Vegas Nether, & Miami Ocean reefs
+    const step = W >= 300 ? 2 : 1;
     const cols = Math.ceil(W / step);
     const prevC = new Float32Array(cols);
     const trackPts = [];
@@ -2755,6 +2764,7 @@ function paintMap(world, W, full) {
     for (let ry = -1; ry * step < W; ry++) {
       const py0 = ry * step;
       const wz = cz + (py0 + step * 0.5 - W / 2) / sc;
+      let prevH = 64, prevFl = false;
       for (let rx = 0; rx < cols; rx++) {
         const px0 = rx * step;
         const wx = cx + (px0 + step * 0.5 - W / 2) / sc;
@@ -2765,11 +2775,15 @@ function paintMap(world, W, full) {
         }
         const h = ms.h ?? 64;
         if (ry < 0) { prevC[rx] = h; continue; }
-        const dh = clamp(h - prevC[rx], -3, 3);
-        prevC[rx] = h;
-        const shade = ms.fluid
-          ? (0.90 + 0.06 * ((rx + ry) & 1))
-          : clamp(0.90 + dh * 0.065, 0.68, 1.14);
+        const dhY = clamp(h - prevC[rx], -4, 4);
+        const dhX = rx > 0 ? clamp(h - prevH, -4, 4) : 0;
+        prevC[rx] = h; prevH = h;
+        const fl = !!ms.fluid;
+        const edge = rx > 0 && fl !== prevFl;
+        prevFl = fl;
+        const shade = fl
+          ? (edge ? 1.12 : 0.90 + 0.06 * ((rx + ry) & 1))
+          : clamp(0.92 + (dhY * 0.65 + dhX * 0.45) * 0.068, 0.62, 1.18);
         const r = clamp(Math.round(ms.r * shade), 0, 255);
         const gg = clamp(Math.round(ms.g * shade), 0, 255);
         const bb = clamp(Math.round(ms.b * shade), 0, 255);
@@ -2784,28 +2798,60 @@ function paintMap(world, W, full) {
     g.putImageData(img, 0, 0);
   } else {
     const G = world.treeGrid;
-    const leafOf = { oak: A.leaves, bigoak: A.leaves, birch: A.aspen_leaves, spruce: A.pine_needles, giant: A.jungleleaves, jungle: A.jungleleaves, bush: A.jungleleaves, acacia: A.acacia_leaves, palm: A.leaves, cactus: A.cactus, crimson: A.wart, warped: A.warped_wart, pillar: A.basalt, spire: A.netherrack, glow: A.glowstone, spike: A.packed_ice, cherry: A.cherry_leaves, darkoak: A.darkoak_leaves };
-    for (let py = -1; py < W; py++) for (let px = 0; px < W; px++) {
-      const wx = cx + (px - W / 2) / sc, wz = cz + (py - W / 2) / sc;
-      const c0 = world.column(Math.floor(wx), Math.floor(wz));
-      const col = { fluid: c0.fluid, h: c0.h, top: c0.top, kind: c0.kind, smooth: c0.smooth };
-      const h = col.fluid === 1 ? world.water : col.fluid === 2 ? world.lava : col.h;
-      if (py < 0) { prev[px] = h; continue; }
-      let tile = col.top;
-      if (col.fluid === 1) tile = A.water; else if (col.fluid === 2) tile = A.lava;
-      else if (!col.smooth) {
-        const tr = world.treeAtCell(Math.floor(wx / G), Math.floor(wz / G));
-        if (tr && Math.abs(tr.x - wx) < 3 / Math.max(1, sc) + 2 && Math.abs(tr.z - wz) < 3 / Math.max(1, sc) + 2 && leafOf[tr.type] !== undefined) tile = leafOf[tr.type];
+    const leafOf = { oak: A.leaves, bigoak: A.leaves, birch: A.aspen_leaves, spruce: A.pine_needles, tallspruce: A.pine_needles, sequoia: A.pine_needles, giant: A.jungleleaves, jungle: A.jungleleaves, bush: A.jungleleaves, acacia: A.acacia_leaves, palm: A.leaves, oasis_palm: A.leaves, cactus: A.cactus, crimson: A.wart, warped: A.warped_wart, pillar: A.basalt, spire: A.netherrack, glow: A.glowstone, spike: A.packed_ice, cherry: A.cherry_leaves, bigcherry: A.cherry_leaves, darkoak: A.darkoak_leaves, redmush: A.mush_red, brownmush: A.mush_brown };
+    const step = W >= 300 ? 2 : 1;
+    const cols = Math.ceil(W / step);
+    const prevS = new Float32Array(cols);
+    const prevFlRow = new Uint8Array(cols);
+    for (let ry = -1; ry * step < W; ry++) {
+      const py0 = ry * step;
+      const wz = cz + (py0 + step * 0.5 - W / 2) / sc;
+      let prevH = 64, prevFl = 0;
+      for (let rx = 0; rx < cols; rx++) {
+        const px0 = rx * step;
+        const wx = cx + (px0 + step * 0.5 - W / 2) / sc;
+        const c0 = world.column(Math.floor(wx), Math.floor(wz));
+        const col = { fluid: c0.fluid, h: c0.h, top: c0.top, kind: c0.kind, smooth: c0.smooth };
+        const h = col.fluid === 1 ? world.water : col.fluid === 2 ? world.lava : col.h;
+        if (ry < 0) { prevS[rx] = h; prevFlRow[rx] = col.fluid; continue; }
+        let tile = col.top;
+        if (col.fluid === 1) tile = A.water; else if (col.fluid === 2) tile = A.lava;
+        else if (!col.smooth) {
+          const tr = world.treeAtCell(Math.floor(wx / G), Math.floor(wz / G));
+          if (tr && Math.abs(tr.x - wx) < 3 / Math.max(1, sc) + 2 && Math.abs(tr.z - wz) < 3 / Math.max(1, sc) + 2 && leafOf[tr.type] !== undefined) tile = leafOf[tr.type];
+        }
+        let rgb = tileRGB[tile] || [128, 128, 128];
+        if (world.under) rgb = [rgb[0] * 0.55 + 18, rgb[1] * 0.55 + 60, rgb[2] * 0.55 + 85];
+        const shoreEdge = (rx > 0 && col.fluid !== prevFl) || col.fluid !== prevFlRow[rx];
+        let shade;
+        let rr, gg, bb;
+        if (col.fluid === 1) {
+          // Water depth tinting + crisp shoreline foam/highlight where rivers, lakes & seas meet land
+          const depth = clamp((world.water - col.h) / 14, 0, 1);
+          const wShade = shoreEdge ? 1.18 : (1.02 - depth * 0.28 + 0.04 * ((rx + ry) & 1));
+          rr = clamp(rgb[0] * wShade + (shoreEdge ? 26 : 0), 0, 255);
+          gg = clamp(rgb[1] * wShade + (shoreEdge ? 32 : (1 - depth) * 18), 0, 255);
+          bb = clamp(rgb[2] * wShade + (shoreEdge ? 28 : 12), 0, 255);
+        } else if (col.fluid === 2) {
+          shade = 0.94 + 0.08 * ((rx + ry) & 1);
+          rr = clamp(rgb[0] * shade, 0, 255); gg = clamp(rgb[1] * shade, 0, 255); bb = clamp(rgb[2] * shade, 0, 255);
+        } else {
+          // 2D NW directional hill-shading for rich mountain, canyon & dune relief
+          const dhY = clamp(h - prevS[rx], -5, 5);
+          const dhX = rx > 0 ? clamp(h - prevH, -5, 5) : 0;
+          const slope = dhY * 0.65 + dhX * 0.45;
+          shade = clamp(0.88 + slope * 0.072, 0.56, 1.18);
+          if (col.kind === 1) shade = Math.max(shade, 0.96);
+          rr = clamp(rgb[0] * shade, 0, 255); gg = clamp(rgb[1] * shade, 0, 255); bb = clamp(rgb[2] * shade, 0, 255);
+        }
+        prevS[rx] = h; prevH = h; prevFl = col.fluid; prevFlRow[rx] = col.fluid;
+        for (let dy = 0; dy < step && py0 + dy < W; dy++) {
+          for (let dx = 0; dx < step && px0 + dx < W; dx++) {
+            const i = ((py0 + dy) * W + (px0 + dx)) * 4;
+            D[i] = rr; D[i + 1] = gg; D[i + 2] = bb; D[i + 3] = 255;
+          }
+        }
       }
-      let rgb = tileRGB[tile] || [128, 128, 128];
-      if (world.under) rgb = [rgb[0] * 0.55 + 18, rgb[1] * 0.55 + 60, rgb[2] * 0.55 + 85];   // seen through the sea
-      let shade;
-      if (col.fluid) shade = 0.86 + 0.06 * ((px + py) & 1);
-      else { const dh = h - prev[px]; shade = dh > 0.3 ? 1.0 : dh < -0.3 ? 0.71 : 0.86; if (dh < -3) shade = 0.6; }
-      if (col.kind === 1) shade = Math.max(shade, 0.95);
-      prev[px] = h;
-      const i = (py * W + px) * 4;
-      D[i] = rgb[0] * shade; D[i + 1] = rgb[1] * shade; D[i + 2] = rgb[2] * shade; D[i + 3] = 255;
     }
     g.putImageData(img, 0, 0);
   }
@@ -2824,36 +2870,37 @@ function paintMap(world, W, full) {
     for (let i = 0; i < M; i++) { if (i === 0) g.moveTo(mapped[i][0], mapped[i][1]); else g.lineTo(mapped[i][0], mapped[i][1]); }
     g.closePath();
   };
-  // Heavy dark outer casing + inner asphalt road + bright glowing S1/S2/S3 sector core
+  // Heavy dark outer casing + inner asphalt road + high-contrast white/silver or glowing sector ribbon
+  const kScale = W / 256;
   traceAll();
-  g.strokeStyle = darkMap ? 'rgba(0,0,0,0.96)' : 'rgba(24,18,12,0.92)';
-  g.lineWidth = Math.max(darkMap ? 9 : 6.5, 28 * sc);
+  g.strokeStyle = 'rgba(0,0,0,0.96)';
+  g.lineWidth = Math.max((darkMap ? 9.5 : 8.0) * kScale, 32 * sc);
   g.stroke();
   traceAll();
-  g.strokeStyle = darkMap ? '#181e28' : '#2a2622';
-  g.lineWidth = Math.max(darkMap ? 6.5 : 4.5, 20 * sc);
+  g.strokeStyle = darkMap ? '#181e28' : '#262422';
+  g.lineWidth = Math.max((darkMap ? 6.8 : 5.6) * kScale, 22 * sc);
   g.stroke();
 
   if (darkMap) {
-    // Glowing S1/S2/S3 sector core makes Jeddah's 27-turn layout 100% unmistakable!
+    // Glowing S1/S2/S3 sector core makes dark cavern/nether/subsea layouts 100% unmistakable!
     const ranges = [[0, s1Idx, SECTOR_COLS[0]], [s1Idx, s2Idx, SECTOR_COLS[1]], [s2Idx, M, SECTOR_COLS[2]]];
     g.save();
-    g.globalAlpha = 0.28;
+    g.globalAlpha = 0.30;
     for (const [a, b2, col] of ranges) {
       g.beginPath();
       for (let i = a; i <= b2; i++) { const pt = mapped[i % M]; if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); }
-      g.strokeStyle = col; g.lineWidth = Math.max(6.5, 16 * sc); g.stroke();
+      g.strokeStyle = col; g.lineWidth = Math.max(7.2 * kScale, 18 * sc); g.stroke();
     }
     g.restore();
     for (const [a, b2, col] of ranges) {
       g.beginPath();
       for (let i = a; i <= b2; i++) { const pt = mapped[i % M]; if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); }
-      g.strokeStyle = col; g.lineWidth = Math.max(3.2, 10 * sc); g.stroke();
+      g.strokeStyle = col; g.lineWidth = Math.max(3.6 * kScale, 11 * sc); g.stroke();
     }
   } else {
     traceAll();
-    g.strokeStyle = 'rgba(244,236,214,0.96)';
-    g.lineWidth = Math.max(3.2, 16 * sc);
+    g.strokeStyle = 'rgba(248,248,252,0.96)';
+    g.lineWidth = Math.max(3.6 * kScale, 15 * sc);
     g.stroke();
   }
 
@@ -2863,15 +2910,16 @@ function paintMap(world, W, full) {
     return { canvas: c, xf: mapXf };
   }
   // F1 sector ticks at 33% (S2 start) and 66% (S3 start)
+  const tickR = Math.round(4 * kScale);
   for (let k = 1; k <= 2; k++) {
     const i = Math.floor(t.N * k / 3); const [x, y] = mapXf(t.X[i], t.Z[i]);
-    g.fillStyle = '#000'; g.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 8);
-    g.fillStyle = SECTOR_COLS[k]; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
-    g.font = '11px Tiny5, monospace';
-    const lx = x > W * 0.78 ? Math.round(x) - 20 : Math.round(x) + 6;
-    const ly = y < 18 ? Math.round(y) + 12 : Math.round(y) - 4;
-    g.fillStyle = '#000'; g.fillText('S' + (k + 1), lx + 1, ly + 1);
-    g.fillStyle = darkMap ? SECTOR_COLS[k] : '#fff'; g.fillText('S' + (k + 1), lx, ly);
+    g.fillStyle = '#000'; g.fillRect(Math.round(x) - tickR - 1, Math.round(y) - tickR - 1, (tickR + 1) * 2, (tickR + 1) * 2);
+    g.fillStyle = SECTOR_COLS[k]; g.fillRect(Math.round(x) - tickR + 1, Math.round(y) - tickR + 1, (tickR - 1) * 2, (tickR - 1) * 2);
+    g.font = `${Math.round(12 * kScale)}px Tiny5, monospace`;
+    const lx = x > W * 0.78 ? Math.round(x) - Math.round(24 * kScale) : Math.round(x) + tickR + 4;
+    const ly = y < 24 * kScale ? Math.round(y) + Math.round(15 * kScale) : Math.round(y) - tickR;
+    g.fillStyle = '#000'; g.fillText('S' + (k + 1), lx + 2, ly + 2);
+    g.fillStyle = SECTOR_COLS[k]; g.fillText('S' + (k + 1), lx, ly);
   }
   // Curated surface landmarks only (never spam white squares for cave columns/stalactites on Jeddah!)
   const landmarkColors = {
@@ -2885,24 +2933,26 @@ function paintMap(world, W, full) {
       const col = landmarkColors[s2.type];
       if (!col) continue;
       const [x, y] = mapXf(s2.x, s2.z);
-      if (x < 4 || y < 4 || x > W - 4 || y > W - 4) continue;
+      if (x < 6 || y < 6 || x > W - 6 || y > W - 6) continue;
       g.fillStyle = '#000'; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
       g.fillStyle = col; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
     }
   }
   // Checkered start/finish block + forward direction chevron
   const [sx, sy] = mapXf(t.X[0], t.Z[0]);
-  g.fillStyle = '#000'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 5, 10, 10);
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - 4 + i * 2, Math.round(sy) - 4 + j * 2, 2, 2); }
+  const chk = Math.max(2, Math.round(2.5 * kScale));
+  const chkHalf = chk * 2;
+  g.fillStyle = '#000'; g.fillRect(Math.round(sx) - chkHalf - 2, Math.round(sy) - chkHalf - 2, chkHalf * 2 + 4, chkHalf * 2 + 4);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - chkHalf + i * chk, Math.round(sy) - chkHalf + j * chk, chk, chk); }
   const dIdx = Math.min(Math.max(3, Math.floor(M * 0.045)), M - 2);
   const pa = mapped[dIdx], pb = mapped[dIdx + 1];
   if (pa && pb) {
     g.save();
     g.translate(pa[0], pa[1]);
     g.rotate(Math.atan2(pb[1] - pa[1], pb[0] - pa[0]));
-    g.beginPath(); g.moveTo(6, 0); g.lineTo(-3.5, -4); g.lineTo(-1, 0); g.lineTo(-3.5, 4); g.closePath();
+    g.beginPath(); g.moveTo(8 * kScale, 0); g.lineTo(-4.5 * kScale, -5 * kScale); g.lineTo(-1.5 * kScale, 0); g.lineTo(-4.5 * kScale, 5 * kScale); g.closePath();
     g.fillStyle = '#fff'; g.fill();
-    g.lineWidth = 1.2; g.strokeStyle = '#000'; g.stroke();
+    g.lineWidth = 1.6 * kScale; g.strokeStyle = '#000'; g.stroke();
     g.restore();
   }
   return { canvas: c, xf: mapXf };
@@ -2919,33 +2969,40 @@ async function makeThumbs(size = 160) {
   }
   return out.toDataURL('image/png');
 }
-let mapDirty = true, mapLastKey = '';
+let mapDirty = true, mapLastKey = -1;
 function drawMap() {
   if (!mapBase || !mapXf || !veh) return;
   const pt = mapXf(veh.x, veh.z);
   const px = Math.round(pt[0]), py = Math.round(pt[1]);
-  const pyaw = Math.round(veh.yaw * 28);
+  const pyaw = Math.round(veh.yaw * 28) & 255;
   const ga = ghostSys.pose.active ? 1 : 0;
   let gx = 0, gy = 0, gyaw = 0;
   if (ga) {
     const gp = mapXf(ghostSys.pose.x, ghostSys.pose.z);
-    gx = Math.round(gp[0]); gy = Math.round(gp[1]); gyaw = Math.round(ghostSys.pose.yaw * 20);
+    gx = Math.round(gp[0]); gy = Math.round(gp[1]); gyaw = Math.round(ghostSys.pose.yaw * 20) & 255;
   }
-  const key = `${px},${py},${pyaw},${ga},${gx},${gy},${gyaw}`;
+  // Zero-allocation numeric dirty key (skips redraw whenever car & ghost stay on same pixel/heading)
+  const key = (px + py * 512 + pyaw * 262144) + ga * (67108864 + gx * 134217728 + gy * 68719476736 + gyaw * 1099511627776);
   if (!mapDirty && key === mapLastKey) return;
   mapDirty = false; mapLastKey = key;
   mapCtx.clearRect(0, 0, mapCv.width, mapCv.height);
   mapCtx.drawImage(mapBase, 0, 0);
+  const ms = mapCv.width / 256;
   if (ga) {
     mapCtx.save(); mapCtx.translate(gx, gy); mapCtx.rotate(-ghostSys.pose.yaw + Math.PI);
-    mapCtx.beginPath(); mapCtx.moveTo(0, -7); mapCtx.lineTo(5, 5); mapCtx.lineTo(0, 2); mapCtx.lineTo(-5, 5); mapCtx.closePath();
-    mapCtx.fillStyle = 'rgba(85, 255, 255, 0.85)'; mapCtx.fill(); mapCtx.lineWidth = 1.5; mapCtx.strokeStyle = '#002228'; mapCtx.stroke();
+    mapCtx.beginPath(); mapCtx.moveTo(0, -8 * ms); mapCtx.lineTo(6 * ms, 6 * ms); mapCtx.lineTo(0, 2.5 * ms); mapCtx.lineTo(-6 * ms, 6 * ms); mapCtx.closePath();
+    mapCtx.fillStyle = 'rgba(85, 255, 255, 0.90)'; mapCtx.fill(); mapCtx.lineWidth = 2 * ms; mapCtx.strokeStyle = '#001e26'; mapCtx.stroke();
     mapCtx.restore();
   }
   mapCtx.save(); mapCtx.translate(px, py); mapCtx.rotate(-veh.yaw + Math.PI);
-  mapCtx.beginPath(); mapCtx.moveTo(0, -9); mapCtx.lineTo(6, 7); mapCtx.lineTo(0, 3); mapCtx.lineTo(-6, 7); mapCtx.closePath();
+  mapCtx.beginPath(); mapCtx.moveTo(0, -10.5 * ms); mapCtx.lineTo(7.2 * ms, 8 * ms); mapCtx.lineTo(0, 3.6 * ms); mapCtx.lineTo(-7.2 * ms, 8 * ms); mapCtx.closePath();
   const tm = teamOf();
-  mapCtx.fillStyle = tm.base; mapCtx.fill(); mapCtx.lineWidth = 2; mapCtx.strokeStyle = '#fff'; mapCtx.stroke();
+  // Crisp outer black shadow casing + team color fill + bright white outline + team accent nose pip
+  mapCtx.lineWidth = 4.2 * ms; mapCtx.strokeStyle = '#000'; mapCtx.stroke();
+  mapCtx.fillStyle = tm.base; mapCtx.fill();
+  mapCtx.lineWidth = 2.0 * ms; mapCtx.strokeStyle = '#fff'; mapCtx.stroke();
+  mapCtx.beginPath(); mapCtx.moveTo(0, -8 * ms); mapCtx.lineTo(2.4 * ms, -2 * ms); mapCtx.lineTo(-2.4 * ms, -2 * ms); mapCtx.closePath();
+  mapCtx.fillStyle = tm.accent; mapCtx.fill();
   mapCtx.restore();
 }
 let hudAcc = 0, mapAcc = 0, curClockAcc = 0, vmax = 0;
@@ -3062,8 +3119,8 @@ function updateHud(dt) {
     const gMag10 = Math.round(gMag * 10);
     if (hudPrev.gMag10 !== gMag10) { hudPrev.gMag10 = gMag10; hudDom.gVal.textContent = (gMag10 / 10).toFixed(1) + 'G'; }
   }
-  // Throttle minimap canvas redraws to ~16.7 Hz (0.06s) instead of 60 Hz
-  if (mapAcc >= 0.06) { mapAcc = 0; drawMap(); }
+  // Throttle minimap chevron redraws to ~30 Hz (0.033s) with zero-GC numeric dirty check
+  if (mapAcc >= 0.033) { mapAcc = 0; drawMap(); }
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) hudDom.msg.classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) hudDom.toast.classList.remove('show'); }
   if (sectorPopT > 0) { sectorPopT -= dt; if (sectorPopT <= 0) hudDom.sectorPop?.classList.add('hidden'); }
@@ -3281,16 +3338,20 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   const p = car.root.position;
   const sy = Math.sin(veh ? veh.yaw : 0), cy = Math.cos(veh ? veh.yaw : 0);
   if (darkScene) {
-    // Strictly forward headlamp cone ahead of nose onto asphalt (+5..28m), zero backward spill on bodywork
+    // Crisp forward headlamp beam sweeping asphalt & upcoming apexes (+5..85m in dark caves, zero ceiling wash)
     const noseDist = (car.nose || 2.6) + 0.55;
-    carHeadLight.position.set(p.x + sy * noseDist, p.y + 0.78, p.z + cy * noseDist);
-    carHeadTarget.position.set(p.x + sy * 21.0, p.y + 0.05, p.z + cy * 21.0);
+    const spdNow = veh ? Math.abs(veh.u) : 0;
+    const aimD = deepDark ? (26.0 + clamp(spdNow * 0.28, 0, 28.0)) : 22.0;
+    carHeadLight.position.set(p.x + sy * noseDist, p.y + (deepDark ? 0.92 : 0.78), p.z + cy * noseDist);
+    carHeadTarget.position.set(p.x + sy * aimD, p.y + (deepDark ? -0.15 : 0.05), p.z + cy * aimD);
     carHeadTarget.updateMatrixWorld();
-    carHeadLight.intensity = deepDark ? 36.0 : 20.0;
+    carHeadLight.distance = deepDark ? 96 : 56;
+    carHeadLight.angle = deepDark ? Math.PI * 0.27 : Math.PI * 0.24;
+    carHeadLight.intensity = deepDark ? 125.0 : 24.0;
   } else {
     carHeadLight.intensity = 0;
   }
-  const tailBoost = (brakeAmt > 0.14 ? brakeAmt * 1.05 : 0) + (darkScene ? 0.55 : (rainLight ? 0.25 : 0));
+  const tailBoost = (brakeAmt > 0.14 ? brakeAmt * 1.05 : 0) + (darkScene ? 0.65 : (rainLight ? 0.25 : 0));
   if (tailBoost > 0.05) {
     const tailDist = Math.abs(car.tail || -2.4) + 0.85;
     carTailLight.position.set(p.x - sy * tailDist, p.y + 0.52, p.z - cy * tailDist);
@@ -3301,24 +3362,20 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   const curS = world?.track?.hint ?? lap.curS ?? 0;
   const st = curBiome?.style || curBiome?.key;
   if (deepDark) {
-    // Overhead cavern bounce reflects Jeddah's Deep Dark (cyan), Dripstone (amber), Lush (emerald-gold), & Amethyst (lavender)
-    let cHex = 0x80dce8;
-    if (typeof world?.caveZone === 'function') {
-      const z = world.caveZone(curS);
-      cHex = z === 'dripstone' ? 0xf2bc86 : z === 'lush' ? 0xc6ea96 : z === 'amethyst' ? 0xd4a4ff : 0x80dce8;
-    } else {
-      const frac = world?.track?.N ? (((curS % world.track.N) + world.track.N) % world.track.N) / world.track.N : 0;
-      cHex = frac < 0.34 ? 0x80dce8 : (frac < 0.68 ? 0xf2bc86 : 0xc6ea96);
-    }
+    // Tight close-range road/kerb & livery illumination tinted by Jeddah Deep Dark (cyan) vs Lush Caves (warm gold)
+    const z = typeof world?.caveZone === 'function' ? world.caveZone(curS) : 'deepdark';
+    const cHex = z === 'lush' ? 0xffc864 : 0x38d4ee;
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
-    carCaveBounce.position.set(p.x - sy * 1.1, p.y + 3.5, p.z - cy * 1.1);
-    carCaveBounce.intensity = 11.5;
+    carCaveBounce.distance = 16;
+    carCaveBounce.position.set(p.x + sy * 1.8, p.y + 2.5, p.z + cy * 1.8);
+    carCaveBounce.intensity = 13.5;
   } else if (st === 'nether') {
     // Las Vegas Nether: warm hellish crimson-amber firelight bounce (warped cyan in Warped Forest, soul-fire blue in Soul Valley)
     const nz = typeof world?.netherZone === 'function' ? world.netherZone(curS) : 'crimson';
     const cHex = nz === 'warped' ? 0x42e0d2 : nz === 'soul' ? 0x68d4f4 : nz === 'basalt' ? 0xff9238 : 0xff702c;
     const flicker = 0.94 + 0.06 * Math.sin(performance.now() * 0.0055);
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
+    carCaveBounce.distance = 19;
     carCaveBounce.position.set(p.x - sy * 0.8, p.y + 2.8, p.z - cy * 0.8);
     carCaveBounce.intensity = 9.2 * flicker;
   } else if (curBiome?.underwater || st === 'ocean') {
@@ -3327,6 +3384,7 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
     const cHex = oz === 'kelp_shipwreck' ? 0x5cdcc0 : oz === 'monument_deep' ? 0x52c2e8 : 0x7cecf6;
     const shimmer = 0.92 + 0.08 * Math.sin(performance.now() * 0.0028);
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
+    carCaveBounce.distance = 19;
     carCaveBounce.position.set(p.x + sy * 0.4, p.y + 4.2, p.z + cy * 0.4);
     carCaveBounce.intensity = 7.4 * shimmer;
   } else {
@@ -3474,8 +3532,9 @@ function completeLap() {
       ghostSys.sampleRec(t, car.root.position.x, carY, car.root.position.z, veh.yaw, -gTilt.p, gTilt.r, true);
       ghostSys.saveRec(sel.biome, sel.era, t, lapSecs);
     }
-    toast('Advancement Made!', 'Purple Lap  ' + fmt(t), A.glowstone);
-    flash('NEW PB  ' + fmt(t), 2.2, '#d46eff');
+    audio.sectorChime?.('purple');
+    toast('Advancement Made!', 'New Personal Best  ' + fmt(t), A.glowstone);
+    flash('NEW PERSONAL BEST!  ' + fmt(t), 2.4, '#d46eff');
   } else flash((lap.valid ? 'Lap ' : 'Invalid lap ') + fmt(t), 2, lap.valid ? '#fff' : '#ff6b6b');
 }
 // invisible walls along the outer edge of the verge
@@ -3556,6 +3615,7 @@ const camState = {
   fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0,
   bumpY: 0, bumpVel: 0, bumpPitch: 0, bumpPitchVel: 0, kerbDist: 0, offDist: 0, prevBottom: 0,
   heliPhase: 0, heliAngle: 0.42, heliAlt: 18, heliRad: 24, heliBank: 0, heliEnclosed: 0,
+  heliRelX: 0, heliRelY: 18, heliRelZ: -24, heliLookRelX: 0, heliLookRelY: 0.9, heliLookRelZ: 0, heliAvailH: 26,
   tvStation: -1, tvWorld: null, tvX: 0, tvY: 0, tvZ: 0, tvBaseY: 0, tvMaxY: Infinity, tvZoneCenter: 0,
   tvRoadX: 0, tvRoadZ: 0, tvSide: 1, tvEscX: 0, tvEscZ: 0, tvBlockedT: 0, tvCutCooldown: 0,
   tvAltValid: false, tvAltX: 0, tvAltY: 0, tvAltZ: 0, tvAltMaxY: Infinity, tvAltRoadX: 0, tvAltRoadZ: 0,
@@ -3837,12 +3897,13 @@ function resolveTvStation(idx, numStations, zoneLen) {
     let px = tx0 + nx * side * (world.hw + off);
     let pz = tz0 + nz * side * (world.hw + off);
     if ((isCave || isNether) && hasCeil) {
-      for (let k = 0; k < 4; k++) {
-        const candOff = k === 0 ? off : k === 1 ? Math.min(off, 6.2) : k === 2 ? 4.0 : 2.0;
+      for (let k = 0; k < 5; k++) {
+        const candOff = k === 0 ? off : k === 1 ? Math.min(off, 6.0) : k === 2 ? 3.8 : k === 3 ? 2.2 : 1.3;
         px = tx0 + nx * side * (world.hw + candOff);
         pz = tz0 + nz * side * (world.hw + candOff);
         off = candOff;
-        if (world.ceiling(px, pz) != null) break;
+        const cc = world.ceiling(px, pz);
+        if (cc != null && cc - Math.max(th0, world.surface(px, pz, sW).y) >= 4.2) break;
       }
     }
 
@@ -3850,10 +3911,12 @@ function resolveTvStation(idx, numStations, zoneLen) {
     if (!isOcean && world.water != null && surfY < world.water) surfY = world.water;
     if (world.lava != null && surfY < world.lava) surfY = world.lava + 1.0;
     const ceilY = minCeilingAlong(tx0, tz0, px, pz);
-    let maxY = ceilY != null ? ceilY - 1.4 : (isCave ? th0 + 13.5 : Infinity);
+    const ceilMargin = isCave ? 1.6 : 1.4;
+    let maxY = ceilY != null ? ceilY - ceilMargin : (isCave ? th0 + 10.5 : Infinity);
     if (isOcean && world.water != null) maxY = Math.min(maxY, world.water - 2.0);
 
-    let baseY = Math.max(surfY + h, th0 + Math.min(h, 2.8));
+    // Over deep cavern abysses or canyons (surfY < th0), keep crane cleanly above road level (clamped below maxY)
+    let baseY = Math.max(surfY + h, th0 + Math.min(h, isCave ? h : 5.5));
     let obs = world.obstacle(px, pz, baseY - 0.6);
     if (obs != null && obs + 0.9 < maxY) {
       baseY = Math.max(baseY, obs + 0.9);
@@ -4150,7 +4213,7 @@ function raceCamera(dt) {
     const targetFov = 54 + 13 * Math.pow(clamp(spdNorm, 0, 1), 1.15) + fovKick * 0.30;
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 3.5));
   } else if (cm === 6) {
-    // Heli: dynamic multi-angle F1 broadcast helicopter (smooth flight phases, aerial banking, telephoto zoom, ZERO shake)
+    // Heli: car-anchored broadcast helicopter smoothing ONLY relative offset (zero lag/rubberbanding at 350+ km/h!)
     const cx = root.position.x, cy = root.position.y, cz = root.position.z;
     const aheadX = cx + Math.sin(yaw) * 20, aheadZ = cz + Math.cos(yaw) * 20;
     const trk = world.track, tN = trk.N;
@@ -4160,73 +4223,77 @@ function raceCamera(dt) {
     const isOcean = !!(curBiome?.underwater || curBiome?.style === 'ocean');
     const inMonTun = curBiome?.style === 'shore' && typeof world.inTunnel === 'function' && (world.inTunnel(curS) || world.inTunnel((curS + 25) % tN));
     const carCeil = minCeilingAlong(cx, cz, cx, cz, aheadX, aheadZ);
-    const isEnclosed = isCaveOrNether || inMonTun || carCeil != null;
+    let rawAvailH = carCeil != null ? Math.max(2.6, carCeil - 1.8 - cy) : (isDeepDark(curBiome) ? 10.5 : 28.0);
+    if (isOcean && world.water != null) rawAvailH = Math.min(rawAvailH, Math.max(2.6, world.water - 2.2 - cy));
+    // Treat tight tunnels & low cave squeezes as enclosed; allow Jeddah's colossal mega-caverns (availH > 18m) to sweep wide!
+    const isTightEnclosed = inMonTun || (carCeil != null && rawAvailH < 16.5);
 
-    if (!camState.init) {
+    const wasInit = camState.init;
+    if (!wasInit) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
-      camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
+      camState.posVel.set(0, 0, 0);
       camState.heliAngle = 0.55; camState.heliAlt = 18.5; camState.heliRad = 24.0;
-      camState.heliBank = 0; camState.heliEnclosed = isEnclosed ? 1 : 0;
+      camState.heliBank = 0; camState.heliEnclosed = isTightEnclosed ? 1 : 0;
+      camState.heliAvailH = rawAvailH;
     }
 
-    // Smooth continuous flight progression driven by track distance + gentle elapsed time (zero lap-wrap jump)
-    camState.heliPhase += cdt * (0.085 + spd * 0.0046);
-    camState.heliEnclosed = lerp(camState.heliEnclosed, isEnclosed ? 1 : 0, 1 - Math.exp(-cdt * 3.8));
-    const yawRate = lerp(1.9, 5.2, camState.heliEnclosed);
+    // Smooth continuous flight progression (zero lap-wrap jump, zero high-speed spring lag)
+    camState.heliPhase += cdt * (0.09 + clamp(spd, 0, 98) * 0.0038);
+    camState.heliEnclosed = lerp(camState.heliEnclosed, isTightEnclosed ? 1 : 0, 1 - Math.exp(-cdt * 3.5));
+    const availRate = rawAvailH < camState.heliAvailH ? 9.5 : 2.6;
+    camState.heliAvailH = lerp(camState.heliAvailH, rawAvailH, 1 - Math.exp(-cdt * availRate));
+    const yawRate = lerp(2.1, 5.4, camState.heliEnclosed);
     camState.yaw += angDiff(camState.yaw, yaw) * (1 - Math.exp(-cdt * yawRate));
 
-    // Read upcoming track curvature so the chopper cuts across inside apexes & dives ahead into hairpins
+    // Continuous curvature bias (smooth through 0 — zero chicane sign-flip snap!)
     const kNow = trk.K ? (trk.K[sIdx] || 0) : 0;
     const kAhead = trk.K ? (trk.K[(sIdx + 45) % tN] || 0) : 0;
     const kBlend = kNow * 0.42 + kAhead * 0.58;
-    const turnIntensity = clamp(Math.abs(kBlend) * 85, 0, 1);
+    const kSmooth = clamp(kBlend * 80, -1, 1);
+    const turnMag = Math.abs(kSmooth);
 
     const p = camState.heliPhase;
-    // Continuous aerial angle sweep across rear-3/4, broadside tracking, and leading front-3/4 reverse angles
-    let tgtAngle = Math.sin(p) * 1.92 + Math.sin(p * 0.43 + 1.15) * 0.56;
-    if (turnIntensity > 0.12) {
-      const insideSide = kBlend >= 0 ? 1 : -1;
-      // Cut across inside of S-curves or sweep ahead-inside looking back into hairpins
-      const apexView = insideSide * lerp(1.30, 2.28, 0.5 + 0.5 * Math.cos(p * 0.65));
-      tgtAngle = lerp(tgtAngle, apexView, turnIntensity * 0.68);
-    }
+    // Continuous aerial angle sweep across rear-3/4, broadside tracking, and leading front-3/4 angles
+    let tgtAngle = Math.sin(p) * 1.72 + Math.sin(p * 0.43 + 1.15) * 0.48 + kSmooth * 0.52;
+    if (isCaveOrNether) tgtAngle = clamp(tgtAngle, -1.25, 1.25);
     if (camState.heliEnclosed > 0.01) {
-      const safeAngle = inMonTun ? 0 : clamp(tgtAngle, -0.48, 0.48);
+      const safeAngle = inMonTun ? 0 : clamp(tgtAngle, -0.45, 0.45);
       tgtAngle = lerp(tgtAngle, safeAngle, camState.heliEnclosed);
     }
 
-    // Dynamic altitude (14m-24m) & horizontal radius (18m-32m) evolving smoothly with flight phase & speed
-    const tgtAlt = clamp(18.8 + Math.cos(p * 0.74) * 3.6 + clamp(spdNorm, 0, 1) * 1.8 - turnIntensity * 2.2, 14.0, 24.0);
-    const tgtRad = clamp(24.5 + Math.sin(p * 0.58 + 0.85) * 4.9 + clamp(spdNorm, 0, 1) * 2.6 - turnIntensity * 3.4, 18.0, 32.0);
-    camState.heliAngle = lerp(camState.heliAngle, tgtAngle, 1 - Math.exp(-cdt * 1.65));
+    // Dynamic altitude (13.5m-23.5m) & horizontal radius (17.5m-30m) evolving smoothly with flight phase & speed
+    const tgtAlt = clamp(18.5 + Math.cos(p * 0.74) * 3.4 + clamp(spdNorm, 0, 1) * 1.6 - turnMag * 2.0, 13.5, 23.5);
+    const tgtRad = clamp(24.0 + Math.sin(p * 0.58 + 0.85) * 4.6 + clamp(spdNorm, 0, 1) * 2.2 - turnMag * 3.0, 17.5, 30.0);
+    camState.heliAngle = lerp(camState.heliAngle, tgtAngle, 1 - Math.exp(-cdt * 1.7));
     camState.heliAlt = lerp(camState.heliAlt, tgtAlt, 1 - Math.exp(-cdt * 1.8));
     camState.heliRad = lerp(camState.heliRad, tgtRad, 1 - Math.exp(-cdt * 1.8));
 
-    // Scale altitude & radius cleanly inside caves, Nether, Monaco tunnel, underwater Miami, and under arches
-    let availH = carCeil != null ? Math.max(2.6, carCeil - 1.6 - cy) : (isDeepDark(curBiome) ? 11.0 : 28.0);
-    if (isOcean && world.water != null) availH = Math.min(availH, Math.max(2.6, world.water - 2.2 - cy));
-    const ceilScale = clamp((availH - 2.2) / 14.0, 0.28, 1.0);
-    const desiredHgt = Math.min(camState.heliAlt, availH);
+    // Scale altitude & radius cleanly inside tight squeezes, mega-caverns, Nether, Monaco tunnel, and underwater Miami
+    const ceilScale = clamp((camState.heliAvailH - 2.2) / 14.0, 0.28, 1.0);
+    const desiredHgt = Math.min(camState.heliAlt, camState.heliAvailH);
     const effRad = camState.heliRad * lerp(inMonTun ? 0.34 : 0.44, 1.0, ceilScale);
 
     const orbitYaw = camState.yaw + camState.heliAngle + look.yaw;
     const horizD = effRad * Math.cos(look.pitch);
-    let tx = cx - Math.sin(orbitYaw) * horizD;
-    let tz = cz - Math.cos(orbitYaw) * horizD;
+    let desRelX = -Math.sin(orbitYaw) * horizD;
+    let desRelZ = -Math.cos(orbitYaw) * horizD;
 
-    // Inside caves/Nether/Monaco tunnel, keep target strictly inside carved ceiling vault
+    // Inside caves/Nether/Monaco tunnel, pull relative offset gently inside the carved cavern vault
     if ((isCaveOrNether || inMonTun) && typeof world.ceiling === 'function') {
-      for (let step = 0; step < 3 && world.ceiling(tx, tz) == null; step++) {
-        tx = lerp(cx, tx, 0.55);
-        tz = lerp(cz, tz, 0.55);
+      for (let step = 0; step < 4; step++) {
+        const tc = world.ceiling(cx + desRelX, cz + desRelZ);
+        if (tc != null && tc - cy >= 4.2) break;
+        desRelX *= 0.62;
+        desRelZ *= 0.62;
       }
     }
 
+    const tx = cx + desRelX, tz = cz + desRelZ;
     let ty = cy + desiredHgt + effRad * Math.sin(look.pitch);
     const groundT = world.surface(tx, tz, sW).y;
     const groundMid = world.surface((tx + cx) * 0.5, (tz + cz) * 0.5, sW).y;
     const sightCeil = minCeilingAlong(cx, cz, tx, tz, aheadX, aheadZ);
-    let maxCeilY = sightCeil != null ? sightCeil - 1.6 : (isDeepDark(curBiome) ? cy + 11.0 : Infinity);
+    let maxCeilY = sightCeil != null ? sightCeil - 1.75 : (isDeepDark(curBiome) ? cy + 10.5 : Infinity);
     if (isOcean && world.water != null) maxCeilY = Math.min(maxCeilY, world.water - 2.2);
 
     const blockTop = world.obstacle(tx, tz, ty - 0.8);
@@ -4235,55 +4302,76 @@ function raceCamera(dt) {
     ty = Math.max(ty, minTerrainY);
     if (ty > maxCeilY) ty = maxCeilY;
     if (ty < groundT + 1.2 && groundT + 1.2 <= maxCeilY) ty = groundT + 1.2;
+    const desRelY = ty - cy;
 
-    // Velocity-based look-ahead keeps the car framed dynamically in motion
-    const leadScale = clamp(0.24, 0, 0.30) * Math.max(0.25, Math.cos(look.yaw));
-    const leadX = clamp((veh.vx || Math.sin(yaw) * spd) * leadScale, -16, 16);
-    const leadZ = clamp((veh.vz || Math.cos(yaw) * spd) * leadScale, -16, 16);
-    tmpV.set(cx + leadX, cy + 0.9, cz + leadZ);
+    // Velocity-based relative look-ahead keeps the car framed dynamically in motion
+    const leadScale = 0.22 * Math.max(0.25, Math.cos(look.yaw));
+    const desLookX = clamp((veh.vx || Math.sin(yaw) * spd) * leadScale, -14, 14);
+    const desLookY = 0.9;
+    const desLookZ = clamp((veh.vz || Math.cos(yaw) * spd) * leadScale, -14, 14);
 
-    if (camState.pos.lengthSq() === 0 || camState.pos.distanceToSquared(root.position) > 4900) {
-      camState.pos.set(tx, ty, tz);
-      camState.posVel.set(0, 0, 0);
-      camState.look.copy(tmpV);
+    const prevPosX = camState.pos.x, prevPosY = camState.pos.y, prevPosZ = camState.pos.z;
+    const prevRelX = camState.heliRelX, prevRelZ = camState.heliRelZ;
+
+    if (!wasInit) {
+      camState.heliRelX = desRelX; camState.heliRelY = desRelY; camState.heliRelZ = desRelZ;
+      camState.heliLookRelX = desLookX; camState.heliLookRelY = desLookY; camState.heliLookRelZ = desLookZ;
     } else {
-      // Silky critically-damped helicopter flight inertia
-      const omega = lerp(2.85, 6.8, camState.heliEnclosed);
-      const f = 1 + 2 * cdt * omega;
-      const hoo = cdt * omega * omega;
-      const hhoo = cdt * hoo;
-      const detInv = 1 / (f + hhoo);
-      const nx = (f * camState.pos.x + cdt * camState.posVel.x + hhoo * tx) * detInv;
-      const ny = (f * camState.pos.y + cdt * camState.posVel.y + hhoo * ty) * detInv;
-      const nz = (f * camState.pos.z + cdt * camState.posVel.z + hhoo * tz) * detInv;
-      camState.posVel.x = (camState.posVel.x + hoo * (tx - camState.pos.x)) * detInv;
-      camState.posVel.y = (camState.posVel.y + hoo * (ty - camState.pos.y)) * detInv;
-      camState.posVel.z = (camState.posVel.z + hoo * (tz - camState.pos.z)) * detInv;
-      camState.pos.set(nx, ny, nz);
-
-      // Post-spring hard clearance guard so Heli NEVER clips rock, roofs, arches, water surface, or terrain mid-swoop
-      const postGround = world.surface(camState.pos.x, camState.pos.z, sW).y;
-      const postCeil = minCeilingAlong(cx, cz, camState.pos.x, camState.pos.z, aheadX, aheadZ);
-      let postMaxY = postCeil != null ? postCeil - 1.6 : (isDeepDark(curBiome) ? cy + 11.0 : Infinity);
-      if (isOcean && world.water != null) postMaxY = Math.min(postMaxY, world.water - 2.2);
-      if (camState.pos.y > postMaxY) {
-        camState.pos.y = postMaxY;
-        if (camState.posVel.y > 0) camState.posVel.y = 0;
-      }
-      const postMinY = Math.min(postMaxY, postGround + (postMaxY < postGround + 3.2 ? 1.2 : 2.5));
-      if (camState.pos.y < postMinY) {
-        camState.pos.y = postMinY;
-        if (camState.posVel.y < 0) camState.posVel.y = 0;
-      }
-      camState.look.lerp(tmpV, 1 - Math.exp(-cdt * 7.8));
+      // Unconditionally stable exponential decay on RELATIVE offset — impossible to lag behind or rubberband!
+      const kXZ = 1 - Math.exp(-cdt * lerp(3.4, 6.2, camState.heliEnclosed));
+      const kY = 1 - Math.exp(-cdt * lerp(4.2, 7.6, camState.heliEnclosed));
+      const kL = 1 - Math.exp(-cdt * 8.2);
+      camState.heliRelX = lerp(camState.heliRelX, desRelX, kXZ);
+      camState.heliRelY = lerp(camState.heliRelY, desRelY, kY);
+      camState.heliRelZ = lerp(camState.heliRelZ, desRelZ, kXZ);
+      camState.heliLookRelX = lerp(camState.heliLookRelX, desLookX, kL);
+      camState.heliLookRelY = lerp(camState.heliLookRelY, desLookY, kL);
+      camState.heliLookRelZ = lerp(camState.heliLookRelZ, desLookZ, kL);
     }
 
-    // Subtle aerial roll bank into helicopter lateral flight motion (ZERO synthetic shake/hover wobble!)
-    const lx = camState.look.x - camState.pos.x, lz = camState.look.z - camState.pos.z;
+    let px = cx + camState.heliRelX;
+    let py = cy + camState.heliRelY;
+    let pz = cz + camState.heliRelZ;
+
+    // Smooth post-offset vertical clearance guard (hard ceiling safety, smooth ground cushion — never clips or snaps)
+    const postGround = world.surface(px, pz, sW).y;
+    const postCeil = minCeilingAlong(cx, cz, px, pz, aheadX, aheadZ);
+    let postMaxY = postCeil != null ? postCeil - 1.65 : (isDeepDark(curBiome) ? cy + 10.5 : Infinity);
+    if (isOcean && world.water != null) postMaxY = Math.min(postMaxY, world.water - 2.2);
+    if (py > postMaxY) {
+      py = postMaxY;
+      camState.heliRelY = py - cy;
+    }
+    const softMinY = Math.min(postMaxY, postGround + (postMaxY < postGround + 3.2 ? 1.25 : 2.5));
+    if (py < softMinY) {
+      py = wasInit ? lerp(py, softMinY, 1 - Math.exp(-cdt * 14.0)) : softMinY;
+      const hardMinY = Math.min(postMaxY, postGround + 1.15);
+      if (py < hardMinY) py = hardMinY;
+      camState.heliRelY = py - cy;
+    }
+
+    camState.pos.set(px, py, pz);
+    camState.look.set(cx + camState.heliLookRelX, cy + camState.heliLookRelY, cz + camState.heliLookRelZ);
+
+    // Track smooth world velocity for Heli audio Doppler & lateral relative motion for subtle banking
+    if (!wasInit || cdt <= 1e-4) {
+      camState.posVel.set(veh.vx || 0, 0, veh.vz || 0);
+    } else {
+      const invDt = 1 / cdt;
+      const kV = 1 - Math.exp(-cdt * 10.0);
+      camState.posVel.x = lerp(camState.posVel.x, clamp((px - prevPosX) * invDt, -130, 130), kV);
+      camState.posVel.y = lerp(camState.posVel.y, clamp((py - prevPosY) * invDt, -50, 50), kV);
+      camState.posVel.z = lerp(camState.posVel.z, clamp((pz - prevPosZ) * invDt, -130, 130), kV);
+    }
+
+    // Subtle aerial roll bank into helicopter lateral orbit motion (ZERO synthetic shake/hover wobble!)
+    const lx = camState.look.x - px, lz = camState.look.z - pz;
     const lLen = Math.hypot(lx, lz) || 1;
     const camRightX = -lz / lLen, camRightZ = lx / lLen;
-    const latFlightVel = camState.posVel.x * camRightX + camState.posVel.z * camRightZ;
-    const bankTgt = clamp(latFlightVel * 0.0016, -0.042, 0.042) * (1 - camState.heliEnclosed * 0.7);
+    const relVx = wasInit && cdt > 1e-4 ? clamp((camState.heliRelX - prevRelX) / cdt, -45, 45) : 0;
+    const relVz = wasInit && cdt > 1e-4 ? clamp((camState.heliRelZ - prevRelZ) / cdt, -45, 45) : 0;
+    const latOrbitVel = relVx * camRightX + relVz * camRightZ;
+    const bankTgt = clamp(latOrbitVel * 0.0022, -0.042, 0.042) * (1 - camState.heliEnclosed * 0.7);
     camState.heliBank = lerp(camState.heliBank, bankTgt, 1 - Math.exp(-cdt * 3.2));
     const sb = Math.sin(camState.heliBank);
     camUpTmp.set(camRightX * sb, Math.cos(camState.heliBank), camRightZ * sb);
@@ -4295,7 +4383,7 @@ function raceCamera(dt) {
     const camDist = camState.pos.distanceTo(root.position);
     const distT = clamp((camDist - 17) / 23, 0, 1);
     const targetFov = lerp(52, 38, distT);
-    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 3.2));
+    camState.fov = wasInit ? lerp(camState.fov, targetFov, Math.min(1, cdt * 3.2)) : targetFov;
   } else if (cm === 7) {
     // TV Broadcast: cheap deterministic trackside F1 TV camera stations with telephoto auto-zoom, sightline crest-lift & ZERO shake
     const cx = root.position.x, cy = root.position.y, cz = root.position.z;
@@ -4335,11 +4423,14 @@ function raceCamera(dt) {
     const reqY2 = 3 * g2 - 2 * carAimY;
 
     let maxLiftY = camState.tvMaxY;
+    const tvCeilMargin = isCave ? 1.6 : 1.4;
     if (hasCeil) {
       const c0 = world.ceiling(sx, sz);
-      if (c0 != null) maxLiftY = Math.min(maxLiftY, c0 - 1.4);
+      if (c0 != null) maxLiftY = Math.min(maxLiftY, c0 - tvCeilMargin);
       const c1 = world.ceiling(m1x, m1z);
-      if (c1 != null) maxLiftY = Math.min(maxLiftY, c1 - 1.4);
+      if (c1 != null) maxLiftY = Math.min(maxLiftY, c1 - tvCeilMargin);
+      const c2 = world.ceiling(m2x, m2z);
+      if (c2 != null) maxLiftY = Math.min(maxLiftY, c2 - tvCeilMargin);
     }
     if (isOcean && world.water != null) maxLiftY = Math.min(maxLiftY, world.water - 2.0);
     let desiredY = Math.min(Math.max(camState.tvBaseY, reqY1, reqY2), maxLiftY);
@@ -4581,16 +4672,16 @@ function menuCamera(dt) {
     camera.lookAt(p.x, p.y - 0.42, p.z);
     camera.fov = 39;
   } else {
-    // Classic Minecraft title panorama: car sits cleanly in lower viewport below enlarged logo & track selector
+    // Heroic Minecraft title panorama: live 3D car centered cleanly between top logo & bottom command deck
     const a = Math.atan2(sunDir.x * 0.6 + fx, sunDir.z * 0.6 + fz) + Math.sin(menuT * 0.07) * 0.65;
-    const r = 9.0, h = 2.15 + Math.sin(menuT * 0.18) * 0.2;
+    const r = 8.4, h = 2.05 + Math.sin(menuT * 0.18) * 0.18;
     const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
     const gy = world.surface(cx, cz, sW).y;
     let cy = Math.max(p.y + h, gy + 1.0);
     if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
     camera.position.set(cx, cy, cz);
-    camera.lookAt(p.x, p.y + 3.05, p.z);
-    camera.fov = 54;
+    camera.lookAt(p.x, p.y + 0.62, p.z);
+    camera.fov = 50;
   }
   camera.updateProjectionMatrix();
   // Keep showcase car lights & grounded biome lighting alive on the menu
