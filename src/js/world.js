@@ -1135,104 +1135,145 @@ export class World {
       this._roadDisposables.push(bGeo, bMat);
     }
   }
-  // ---- Single-draw-call Far-Away Horizon Backdrop (3 layered Minecraft-stepped biome mountain/mesa/spire/reef rings)
+  // ---- Single-draw-call Far-Away Horizon Backdrop (3 layered sweeping pyramidal/ridged mountain silhouettes)
   _buildBackdropMesh() {
     const B = this.B, st = this.st;
-    const baseY = (B.water > -500 && !this.under ? Math.min(B.base, B.water) : B.base) - 52;
+    const baseY = (B.water > -500 && !this.under ? Math.min(B.base, B.water) : B.base) - 54;
     const fogHex = B.fogColor ?? B.horizon ?? 0xc8daf2;
     const fogC = new THREE.Color(fogHex);
     const horC = new THREE.Color(B.horizon ?? fogHex);
     const sunC = new THREE.Color(B.sunColor ?? 0xfff0d8);
     const sunRad = ((B.sunAz ?? 180) * Math.PI) / 180;
     const PAL = {
-      deepdark: { low: 0x091926, mid: 0x16384d, top: 0x269bb8, step: 20, amp: 360, mode: 'cavern' },
-      nether: { low: 0x46100a, mid: 0x7c2212, top: 0xe6521a, step: 18, amp: 345, mode: 'volcanic' },
-      peaks: { low: 0x486280, mid: 0x7490b0, top: 0xf7fbff, step: 16, amp: 450, mode: 'alpine' },
-      badlands: { low: 0xa84622, mid: 0xdc6d32, top: 0xf2b068, step: 22, amp: 275, mode: 'mesa' },
-      desert: { low: 0xd0a868, mid: 0xe8c27e, top: 0xf6dea8, step: 14, amp: 205, mode: 'dune' },
-      cherry: { low: 0x5c769a, mid: 0xa48fb6, top: 0xfcdceb, step: 16, amp: 320, mode: 'fuji' },
-      shore: { low: 0x467290, mid: 0x6f98a6, top: 0xc2d8e4, step: 16, amp: 250, mode: 'coast' },
-      ocean: { low: 0x084660, mid: 0x126e8c, top: 0x2ca8c8, step: 14, amp: 225, mode: 'reef' },
-      jungle: { low: 0x255d34, mid: 0x3f8048, top: 0x78a872, step: 16, amp: 295, mode: 'karst' },
-      taiga: { low: 0x365a4e, mid: 0x5a7a78, top: 0xe2ecf6, step: 16, amp: 355, mode: 'alpine' },
-      arctic: { low: 0x5c88bc, mid: 0x8cc0ec, top: 0xf4faff, step: 16, amp: 315, mode: 'alpine' },
-      darkforest: { low: 0x294c32, mid: 0x466d4a, top: 0x769a76, step: 14, amp: 205, mode: 'hills' },
-      meadow: { low: 0x487c46, mid: 0x6d967a, top: 0xeaf4fc, step: 16, amp: 330, mode: 'alpine' },
-      plains: { low: 0x5c8652, mid: 0x7fa478, top: 0xb2cab8, step: 12, amp: 185, mode: 'hills' },
+      deepdark:   { low: 0x081622, mid: 0x122c3c, top: 0x1d6c82, amp: 260, mode: 'cavern' },
+      nether:     { low: 0x3c0d08, mid: 0x701e10, top: 0xd84c18, amp: 290, mode: 'volcanic' },
+      peaks:      { low: 0x3b5946, mid: 0x627892, top: 0xf6faff, amp: 460, mode: 'alpine' },
+      badlands:   { low: 0x8f3a1e, mid: 0xc85d2e, top: 0xec9e5a, amp: 310, mode: 'canyon' },
+      desert:     { low: 0xb87a46, mid: 0xaa4b26, top: 0xd4723c, amp: 270, mode: 'desert_massif' },
+      cherry:     { low: 0x567462, mid: 0xa488a8, top: 0xfcd8e8, amp: 310, mode: 'fuji' },
+      shore:      { low: 0x467290, mid: 0x6f98a6, top: 0xc2d8e4, amp: 245, mode: 'coast' },
+      ocean:      { low: 0x084660, mid: 0x126e8c, top: 0x2ca8c8, amp: 205, mode: 'reef' },
+      jungle:     { low: 0x255d34, mid: 0x3f8048, top: 0x78a872, amp: 280, mode: 'karst' },
+      taiga:      { low: 0x2c4e3e, mid: 0x4f6d6c, top: 0xe6eff8, amp: 345, mode: 'alpine' },
+      arctic:     { low: 0x587ea8, mid: 0x90bce4, top: 0xf4faff, amp: 300, mode: 'alpine' },
+      darkforest: { low: 0x274c30, mid: 0x446c48, top: 0x749876, amp: 175, mode: 'hills' },
+      meadow:     { low: 0x3c6e3c, mid: 0x628a74, top: 0xedf6ff, amp: 340, mode: 'alpine' },
+      plains:     { low: 0x527c4c, mid: 0x769a74, top: 0xaec6bc, amp: 145, mode: 'headland' },
     };
     const pal = PAL[st] || PAL.plains;
     const cLow = new THREE.Color(pal.low), cMid = new THREE.Color(pal.mid), cTop = new THREE.Color(pal.top);
+    const cShadow = new THREE.Color(pal.mode === 'volcanic' ? 0x380c08 : pal.mode === 'canyon' || pal.mode === 'desert_massif' ? 0x5e2824 : 0x2f4b78);
     const pos = [], col = [], idx = [];
-    // 3 concentric horizon rings with higher angular detail (180..240 segs) & crisp voxel-stepped mountain silhouettes
+    // 3 concentric far mountain ranges with high angular resolution & continuous sweeping pyramidal slopes (ZERO boxy block columns!)
     const rings = [
-      { R: 1260, segs: 180, hScale: 0.56, fogMix: 0.30, seedOff: 1.3 },
-      { R: 1600, segs: 210, hScale: 0.86, fogMix: 0.50, seedOff: 5.7 },
-      { R: 1950, segs: 240, hScale: 1.14, fogMix: 0.72, seedOff: 11.4 },
+      { R: 1320, segs: 216, hScale: 0.56, fogMix: 0.28, seedOff: 1.3, terrace: 3.5 },
+      { R: 1680, segs: 252, hScale: 0.86, fogMix: 0.48, seedOff: 5.7, terrace: 2.5 },
+      { R: 2060, segs: 288, hScale: 1.15, fogMix: 0.70, seedOff: 11.4, terrace: 0.0 },
     ];
     const tmp = new THREE.Color();
     for (const rg of rings) {
-      const { R, segs, hScale, fogMix, seedOff } = rg;
+      const { R, segs, hScale, fogMix, seedOff, terrace } = rg;
       const baseV = pos.length / 3;
       const hs = new Float32Array(segs);
       for (let i = 0; i < segs; i++) {
         const a = (i / segs) * Math.PI * 2;
-        const nx = Math.cos(a) * 2.9 + seedOff, nz = Math.sin(a) * 2.9 - seedOff;
-        const v = 0.5 + 0.5 * this.noise.fbm(nx, nz, 4);
-        const r2 = this.noise2.ridge(nx * 2.2, nz * 2.2, 4);
-        const crag = 0.5 + 0.5 * this.noise3.n2(nx * 5.2, nz * 5.2);
+        // Low-frequency broad mountain spacing so every peak has sweeping, graceful pyramidal flanks
+        const nx = Math.cos(a) * 1.55 + seedOff, nz = Math.sin(a) * 1.55 - seedOff;
+        const broad = 0.5 + 0.5 * this.noise.fbm(nx, nz, 3);
+        const pyr = this.noise2.ridge(nx * 1.35, nz * 1.35, 3);
+        const spur = this.noise3.ridge(nx * 2.45 + 3.1, nz * 2.45 - 2.3, 2);
         let h;
-        if (pal.mode === 'mesa') {
-          h = v > 0.54 ? 0.94 : v > 0.40 ? 0.60 : v > 0.27 ? 0.36 : 0.14;
-        } else if (pal.mode === 'volcanic' || pal.mode === 'cavern') {
-          h = 0.44 + 0.48 * Math.pow(r2, 1.2) + 0.22 * crag;
+        if (pal.mode === 'alpine') {
+          // Broad pyramidal Alpine massifs (Image 13): triangular summits with smooth swept shoulders
+          const rangeEnv = smoothstep(0.18, 0.72, broad);
+          h = 0.16 + (0.24 * broad + 0.62 * Math.pow(pyr, 1.35) + 0.18 * Math.pow(spur, 1.6)) * (0.42 + 0.58 * rangeEnv);
+        } else if (pal.mode === 'canyon') {
+          // Sweeping sloped terracotta canyon mountains with subtle broad plateau crests (Image 3)
+          const rawC = 0.20 + 0.42 * broad + 0.46 * Math.pow(pyr, 1.25) + 0.12 * spur;
+          h = Math.min(0.96, rawC);
+        } else if (pal.mode === 'desert_massif') {
+          // Dramatic isolated sculpted red-sandstone desert massifs rising out of low sweeping dunes (Image 4)
+          const massifGate = smoothstep(0.42, 0.76, broad * 0.65 + pyr * 0.55);
+          h = 0.10 + 0.16 * broad + 0.84 * massifGate * (0.55 + 0.45 * Math.pow(spur, 1.25));
         } else if (pal.mode === 'fuji') {
-          const fuji = Math.exp(-Math.pow(((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI, 2) * 5.2);
-          h = 0.20 + 0.36 * v + 0.12 * crag + 0.78 * fuji;
+          // Soft undulating sakura hills crowned by a sweeping iconic pyramidal volcanic peak (Image 7)
+          const da = ((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          const fuji = Math.exp(-da * da * 5.8);
+          h = 0.16 + 0.34 * broad + 0.18 * Math.pow(pyr, 1.4) + 0.76 * fuji;
+        } else if (pal.mode === 'headland') {
+          // Gentle sunlit pastoral hills & distant coastal headlands (Image 12)
+          const headland = smoothstep(0.46, 0.82, broad) * (0.45 + 0.55 * pyr);
+          h = 0.08 + 0.26 * broad + 0.52 * headland;
+        } else if (pal.mode === 'volcanic' || pal.mode === 'cavern') {
+          h = 0.36 + 0.44 * Math.pow(pyr, 1.25) + 0.16 * spur;
         } else if (pal.mode === 'karst') {
-          h = 0.18 + 0.72 * Math.pow(r2, 1.85) + 0.14 * crag;
+          h = 0.16 + 0.62 * Math.pow(pyr, 1.55) + 0.16 * broad;
         } else if (pal.mode === 'reef') {
-          h = 0.18 + 0.40 * v + 0.48 * Math.pow(r2, 1.45) + 0.10 * crag;
-        } else if (pal.mode === 'dune') {
-          h = 0.16 + 0.46 * v + 0.14 * crag + 0.22 * Math.pow(r2, 1.8);
+          h = 0.16 + 0.36 * broad + 0.38 * Math.pow(pyr, 1.4);
         } else {
-          h = 0.18 + 0.40 * v + 0.56 * Math.pow(r2, 1.65) + 0.12 * crag;
+          h = 0.14 + 0.38 * broad + 0.36 * Math.pow(pyr, 1.45) + 0.10 * spur;
         }
         const rawH = h * pal.amp * hScale;
-        const stepSz = Math.max(8, pal.step * 0.65);
-        hs[i] = Math.max(26, Math.round(rawH / stepSz) * stepSz);
+        // Subtle 2.5-3.5m Minecraft terrace contour on near/mid rings only (never tall blocky columns!)
+        hs[i] = Math.max(22, terrace > 0 ? (Math.round(rawH / terrace) * terrace * 0.35 + rawH * 0.65) : rawH);
       }
-      // 4 vertical bands per segment with crisp slope-based directional sunlit/shadow contrast
+      // 1-pass circular smoothing to guarantee crisp sweeping pyramidal ridgelines with zero single-segment spikes
+      const hsSmooth = new Float32Array(segs);
+      for (let i = 0; i < segs; i++) {
+        hsSmooth[i] = 0.20 * hs[(i - 1 + segs) % segs] + 0.60 * hs[i] + 0.20 * hs[(i + 1) % segs];
+      }
+      // 5 vertical bands per segment: mist base -> foothills -> mid rock -> upper slope/snowline -> sunlit crest
+      const BANDS = 5;
       for (let i = 0; i <= segs; i++) {
         const ii = i % segs;
-        const prevH = hs[(ii - 1 + segs) % segs], nextH = hs[(ii + 1) % segs];
-        const slopeShade = clamp(0.92 + (nextH - prevH) * 0.0038, 0.76, 1.12);
+        const prevH = hsSmooth[(ii - 1 + segs) % segs], nextH = hsSmooth[(ii + 1) % segs];
         const a = (i / segs) * Math.PI * 2;
         const x = Math.cos(a) * R, z = Math.sin(a) * R;
-        const topH = hs[ii];
-        const y0 = baseY - 35;
-        const y1 = baseY + topH * 0.36 + 44;
-        const y2 = baseY + topH * 0.76 + 48;
-        const y3 = baseY + topH + 52;
-        pos.push(x, y0, z, x, y1, z, x, y2, z, x, y3, z);
+        // Directional facet lighting: slopes facing the sun catch warm highlight, opposite slopes get cool atmospheric shadow
+        const sunSide = Math.sin(a - sunRad);
+        const slopeDir = clamp((nextH - prevH) * 0.045 * (sunSide >= 0 ? 1 : -1), -0.35, 0.35);
         const sunRim = 0.5 + 0.5 * Math.cos(a - sunRad);
-        const snowPeak = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.54;
-        tmp.copy(cLow).lerp(fogC, Math.min(0.94, fogMix * 0.82 + 0.28));
+        const facetLight = clamp(0.92 + slopeDir * 0.55 + (sunRim - 0.5) * 0.14, 0.68, 1.16);
+        const shadowMix = clamp(-slopeDir * 0.85, 0, 0.32);
+        const topH = hsSmooth[ii];
+        const y0 = baseY - 38;
+        const y1 = baseY + topH * 0.28 + 42;
+        const y2 = baseY + topH * 0.58 + 46;
+        const y3 = baseY + topH * 0.82 + 50;
+        const y4 = baseY + topH + 54;
+        pos.push(x, y0, z, x, y1, z, x, y2, z, x, y3, z, x, y4, z);
+        const snowPeak = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.44;
+        const highSnow = (pal.mode === 'alpine' || pal.mode === 'fuji') && topH > pal.amp * hScale * 0.60;
+        // Band 0: mist base
+        tmp.copy(cLow).lerp(fogC, Math.min(0.95, fogMix * 0.84 + 0.28));
         col.push(tmp.r, tmp.g, tmp.b);
-        tmp.copy(cLow).lerp(cMid, 0.35 + sunRim * 0.22).multiplyScalar(slopeShade).lerp(fogC, fogMix * 0.80);
+        // Band 1: lower forested/piedmont slope
+        tmp.copy(cLow).lerp(cMid, 0.28 + sunRim * 0.18).lerp(cShadow, shadowMix * 0.65).multiplyScalar(facetLight).lerp(fogC, fogMix * 0.78);
         col.push(tmp.r, tmp.g, tmp.b);
-        tmp.copy(pal.mode === 'mesa' ? cTop : cMid).multiplyScalar(slopeShade).lerp(sunC, sunRim * 0.14).lerp(fogC, fogMix * 0.62);
+        // Band 2: mid cliff / stratified rock band
+        tmp.copy(cMid).lerp(pal.mode === 'canyon' ? cTop : cMid, pal.mode === 'canyon' ? 0.32 : 0).lerp(cShadow, shadowMix).multiplyScalar(facetLight).lerp(sunC, sunRim * 0.10).lerp(fogC, fogMix * 0.64);
         col.push(tmp.r, tmp.g, tmp.b);
-        tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'volcanic' || pal.mode === 'reef' ? cTop : cMid)
-          .multiplyScalar(0.94 + 0.08 * slopeShade)
-          .lerp(sunC, sunRim * 0.18)
-          .lerp(horC, fogMix * 0.56);
+        // Band 3: upper snowfield / canyon rim shoulder
+        tmp.copy(highSnow ? cTop : pal.mode === 'canyon' ? cTop : pal.mode === 'desert_massif' ? cMid : cMid)
+          .lerp(snowPeak ? cTop : cMid, snowPeak ? 0.58 : 0.25)
+          .lerp(cShadow, shadowMix * 0.85)
+          .multiplyScalar(0.94 + 0.08 * facetLight)
+          .lerp(sunC, sunRim * 0.14)
+          .lerp(fogC, fogMix * 0.54);
+        col.push(tmp.r, tmp.g, tmp.b);
+        // Band 4: summit crest
+        tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'volcanic' || pal.mode === 'reef' || pal.mode === 'desert_massif' ? cTop : cMid)
+          .lerp(cShadow, shadowMix * 0.60)
+          .multiplyScalar(0.96 + 0.08 * facetLight)
+          .lerp(sunC, sunRim * 0.20)
+          .lerp(horC, fogMix * 0.52);
         col.push(tmp.r, tmp.g, tmp.b);
       }
       for (let i = 0; i < segs; i++) {
-        const v0 = baseV + i * 4, v1 = baseV + (i + 1) * 4;
-        idx.push(v0, v0 + 1, v1 + 1, v0, v1 + 1, v1);
-        idx.push(v0 + 1, v0 + 2, v1 + 2, v0 + 1, v1 + 2, v1 + 1);
-        idx.push(v0 + 2, v0 + 3, v1 + 3, v0 + 2, v1 + 3, v1 + 2);
+        const v0 = baseV + i * BANDS, v1 = baseV + (i + 1) * BANDS;
+        for (let b = 0; b < BANDS - 1; b++) {
+          idx.push(v0 + b, v0 + b + 1, v1 + b + 1, v0 + b, v1 + b + 1, v1 + b);
+        }
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -1428,64 +1469,51 @@ export class World {
     if (u < 0.72) return 'kelp_shipwreck';
     return 'monument_deep';
   }
-  // Jeddah 7-Zone Wild Subterranean Circuit (~6.07 km lap):
-  //   1. ancient_city        (18%: u >= 0.90 || u < 0.08) — Untouched Deep Dark Sculk Caverns & Chasms
-  //   2. dripstone_cathedral (20%: 0.08..0.28) — Grand Dripstone Caverns, Stalactite Clusters & Mineral Pools
-  //   3. lush_river          (14%: 0.28..0.42) — Moss Terraces, Turquoise Underground River, Glow-Berries & Azaleas
-  //   4. amethyst_geode      (14%: 0.42..0.56) — Dark Basalt & White Calcite Cavern with Cracked Amethyst Geodes
-  //   5. lava_dripstone      (16%: 0.56..0.72) — Volcanic Dripstone Lava Gorge (Total Dripstone = 36% of lap!)
-  //   6. lush_waterfall      ( 9%: 0.72..0.81) — Glow-Berry Waterfall Grotto (Total Lush = 23% of lap!)
-  //   7. ancient_viaducts    ( 9%: 0.81..0.90) — Wild Deep Dark Abyssal Gorges & Sculk Veins (Total Deep Dark = 27% of lap!)
+  // Jeddah 2-Biome Subterranean Circuit (~6.07 km lap — Deep Dark ~52% & Lush Caves ~48%, ZERO dripstone/amethyst):
+  //   1. deepdark_sanctum (28%: u >= 0.88 || u < 0.16) — Smooth Terraced Deep Dark Sculk Caverns
+  //   2. lush_river       (26%: 0.16..0.42)            — Mossy Stone Terraces, Crystal Pools & Glow-Berry Curtains
+  //   3. deepdark_chasm   (24%: 0.42..0.66)            — Broad Vaulted Deep Dark Sculk Canyons
+  //   4. lush_waterfall   (22%: 0.66..0.88)            — Lush Glow-Berry Waterfall Grottos & Azalea Terraces
   caveSubZone(s) {
-    if (this.st !== 'deepdark') return 'ancient_city';
+    if (this.st !== 'deepdark') return 'deepdark_sanctum';
     const N = this.track ? this.track.N : 6069;
     const u = (((s % N) + N) % N) / N;
-    if (u >= 0.90 || u < 0.08) return 'ancient_city';
-    if (u < 0.28) return 'dripstone_cathedral';
+    if (u >= 0.88 || u < 0.16) return 'deepdark_sanctum';
     if (u < 0.42) return 'lush_river';
-    if (u < 0.56) return 'amethyst_geode';
-    if (u < 0.72) return 'lava_dripstone';
-    if (u < 0.81) return 'lush_waterfall';
-    return 'ancient_viaducts';
+    if (u < 0.66) return 'deepdark_chasm';
+    return 'lush_waterfall';
   }
   caveZone(s) {
     if (this.st !== 'deepdark') return 'deepdark';
     const sub = this.caveSubZone(s);
-    if (sub === 'dripstone_cathedral' || sub === 'lava_dripstone') return 'dripstone';
     if (sub === 'lush_river' || sub === 'lush_waterfall') return 'lush';
-    if (sub === 'amethyst_geode') return 'amethyst';
     return 'deepdark';
   }
-  // Organic wildly varying asymmetrical cavern half-width (tight 16-22m gorges opening into 34-48m chasms)
-  // & soaring vaulted ceiling height (25-52m), driven purely by continuous multi-octave noise (zero periodicity!)
+  // Smooth, wide, graceful terraced cavern bowls & sweeping curved vaults (zero jarring narrow pinches or choppy leaps)
   caveProfile(s, lat = 0) {
     const t = this.track, N = t ? t.N : 6069;
     const si = ((Math.round(s) % N) + N) % N;
     const sub = this.caveSubZone(si);
     const px = t ? t.X[si] : si * 0.7;
     const pz = t ? t.Z[si] : si * 0.5;
-    // Macro gorge-to-cathedral geological swell (seamless around closed loop via track world coords)
-    const macro = this.noise.fbm(px / 165 + 3.1, pz / 165 - 5.4, 3);
-    const med = this.noise2.fbm(px / 72 - 8.2, pz / 72 + 2.9, 2);
-    const cathedral = smoothstep(-0.24, 0.34, macro); // 0 = tight jagged gorge, 1 = soaring cathedral chasm
-    // Smooth left-vs-right wall asymmetry (C-infinity continuous across centerline lat=0 -> zero roof seam!)
-    const sideBlend = Math.tanh(lat / 8.5);
-    const asymL = this.noise2.fbm(px / 95 - 11.4, pz / 95 + 6.7, 2);
-    const asymR = this.noise3.fbm(px / 95 + 14.2, pz / 95 - 9.3, 2);
-    const asym = ((sideBlend * 0.5 + 0.5) * asymR + (0.5 - sideBlend * 0.5) * asymL) * 11.0;
+    const macro = this.noise.fbm(px / 220 + 3.1, pz / 220 - 5.4, 2);
+    const med = this.noise2.fbm(px / 115 - 8.2, pz / 115 + 2.9, 2);
+    const cathedral = smoothstep(-0.30, 0.35, macro);
+    // Gentle left-vs-right organic bowl asymmetry (C-infinity continuous across centerline lat=0 -> zero roof seam)
+    const sideBlend = Math.tanh(lat / 10.0);
+    const asymL = this.noise2.fbm(px / 140 - 11.4, pz / 140 + 6.7, 2);
+    const asymR = this.noise3.fbm(px / 140 + 14.2, pz / 140 - 9.3, 2);
+    const asym = ((sideBlend * 0.5 + 0.5) * asymR + (0.5 - sideBlend * 0.5) * asymL) * 7.5;
     let baseW, ceilH;
-    switch (sub) {
-      case 'dripstone_cathedral': baseW = lerp(19, 41, cathedral) + med * 6.5; ceilH = lerp(29, 50, cathedral) + med * 4.5; break;
-      case 'lava_dripstone':      baseW = lerp(17, 39, cathedral) + med * 6.5; ceilH = lerp(27, 48, cathedral) + med * 4.5; break;
-      case 'ancient_city':        baseW = lerp(16, 42, cathedral) + med * 7.5; ceilH = lerp(26, 50, cathedral) + med * 5.0; break;
-      case 'ancient_viaducts':    baseW = lerp(17, 43, cathedral) + med * 7.5; ceilH = lerp(27, 51, cathedral) + med * 5.0; break;
-      case 'lush_river':          baseW = lerp(18, 38, cathedral) + med * 6.0; ceilH = lerp(26, 44, cathedral) + med * 4.0; break;
-      case 'lush_waterfall':      baseW = lerp(16, 34, cathedral) + med * 5.5; ceilH = lerp(28, 45, cathedral) + med * 4.0; break;
-      case 'amethyst_geode':      baseW = lerp(16, 35, cathedral) + med * 6.0; ceilH = lerp(26, 44, cathedral) + med * 4.5; break;
-      default:                    baseW = lerp(18, 38, cathedral) + med * 6.0; ceilH = lerp(27, 46, cathedral) + med * 4.0;
+    if (sub === 'lush_river' || sub === 'lush_waterfall') {
+      baseW = lerp(25, 42, cathedral) + med * 4.0;
+      ceilH = lerp(26, 39, cathedral) + med * 2.8;
+    } else {
+      baseW = lerp(26, 45, cathedral) + med * 4.5;
+      ceilH = lerp(28, 43, cathedral) + med * 3.0;
     }
-    const halfW = clamp(baseW + asym, 15, 49);
-    const ceilClamp = clamp(ceilH + asym * 0.25, 24, 54);
+    const halfW = clamp(baseW + asym, 22, 48);
+    const ceilClamp = clamp(ceilH + asym * 0.18, 25, 46);
     return { sub, halfW, ceilH: ceilClamp, cathedral };
   }
   isAncientSector(s) {
@@ -1587,47 +1615,20 @@ export class World {
     const h = this.B.base + 4.0 * n1 + Math.floor(wall / 6) * 6;
     let r, g, b, fluid = 0;
     const kind = d < this.hw ? 1 : d < this.hw + 3.5 ? 2 : 0;
-    if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
-      // Deep Dark Ancient City: deep indigo-slate with smooth glowing cyan-teal sculk veins
-      const sculk = smoothstep(0.06, 0.38, n2 + corridor * 0.16);
-      r = lerp(26, 12, sculk); g = lerp(35, 118, sculk); b = lerp(48, 136, sculk);
-      if (n3 > 0.54 && sculk > 0.48) { r = 34; g = 186; b = 198; }
-    } else if (sub === 'dripstone_cathedral') {
-      // Grand Dripstone Cathedral: warm terracotta-ochre shelves, tuff stone & shallow turquoise pools
-      if (d > this.hw + 8 && d < 96 && n2 < -0.24) {
-        r = 26; g = 144; b = 166; fluid = 1;
-      } else {
-        const ochre = smoothstep(-0.26, 0.24, n2 + 0.12 * n3);
-        r = lerp(74, 158, ochre); g = lerp(72, 116, ochre); b = lerp(68, 82, ochre);
-      }
-    } else if (sub === 'lava_dripstone') {
-      // Volcanic Dripstone Lava Gorge: warm volcanic dripstone/basalt slashed by glowing amber-orange lava rivers
-      if (d > this.hw + 9 && d < 115 && n2 < -0.16) {
-        r = 236; g = 104; b = 22; fluid = 2;
-      } else {
-        const ochre = smoothstep(-0.22, 0.28, n2 + 0.12 * n3);
-        r = lerp(52, 138, ochre); g = lerp(44, 86, ochre); b = lerp(46, 62, ochre);
-      }
-    } else if (sub === 'lush_river' || sub === 'lush_waterfall') {
-      // Lush Caves: verdant moss ledges & shimmering turquoise underground rivers
+    if (sub === 'lush_river' || sub === 'lush_waterfall') {
+      // Lush Caves: verdant moss terraces, shimmering turquoise underground pools & golden glow-berry accents
       if (d > this.hw + 7 && d < 105 && n2 < -0.14) {
-        r = 22; g = 172; b = 182; fluid = 1;
+        r = 22; g = 178; b = 186; fluid = 1;
       } else {
-        const moss = smoothstep(-0.32, 0.20, n2 + corridor * 0.18);
-        r = lerp(58, 72, moss); g = lerp(66, 146, moss); b = lerp(60, 48, moss);
-        if (n3 > 0.56 && moss > 0.45) { r = 166; g = 172; b = 64; }
+        const moss = smoothstep(-0.28, 0.22, n2 + corridor * 0.20);
+        r = lerp(74, 76, moss); g = lerp(80, 154, moss); b = lerp(76, 54, moss);
+        if (n3 > 0.54 && moss > 0.45) { r = 212; g = 192; b = 78; }
       }
     } else {
-      // Calcite & Amethyst Geode Sanctuary: dark slate ringed with crisp calcite & glowing violet crystal chambers
-      if (d > this.hw + 9 && d < 90 && n2 < -0.32) {
-        r = 30; g = 136; b = 160; fluid = 1;
-      } else if (n2 > 0.24) {
-        r = 152; g = 74; b = 218;
-      } else if (n2 > 0.12) {
-        r = 178; g = 182; b = 192;
-      } else {
-        r = 44; g = 44; b = 62;
-      }
+      // Deep Dark: smooth pale stone/deepslate terraces blanketed in broad bioluminescent cyan-teal sculk carpets
+      const sculk = smoothstep(-0.04, 0.34, n2 + corridor * 0.18);
+      r = lerp(42, 10, sculk); g = lerp(48, 122, sculk); b = lerp(58, 140, sculk);
+      if (n3 > 0.52 && sculk > 0.45) { r = 48; g = 204; b = 210; }
     }
     // Gently illuminate the underground cavern corridor around the circuit while fading deep bedrock cleanly
     const lit = lerp(1.10, 0.48, outerFade) * (0.94 + 0.08 * n1);
@@ -1703,12 +1704,13 @@ export class World {
     let h;
     switch (this.st) {
       case 'taiga': {
-        const hills = 42 * n.fbm(wx / 520, wz / 520, 4) + 16 * n.fbm(wx / 170, wz / 170, 3) + 4 * n.fbm(wx / 40, wz / 40, 2);
-        const mask = smoothstep(-0.55, 0.15, n2.fbm(x / 1500 + 3, z / 1500, 3));
-        const mount = 190 * Math.pow(n.ridge(wx / 600, wz / 600, 5), 2.1) * mask * (0.15 + 0.85 * away);
+        // Sweeping terraced pine & giant-redwood valleys backed by smooth snow-dusted alpine peaks (Images 9 & 10)
+        const hills = 34 * n.fbm(wx / 540, wz / 540, 4) + 12 * n.fbm(wx / 195, wz / 195, 3);
+        const mask = smoothstep(-0.55, 0.18, n2.fbm(x / 1500 + 3, z / 1500, 3));
+        const mount = 175 * Math.pow(n.ridge(wx / 640, wz / 640, 4), 1.55) * mask * (0.14 + 0.86 * away);
         h = b + hills + mount + ew;
         const rv = Math.abs(n2.n2(wx / 720, wz / 720));
-        const river = (1 - smoothstep(0.025, 0.08, rv)) * nearSide;
+        const river = (1 - smoothstep(0.025, 0.085, rv)) * nearSide;
         const lake = smoothstep(0.28, 0.44, n2.fbm(wx / 240, wz / 240, 2)) * nearSide * (1 - smoothstep(130, 260, d));
         const wb = Math.max(river, lake);
         h = lerp(h, this.water - 5, wb * smoothstep(this.water - 6, this.water + 34, h));
@@ -1728,23 +1730,32 @@ export class World {
         break;
       }
       case 'desert': {
-        const dunes = 18 * Math.pow(n.ridge(wx / 80, wz / 200, 3), 1.5) + 22 * n.fbm(wx / 600, wz / 600, 3) + 6 * n.fbm(wx / 160, wz / 160, 2);
-        const m = n2.fbm(x / 650, z / 650, 4);
-        let mesa = smoothstep(0.12, 0.2, m) * (34 + 22 * n.fbm(x / 170, z / 170, 2));
-        mesa = Math.floor(mesa / 6) * 6 + smoothstep(0, 1, (mesa % 6) / 6) * 0.0;
-        h = b + dunes + mesa * (0.1 + 0.9 * away) + ew;
-        // Shimmering desert oasis lagoons nestled between dunes near the circuit
-        const oasis = smoothstep(0.28, 0.44, n2.fbm(wx / 200 + 3.1, wz / 200 - 2.4, 2)) * nearSide * (1 - smoothstep(0.06, 0.15, m));
-        h = lerp(h, this.water - 4.2, oasis);
+        // Silky wind-carved pale dunes, flat ochre inter-dune basins, oasis springs & towering red-sandstone desert massifs (Image 4!)
+        const duneRidge = 13 * Math.pow(n.ridge(wx / 175, wz / 340, 2), 1.35) + 11 * n.fbm(wx / 520, wz / 520, 3);
+        const basinEnv = smoothstep(-0.12, -0.42, n.fbm(wx / 230 + 2.1, wz / 230 - 3.4, 2));
+        const dunes = duneRidge * (1 - 0.62 * basinEnv);
+        // Monumental broad pyramidal red-sandstone & terracotta desert mountain massifs rising boldly behind the pale dunes!
+        const mField = n2.fbm(wx / 560 + 2.4, wz / 560 - 1.8, 3);
+        const massifGate = smoothstep(0.12, 0.34, mField);
+        const massifShape = 54 + 98 * Math.pow(n.ridge(wx / 290, wz / 290, 4), 1.35) + 26 * Math.pow(n3.ridge(wx / 150, wz / 150, 2), 1.5);
+        const massif = massifGate * massifShape * smoothstep(52, 205, d);
+        h = b + dunes + massif + ew;
+        // Shimmering desert oasis springs nestled in low inter-dune basins near the circuit
+        const oasis = smoothstep(0.24, 0.42, n2.fbm(wx / 205 + 3.1, wz / 205 - 2.4, 2)) * nearSide * (1 - massifGate);
+        h = lerp(h, this.water - 3.8, oasis);
         break;
       }
       case 'arctic': {
-        const land = b + 4 + 14 * n.fbm(wx / 300, wz / 300, 4) + 4 * n.fbm(wx / 60, wz / 60, 2) + ew;
-        const lake = b - 9 + 3 * n.fbm(wx / 90, wz / 90, 3);
-        const island = 1 - smoothstep(42, 130, d + 48 * n2.n2(x / 260, z / 260));
-        const mask = smoothstep(-0.1, 0.4, n2.fbm(x / 1300, z / 1300, 3));
-        const mount = 170 * Math.pow(n.ridge(wx / 520, wz / 520, 5), 2.5) * mask * smoothstep(260, 620, d);
-        h = lerp(lake, land, island) + mount;
+        // Image 11: Sweeping terraced snowy tundra hills carved by a crisp winding glacier-blue river valley!
+        const hills = 16 * n.fbm(wx / 320, wz / 320, 3) + 5 * n.fbm(wx / 120, wz / 120, 2);
+        const mask = smoothstep(-0.12, 0.38, n2.fbm(x / 1300, z / 1300, 3));
+        const mount = 155 * Math.pow(n.ridge(wx / 620, wz / 620, 4), 1.55) * mask * smoothstep(220, 580, d);
+        h = b + 5 + hills + mount + ew;
+        // Winding glacier-blue river cutting cleanly through the snowy valley alongside the circuit (100% clear of road)
+        const rv = Math.abs(n2.n2(wx / 450 + 2.1, wz / 450 - 1.7));
+        const glacierRiver = (1 - smoothstep(0.028, 0.105, rv)) * nearSide * (1 - smoothstep(160, 310, d));
+        const outerLake = smoothstep(115, 220, d + 42 * n2.n2(x / 260, z / 260)) * smoothstep(0.18, 0.42, n3.fbm(wx / 240, wz / 240, 2));
+        h = lerp(h, this.water - 5.5, Math.max(glacierRiver, outerLake * 0.85));
         break;
       }
       case 'shore': {
@@ -1767,25 +1778,28 @@ export class World {
         break;
       }
       case 'cherry': {
-        const hills = 24 * n.fbm(wx / 420, wz / 420, 4) + 9 * n.fbm(wx / 130, wz / 130, 3);
+        // Image 7: Vivid green terraced cherry-blossom hillsides overlooking a winding azure river
+        const hills = 22 * n.fbm(wx / 440, wz / 440, 4) + 7 * n.fbm(wx / 145, wz / 145, 3);
         const mask = smoothstep(-0.4, 0.2, n2.fbm(x / 1300, z / 1300, 3));
-        const mount = 150 * Math.pow(n.ridge(wx / 560, wz / 560, 5), 2.2) * mask * (0.1 + 0.9 * away);
+        const mount = 140 * Math.pow(n.ridge(wx / 620, wz / 620, 4), 1.55) * mask * (0.1 + 0.9 * away);
         h = b + hills + mount + ew;
         const cr = this.track && this.track.cross;
         const awayCross = cr ? smoothstep(65, 110, Math.hypot(x - cr.x, z - cr.z)) : 1;
-        const rv = Math.abs(n2.n2(wx / 720, wz / 720));
-        const river = (1 - smoothstep(0.025, 0.075, rv)) * nearSide * awayCross;
-        const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 210, wz / 210, 2)) * nearSide * awayCross * (1 - smoothstep(120, 240, d));
+        const rv = Math.abs(n2.n2(wx / 580, wz / 580));
+        const river = (1 - smoothstep(0.028, 0.095, rv)) * nearSide * awayCross;
+        const pond = smoothstep(0.24, 0.40, n2.fbm(wx / 210, wz / 210, 2)) * nearSide * awayCross * (1 - smoothstep(125, 245, d));
         h = lerp(h, this.water - 4.5, Math.max(river, pond));
         break;
       }
       case 'peaks': {
-        // a high alpine plateau with rhythmic pass climbs ringed by jagged snow-capped peaks + crystal glacial lakes
-        const plat = b + 9 * n.fbm(wx / 360, wz / 360, 3) + 4 * n.fbm(wx / 110, wz / 110, 2) + ew;
-        const big = 300 * Math.pow(n.ridge(wx / 420, wz / 420, 5), 1.9) * smoothstep(70, 420, d);
-        const jag = 90 * Math.pow(n.ridge(wx / 150, wz / 150, 3), 3) * smoothstep(60, 240, d);
-        h = plat + big + jag;
-        const alpineLake = smoothstep(0.26, 0.42, n2.fbm(wx / 210 + 4.2, wz / 210 - 1.7, 2)) * nearSide * (1 - smoothstep(115, 220, d));
+        // Broad, sweeping pyramidal Alpine mountain ranges (Image 13) ringing a sunlit spruce valley & turquoise glacial lakes!
+        const plat = b + 8 * n.fbm(wx / 420, wz / 420, 3) + 2.5 * n.fbm(wx / 145, wz / 145, 2) + ew;
+        const massif = Math.pow(n.ridge(wx / 680, wz / 680, 4), 1.45);
+        const spur = Math.pow(n2.ridge(wx / 380 + 4.3, wz / 380 - 2.9, 3), 1.65);
+        const broadSlope = (210 * massif + 65 * spur * (0.35 + 0.65 * massif)) * smoothstep(68, 460, d);
+        const foothill = 26 * Math.pow(Math.max(0, 0.5 + 0.5 * n2.fbm(wx / 290, wz / 290, 3)), 1.3) * smoothstep(32, 180, d);
+        h = plat + broadSlope + foothill;
+        const alpineLake = smoothstep(0.24, 0.40, n2.fbm(wx / 220 + 4.2, wz / 220 - 1.7, 2)) * nearSide * (1 - smoothstep(115, 220, d));
         h = lerp(h, this.water - 5.5, alpineLake);
         break;
       }
@@ -1804,93 +1818,99 @@ export class World {
         break;
       }
       case 'badlands': {
-        // red sand flats, stepped terracotta mesas, rhythmic canyon climbs & eroded hoodoo spires
-        const flats = b + 6 * n.fbm(wx / 280, wz / 280, 3) + ew;
-        const m = n2.fbm(x / 520, z / 520, 4);
-        let mesa = smoothstep(0.05, 0.13, m) * (34 + 26 * n.fbm(x / 190, z / 190, 2));
-        mesa = Math.floor(mesa / 5) * 5;
-        const ero = smoothstep(-0.05, -0.25, m) * smoothstep(30, 90, d);
-        const sp = Math.max(0, n3.n2(x / 11, z / 11) - 0.5) / 0.5;
-        const spire = ero * Math.floor(Math.pow(sp, 0.55) * 42 / 3) * 3;
-        h = flats + mesa * (0.15 + 0.85 * away) + spire;
+        // Monumental sweeping sloped red-rock canyon mountains flanking a glistening crystal-blue canyon river valley (Image 3!)
+        const valley = b + 5.0 * n.fbm(wx / 380, wz / 380, 3) + ew;
+        const mainRange = 88 * Math.pow(n.ridge(wx / 470, wz / 470, 4), 1.38);
+        const canyonSpur = 42 * Math.pow(n2.ridge(wx / 250 + 3.2, wz / 250 - 4.7, 3), 1.55);
+        const foothill = 20 * smoothstep(0.02, 0.44, n2.fbm(wx / 260, wz / 260, 3)) * smoothstep(26, 118, d);
+        const mountains = (mainRange + canyonSpur * (0.35 + 0.65 * Math.min(1, mainRange / 50))) * smoothstep(38, 225, d) + foothill;
+        h = valley + mountains;
+        // Glistening crystal-blue desert canyon river winding alongside the circuit through the valley floor (100% clear of road/kerbs!)
+        const rv = Math.abs(n2.n2(wx / 460 + 1.8, wz / 460 - 2.3));
+        const canyonRiver = (1 - smoothstep(0.032, 0.115, rv)) * nearSide * (1 - smoothstep(155, 320, d));
+        const valleyBend = smoothstep(0.18, 0.36, n3.fbm(wx / 215 - 2.4, wz / 215 + 3.8, 2)) * nearSide * (1 - smoothstep(105, 225, d));
+        const waterMask = Math.max(canyonRiver, valleyBend);
+        // Only carve river along the canyon floor (never slicing vertically through high canyon massifs)
+        const floorGate = 1 - smoothstep(b + 14, b + 46, h);
+        h = lerp(h, this.water - 3.6, waterMask * floorGate);
         break;
       }
       case 'meadow': {
-        const hills = 30 * n.fbm(wx / 460, wz / 460, 4) + 12 * n.fbm(wx / 150, wz / 150, 3);
-        const mask = smoothstep(-0.55, 0.15, n2.fbm(x / 1500 + 3, z / 1500, 3));
-        const mount = 200 * Math.pow(n.ridge(wx / 600, wz / 600, 5), 2.1) * mask * (0.12 + 0.88 * away);
+        // Image 10: Sunlit fern & wildflower alpine meadow valley framed by Giant Redwoods & mossy brooks!
+        const hills = 26 * n.fbm(wx / 480, wz / 480, 4) + 9 * n.fbm(wx / 170, wz / 170, 3);
+        const mask = smoothstep(-0.55, 0.18, n2.fbm(x / 1500 + 3, z / 1500, 3));
+        const mount = 185 * Math.pow(n.ridge(wx / 650, wz / 650, 4), 1.55) * mask * (0.12 + 0.88 * away);
         h = b + hills + mount + ew;
-        // Sparkling Styrian alpine lakes & mountain brooks right beside the meadow slopes
-        const rv = Math.abs(n2.n2(wx / 700, wz / 700));
-        const brook = (1 - smoothstep(0.025, 0.085, rv)) * nearSide;
-        const lake = smoothstep(0.22, 0.38, n2.fbm(wx / 220 - 2.3, wz / 220 + 5.1, 2)) * nearSide * (1 - smoothstep(130, 260, d));
-        h = lerp(h, this.water - 5, Math.max(brook, lake) * smoothstep(this.water - 6, this.water + 34, h));
+        // Sparkling alpine streams & mossy brooks weaving cleanly through the meadow clearings
+        const rv = Math.abs(n2.n2(wx / 580, wz / 580));
+        const brook = (1 - smoothstep(0.025, 0.09, rv)) * nearSide;
+        const lake = smoothstep(0.20, 0.36, n2.fbm(wx / 220 - 2.3, wz / 220 + 5.1, 2)) * nearSide * (1 - smoothstep(130, 260, d));
+        h = lerp(h, this.water - 4.8, Math.max(brook, lake) * smoothstep(this.water - 6, this.water + 34, h));
         break;
       }
       case 'plains': {
-        // rolling English countryside with sculpted crests, winding streams & scenic wildflower ponds near the track
-        const roll = 10 * n.fbm(wx / 560, wz / 560, 3) + 4 * n.fbm(wx / 170, wz / 170, 2);
-        const ridge = 68 * Math.pow(n.ridge(wx / 860, wz / 860, 4), 2.3) * smoothstep(320, 860, d);
-        h = b + roll + ridge + ew;
-        const rv = Math.abs(n2.n2(wx / 760, wz / 760));
-        const stream = (1 - smoothstep(0.02, 0.07, rv)) * nearSide;
-        const pond = smoothstep(0.28, 0.44, n2.fbm(wx / 215 + 1.9, wz / 215 - 3.7, 2)) * nearSide;
-        h = lerp(h, this.water - 4.2, Math.max(stream, pond));
+        // Image 12: Expansive sunlit rolling wildflower meadows overlooking sparkling lakes/inlets & dramatic distant headlands!
+        const roll = 9 * n.fbm(wx / 580, wz / 580, 3) + 3.2 * n.fbm(wx / 190, wz / 190, 2);
+        const headland = 64 * Math.pow(n.ridge(wx / 780, wz / 780, 4), 1.55) * smoothstep(260, 720, d);
+        h = b + roll + headland + ew;
+        const rv = Math.abs(n2.n2(wx / 640, wz / 640));
+        const inlet = (1 - smoothstep(0.024, 0.088, rv)) * nearSide;
+        const lake = smoothstep(0.18, 0.36, n2.fbm(wx / 235 + 1.9, wz / 235 - 3.7, 2)) * nearSide * (1 - smoothstep(170, 340, d));
+        h = lerp(h, this.water - 4.4, Math.max(inlet, lake));
         break;
       }
       case 'nether': {
-        // Dramatic multi-biome Nether terrain: expansive glowing lava seas right beside the circuit,
-        // stepped Crimson & Warped nylium cliffs, volcanic blackstone ridges, and jagged Basalt Deltas!
-        const hills = 24 * n.fbm(wx / 360, wz / 360, 4) + 12 * n.fbm(wx / 120, wz / 120, 3) + 4 * n.fbm(wx / 42, wz / 42, 2);
-        const peaks = 62 * Math.pow(n.ridge(wx / 220, wz / 220, 4), 2.5) * smoothstep(55, 220, d);
+        // Image 6: Sweeping multi-level terraced Crimson & Warped forest cliffs overlooking expansive glowing lava lakes!
+        const hills = 20 * n.fbm(wx / 380, wz / 380, 4) + 9 * n.fbm(wx / 140, wz / 140, 3);
+        const rawCliffs = 56 * Math.pow(n.ridge(wx / 280, wz / 280, 4), 1.75) * smoothstep(48, 220, d);
+        // Sculpt bold multi-level terraced Nether cliffs (4m steps blended smoothly)
+        const cliffs = Math.floor(rawCliffs / 4.0) * 4.0 * 0.50 + rawCliffs * 0.50;
         const reg = this.netherRegion(x, z);
-        // Sculpt expansive glowing lava seas cleanly starting right past the safe circuit shoulder (hw + 11..26m)
-        const seaNoise = n2.fbm(wx / 240, wz / 240, 3);
-        const seaBias = reg === 'fortress' ? 0.14 : reg === 'warped' ? 0.10 : reg === 'basalt' ? 0.08 : -0.04;
-        const lavaSea = smoothstep(0.08 - seaBias, 0.34 - seaBias, seaNoise) * nearSide;
-        // Also carve a dramatic river-like lava channel hugging one side of the track in fortress & dual-coast warped/crimson zones
-        const rv = Math.abs(n3.n2(wx / 460, wz / 460));
-        const lavaChan = (1 - smoothstep(0.025, 0.10, rv)) * nearSide;
+        // Broad glowing lava seas nestled cleanly below the Crimson/Warped terraces
+        const seaNoise = n2.fbm(wx / 230, wz / 230, 3);
+        const seaBias = reg === 'fortress' ? 0.16 : reg === 'warped' ? 0.13 : reg === 'crimson' ? 0.06 : 0.10;
+        const lavaSea = smoothstep(0.06 - seaBias, 0.32 - seaBias, seaNoise) * nearSide;
+        const rv = Math.abs(n3.n2(wx / 440, wz / 440));
+        const lavaChan = (1 - smoothstep(0.028, 0.105, rv)) * nearSide;
         const lavaMask = Math.max(lavaSea, lavaChan);
-        // Outer vaulted cavern walls rise sharply beyond 85m so the Nether feels cavernous and monumental
-        const outerWall = smoothstep(78, 165, d) * (36 + 22 * n.ridge(wx / 140, wz / 140, 3));
-        h = b + hills + peaks + outerWall + ew;
+        const outerWall = smoothstep(80, 168, d) * (34 + 18 * n.ridge(wx / 170, wz / 170, 3));
+        h = b + hills + cliffs + outerWall + ew;
         h = lerp(h, this.lava - 5.5, lavaMask * 0.96);
         break;
       }
       case 'deepdark': {
-        // Raw asymmetrical subterranean mega-cavern: tight dramatic rocky gorges opening suddenly into
-        // towering cathedral chasms, with asymmetrical left/right cliffs, chasms, underground rivers & lava gorges!
-        const floorUndul = 6.5 * n.fbm(wx / 360, wz / 360, 3) + 2.6 * n.fbm(wx / 110, wz / 110, 2);
+        // Wide, graceful, smoothly terraced subterranean cave bowls (Deep Dark & Lush Caves — Images 1 & 2, ZERO choppy clutter!)
+        const floorUndul = 4.2 * n.fbm(wx / 400, wz / 400, 3) + 1.4 * n.fbm(wx / 145, wz / 145, 2);
         let cavernWall = 0, basinDrop = 0;
         if (d > this.hw + 4) {
           const q = this.track.near(x + 0.5, z + 0.5, false);
           const ss = s >= 0 ? s : q.s;
           const prof = this.caveProfile(ss, q.lat);
-          const sub = prof.sub;
-          const wallStart = Math.max(this.hw + 6.5, prof.halfW - 11);
-          const wallMask = smoothstep(wallStart, prof.halfW + 14, d);
-          const jag = 10 * n3.fbm(x / 26, z / 26, 2);
-          const rawWall = Math.max(0, (30 + 28 * n.ridge(wx / 115, wz / 115, 4) + jag) * wallMask);
-          // Raw fractured natural rock ledges (irregular geology, not uniform steps)
-          cavernWall = rawWall + 2.2 * n2.n2(x / 14, z / 14) * wallMask;
-          // Zone-tailored flanking basins (strictly outside hw + 7 so road & kerbs stay 100% dry!)
-          const basinNoise = n2.fbm(x / 95, z / 95, 3) + 0.25 * n3.n2(x / 32, z / 32);
-          const sideBand = smoothstep(this.hw + 7, this.hw + 15, d) * (1 - smoothstep(Math.max(this.hw + 16, prof.halfW - 4), prof.halfW + 9, d));
-          if (sub === 'lush_river' || sub === 'lush_waterfall') {
-            basinDrop = smoothstep(-0.10, 0.24, basinNoise) * sideBand * 14;
-          } else if (sub === 'lava_dripstone') {
-            basinDrop = smoothstep(-0.08, 0.26, basinNoise) * sideBand * 25;
-          } else if (sub === 'dripstone_cathedral') {
-            basinDrop = smoothstep(0.05, 0.34, basinNoise) * sideBand * 13;
-          } else if (sub === 'ancient_viaducts' || sub === 'ancient_city') {
-            // Deep wild asymmetrical subterranean crevices & echoing sculk abysses
-            basinDrop = smoothstep(0.02, 0.34, basinNoise) * sideBand * 22;
+          const isLush = prof.sub === 'lush_river' || prof.sub === 'lush_waterfall';
+          const wallStart = Math.max(this.hw + 7.5, prof.halfW - 12);
+          const wallMask = smoothstep(wallStart, prof.halfW + 15, d);
+          // Smooth curving terraced canyon walls rising cleanly to meet the vaulted dome (no choppy high-freq jag!)
+          const smoothRise = (26 + 14 * (0.5 + 0.5 * n.fbm(wx / 170, wz / 170, 2))) * Math.pow(wallMask, 1.32);
+          // Gentle Minecraft terraced contour steps (2m steps) so cave slopes read like clean carved stone terraces
+          cavernWall = Math.floor(smoothRise / 2.0) * 2.0 * 0.55 + smoothRise * 0.45;
+          // Clean flanking basins strictly outside hw + 7.5 (shallow crystal-turquoise pools in Lush, clean terraced lows in Deep Dark)
+          const poolN = n2.fbm(x / 115, z / 115, 2);
+          const sideBand = smoothstep(this.hw + 7.5, this.hw + 16, d) * (1 - smoothstep(Math.max(this.hw + 18, prof.halfW - 5), prof.halfW + 8, d));
+          if (isLush) {
+            basinDrop = smoothstep(-0.14, 0.24, poolN) * sideBand * 12.5;
           } else {
-            basinDrop = smoothstep(0.12, 0.40, basinNoise) * sideBand * 12;
+            // Keep Deep Dark basins dry (above water) with clean stepped sculk canyon floors (Image 1!)
+            basinDrop = smoothstep(-0.04, 0.34, poolN) * sideBand * 5.5;
           }
         }
         h = b + floorUndul + ew + cavernWall - basinDrop;
+        // Deep Dark never floods with stray water/lava; only Lush Caves carves crystal-turquoise cave pools
+        if (d > this.hw + 4) {
+          const q2 = this.track.near(x + 0.5, z + 0.5, false);
+          const ss2 = s >= 0 ? s : q2.s;
+          if (this.caveZone(ss2) === 'deepdark') h = Math.max(h, this.water + 1.2);
+          else h = Math.max(h, this.water - 3.5);
+        }
         break;
       }
     }
@@ -1902,20 +1922,20 @@ export class World {
     const n = this.noise, n3 = this.noise3, m = smoothstep(12, 24, d);
     const knoll = Math.max(0, this.noise2.fbm(x / 47 + 5, z / 47 - 2, 2) - 0.18);
     switch (this.st) {
-      case 'taiga': return m * (3.2 * n3.fbm(x / 24, z / 24, 3) + 1.2 * n.n2(x / 7.5, z / 7.5) + 16 * knoll);
+      case 'taiga': return m * (1.8 * n3.fbm(x / 28, z / 28, 2) + 0.6 * n.n2(x / 10, z / 10) + 6.5 * knoll);
       case 'jungle': return m * (3.8 * n3.fbm(x / 20, z / 20, 3) + 1.4 * n.n2(x / 6.5, z / 6.5) + 20 * knoll);
-      case 'desert': return m * (3.5 * Math.pow(n.ridge(x / 16, z / 34, 2), 2) + 1.2 * n3.fbm(x / 22, z / 22, 2) + 9 * knoll);
-      case 'arctic': return m * (2.6 * n3.fbm(x / 18, z / 30, 3) + 0.8 * n.n2(x / 6, z / 6) + 12 * knoll);
-      case 'nether': return m * (4.2 * n3.fbm(x / 16, z / 16, 3) + 1.8 * n.n2(x / 5.5, z / 5.5) + 18 * knoll);
+      case 'desert': return m * (0.95 * Math.pow(n.ridge(x / 34, z / 68, 2), 1.4) + 0.45 * n3.fbm(x / 36, z / 36, 2));
+      case 'arctic': return m * (1.2 * n3.fbm(x / 26, z / 34, 2) + 0.4 * n.n2(x / 10, z / 10) + 3.5 * knoll);
+      case 'nether': return m * (1.8 * n3.fbm(x / 24, z / 24, 2) + 0.7 * n.n2(x / 9, z / 9) + 5.0 * knoll);
       case 'shore': return this.inland(x, z) < 6 ? 0 : m * (1.6 * n3.fbm(x / 20, z / 20, 2) + 9 * knoll);
-      case 'darkforest': return m * (1.4 * n3.fbm(x / 22, z / 22, 2) + 0.6 * n.n2(x / 7, z / 7) + 6 * knoll);
-      case 'cherry': return m * (2.2 * n3.fbm(x / 22, z / 22, 3) + 0.8 * n.n2(x / 7, z / 7) + 11 * knoll);
-      case 'peaks': return m * (3.0 * n3.fbm(x / 18, z / 18, 3) + 1.2 * n.n2(x / 6, z / 6) + 14 * knoll);
-      case 'ocean': return m * (1.0 * n3.fbm(x / 16, z / 16, 2) + 5 * knoll);
-      case 'badlands': return m * (0.8 * n3.fbm(x / 24, z / 24, 2) + 3 * knoll);
-      case 'meadow': return m * (2.6 * n3.fbm(x / 24, z / 24, 3) + 0.9 * n.n2(x / 7.5, z / 7.5) + 13 * knoll);
-      case 'plains': return m * (1.0 * n3.fbm(x / 26, z / 26, 2) + 0.4 * n.n2(x / 8, z / 8) + 3 * knoll);
-      case 'deepdark': return m * (3.4 * n3.fbm(x / 16, z / 16, 3) + 1.6 * n.n2(x / 5.5, z / 5.5) + 14 * knoll);
+      case 'darkforest': return m * (1.1 * n3.fbm(x / 26, z / 26, 2) + 0.4 * n.n2(x / 9, z / 9) + 3.5 * knoll);
+      case 'cherry': return m * (1.2 * n3.fbm(x / 28, z / 28, 2) + 0.45 * n.n2(x / 10, z / 10) + 3.8 * knoll);
+      case 'peaks': return m * (1.3 * n3.fbm(x / 28, z / 28, 2) + 0.45 * n.n2(x / 10, z / 10) + 3.5 * knoll);
+      case 'ocean': return m * (0.85 * n3.fbm(x / 20, z / 20, 2) + 3.2 * knoll);
+      case 'badlands': return m * (0.65 * n3.fbm(x / 32, z / 32, 2) + 1.4 * knoll);
+      case 'meadow': return m * (1.3 * n3.fbm(x / 28, z / 28, 2) + 0.45 * n.n2(x / 10, z / 10) + 4.0 * knoll);
+      case 'plains': return m * (0.85 * n3.fbm(x / 30, z / 30, 2) + 0.3 * n.n2(x / 10, z / 10) + 2.2 * knoll);
+      case 'deepdark': return m * (0.85 * n3.fbm(x / 34, z / 34, 2) + 0.28 * n.n2(x / 14, z / 14));
     }
     return 0;
   }
@@ -1967,7 +1987,9 @@ export class World {
       H = (qd < R + 1.5 && delta < 0.8) ? Math.floor(blended + 0.05) : Math.round(blended);
     }
     c.raw = H;
-    if (B.ice && H < this.water) { c.h = this.water; c.top = A.ice; c.sideTop = A.packed_ice; c.sub = A.packed_ice; c.deep = A.stone; return c; }
+    // On arctic (Montreal, Image 11): keep the winding glacier-blue valley river open liquid water near the track,
+    // while distant outer frozen polar lakes freeze into gleaming ice!
+    if (B.ice && H < this.water && qd > 155) { c.h = this.water; c.top = A.ice; c.sideTop = A.packed_ice; c.sub = A.packed_ice; c.deep = A.stone; return c; }
     c.h = H;
     this.surfaceTiles(c, H, x, z, false);
     if (H < this.water && !this.under) c.fluid = 1;
@@ -1996,7 +2018,6 @@ export class World {
       if (core > 0.36 + 0.05 * pv) {
         const k = this.st;
         if (k === 'taiga' || k === 'jungle') { c.top = r < 0.45 ? A.mossycobble : r < 0.8 ? A.stone : A.cobble; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; return; }
-        if (k === 'desert' && H <= b + 20) { c.top = r < 0.7 ? A.desert_stone : A.desert_sandstone; c.sideTop = A.desert_stone; c.sub = A.desert_stone; c.deep = A.desert_stone; return; }
         if (k === 'arctic' && r < 0.55) { c.top = A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; return; }
       }
       if (this.st === 'taiga' && H < b + 48) {
@@ -2008,18 +2029,35 @@ export class World {
         if (pv < -0.6) { c.top = A.dirt; c.sideTop = A.dirt; c.sub = A.dirt; c.deep = A.stone; return; }
         if (pv > 0.6) { c.top = A.mossycobble; c.sideTop = A.mossycobble; c.sub = A.dirt; c.deep = A.stone; return; }
       }
-      if (this.st === 'desert' && H <= b + 20) {
-        if (pv > 0.55) { c.top = A.desert_sandstone; c.sideTop = A.desert_sandstone; c.sub = A.desert_sandstone; c.deep = A.desert_stone; return; }
-        if (pv < -0.6) { c.top = A.sand; c.sideTop = A.sand; c.sub = A.sand; c.deep = A.sandstone; return; }
-      }
       if (this.st === 'arctic' && pv < -0.62 && r < 0.6) { c.top = A.gravel; c.sideTop = A.gravel; c.sub = A.permafrost; c.deep = A.stone; return; }
     }
     switch (this.st) {
-      case 'desert':
-        if (H > b + 20) { c.top = A.red_sand; c.sideTop = A.tc_orange; c.sub = A.tc_orange; c.deep = A.tc_red; c.band = 1; }
-        else if (H < this.water + 2 && c.kind !== 2) { c.top = H < this.water + 1 ? A.sand : A.grass; c.sideTop = H < this.water + 1 ? A.sand : A.grass_side; c.sub = A.sand; c.deep = A.sandstone; }
-        else { c.top = c.kind === 2 ? A.sand : A.desert_sand; c.sideTop = c.top; c.sub = c.top; c.deep = A.desert_sandstone; }
+      case 'desert': {
+        // Image 4: Sweeping creamy-pale sand dunes, warm ochre dry-dirt inter-dune basins, lush oasis rims & sculpted red-sandstone massifs!
+        const basinN = this.noise2.fbm(x / 38 + 4.1, z / 38 - 2.7, 2);
+        const duneTone = this.noise3.n2(x / 52, z / 52);
+        const r = hash2(x, z, 62);
+        if (H > b + 25) {
+          // Dramatic sculpted red-sandstone & terracotta desert mountains with subtle pale-sand crest dusting
+          const sandDust = H > b + 75 && duneTone > 0.32;
+          c.top = sandDust ? A.sand : (H % 5 === 0 ? A.tc_orange : H % 3 === 0 ? A.desert_stone : A.tc_red);
+          c.sideTop = A.tc_red; c.sub = A.tc_orange; c.deep = A.desert_stone; c.band = 1;
+        } else if (H < this.water + 2.2 && c.kind !== 2) {
+          // Lush green oasis spring rims
+          c.top = H < this.water + 0.6 ? A.sand : A.grass;
+          c.sideTop = H < this.water + 0.6 ? A.sand : A.grass_side;
+          c.sub = A.sand; c.deep = A.sandstone;
+        } else if (c.kind === 0 && H <= b + 9 && basinN < -0.14) {
+          // Warm ochre/terracotta/dry-dirt flat inter-dune basins peeking organically through the creamy sand (Image 4!)
+          c.top = basinN < -0.34 ? (r < 0.68 ? A.dry_dirt : A.tc_brown) : (r < 0.55 ? A.dry_dirt : A.desert_sandstone);
+          c.sideTop = A.desert_sandstone; c.sub = A.desert_sandstone; c.deep = A.desert_stone;
+        } else {
+          // Silky creamy-white & pale-gold wind-swept dunes
+          c.top = (c.kind === 2 || duneTone > -0.15) ? A.sand : A.desert_sand;
+          c.sideTop = c.top; c.sub = A.sand; c.deep = A.sandstone;
+        }
         break;
+      }
       case 'jungle':
         if (H < this.water + 1) { c.top = A.clay; c.sideTop = A.clay; c.sub = A.dirt; c.deep = A.stone; break; }
         if (H > b + 48) { c.top = A.stone; c.sideTop = A.mossycobble; c.sub = A.stone; c.deep = A.stone; break; }
@@ -2101,11 +2139,11 @@ export class World {
         break;
       }
       case 'peaks': {
-        const j = 6 * this.noise2.n2(x / 18, z / 18), r = hash2(x, z, 65);
-        if (H < this.water + 1) { c.top = A.gravel; c.sideTop = A.gravel; c.sub = A.stone; c.deep = A.stone; break; }
-        if (H > b + 170 + j) { c.top = r < 0.6 ? A.packed_ice : A.snow; c.sideTop = A.packed_ice; c.sub = A.packed_ice; c.deep = A.stone; break; }
-        if (H > b + 55 + j) { c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.stone; c.deep = A.stone; break; }
-        if (H > b + 22 + j) { c.top = r < 0.2 ? A.gravel : A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; break; }
+        const j = 7 * this.noise2.n2(x / 26, z / 26), r = hash2(x, z, 65);
+        if (H < this.water + 1) { c.top = r < 0.55 ? A.gravel : A.sand; c.sideTop = A.gravel; c.sub = A.stone; c.deep = A.stone; break; }
+        if (H > b + 158 + j) { c.top = r < 0.38 ? A.packed_ice : A.snow; c.sideTop = A.snow; c.sub = A.stone; c.deep = A.stone; break; }
+        if (H > b + 54 + j) { c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break; }
+        if (H > b + 24 + j) { c.top = r < 0.25 ? (A.tuff ?? A.gravel) : r < 0.85 ? A.stone : (A.deepslate ?? A.stone); c.sideTop = A.stone; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break; }
         c.top = A.grass; c.sideTop = A.grass_side; c.sub = A.dirt; c.deep = A.stone;
         break;
       }
@@ -2150,12 +2188,24 @@ export class World {
         c.sideTop = A.stone; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break;
       }
       case 'badlands': {
-        if (H < this.water + 1) { c.top = A.red_sand; c.sideTop = A.red_sand; c.sub = A.red_sand; c.deep = A.tc_orange; break; }
-        if (H > b + 6) {
-          const wooded = H > b + 26 && this.noise3.n2(x / 60, z / 60) > 0.1;
-          c.top = wooded ? (hash2(x, z, 68) < 0.6 ? A.dry_dirt : A.grass) : A.red_sand; c.sideTop = A.tc_orange; c.sub = A.tc_orange; c.deep = A.tc_red; c.band = 1; break;
+        // Image 3: Golden sandbars & dry-grass canyon riverbanks framed by sweeping horizontally-banded terracotta mountains!
+        const bankN = this.noise2.n2(x / 24 + 2.3, z / 24 - 1.9);
+        const strata = [A.tc_orange, A.tc_brown, A.tc_red, A.tc_yellow, A.tc_orange, A.desert_stone, A.tc_white, A.tc_red];
+        if (H < this.water + 0.8) {
+          c.top = A.sand; c.sideTop = A.sand; c.sub = A.sand; c.deep = A.sandstone;
+        } else if (H <= this.water + 5.5 && c.kind === 0) {
+          // Golden sandy riverbanks & olive dry-grass flats right alongside the glistening blue canyon river
+          if (bankN > 0.08) { c.top = A.dry_grass; c.sideTop = A.dry_grass_side; c.sub = A.dry_dirt; c.deep = A.tc_brown; }
+          else { c.top = bankN < -0.25 ? A.desert_sand : A.sand; c.sideTop = c.top; c.sub = A.sand; c.deep = A.tc_orange; }
+        } else if (H > b + 5) {
+          // Layered terracotta canyon mountains with authentic horizontal strata across both slopes and ridges!
+          const stTile = strata[((Math.floor(H / 2) % 8) + 8) % 8];
+          c.top = stTile; c.sideTop = stTile; c.sub = A.tc_orange; c.deep = A.tc_red; c.band = 1;
+        } else {
+          c.top = bankN > 0.28 ? A.dry_grass : bankN < -0.20 ? A.red_sand : A.desert_sand;
+          c.sideTop = c.top === A.dry_grass ? A.dry_grass_side : c.top;
+          c.sub = A.red_sand; c.deep = A.tc_orange;
         }
-        c.top = A.red_sand; c.sideTop = A.red_sand; c.sub = A.red_sand; c.deep = A.tc_orange;
         break;
       }
       case 'plains': {
@@ -2166,83 +2216,47 @@ export class World {
         break;
       }
       case 'arctic':
-        if (H > b + 45 + 4 * this.noise2.n2(x / 14, z / 14) && this.noise2.n2(x / 7, z / 7) > 0.1) { c.top = A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; break; }
-        c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.permafrost; c.deep = A.stone;
+        // Image 11: Crisp terraced snow hills with warm exposed dirt/stone valley cliff faces & sandy/gravel glacier riverbanks!
+        if (H < this.water + 1) { c.top = A.sand; c.sideTop = A.sand; c.sub = A.gravel; c.deep = A.stone; break; }
+        if (H > b + 46 + 4 * this.noise2.n2(x / 16, z / 16) && this.noise2.n2(x / 9, z / 9) > 0.16) { c.top = A.stone; c.sideTop = A.stone; c.sub = A.stone; c.deep = A.stone; break; }
+        c.top = A.snow; c.sideTop = A.snow_side; c.sub = A.dirt; c.deep = A.stone;
         break;
       case 'deepdark': {
-        const sub = this.caveSubZone(c.s);
-        const macroN = this.noise2.fbm(x / 22, z / 22, 2);
-        const patch2 = this.noise3.n2(x / 10 + 7, z / 10 - 5);
+        const isLush = this.caveZone(c.s) === 'lush';
+        // Smooth low-frequency organic carpet fields (cohesive sweeping patches, NEVER speckled confetti!)
+        const carpet = this.noise2.fbm(x / 34, z / 34, 2) + 0.22 * this.noise3.fbm(x / 14, z / 14, 2);
+        const accent = this.noise3.n2(x / 11 + 7, z / 11 - 5);
         const r = hash2(x, z, 69);
         const sculkT = A.sculk ?? A.dark_prismarine;
         const catT = A.sculk_catalyst ?? A.prismarine;
         const deepT = A.deepslate ?? A.basalt;
         const tuffT = A.tuff ?? A.stone;
-        const dripT = A.dripstone ?? A.tc_brown;
-        const ameT = A.amethyst ?? A.coral_purple;
         const calT = A.calcite ?? A.tc_white;
-        if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
-          // Wild untouched Deep Dark: raw fractured deepslate/tuff/basalt overgrown with creeping bioluminescent sculk tendrils
-          const tendril = Math.abs(this.noise3.fbm(x / 16 - 3.1, z / 16 + 5.7, 2));
-          if (macroN > 0.08 || tendril < 0.14) {
-            c.top = (patch2 > 0.48 || (r < 0.14 && macroN > 0.22)) ? catT : sculkT;
-            c.sideTop = sculkT; c.sub = deepT; c.deep = A.obsidian;
-          } else if (macroN < -0.34 && patch2 > 0.35) {
-            c.top = r < 0.55 ? A.basalt_top : A.obsidian;
-            c.sideTop = A.basalt; c.sub = deepT; c.deep = A.obsidian;
-          } else {
-            c.top = r < 0.46 ? deepT : r < 0.78 ? tuffT : A.stone;
-            c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
-          }
-        } else if (sub === 'dripstone_cathedral') {
-          // Grand Dripstone Cathedral: warm ochre dripstone shelves, tuff & wet deepslate pool ledges
+        if (isLush) {
+          // Lush Caves (Image 2): clean pale-grey stone & clay terraces carpeted in lush cohesive emerald moss!
           if (H <= this.water + 1) {
-            c.top = r < 0.55 ? dripT : tuffT;
-            c.sideTop = deepT; c.sub = deepT; c.deep = deepT;
-          } else if (macroN > -0.14) {
-            c.top = r < 0.78 ? dripT : r < 0.92 ? A.tc_brown : tuffT;
-            c.sideTop = dripT; c.sub = tuffT; c.deep = deepT;
+            c.top = carpet > 0.12 ? A.moss : A.clay;
+            c.sideTop = A.clay; c.sub = A.clay; c.deep = A.stone;
+          } else if (carpet > -0.20) {
+            c.top = (carpet > 0.35 && r < 0.16) ? A.mossycobble : A.moss;
+            c.sideTop = A.moss; c.sub = A.dirt; c.deep = A.stone;
           } else {
-            c.top = r < 0.52 ? tuffT : r < 0.84 ? deepT : A.stone;
-            c.sideTop = tuffT; c.sub = deepT; c.deep = A.obsidian;
-          }
-        } else if (sub === 'lava_dripstone') {
-          // Volcanic Dripstone Lava Gorge: basalt, obsidian & warm dripstone ledges above glowing lava rivers
-          if (H <= this.lava + 2) {
-            c.top = r < 0.55 ? A.basalt_top : A.obsidian;
-            c.sideTop = A.basalt; c.sub = A.obsidian; c.deep = A.obsidian;
-          } else if (macroN > -0.08) {
-            c.top = r < 0.74 ? dripT : r < 0.90 ? A.tc_brown : A.basalt_top;
-            c.sideTop = dripT; c.sub = deepT; c.deep = A.basalt;
-          } else {
-            c.top = r < 0.45 ? A.basalt_top : r < 0.80 ? deepT : tuffT;
-            c.sideTop = A.basalt; c.sub = deepT; c.deep = A.obsidian;
-          }
-        } else if (sub === 'amethyst_geode') {
-          // Calcite & Amethyst Geode Sanctuary: crisp dark basalt/tuff with clean white calcite rings & amethyst veins (NO flat purple plaster!)
-          if (H <= this.water + 1) {
-            c.top = r < 0.55 ? tuffT : deepT;
-            c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
-          } else if (macroN > 0.34 && patch2 > 0.18) {
-            c.top = patch2 > 0.44 ? ameT : calT;
-            c.sideTop = calT; c.sub = deepT; c.deep = A.obsidian;
-          } else if (macroN > 0.20) {
-            c.top = calT; c.sideTop = tuffT; c.sub = deepT; c.deep = A.obsidian;
-          } else {
-            c.top = r < 0.48 ? deepT : r < 0.82 ? tuffT : A.basalt_top;
-            c.sideTop = deepT; c.sub = deepT; c.deep = A.obsidian;
+            // Contrasting clean pale stone & tuff stepped terraces framing the moss & pools
+            c.top = accent > 0.25 ? tuffT : A.stone;
+            c.sideTop = A.stone; c.sub = A.stone; c.deep = deepT;
           }
         } else {
-          // Lush Moss River & Glow-Berry Waterfall Grotto: clay-rimmed turquoise pools, natural moss terraces & warm stone ledges!
-          if (H <= this.water + 1) {
-            c.top = r < 0.62 ? A.clay : A.moss;
-            c.sideTop = A.clay; c.sub = A.clay; c.deep = tuffT;
-          } else if (macroN > -0.18) {
-            c.top = r < 0.78 ? A.moss : r < 0.92 ? A.mossycobble : A.clay;
-            c.sideTop = A.moss; c.sub = A.dirt; c.deep = tuffT;
+          // Deep Dark (Image 1): contrasting pale stone/tuff/calcite ledges blanketed in broad organic creeping sculk carpets!
+          if (carpet > -0.06) {
+            c.top = (accent > 0.56 && r < 0.42) ? catT : sculkT;
+            c.sideTop = sculkT; c.sub = deepT; c.deep = deepT;
+          } else if (carpet < -0.34) {
+            // Pale warm stone/calcite canyon terraces contrasting sharply against dark glowing sculk (Image 1!)
+            c.top = accent > 0.30 ? calT : r < 0.65 ? A.stone : tuffT;
+            c.sideTop = A.stone; c.sub = tuffT; c.deep = deepT;
           } else {
-            c.top = r < 0.45 ? tuffT : r < 0.78 ? A.stone : A.mossycobble;
-            c.sideTop = tuffT; c.sub = deepT; c.deep = deepT;
+            c.top = accent > 0.20 ? tuffT : deepT;
+            c.sideTop = deepT; c.sub = deepT; c.deep = deepT;
           }
         }
         break;
@@ -2269,7 +2283,7 @@ export class World {
     switch (k) {
       case 'taiga': dens = 0.52 + 0.44 * smoothstep(-0.35, 0.2, fn); break;
       case 'jungle': dens = 0.74 + 0.24 * smoothstep(-0.35, 0.25, fn); break;
-      case 'desert': dens = 0.28; break;
+      case 'desert': dens = 0.34; break;
       case 'arctic': dens = 0.30 + 0.50 * smoothstep(-0.25, 0.3, fn); break;
       case 'nether': { const reg = this.netherRegion(x, z); dens = reg === 'crimson' || reg === 'warped' ? 0.90 : reg === 'fortress' ? 0.34 : 0.62; break; }
       case 'shore': dens = this.inland(x, z) < 10 ? 0 : 0.28 + 0.38 * smoothstep(-0.25, 0.3, fn); break;
@@ -2277,10 +2291,10 @@ export class World {
       case 'darkforest': dens = 0.80 + 0.18 * smoothstep(-0.45, 0.15, fn); break;
       case 'cherry': dens = 0.58 + 0.38 * smoothstep(-0.35, 0.25, fn); break;
       case 'peaks': dens = 0.30 + 0.46 * smoothstep(-0.25, 0.25, fn); break;
-      case 'ocean': dens = 0.62 + 0.34 * smoothstep(-0.2, 0.3, this.noise2.fbm(x / 95, z / 95, 3)); break;
-      case 'badlands': dens = 0.30; break;
-      case 'meadow': dens = 0.16 + 0.36 * smoothstep(0.1, 0.48, fn); break;
-      case 'deepdark': dens = 0.62; break;
+      case 'ocean': dens = 0.72 + 0.26 * smoothstep(-0.22, 0.28, this.noise2.fbm(x / 90, z / 90, 3)); break;
+      case 'badlands': dens = 0.34; break;
+      case 'meadow': dens = 0.20 + 0.42 * smoothstep(0.06, 0.44, fn); break;
+      case 'deepdark': dens = 0.42; break;
     }
     if (hash2(cx, cz, seed) > dens) return null;
     const c = this.column(x, z);
@@ -2303,14 +2317,23 @@ export class World {
     let type = null;
     if (k === 'taiga') {
       if (c.top === A.snow || c.top === A.stone || c.top === A.sand) type = null;
-      else if (c.h > b + 36 || c.top === A.coniferous_litter) type = rr < 0.48 ? 'tallspruce' : rr < 0.88 ? 'spruce' : 'bush';
-      else type = rr < 0.18 ? 'oak' : rr < 0.32 ? 'birch' : rr < 0.66 ? 'tallspruce' : rr < 0.88 ? 'spruce' : rr < 0.94 ? 'bigoak' : 'bush';
+      else if (c.h < b + 24 && fn > 0.12 && rr < 0.22 && c.d > this.hw + 12) type = 'sequoia';
+      else if (c.h > b + 36 || c.top === A.coniferous_litter) type = rr < 0.52 ? 'tallspruce' : rr < 0.92 ? 'spruce' : 'bush';
+      else type = rr < 0.14 ? 'oak' : rr < 0.24 ? 'birch' : rr < 0.62 ? 'tallspruce' : rr < 0.90 ? 'spruce' : 'bush';
     } else if (k === 'jungle') {
       if (c.top === A.stone || c.top === A.clay) type = null;
       else if (nearBank) type = rr < 0.55 ? 'palm' : 'bush';
       else type = rr < 0.34 ? 'giant' : rr < 0.72 ? 'jungle' : rr < 0.92 ? 'bush' : 'oak';
-    } else if (k === 'desert') type = c.band ? null : c.h < this.water + 5 ? (rr < 0.85 ? 'palm' : null) : rr < 0.80 ? 'cactus' : rr < 0.92 ? 'acacia' : 'deadbush';
-    else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.16 ? 'spike' : null) : c.top === A.stone ? null : rr < 0.38 ? 'tallspruce' : rr < 0.72 ? 'spruce' : 'spike';
+    } else if (k === 'desert') {
+      // Image 4: Tall slender oasis palm groves in ochre inter-dune basins & oasis rims + bright green cactus clusters on pale dunes!
+      if (c.band) type = null;
+      else if (c.h < this.water + 5 || c.top === A.dry_dirt || c.top === A.tc_brown || c.top === A.grass) {
+        type = rr < 0.62 ? 'oasis_palm' : rr < 0.90 ? 'cactus' : 'deadbush';
+      } else {
+        type = rr < 0.72 ? 'cactus' : rr < 0.88 ? 'oasis_palm' : 'deadbush';
+      }
+    }
+    else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.14 ? 'spike' : null) : c.top === A.stone || c.top === A.sand ? null : rr < 0.46 ? 'tallspruce' : rr < 0.88 ? 'spruce' : 'spike';
     else if (k === 'nether') {
       const reg = this.netherRegion(x, z);
       if (reg === 'crimson') type = rr < 0.94 ? 'crimson' : 'glow';
@@ -2322,7 +2345,7 @@ export class World {
     }
     else if (k === 'shore') type = c.top !== A.grass ? null : rr < 0.48 ? 'palm' : rr < 0.76 ? 'oak' : rr < 0.90 ? 'birch' : 'bush';
     else if (k === 'plains') type = c.top !== A.grass ? null : rr < 0.34 ? 'oak' : rr < 0.64 ? 'bigoak' : rr < 0.82 ? 'birch' : 'bush';
-    else if (k === 'darkforest') type = c.top === A.dirt ? null : rr < 0.74 ? 'darkoak' : rr < 0.83 ? 'redmush' : rr < 0.90 ? 'brownmush' : rr < 0.96 ? 'oak' : 'bush';
+    else if (k === 'darkforest') type = c.top === A.dirt ? null : rr < 0.62 ? 'darkoak' : rr < 0.80 ? 'redmush' : rr < 0.92 ? 'brownmush' : rr < 0.97 ? 'oak' : 'bush';
     else if (k === 'cherry') type = c.top !== A.grass ? null : rr < 0.50 ? 'bigcherry' : rr < 0.88 ? 'cherry' : rr < 0.96 ? 'cbush' : 'oak';
     else if (k === 'peaks') type = c.top === A.snow || c.top === A.packed_ice ? (rr < 0.24 ? 'spike' : null) : c.top === A.grass ? (rr < 0.48 ? 'tallspruce' : rr < 0.92 ? 'spruce' : 'bush') : rr < 0.35 ? 'spruce' : null;
     else if (k === 'ocean') {
@@ -2337,21 +2360,30 @@ export class World {
         type = rr < 0.46 ? 'rock_stack_ocean' : rr < 0.66 ? 'kelp_grove' : rr < 0.82 ? 'magma_vent' : rr < 0.92 ? 'wildlife_dolphin' : 'coral';
       }
     }
-    else if (k === 'badlands') type = c.top === A.grass || c.top === A.dry_dirt ? (rr < 0.72 ? 'oak' : 'deadbush') : c.band ? null : rr < 0.68 ? 'cactus' : 'deadbush';
-    else if (k === 'meadow') type = c.top !== A.grass ? null : rr < 0.30 ? 'oak' : rr < 0.60 ? 'bigoak' : rr < 0.84 ? 'birch' : 'bush';
-    else if (k === 'deepdark') {
-      const sub = this.caveSubZone(c.s);
-      if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
-        type = rr < 0.42 ? 'sculk_spire' : rr < 0.68 ? 'stalagmite' : rr < 0.88 ? 'glow_cluster' : 'amethyst_spire';
-      } else if (sub === 'dripstone_cathedral') {
-        type = rr < 0.36 ? 'dripstone_col' : rr < 0.92 ? 'stalagmite' : 'glow_cluster';
-      } else if (sub === 'lava_dripstone') {
-        type = rr < 0.34 ? 'dripstone_col' : rr < 0.84 ? 'stalagmite' : 'obsidian_spire';
-      } else if (sub === 'amethyst_geode') {
-        type = rr < 0.62 ? 'amethyst_spire' : rr < 0.84 ? 'stalagmite' : 'glow_cluster';
+    else if (k === 'badlands') {
+      // Image 3: Flat-top acacia trees overlooking the canyon riverbanks, blooming cacti on sandbars & dry-grass flats
+      if (c.band) type = null;
+      else if (c.top === A.dry_grass || c.top === A.grass || c.h <= this.water + 5.5) {
+        type = rr < 0.42 ? 'acacia' : rr < 0.88 ? 'cactus' : 'deadbush';
       } else {
-        // Lush Moss River & Glow-Berry Waterfall Grotto: flowering azaleas & mossy rock mounds
-        type = rr < 0.68 ? 'azalea' : rr < 0.88 ? 'stalagmite' : 'glow_cluster';
+        type = rr < 0.74 ? 'cactus' : rr < 0.90 ? 'acacia' : 'deadbush';
+      }
+    }
+    else if (k === 'meadow') {
+      // Image 10: Colossal Giant Sequoia / Redwood groves framing open sunlit wildflower & fern meadow clearings!
+      if (c.top !== A.grass) type = null;
+      else if (fn > 0.14 && c.d > this.hw + 11 && rr < 0.46) type = 'sequoia';
+      else if (fn > 0.04 && rr < 0.32) type = 'tallspruce';
+      else type = rr < 0.28 ? 'oak' : rr < 0.54 ? 'bigoak' : rr < 0.80 ? 'birch' : 'bush';
+    }
+    else if (k === 'deepdark') {
+      const isLush = this.caveZone(c.s) === 'lush';
+      if (isLush) {
+        // Lush Caves (Image 2): flowering azalea trees & mossy bushes framing crystal-turquoise pools
+        type = c.top === A.moss || c.top === A.mossycobble ? (rr < 0.78 ? 'azalea' : 'bush') : (rr < 0.30 ? 'azalea' : null);
+      } else {
+        // Deep Dark (Image 1): clean, sculptural bioluminescent sculk catalyst clusters perched neatly on stepped terraces (ZERO spiky clutter!)
+        type = (c.top === A.sculk || c.top === A.sculk_catalyst) && rr < 0.58 ? 'glow_cluster' : null;
       }
     }
     if (!type) return null;
@@ -2455,39 +2487,123 @@ export class World {
         blob(x, y + h + 2, z, 3.2, 1.4, A.darkoak_leaves, 0.7);
         break;
       }
+      case 'sequoia': {
+        // Image 10: Colossal Giant Sequoia / Redwood cathedral trunk (flared warm reddish bark 26-38m tall + high layered emerald crown!)
+        const h = 26 + Math.floor(r * 12);
+        const bark = (bx, by, bz) => {
+          const hv = hash2(bx * 5 + by, bz * 7 - by, 47);
+          const rib = Math.abs(this.noise3.n2(bx * 0.45, bz * 0.45 + by * 0.08));
+          if (rib < 0.18 && hv < 0.55) return A.darkoak;
+          return hv < 0.52 ? A.tc_red : hv < 0.74 ? A.tc_orange : hv < 0.90 ? A.pine : A.darkoak;
+        };
+        for (let i = 0; i < h; i++) {
+          const f = i / h;
+          // Broad buttressed root flare at base tapering smoothly into towering cathedral column
+          const rad = f < 0.14 ? 2.4 : f < 0.32 ? 1.85 : f < 0.82 ? 1.35 : 0.95;
+          const R = Math.ceil(rad);
+          for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+            const d2 = dx * dx + dz * dz;
+            if (d2 > rad * rad + 0.25) continue;
+            // Natural organic fluted buttress grooves near base
+            if (f < 0.24 && d2 > (rad - 0.65) * (rad - 0.65) && Math.abs(dx) === Math.abs(dz) && hash2(x + dx, z + dz + i, 48) > 0.45) continue;
+            put(x + dx, y + i, z + dz, bark(x + dx, y + i, z + dz));
+          }
+        }
+        // High cathedral evergreen crown tiers (starting above 60% height so sunlit meadow floor & streams stay open!)
+        const crownStart = Math.floor(h * 0.60);
+        for (let ly = crownStart; ly <= h + 4; ly++) {
+          const cf = (h + 4 - ly) / (h + 4 - crownStart);
+          const tier = (ly % 3 === 0) ? 1.0 : (ly % 3 === 1) ? -0.4 : 0.35;
+          const lr = ly >= h + 3 ? 1 : Math.max(1, Math.round(cf * 5.2 + tier));
+          for (let dx = -lr; dx <= lr; dx++) for (let dz = -lr; dz <= lr; dz++) {
+            const d2 = dx * dx + dz * dz;
+            if (d2 > lr * lr + 0.8) continue;
+            if (d2 > (lr - 1) * (lr - 1) && hash2(x + dx * 3 + ly, z + dz * 5, 49) > 0.72) continue;
+            if (ly < h && d2 <= 1.2) continue;
+            const lf = (ly % 2 === 0 || d2 < lr * lr * 0.45) ? A.pine_needles : A.leaves;
+            put(x + dx, y + ly, z + dz, lf, true);
+          }
+        }
+        break;
+      }
       case 'redmush': {
-        const h = 5 + Math.floor(r * 4);
-        for (let i = 0; i < h; i++) put(x, y + i, z, A.mush_stem);
-        for (let dy = -2; dy <= 1; dy++) for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
-          const rad = dy === 1 ? 2 : 3, e = Math.max(Math.abs(dx), Math.abs(dz));
-          if (e > rad || (dy < 1 && e < rad) || (dy === 1 && e === rad && Math.abs(dx) === Math.abs(dz))) continue;
-          if (Math.abs(dx) === 3 && Math.abs(dz) === 3) continue;
-          put(x + dx, y + h + dy, z + dz, A.mush_red);
+        // Image 8: Tall, majestic, wide-capped spotted giant red mushroom rising proudly ABOVE the dark-oak canopy!
+        const h = 11 + Math.floor(r * 7);
+        const thick = r > 0.42;
+        for (let i = 0; i < h; i++) {
+          put(x, y + i, z, A.mush_stem);
+          if (thick && i < h - 1) { put(x + 1, y + i, z, A.mush_stem); put(x, y + i, z + 1, A.mush_stem); put(x + 1, y + i, z + 1, A.mush_stem); }
+        }
+        const cx = thick ? x + 0.5 : x, cz = thick ? z + 0.5 : z;
+        const capR = 4.2 + r * 2.1;
+        const R = Math.ceil(capR);
+        const spotT = A.wool_white ?? A.calcite ?? A.mush_stem;
+        for (let dy = -1; dy <= 3; dy++) {
+          const rad = dy === 3 ? capR * 0.36 : dy === 2 ? capR * 0.68 : dy === 1 ? capR * 0.90 : capR;
+          for (let dx = -R; dx <= R + 1; dx++) for (let dz = -R; dz <= R + 1; dz++) {
+            const wx = x + dx, wz = z + dz;
+            const d2 = (wx - cx) * (wx - cx) + (wz - cz) * (wz - cz);
+            if (d2 > rad * rad) continue;
+            // Hollow skirt under rim so mushroom silhouette is crisp & dome-shaped
+            if (dy < 1 && d2 < (rad - 1.35) * (rad - 1.35)) continue;
+            const isSpot = dy >= 0 && ((Math.abs(dx * 3 + dz * 5 + dy * 2) % 7 === 0) && hash2(wx, wz + dy * 11, 57) < 0.52);
+            put(wx, y + h + dy, wz, isSpot ? spotT : A.mush_red);
+          }
         }
         break;
       }
       case 'brownmush': {
-        const h = 5 + Math.floor(r * 4);
-        for (let i = 0; i < h; i++) put(x, y + i, z, A.mush_stem);
-        for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) if (!(Math.abs(dx) === 4 && Math.abs(dz) >= 3) && !(Math.abs(dz) === 4 && Math.abs(dx) >= 3)) put(x + dx, y + h, z + dz, A.mush_brown);
+        // Image 8: Tall broad-domed giant brown woodland mushroom towering gracefully above the dark-oak canopy!
+        const h = 10 + Math.floor(r * 7);
+        const thick = r > 0.48;
+        for (let i = 0; i < h; i++) {
+          put(x, y + i, z, A.mush_stem);
+          if (thick && i < h - 1) { put(x + 1, y + i, z, A.mush_stem); put(x, y + i, z + 1, A.mush_stem); put(x + 1, y + i, z + 1, A.mush_stem); }
+        }
+        const cx = thick ? x + 0.5 : x, cz = thick ? z + 0.5 : z;
+        const capR = 4.6 + r * 2.0;
+        const R = Math.ceil(capR);
+        for (let dy = 0; dy <= 2; dy++) {
+          const rad = dy === 2 ? capR * 0.52 : dy === 1 ? capR * 0.84 : capR;
+          for (let dx = -R; dx <= R + 1; dx++) for (let dz = -R; dz <= R + 1; dz++) {
+            const wx = x + dx, wz = z + dz;
+            const d2 = (wx - cx) * (wx - cx) + (wz - cz) * (wz - cz);
+            if (d2 > rad * rad) continue;
+            if (dy === 0 && d2 < (rad - 1.6) * (rad - 1.6)) continue;
+            put(wx, y + h + dy, wz, A.mush_brown);
+          }
+        }
         break;
       }
       case 'cherry': case 'bigcherry': {
-        // sculptural leaning cherry blossom branches with lush pink canopies & hanging petal curtains
+        // Image 7: Sculptural bent-trunk Cherry Blossom trees with rich layered pink canopies & drooping blossom curtains!
         const big = t.type === 'bigcherry';
-        const h = (big ? 6 : 4) + Math.floor(r * 2);
-        for (let i = 0; i < h; i++) put(x, y + i, z, A.cherry_log);
-        const ang = t.h2 * 6.28, brs = big ? [0, 2.1, 4.2] : [0, Math.PI];
+        const h = (big ? 5 : 4) + Math.floor(r * 2);
+        const ang = t.h2 * 6.28;
+        const leanX = Math.round(Math.cos(ang)), leanZ = Math.round(Math.sin(ang));
+        // Iconic diagonal leaning Minecraft cherry trunk
+        let tx = x, tz = z;
+        for (let i = 0; i < h; i++) {
+          if (i >= 2 && (i & 1) === 0) { tx += leanX; tz += leanZ; }
+          put(tx, y + i, tz, A.cherry_log);
+        }
+        const brs = big ? [0, 2.05, 4.15] : [0, 2.6];
         for (let bIdx = 0; bIdx < brs.length; bIdx++) {
           const a = ang + brs[bIdx];
           const ax = Math.round(Math.cos(a)), az = Math.round(Math.sin(a));
-          let bx = x, bz = z, by = y + h - 1;
+          let bx = tx, bz = tz, by = y + h - 1;
           const steps = big ? 4 : 3;
-          for (let k = 1; k <= steps; k++) { bx += ax; bz += az; by += 1; put(bx, by, bz, A.cherry_log); }
-          const ry = bIdx === 0 ? 2.5 : 2.1;
-          blob(bx, by + 2, bz, (big ? 4.2 : 3.6) + r * 0.8, ry, A.cherry_leaves, 0.78);
-          for (let k = 0; k < (big ? 9 : 7); k++) {
-            const a2 = k * 0.8 + t.h2 * 5, hx = bx + Math.round(Math.cos(a2) * 3), hz = bz + Math.round(Math.sin(a2) * 3);
+          for (let k = 1; k <= steps; k++) {
+            bx += ax; bz += az;
+            if (k >= 2) by += 1;
+            put(bx, by, bz, A.cherry_log);
+          }
+          const rx = (big ? 4.4 : 3.7) + r * 0.8;
+          const ry = bIdx === 0 ? 2.4 : 2.0;
+          blob(bx, by + 2, bz, rx, ry, A.cherry_leaves, 0.82);
+          blob(bx, by + 3, bz, rx * 0.65, 1.3, A.cherry_leaves, 0.78);
+          for (let k = 0; k < (big ? 10 : 7); k++) {
+            const a2 = k * 0.72 + t.h2 * 5, hx = bx + Math.round(Math.cos(a2) * (rx - 0.8)), hz = bz + Math.round(Math.sin(a2) * (rx - 0.8));
             const len = 1 + Math.floor(hash2(hx, hz, 12) * 3);
             for (let i = 0; i < len; i++) put(hx, by - i, hz, A.cherry_leaves, true);
           }
@@ -2500,52 +2616,55 @@ export class World {
         break;
       }
       case 'coral': {
-        // Sprawling, organic, multi-color branching Minecraft coral reef formation (all 5 coral colors + fans + glowing sea pickles!)
+        // Image 5: Dense, lush, multi-color sculptural branching coral staghorns & rounded coral reef mounds!
         const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
         const c1 = cs[Math.floor(r * 5)], c2 = cs[Math.floor(t.h2 * 5)], c3 = cs[Math.floor(hash2(x, z, 15) * 5)];
         const style = Math.floor(hash2(x, z, 16) * 3);
         if (style === 0) {
-          // Tall branching staghorn/tube coral tree (Screenshot #4!)
-          blob(x, y, z, 1.8 + r * 1.4, 1.3, c1, 0.82);
-          const branches = 4 + Math.floor(r * 3);
+          // Tall multi-arm branching staghorn coral garden (Image 5!)
+          blob(x, y, z, 2.2 + r * 1.4, 1.6, c1, 0.86);
+          const branches = 5 + Math.floor(r * 4);
           for (let k = 0; k < branches; k++) {
-            const a2 = k * (6.28 / branches) + t.h2 * 3, len = 3 + Math.floor(hash2(x + k, z, 13) * 6);
-            let px = x + Math.round(Math.cos(a2) * 1.6), pz = z + Math.round(Math.sin(a2) * 1.6);
+            const a2 = k * (6.28 / branches) + t.h2 * 3, len = 4 + Math.floor(hash2(x + k, z, 13) * 6);
+            let px = x + Math.round(Math.cos(a2) * 1.8), pz = z + Math.round(Math.sin(a2) * 1.8);
             const col = k % 3 === 0 ? c1 : k % 3 === 1 ? c2 : c3;
             for (let i = 0; i < len; i++) {
               put(px, y + 1 + i, pz, col);
-              if (i === Math.floor(len * 0.5) || i === len - 2) {
-                px += Math.round(Math.cos(a2)); pz += Math.round(Math.sin(a2));
+              if (i === Math.floor(len * 0.45) || i === len - 2) {
+                const ox = Math.round(Math.cos(a2)), oz = Math.round(Math.sin(a2));
+                px += ox; pz += oz;
                 put(px, y + 1 + i, pz, col);
+                // Side fork twig for authentic branching staghorn silhouette
+                if (i === Math.floor(len * 0.45)) put(px - oz, y + 2 + i, pz + ox, col);
               }
             }
-            if (putCross && hash2(px, pz, 18) < 0.55) {
-              putCross(px, y + 1 + len, pz, (k & 1) ? A.p_coral_a : A.p_coral_b, r, 0.48, 0.95);
+            if (putCross && hash2(px, pz, 18) < 0.68) {
+              putCross(px, y + 1 + len, pz, (k & 1) ? A.p_coral_a : A.p_coral_b, r, 0.50, 0.98);
             }
           }
         } else if (style === 1) {
-          // Layered mushroom-table / brain coral terraces with glowing sea pickles!
+          // Sculptural rounded multi-color coral mound studded with bright coral fans & sea pickles!
+          const rx = 2.6 + r * 1.3, ry = 2.0 + t.h2 * 1.2;
+          blob(x, y + 1, z, rx, ry, c1, 0.88);
+          blob(x + 1, y + 2, z - 1, rx * 0.68, ry * 0.72, c2, 0.84);
+          if (putCross) {
+            putCross(x, y + Math.ceil(ry) + 1, z, A.sea_pickle ?? A.p_coral_a, r, 0.46, 0.95);
+            putCross(x + 2, y + 2, z + 1, A.p_coral_b, t.h2, 0.48, 0.95);
+            putCross(x - 2, y + 2, z - 1, A.p_coral_a, r * 0.7, 0.48, 0.95);
+          }
+        } else {
+          // Layered mushroom-table & staghorn twin-coral cluster
           const tiers = 2 + Math.floor(r * 2);
           for (let ti = 0; ti < tiers; ti++) {
-            const rad = 2.6 - ti * 0.6 + t.h2 * 0.8;
+            const rad = 2.8 - ti * 0.55 + t.h2 * 0.8;
             const cy = y + ti * 2;
-            const col = ti === 0 ? c1 : c2;
+            const col = ti === 0 ? c1 : ti === 1 ? c2 : c3;
             for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
               if (dx * dx + dz * dz <= rad * rad) put(x + dx, cy, z + dz, col);
             }
-            if (ti > 0) put(x, cy - 1, z, c1);
+            if (ti > 0) { put(x, cy - 1, z, c1); put(x + 1, cy - 1, z, c1); }
           }
-          if (putCross && A.sea_pickle != null) putCross(x, y + tiers * 2 - 1, z, A.sea_pickle, r, 0.44, 0.9);
-        } else {
-          // Sweeping dual-arch coral cluster with bright coral fans
-          const h = 4 + Math.floor(r * 5);
-          blob(x, y, z, 2.2, 1.5, c1, 0.85);
-          for (let i = 1; i <= h; i++) {
-            const ox = Math.round(Math.sin(i * 0.6 + t.h2 * 6) * 1.4);
-            put(x + ox, y + i, z, i > h * 0.5 ? c2 : c1);
-            if (i < h - 1) put(x + ox + 1, y + i, z + (i & 1), c1);
-          }
-          if (putCross && A.sea_pickle != null && t.h2 < 0.6) putCross(x + 1, y + 2, z, A.sea_pickle, t.h2, 0.42, 0.85);
+          if (putCross && A.sea_pickle != null) putCross(x, y + tiers * 2 - 1, z, A.sea_pickle, r, 0.46, 0.95);
         }
         break;
       }
@@ -2688,6 +2807,29 @@ export class World {
         for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
           const len = ax && az ? 2 : 3;
           for (let s2 = 1; s2 <= len; s2++) put(px + ax * s2, ty - (s2 === len ? 1 : 0), z + az * s2, A.leaves, true);
+        }
+        break;
+      }
+      case 'oasis_palm': {
+        // Image 4: Tall graceful slender-trunk desert oasis palm with lush spreading green umbrella crown!
+        const h = 10 + Math.floor(r * 6);
+        const lx = t.h2 < 0.35 ? 1 : t.h2 > 0.65 ? -1 : 0;
+        const lz = r < 0.35 ? 1 : r > 0.65 ? -1 : 0;
+        let px = x, pz = z;
+        for (let i = 0; i < h; i++) {
+          if (i === Math.floor(h * 0.50)) px += lx;
+          if (i === Math.floor(h * 0.78)) pz += lz;
+          put(px, y + i, pz, A.jungletree);
+        }
+        const ty = y + h;
+        // Lush layered emerald umbrella crown + gracefully drooping palm fronds
+        blob(px, ty, pz, 3.2, 1.5, A.jungleleaves, 0.80);
+        for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+          const len = ax && az ? 3 : 4;
+          for (let s2 = 1; s2 <= len; s2++) {
+            const drop = s2 >= len ? 2 : s2 >= len - 1 ? 1 : 0;
+            put(px + ax * s2, ty - drop, pz + az * s2, A.leaves, true);
+          }
         }
         break;
       }
@@ -2917,12 +3059,18 @@ export class World {
         break;
       }
       case 'glow_cluster': {
-        // Subtle bioluminescent sculk catalyst or warm shroomlight/moss accent mound
+        // Clean sculptural Deep Dark sculk catalyst & cyan tendril terrace formation (Image 1!)
         const sculkT = A.sculk ?? A.dark_prismarine;
-        const catT = A.sculk_catalyst ?? A.warped_wart;
-        const ct = t.h2 < 0.55 ? catT : A.shroomlight;
+        const catT = A.sculk_catalyst ?? A.prismarine;
+        const deepT = A.deepslate ?? A.basalt;
         put(x, y, z, sculkT);
-        blob(x, y + 1, z, 1.2 + r * 0.5, 1.0, ct, 0.72);
+        put(x + 1, y, z, sculkT);
+        put(x - 1, y, z, r < 0.5 ? sculkT : deepT);
+        put(x, y, z + 1, sculkT);
+        put(x, y, z - 1, r < 0.6 ? sculkT : deepT);
+        put(x, y + 1, z, catT);
+        if (t.h2 > 0.45) put(x + 1, y + 1, z, sculkT);
+        if (r > 0.62) put(x, y + 1, z + 1, catT);
         break;
       }
     }
@@ -2942,8 +3090,9 @@ export class World {
       case 'acacia': return { y0: 5, y1: 7, rad: 3.2, tile: A.acacia_leaves_o, trunk: A.acacia };
       case 'cactus': return { y0: 0, y1: 3 + r * 4, rad: 0.6, tile: A.cactus };
       case 'darkoak': return { y0: 5, y1: 10 + r * 4, rad: 4.8, tile: A.darkoak_leaves_o, trunk: A.darkoak };
-      case 'redmush': return { y0: 5 + r * 4 - 2, y1: 5 + r * 4 + 2, rad: 3, tile: A.mush_red, trunk: A.mush_stem };
-      case 'brownmush': return { y0: 5 + r * 4, y1: 6 + r * 4, rad: 4, tile: A.mush_brown, trunk: A.mush_stem };
+      case 'sequoia': return { y0: 16 + r * 7, y1: 30 + r * 12, rad: 5.2, tile: A.pine_needles_o, trunk: A.tc_red, cone: true };
+      case 'redmush': return { y0: 10 + r * 7, y1: 14 + r * 7, rad: 4.8 + r * 1.8, tile: A.mush_red, trunk: A.mush_stem };
+      case 'brownmush': return { y0: 10 + r * 7, y1: 13 + r * 7, rad: 5.0 + r * 1.8, tile: A.mush_brown, trunk: A.mush_stem };
       case 'cherry': return { y0: 4, y1: 10 + r * 2, rad: 4.4, tile: A.cherry_leaves_o, trunk: A.cherry_log };
       case 'bigcherry': return { y0: 5, y1: 13 + r * 2, rad: 5.4, tile: A.cherry_leaves_o, trunk: A.cherry_log };
       case 'cbush': return { y0: 0, y1: 2.5, rad: 2, tile: A.cherry_leaves_o };
@@ -2958,6 +3107,7 @@ export class World {
       case 'wildlife_dolphin': return null;
       case 'wildlife_fish': return null;
       case 'palm': return { y0: 5, y1: 7 + r * 4, rad: 2.5, tile: A.leaves_o, trunk: A.jungletree };
+      case 'oasis_palm': return { y0: 9, y1: 12 + r * 6, rad: 3.6, tile: A.jungleleaves_o, trunk: A.jungletree };
       case 'spike': return { y0: 0, y1: 8 + r * r * 26, rad: 1, tile: A.packed_ice };
       case 'pillar': return { y0: 0, y1: 4 + r * r * 22, rad: r > 0.55 ? 1 : 0.5, tile: A.basalt };
       case 'obsidian_spire': return { y0: 0, y1: 8 + r * r * 20, rad: 1.6, tile: A.obsidian, cone: true };
@@ -2990,7 +3140,7 @@ export class World {
     const G = DECOR_G, seed = this.B.seed + 500, k = this.st, A = this.A;
     const x = cx * G + 1 + Math.floor(hash2(cx, cz, seed + 1) * (G - 2));
     const z = cz * G + 1 + Math.floor(hash2(cx, cz, seed + 2) * (G - 2));
-    const dens = { taiga: 0.26, jungle: 0.32, desert: 0.16, arctic: 0.20, nether: 0.22, shore: 0.24, plains: 0.18, darkforest: 0.28, cherry: 0.24, peaks: 0.22, ocean: 0.24, badlands: 0.18, meadow: 0.20, deepdark: 0.28 }[k] ?? 0.16;
+    const dens = { taiga: 0.26, jungle: 0.32, desert: 0.16, arctic: 0.20, nether: 0.22, shore: 0.24, plains: 0.18, darkforest: 0.28, cherry: 0.24, peaks: 0.22, ocean: 0.24, badlands: 0.18, meadow: 0.20, deepdark: 0.20 }[k] ?? 0.16;
     const q = this.track.near(x + 0.5, z + 0.5, false);
     const nearB = q.d < 70 ? 1.6 : 1;   // a bit busier right along the circuit
     if (hash2(cx, cz, seed) > dens * nearB) return null;
@@ -3017,17 +3167,11 @@ export class World {
     else if (k === 'meadow') type = rr < 0.32 ? 'rock' : rr < 0.52 ? 'log' : rr < 0.80 ? 'shrub' : 'berry';
     else if (k === 'plains') type = rr < 0.28 ? 'rock' : rr < 0.50 ? 'log' : rr < 0.78 ? 'shrub' : 'berry';
     else if (k === 'deepdark') {
-      const sub = this.caveSubZone(q.s);
-      if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
-        type = rr < 0.48 ? 'sculk_tendril' : rr < 0.82 ? 'rock' : 'crystal_cluster';
-      } else if (sub === 'dripstone_cathedral') {
-        type = rr < 0.76 ? 'rock' : 'lava_seep';
-      } else if (sub === 'lava_dripstone') {
-        type = rr < 0.42 ? 'lava_seep' : rr < 0.68 ? 'magma' : 'rock';
-      } else if (sub === 'amethyst_geode') {
-        type = rr < 0.58 ? 'crystal_cluster' : 'rock';
+      const isLush = this.caveZone(q.s) === 'lush';
+      if (isLush) {
+        type = rr < 0.56 ? 'shrub' : rr < 0.80 ? 'berry' : 'rock';
       } else {
-        type = rr < 0.46 ? 'shrub' : rr < 0.72 ? 'mush_cluster' : 'rock';
+        type = rr < 0.64 ? 'sculk_tendril' : 'rock';
       }
     }
     else {
@@ -3062,7 +3206,7 @@ export class World {
   buildDecor(t, put, putCross = null) {
     const A = this.A, { x, y, z, r } = t, k = this.st;
     const rockTiles = k === 'desert' ? [A.desert_stone, A.desert_stone, A.desert_sandstone] : k === 'nether' ? [A.netherrack, A.basalt, A.blackstone ?? A.netherrack]
-      : k === 'deepdark' ? [A.tuff ?? A.stone, A.deepslate ?? A.basalt, A.dripstone ?? A.tc_brown]
+      : k === 'deepdark' ? [A.tuff ?? A.stone, A.deepslate ?? A.basalt, A.stone]
       : k === 'ocean' ? [A.stone, A.gravel, A.mossycobble] : k === 'badlands' ? [A.tc_orange, A.tc_red, A.tc_yellow] : k === 'shore' || k === 'peaks' ? [A.stone, A.cobble, A.gravel]
       : k === 'arctic' ? [A.stone, A.cobble, A.stone] : k === 'jungle' ? [A.mossycobble, A.mossycobble, A.stone] : [A.stone, A.mossycobble, A.cobble];
     switch (t.type) {
@@ -3203,9 +3347,9 @@ export class World {
     }
   }
 
-  // Jeddah Wild Subterranean Mega-Cavern:
-  // 100% raw, asymmetrical, noise-sculpted geology (tight rocky gorges opening into soaring cathedral chasms),
-  // ZERO bricks, ZERO repeating architecture, ZERO roadside light posts — lit purely by natural bioluminescence & magma!
+  // Jeddah Subterranean Mega-Cavern — Deep Dark & Lush Caves ONLY (Images 1 & 2):
+  // Smooth, wide, sweeping curved vaulted ceilings, cohesive organic sculk carpets, mossy terraced grottos,
+  // and rich shimmering golden glow-berry curtains (ZERO choppy clutter, ZERO dripstone, ZERO amethyst!).
   buildCaveVault(ox, oz, size, put, ceilPut = put, putCross = null, S = 1) {
     const A = this.A, n = this.noise3, n2 = this.noise2, hw = this.hw;
     const t = this.track, N = t.N;
@@ -3213,407 +3357,149 @@ export class World {
     const catT = A.sculk_catalyst ?? A.prismarine;
     const deepT = A.deepslate ?? A.basalt;
     const tuffT = A.tuff ?? A.stone;
-    const dripT = A.dripstone ?? A.tc_brown;
     const calT = A.calcite ?? A.tc_white;
     const cPut = ceilPut || put;
 
     for (let z = oz - 1; z <= oz + size; z++) for (let x = ox - 1; x <= ox + size; x++) {
       const q = t.near(x + 0.5, z + 0.5, false);
-      if (q.d > 58) continue;
+      if (q.d > 56) continue;
       const prof = this.caveProfile(q.s, q.lat);
       const maxSpan = prof.halfW;
       if (q.d > maxSpan + 5) continue;
       const sub = prof.sub;
+      const isLush = sub === 'lush_river' || sub === 'lush_waterfall';
       const h = Math.round(q.h);
       const u = clamp(q.d / maxSpan, 0, 1);
-      // Organic asymmetrical cavern vault: tight 24m rocky gorges soaring up to 54m cathedrals, >=16m headroom over road
+      // Smooth curved vaulted dome (>=16m headroom over road, silky low-freq organic vaulting, zero spiky chunks!)
       const archH = Math.round(
-        prof.ceilH - (prof.ceilH - 16) * Math.pow(u, 1.85)
-        + 4.6 * n.fbm(x / 22, z / 22, 2)
-        + 1.9 * n2.n2(x / 7.5, z / 7.5)
+        prof.ceilH - (prof.ceilH - 16) * Math.pow(u, 1.80)
+        + 2.2 * n.fbm(x / 38, z / 38, 2)
       );
       const ceilY = h + Math.max(16, archH);
       const rr = hash2(x, z, 83);
-      const patch = n2.fbm(x / 20, z / 20, 2);
-      const wallStart = Math.max(hw + 7.2, maxSpan - 10.5);
+      // Smooth low-frequency organic carpet field matching floor coherence
+      const carpet = n2.fbm(x / 34, z / 34, 2) + 0.20 * n.fbm(x / 15, z / 15, 2);
+      const wallStart = Math.max(hw + 8.0, maxSpan - 10.0);
 
-      // 1. Watertight non-shadow-casting natural rock ceiling (3 blocks thick so steep gorge transitions never leak sky)
+      // 1. Watertight non-shadow-casting natural stone/moss/sculk curved dome (3 blocks thick -> zero sky leaks!)
       let roofTile;
-      if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
-        const vein = Math.abs(n.n2(x / 13 + 2.4, z / 13 - 4.1));
-        roofTile = (patch > 0.24 || vein < 0.14) ? (rr < 0.18 ? catT : sculkT)
-          : rr < 0.52 ? deepT : rr < 0.84 ? tuffT : A.basalt;
-      } else if (sub === 'dripstone_cathedral' || sub === 'lava_dripstone') {
-        roofTile = patch > -0.08 ? (rr < 0.72 ? dripT : A.tc_brown)
-          : rr < 0.45 ? tuffT : rr < 0.82 ? deepT : A.stone;
-      } else if (sub === 'amethyst_geode') {
-        roofTile = (patch > 0.42 && rr < 0.55) ? calT
-          : rr < 0.45 ? deepT : rr < 0.80 ? tuffT : A.basalt;
-      } else {
-        // Lush Caves roof: raw mossy tuff/stone/clay ceiling with organic natural glow-lichen pockets
-        const glowPocket = patch > 0.54 && u < 0.46 && rr < 0.26;
+      if (isLush) {
+        // Lush Caves vaulted roof (Image 2): clean pale stone & moss patches with warm natural glow pockets
+        const glowPocket = carpet > 0.46 && u < 0.55 && rr < 0.22;
         roofTile = glowPocket ? A.shroomlight
-          : patch > 0.04 ? (rr < 0.68 ? A.moss : A.mossycobble)
-          : rr < 0.46 ? tuffT : rr < 0.78 ? A.stone : A.clay;
+          : carpet > -0.10 ? (rr < 0.80 ? A.moss : A.mossycobble)
+          : rr < 0.55 ? A.stone : tuffT;
+      } else {
+        // Deep Dark vaulted roof (Image 1): smooth dark deepslate & pale stone/tuff blanketed in broad organic sculk
+        roofTile = carpet > 0.04 ? (rr < 0.08 ? catT : sculkT)
+          : carpet < -0.34 ? (rr < 0.60 ? A.stone : calT)
+          : rr < 0.55 ? deepT : tuffT;
       }
       cPut(x, ceilY, z, roofTile);
       cPut(x, ceilY + 1, z, deepT);
       cPut(x, ceilY + 2, z, deepT);
 
-      // 2. Pure raw noise-driven subterranean geology & bioluminescence (ZERO roadside light posts!)
-      if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
-        this._vaultDeepDark(x, z, h, ceilY, u, q, sub, wallStart, rr, N, put, cPut, putCross, S);
-      } else if (sub === 'dripstone_cathedral' || sub === 'lava_dripstone') {
-        this._vaultDripstone(x, z, h, ceilY, u, q, sub, wallStart, rr, patch, put, cPut, putCross, S);
-      } else if (sub === 'amethyst_geode') {
-        this._vaultAmethyst(x, z, h, ceilY, u, q, wallStart, rr, patch, put, cPut, putCross, S);
+      // 2. Clean zone-faithful cavern walls & hanging Lush glow-berry curtains
+      if (isLush) {
+        this._vaultLush(x, z, h, ceilY, u, q, sub, wallStart, rr, carpet, put, cPut, putCross, S);
       } else {
-        this._vaultLush(x, z, h, ceilY, u, q, sub, wallStart, rr, patch, put, cPut, putCross, S);
+        this._vaultDeepDark(x, z, h, ceilY, u, q, sub, wallStart, rr, carpet, put, cPut, putCross, S);
       }
     }
   }
 
-  // Raw Untouched Deep Dark: jagged asymmetrical deepslate/tuff/basalt caverns overgrown with creeping
-  // bioluminescent sculk & sculk_catalyst tendrils, natural gnarled ceiling formations, & glowing crystal/magma fissures!
-  _vaultDeepDark(x, z, h, ceilY, u, q, sub, wallStart, rr, N, put, cPut, putCross, S) {
-    const A = this.A, hw = this.hw, n = this.noise3, n2 = this.noise2;
+  // Deep Dark (Image 1): Smooth curved stone/deepslate vaulted cavern blanketed in cohesive sweeping sculk carpets
+  // & clean stepped flanking cliffs (ZERO jagged ceiling stalactite spikes, ZERO amethyst, ZERO chaotic chunks!)
+  _vaultDeepDark(x, z, h, ceilY, u, q, sub, wallStart, rr, carpet, put, cPut, putCross, S) {
+    const A = this.A, n2 = this.noise2;
     const sculkT = A.sculk ?? A.dark_prismarine;
     const catT = A.sculk_catalyst ?? A.prismarine;
     const deepT = A.deepslate ?? A.basalt;
     const tuffT = A.tuff ?? A.stone;
-    const ameT = A.amethyst ?? A.coral_purple;
-    const clusT = A.amethyst_cluster;
-    const magT = A.magma ?? A.lava;
-    const safeMinY = q.d < hw + 3 ? h + 15 : h + 12;
+    const calT = A.calcite ?? A.tc_white;
 
-    // 1. Organic asymmetrical natural rock ribs & gnarled ceiling overhangs (noise-driven, ZERO periodic arches!)
-    const ribN = n2.fbm(x / 32 + 4.7, z / 32 - 8.3, 2) + 0.30 * n.n2(x / 11, z / 11);
-    if (ribN > 0.44 && q.d <= wallStart + 4) {
-      const depth = Math.round(clamp((ribN - 0.44) * 26, 2, 11));
-      const archBot = Math.max(safeMinY + 1, ceilY - depth);
-      for (let y = archBot; y < ceilY; y++) {
-        const hv = hash2(x * 3 + y, z * 5 - y, 82);
-        const vein = n.n2((x + y * 0.9) / 8, (z - y * 0.8) / 8);
-        const tile = (y === archBot && vein > 0.16) ? (hv < 0.26 ? catT : sculkT)
-          : vein > 0.36 ? (hv < 0.18 ? catT : sculkT)
-          : hv < 0.56 ? deepT : hv < 0.84 ? tuffT : A.basalt;
-        cPut(x, y, z, tile);
-      }
-      // Natural glowing amethyst crystal cluster peeking from occasional deep rock rib crevices
-      if (putCross && clusT != null && S <= 2 && rr < 0.045 && archBot > safeMinY + 2 && n2.n2(x / 15, z / 15) > 0.40) {
-        putCross(x, archBot - 1.3, z, clusT, rr, 0.48, 1.3);
-      }
+    // 1. Subtle smooth layered vault contour steps (1-2 blocks deep) on upper sculk dome
+    if (carpet > 0.28 && ceilY > h + 18) {
+      cPut(x, ceilY - 1, z, rr < 0.08 ? catT : sculkT);
     }
 
-    // 2. Chaotic hanging raw deepslate/tuff/sculk ceiling stalactites & bioluminescent sculk tendrils
-    const clusN = n.n2(x / 14 - 3.2, z / 14 + 6.1);
-    if (rr < (clusN > 0.15 ? 0.052 : 0.016) && q.d > 1.5 && ceilY > safeMinY + 3) {
-      const maxLen = Math.min(13, ceilY - safeMinY);
-      const len = 2 + Math.floor(Math.pow(hash2(x, z, 84), 1.3) * maxLen);
-      const isSculkFang = clusN > 0.25 || rr < 0.022;
-      for (let k = 1; k <= len; k++) {
-        const hv = hash2(x, z + k * 7, 85);
-        const tile = isSculkFang && k >= len - 2 ? (hv < 0.28 ? catT : sculkT)
-          : hv < 0.55 ? deepT : hv < 0.85 ? tuffT : A.obsidian;
-        cPut(x, ceilY - k, z, tile);
-      }
-      if (len >= 6 && q.d > hw * 0.6) {
-        for (let k = 1; k <= 3; k++) {
-          cPut(x + 1, ceilY - k, z, deepT);
-          cPut(x, ceilY - k, z + 1, isSculkFang ? sculkT : tuffT);
-        }
-      }
-    }
-
-    // 3. Wild asymmetrical jagged cavern cliff walls, natural rock buttresses, creeping sculk veins & glowing crevices!
+    // 2. Clean, smooth, stepped canyon walls rising gracefully to meet the vaulted dome
     if (q.d >= wallStart && q.d <= wallStart + 12) {
-      // Asymmetrical natural floor-to-ceiling jagged rock buttress spires driven purely by 2D noise (ZERO modulo!)
-      const spireN = n.fbm(x / 18 + 7.1, z / 18 - 5.4, 2);
-      const isButtress = spireN > 0.46 && q.d <= wallStart + 4.5;
-      if (isButtress) {
-        for (let y = h - 8; y <= ceilY; y++) {
-          const jag = n2.n2((x + y * 0.6) / 6.5, (z - y * 0.6) / 6.5);
-          if (jag < -0.45 && y > h + 3 && y < ceilY - 3) continue; // eroded natural undercut holes!
-          const ov = hash2(x * 3 + y, z * 5 - y, 88);
-          const sculkVein = n.n2((x + y * 1.1) / 9, (z - y * 0.9) / 9);
-          const wt = sculkVein > 0.26 ? (ov < 0.22 ? catT : sculkT)
-            : ov < 0.50 ? deepT : ov < 0.78 ? tuffT : A.basalt;
-          put(x, y, z, wt);
-        }
-      } else if (rr < 0.48 && q.d >= wallStart + 1.8) {
-        // Rough layered subterranean rock face laced with glowing sculk tendrils, rare amethyst seams & deep magma cracks
-        const fissN = n2.fbm(x / 26 - 9.2, z / 26 + 4.4, 2);
-        const isMagmaCrack = fissN < -0.50 && q.d <= wallStart + 3.5;
-        const isCrystalPocket = fissN > 0.54 && q.d <= wallStart + 4.0;
-        for (let y = h - 4; y < ceilY; y++) {
-          const ov = hash2(x * 3 + y, z * 5 - y, 86);
-          const vein = n.n2((x + y * 1.2) / 9.5, (z - y * 1.0) / 9.5);
-          const ridge = Math.abs(n2.n2((x - y * 0.7) / 11, (z + y * 0.8) / 11));
+      const wallStep = smoothstep(wallStart, wallStart + 6.5, q.d);
+      if (wallStep > 0.15) {
+        const wallH = Math.round(lerp(h + 2, ceilY, wallStep));
+        for (let y = h - 3; y < wallH; y++) {
+          const band = n2.fbm(x / 28, (z + y * 0.45) / 28, 2);
           let wt;
-          if (isMagmaCrack && y >= h && y <= h + 10 && ridge < 0.16) {
-            wt = ov < 0.55 ? magT : A.obsidian;
-          } else if (isCrystalPocket && y >= h + 3 && y <= h + 14 && ridge < 0.22) {
-            wt = ov < 0.65 ? ameT : (A.calcite ?? tuffT);
-          } else if (vein > 0.24 || ridge < 0.12) {
-            wt = ov < 0.22 ? catT : sculkT;
-          } else {
-            wt = ov < 0.44 ? deepT : ov < 0.74 ? tuffT : ov < 0.90 ? A.basalt : A.stone;
-          }
+          if (carpet > -0.02 && y >= wallH - 3) wt = (rr < 0.10 && y === wallH - 1) ? catT : sculkT;
+          else if (band > 0.14) wt = (y === wallH - 1 && rr < 0.12) ? catT : sculkT;
+          else if (band < -0.34) wt = (y % 4 === 0) ? calT : A.stone;
+          else wt = (y % 3 === 0) ? tuffT : deepT;
           put(x, y, z, wt);
         }
       }
     }
   }
 
-  // Raw Dripstone & Volcanic Cavern: chaotic jagged stalactite clusters, noise-driven asymmetrical floor-to-ceiling
-  // rock pillars, uneven natural rock bridges, and organic jagged lavafalls / mineral seeps (ZERO modulo periodicity!)
-  _vaultDripstone(x, z, h, ceilY, u, q, sub, wallStart, rr, patch, put, cPut, putCross, S) {
-    const A = this.A, hw = this.hw, n = this.noise3, n2 = this.noise2;
-    const dripT = A.dripstone ?? A.tc_brown;
-    const tuffT = A.tuff ?? A.stone;
-    const deepT = A.deepslate ?? A.basalt;
-    const pDown = A.pointed_dripstone_down;
-    const isVolc = sub === 'lava_dripstone';
-    const safeMinY = q.d < hw + 3 ? h + 15 : h + 11;
-
-    // 1. Uneven organic natural limestone/dripstone ceiling ridges & rock arches (noise-driven, ZERO q.s % 64!)
-    const ridgeN = n2.fbm(x / 34 - 5.1, z / 34 + 3.8, 2) + 0.28 * n.n2(x / 10, z / 10);
-    if (ridgeN > 0.44 && q.d <= wallStart + 3) {
-      const depth = Math.round(clamp((ridgeN - 0.44) * 24, 2, 10));
-      const archBot = Math.max(safeMinY + 2, ceilY - depth);
-      for (let y = archBot; y < ceilY; y++) {
-        const hv = hash2(x + y * 3, z - y * 5, 89);
-        const tile = (isVolc && y === archBot && hv < 0.08) ? A.magma
-          : hv < 0.58 ? dripT : hv < 0.84 ? tuffT : A.tc_brown;
-        cPut(x, y, z, tile);
-      }
-      if (putCross && pDown != null && S <= 2 && rr < 0.28 && archBot > safeMinY + 2) {
-        putCross(x, archBot - 2.0, z, pDown, rr, 0.50, 2.0);
-      }
-    }
-
-    // 1b. Chaotic clustered stalactites + razor-sharp pointed cross-quad tips (dense jagged clusters vs bare eroded vaults)
-    const clusN = n.n2(x / 13 + 2.7, z / 13 - 4.3);
-    const stalProb = clusN > 0.12 ? 0.095 : 0.025;
-    if (rr < stalProb && q.d > 1.2) {
-      const avail = Math.max(2, ceilY - safeMinY - 2);
-      const maxLen = Math.min(17, avail);
-      const len = 3 + Math.floor(Math.pow(hash2(x, z, 84), 1.15) * maxLen);
-      for (let k = 1; k <= len; k++) {
-        cPut(x, ceilY - k, z, k === 1 ? (isVolc ? deepT : tuffT) : (k % 4 === 0 ? A.tc_brown : dripT));
-      }
-      if (len >= 6 && q.d > hw * 0.45) {
-        const rootH = Math.min(4, Math.floor(len * 0.38));
-        for (let k = 1; k <= rootH; k++) {
-          cPut(x + 1, ceilY - k, z, dripT);
-          cPut(x - 1, ceilY - k, z, dripT);
-          if (k <= rootH - 1) {
-            cPut(x, ceilY - k, z + 1, dripT);
-            cPut(x, ceilY - k, z - 1, dripT);
-          }
-        }
-      }
-      if (putCross && pDown != null) {
-        const tipH = len >= 8 ? 2.4 : 1.7;
-        putCross(x, ceilY - len - tipH, z, pDown, rr, len >= 8 ? 0.56 : 0.46, tipH);
-      }
-    } else if (putCross && pDown != null && S <= 2 && rr < (clusN > 0.05 ? 0.24 : 0.11) && ceilY > safeMinY + 3) {
-      const spH = 1.3 + hash2(x, z, 85) * 1.9;
-      putCross(x, ceilY - spH, z, pDown, rr, 0.44, spH);
-    }
-
-    // 2. Asymmetrical noise-driven cavern walls: jagged lavafalls, glowing magma veins, irregular rock pillars & strata!
-    if (q.d >= wallStart && q.d <= wallStart + 12) {
-      const lavaN = n2.fbm(x / 22 + 8.3, z / 22 - 4.7, 2) + 0.22 * n.n2(x / 7, z / 7);
-      const seepN = n2.fbm(x / 26 - 6.4, z / 26 + 5.2, 2);
-      const pillarN = n.fbm(x / 17 - 3.9, z / 17 + 7.4, 2);
-
-      if (lavaN > (isVolc ? 0.42 : 0.60) && q.d <= wallStart + 2.8) {
-        // Organic jagged lavafall pouring down the cliff face
-        for (let y = h - 6; y <= ceilY - 2; y++) {
-          const edge = lavaN < (isVolc ? 0.47 : 0.64);
-          put(x, y, z, edge && hash2(x, y + z, 91) < 0.45 ? A.magma : A.lava);
-        }
-        if (q.d >= wallStart + 1.5) put(x, h - 1, z, A.obsidian);
-      } else if (!isVolc && seepN > 0.56 && q.d <= wallStart + 2.4) {
-        // Organic underground mineral water seep feeding reflection pools
-        for (let y = h - 3; y <= ceilY - 2; y++) put(x, y, z, A.water);
-      } else if (pillarN > 0.44 && q.d <= wallStart + 4.2) {
-        // Asymmetrical irregular floor-to-ceiling natural dripstone/tuff rock pillar
-        const colH = Math.max(12, ceilY - (h - 4));
-        for (let y = h - 4; y <= ceilY; y++) {
-          const f = Math.abs(((y - (h - 4)) / colH) - 0.5) * 2;
-          if (f < 0.35 && pillarN < 0.54 && n2.n2(x / 5, (z + y) / 5) < 0) continue;
-          const hv = hash2(x * 3 + y, z * 5 - y, 87);
-          const wt = (y <= h + 1 || y >= ceilY - 2) && hv < 0.42 ? tuffT : hv < 0.80 ? dripT : A.tc_brown;
-          put(x, y, z, wt);
-        }
-      } else if (rr < 0.46 && q.d >= wallStart + 2.2) {
-        // Jagged geological strata laced with occasional volcanic magma seams
-        for (let y = h - 3; y < ceilY; y++) {
-          const ov = hash2(x * 3 + y, z * 5 - y, 86);
-          const strata = Math.sin(y * 0.26 + n.n2(x / 11, z / 11) * 3.1);
-          let wt;
-          if (isVolc) {
-            const magmaSeam = Math.abs(n2.n2((x + y * 0.7) / 9, (z - y * 0.6) / 9)) < 0.08 && y < h + 14;
-            wt = magmaSeam ? A.magma
-              : strata > 0.48 ? (ov < 0.78 ? dripT : A.tc_brown)
-              : strata < -0.54 ? (ov < 0.55 ? A.basalt : A.obsidian)
-              : ov < 0.48 ? deepT : tuffT;
-          } else {
-            wt = strata > 0.40 ? (ov < 0.14 ? A.tc_orange : ov < 0.82 ? dripT : A.tc_brown)
-              : strata < -0.45 ? (ov < 0.65 ? tuffT : deepT)
-              : ov < 0.54 ? dripT : ov < 0.82 ? tuffT : A.stone;
-          }
-          put(x, y, z, wt);
-        }
-      }
-    }
-  }
-
-  // Raw Lush Cavern: mossy clay/stone overhangs, organic varied-density glow-berry vine curtains,
-  // wild azalea root pockets, and asymmetric noise-driven underground waterfalls (ZERO modulo periodicity!)
-  _vaultLush(x, z, h, ceilY, u, q, sub, wallStart, rr, patch, put, cPut, putCross, S) {
+  // Lush Caves (Image 2): Clean mossy stone & clay terraces, gentle underground waterfalls, and BREATHTAKING,
+  // lush, shimmering curtains of golden glow-berry vines hanging in varied lengths from the vaulted moss dome!
+  _vaultLush(x, z, h, ceilY, u, q, sub, wallStart, rr, carpet, put, cPut, putCross, S) {
     const A = this.A, hw = this.hw, n = this.noise3, n2 = this.noise2;
     const gbT = A.glow_berries ?? A.vine;
     const azaT = A.azalea_leaves ?? A.moss;
     const tuffT = A.tuff ?? A.stone;
-    const deepT = A.deepslate ?? A.basalt;
-    const dripT = A.dripstone ?? A.tc_brown;
     const isFalls = sub === 'lush_waterfall';
-    const safeMinY = q.d < hw + 3 ? h + 15 : h + 11;
+    // Strictly >= 14.5m clear above asphalt/kerbs; sweep lower & lusher over flanking mossy terraces & pools!
+    const overRoad = q.d < hw + 2.6;
+    const safeMinY = overRoad ? (h + 15) : (h + 5);
 
-    // 1. Irregular organic moss & wild azalea root overhangs draping unevenly from ceiling ridges (ZERO q.s % 56!)
-    const overN = n2.fbm(x / 28 + 3.4, z / 28 - 6.1, 2) + 0.25 * n.n2(x / 9, z / 9);
-    if (overN > 0.36 && q.d <= wallStart + 2) {
-      const drop = Math.round(clamp((overN - 0.36) * 18, 1, 6));
-      const botY = Math.max(safeMinY + 2, ceilY - drop);
-      for (let y = botY; y < ceilY; y++) {
-        const isRoot = y === ceilY - 1 && rr < 0.22;
-        const tile = isRoot ? A.dirt : (y === botY && rr < 0.42 ? azaT : A.moss);
-        cPut(x, y, z, tile, !isRoot && tile === azaT);
-      }
-      if (putCross && S <= 2 && rr < 0.22 && botY > safeMinY + 1) {
-        const vlen = Math.min(5, Math.max(2, botY - safeMinY));
-        for (let k = 1; k <= vlen; k++) putCross(x, botY - k, z, gbT, hash2(x, z + k, 171), 0.40, 1.0);
+    // 1. Soft terraced moss & azalea ceiling pockets (clean 1-3 block lush moss pads, never spiky)
+    if (carpet > 0.14 && ceilY > safeMinY + 3) {
+      cPut(x, ceilY - 1, z, rr < 0.28 ? azaT : A.moss, rr < 0.28);
+      if (carpet > 0.36 && ceilY > safeMinY + 4) {
+        cPut(x, ceilY - 2, z, rr < 0.45 ? azaT : A.moss, rr < 0.45);
       }
     }
 
-    // 1b. Organic natural warm cave glow fissures & moss pockets (noise-driven, ZERO q.s % 52!)
-    const skyN = n2.fbm(x / 30 - 7.1, z / 30 + 5.8, 2);
-    if (skyN > 0.52 && u < 0.40) {
-      cPut(x, ceilY + 1, z, A.glowstone);
-      cPut(x, ceilY, z, skyN > 0.62 ? A.shroomlight : A.moss);
-    } else if (patch > 0.22 && rr < 0.14) {
-      cPut(x, ceilY - 1, z, rr < 0.06 ? azaT : A.moss);
-      if (rr < 0.045 && ceilY > safeMinY + 3) cPut(x, ceilY - 2, z, A.moss);
-    }
-
-    // 2. Varied-density natural hanging glow-berry & cave vine curtains (dense grottos vs open stone spans)
+    // 2. BREATHTAKING shimmering curtains of golden glow-berry vines hanging in rich varied lengths (Image 2!)
     if (putCross && S <= 2) {
-      const clus = n.fbm(x / 16 + 1.2, z / 16 - 4.8, 2);
-      const baseProb = q.d > hw + 1 ? (isFalls ? 0.072 : 0.056) : (isFalls ? 0.036 : 0.026);
-      const vineProb = baseProb * smoothstep(-0.35, 0.45, clus) * 1.65;
+      const curtain = n.fbm(x / 18 + 1.2, z / 18 - 4.8, 2);
+      const clus = smoothstep(-0.32, 0.38, curtain);
+      // Rich dense curtains on flanking terraces/pools & graceful high-clearance golden veil overhead
+      const baseProb = overRoad ? (isFalls ? 0.11 : 0.085) : (isFalls ? 0.24 : 0.19);
+      const vineProb = baseProb * (0.45 + 1.25 * clus);
       if (rr < vineProb && ceilY > safeMinY + 2) {
-        const maxLen = Math.min(isFalls ? 13 : 11, Math.max(2, ceilY - safeMinY));
-        const vlen = 2 + Math.floor(Math.pow(hash2(x, z, 85), 1.3) * maxLen);
-        const vTile = hash2(x, z, 87) < 0.72 ? gbT : A.vine;
+        const avail = Math.max(2, ceilY - safeMinY);
+        const maxLen = Math.min(overRoad ? 11 : (isFalls ? 18 : 15), avail);
+        const vlen = 2 + Math.floor(Math.pow(hash2(x, z, 85), 1.05) * maxLen);
+        const vTile = hash2(x, z, 87) < 0.86 ? gbT : A.vine;
         for (let k = 1; k <= vlen; k++) {
-          putCross(x, ceilY - k, z, vTile, hash2(x, z + k, 85), 0.38, 1.0);
+          putCross(x, ceilY - k, z, vTile, hash2(x, z + k, 85), 0.42, 1.0);
         }
       }
     }
 
-    // 3. Raw mossy stone & clay cavern walls with noise-driven asymmetric underground waterfalls!
+    // 3. Clean stepped mossy stone & clay cavern walls with serene underground waterfalls feeding the pools!
     if (q.d >= wallStart && q.d <= wallStart + 11) {
-      const wfN = n2.fbm(x / 20 + 9.4, z / 20 - 4.1, 2) + 0.22 * n.n2(x / 7, z / 7);
-      if (wfN > (isFalls ? 0.42 : 0.56) && q.d <= wallStart + 2.6) {
-        for (let y = h - 5; y <= ceilY - 1; y++) put(x, y, z, A.water);
+      const wfN = n2.fbm(x / 24 + 9.4, z / 24 - 4.1, 2);
+      if (wfN > (isFalls ? 0.44 : 0.58) && q.d <= wallStart + 2.4) {
+        for (let y = h - 4; y <= ceilY - 1; y++) put(x, y, z, A.water);
         if (q.d >= wallStart + 1.4) {
           put(x, h - 1, z, A.clay);
           put(x, h, z, A.moss);
         }
-      } else if (rr < 0.46 && q.d >= wallStart + 2.2) {
-        for (let y = h - 3; y < ceilY; y++) {
-          const ov = hash2(x * 3 + y, z * 5 - y, 86);
-          const ledge = Math.sin(y * 0.32 + n.n2(x / 10, z / 10) * 2.6);
-          let wt;
-          if (y <= h + 2 && ov < 0.62) wt = ov < 0.34 ? A.clay : A.moss;
-          else if (ledge > 0.46) wt = ov < 0.60 ? A.moss : ov < 0.82 ? azaT : A.mossycobble;
-          else if (ledge < -0.52) wt = ov < 0.45 ? A.clay : dripT;
-          else wt = ov < 0.42 ? tuffT : ov < 0.74 ? A.stone : deepT;
-          put(x, y, z, wt);
-        }
-      }
-    }
-  }
-
-  // Raw Amethyst Crystal Cavern: organic cracked basalt/calcite/amethyst veins & asymmetric hollow geode
-  // cavities embedded naturally in jagged walls (100% noise & jittered-cell driven, ZERO q.s % 48 / 50!)
-  _vaultAmethyst(x, z, h, ceilY, u, q, wallStart, rr, patch, put, cPut, putCross, S) {
-    const A = this.A, n = this.noise3, n2 = this.noise2;
-    const ameT = A.amethyst ?? A.coral_purple;
-    const clusT = A.amethyst_cluster;
-    const calT = A.calcite ?? A.tc_white;
-    const tuffT = A.tuff ?? A.stone;
-    const deepT = A.deepslate ?? A.basalt;
-    const safeMinY = q.d < this.hw + 3 ? h + 15 : h + 12;
-
-    // 1. Diagonal jagged crystal seams & calcite/amethyst ceiling veins (ZERO periodic arches!)
-    const seamN = Math.abs(n2.fbm((x + z * 0.35) / 26 + 4.1, (z - x * 0.35) / 26 - 2.9, 2));
-    if (seamN < 0.11 && ceilY > safeMinY + 3) {
-      const drop = Math.min(5, Math.max(1, Math.round((0.11 - seamN) * 42)));
-      const botY = Math.max(safeMinY + 1, ceilY - drop);
-      for (let y = botY; y < ceilY; y++) {
-        cPut(x, y, z, (y === botY && seamN < 0.06) ? ameT : (y <= botY + 1 ? calT : deepT));
-      }
-      if (putCross && clusT != null && S <= 2 && seamN < 0.065 && rr < 0.24 && botY > safeMinY + 1) {
-        putCross(x, botY - 1.35, z, clusT, rr, 0.48, 1.35);
-      }
-    } else if (patch > 0.38 && rr < 0.045 && putCross && clusT != null && S <= 2) {
-      cPut(x, ceilY - 1, z, calT);
-      putCross(x, ceilY - 2.3, z, clusT, rr, 0.46, 1.3);
-    }
-
-    // 2. Asymmetric hollow cracked-open Amethyst Geode cavities scattered organically in jagged cliff walls!
-    if (q.d >= wallStart && q.d <= wallStart + 11) {
-      const GG = 44;
-      const gcx = Math.floor(x / GG), gcz = Math.floor(z / GG);
-      let inGeode = false;
-      for (let dz = -1; dz <= 1 && !inGeode; dz++) for (let dx = -1; dx <= 1 && !inGeode; dx++) {
-        const cx = gcx + dx, cz = gcz + dz;
-        if (hash2(cx, cz, 191) > 0.58) continue;
-        const gx = cx * GG + 6 + hash2(cx, cz, 192) * (GG - 12);
-        const gz = cz * GG + 6 + hash2(cx, cz, 193) * (GG - 12);
-        const rad = 5.8 + hash2(cx, cz, 194) * 4.2;
-        const dHoriz = Math.hypot(x - gx, z - gz);
-        if (dHoriz > rad + 1.0) continue;
-        const gy = h + 6 + Math.floor(hash2(cx, cz, 195) * 10);
-        inGeode = true;
-        const y0 = Math.max(h, Math.floor(gy - rad)), y1 = Math.min(ceilY - 1, Math.ceil(gy + rad));
-        for (let y = y0; y <= y1; y++) {
-          const wobble = 0.85 * n.n2((x + y) / 6, (z - y) / 6);
-          const gr = Math.hypot(x - gx, (y - gy) * 1.05, z - gz) + wobble;
-          if (gr > rad) continue;
-          if (gr > rad - 1.3) {
-            put(x, y, z, hash2(x, y + z, 88) < 0.65 ? A.basalt : A.obsidian);
-          } else if (gr > rad - 2.5) {
-            put(x, y, z, calT);
-          } else if (q.d >= wallStart + 2.6 || gr > rad - 3.6) {
-            put(x, y, z, ameT);
-          } else if (putCross && clusT != null && S <= 2 && gr >= rad - 4.4 && hash2(x + y, z, 89) < 0.26) {
-            putCross(x, y, z, clusT, rr, 0.48, 1.25);
+      } else {
+        const wallStep = smoothstep(wallStart, wallStart + 6.5, q.d);
+        if (wallStep > 0.15) {
+          const wallH = Math.round(lerp(h + 2, ceilY, wallStep));
+          for (let y = h - 3; y < wallH; y++) {
+            const isTopStep = y >= wallH - 2;
+            let wt;
+            if (y <= h + 1) wt = carpet > 0.05 ? A.moss : A.clay;
+            else if (isTopStep) wt = rr < 0.72 ? A.moss : azaT;
+            else wt = (y % 4 === 0 && carpet > 0.0) ? A.moss : (y % 3 === 0 ? tuffT : A.stone);
+            put(x, y, z, wt, wt === azaT);
           }
-        }
-      }
-      if (!inGeode && rr < 0.44 && q.d >= wallStart + 2.2) {
-        // Dark rough basalt/tuff cliffs laced with diagonal calcite & raw amethyst seams
-        for (let y = h - 3; y < ceilY; y++) {
-          const ov = hash2(x * 3 + y, z * 5 - y, 86);
-          const vein = n.n2((x + y * 1.3) / 9, (z - y * 1.1) / 9);
-          const wt = vein > 0.58 ? (ov < 0.68 ? calT : ameT)
-            : ov < 0.42 ? deepT : ov < 0.78 ? tuffT : A.basalt;
-          put(x, y, z, wt);
         }
       }
     }
@@ -3670,25 +3556,24 @@ export class World {
         const vlen = 4 + Math.floor(hash2(x, z, 89) * 10);
         for (let k = 1; k <= vlen; k++) putCross(x, ceilY - k, z, wvT, hash2(x, z + k, 89), 0.44, 1.0);
       }
-      // 3. Tall raw glowing vertical Lava Curtains pouring from volcanic roof vents down into the lava sea!
-      if (q.d >= hw + 14 && q.d <= 74) {
-        const lPeriod = zone === 'crimson' || zone === 'fortress' ? 44 : 62;
+      // 3. Dramatic tall glowing vertical Lavafalls cascading from high vaulted overhangs into the lava lakes (Image 6!)
+      if (q.d >= hw + 13 && q.d <= 76) {
+        const lPeriod = zone === 'crimson' || zone === 'warped' || zone === 'fortress' ? 38 : 54;
         const idxSlot = Math.floor(q.s / lPeriod);
         const jitter = hash2(idxSlot, 13, 91) * 14;
         const lSlot = (((q.s + jitter) % lPeriod) + lPeriod) % lPeriod;
         const sideSign = (idxSlot & 1) === 0 ? 1 : -1;
-        const targetDist = 25 + Math.floor(hash2(idxSlot, 7, 91) * 35);
-        if (lSlot < 2.2 && q.lat * sideSign > 0 && Math.abs(q.d - targetDist) < 1.45) {
+        const targetDist = 24 + Math.floor(hash2(idxSlot, 7, 91) * 34);
+        if (lSlot < 2.6 && q.lat * sideSign > 0 && Math.abs(q.d - targetDist) < 1.65) {
           const botY = Math.max(this.lava - 1, h - 18);
           for (let y = botY; y <= ceilY - 1; y++) cPut(x, y, z, A.lava);
         }
       }
-      // 4. Raw Natural Volcanic Cavern Arches & Colossal Wild Overhanging Fungal Canopies (ZERO bricks/chains/lanterns, >=16m headroom!)
+      // 4. Rare iconic volcanic & giant-fungal overhead natural spans (cut way back from repetitive arches — ~3 unique spans per lap!)
       if ((zone === 'crimson' || zone === 'warped') && q.d <= hw + 19) {
-        // Colossal wild overhanging Crimson & Warped giant fungal canopies studded with shroomlights & weeping vines!
-        const fPeriod = 92;
+        const fPeriod = 260;
         const fIdx = Math.floor(q.s / fPeriod);
-        const fJit = hash2(fIdx, 19, 93) * 18;
+        const fJit = hash2(fIdx, 19, 93) * 34;
         const fSlot = (((q.s + fJit) % fPeriod) + fPeriod) % fPeriod;
         const spanW = 6.2 + 2.2 * n.n2(x / 7, z / 7);
         if (fSlot < spanW) {
@@ -3716,10 +3601,10 @@ export class World {
           }
         }
       } else if (q.d <= hw + 22) {
-        // 100% raw lava-carved volcanic basalt, netherrack & obsidian natural rock cavern arches!
-        const aPeriod = zone === 'fortress' ? 106 : 98;
+        // Rare iconic lava-carved volcanic basalt & obsidian natural cavern arch
+        const aPeriod = 280;
         const aIdx = Math.floor(q.s / aPeriod);
-        const aJit = hash2(aIdx, 23, 94) * 20;
+        const aJit = hash2(aIdx, 23, 94) * 38;
         const aSlot = (((q.s + aJit) % aPeriod) + aPeriod) % aPeriod;
         const spanW = 7.4 + 2.6 * n.n2(x / 8, z / 8);
         if (aSlot < spanW) {
@@ -3766,88 +3651,25 @@ export class World {
   _setupBiomeArches() {
     const st = this.st, t = this.track, N = t.N, A = this.A;
     if (st === 'shore' || st === 'nether' || st === 'deepdark') return [];
-    // [uCenter, halfLen, kind, clearH, shade, proxyTile]
+    // Sparse, iconic, uniquely sculpted natural setpieces (0 on plains/desert/peaks/meadow/arctic/taiga; 1-2 asymmetric landmarks elsewhere)
+    // [uCenter, halfLen, kind, clearH, shade, proxyTile, skew, liftScale]
     const specs = {
-      plains: [
-        [0.14, 15.0, 'oak_canopy',         12, 0.80, A.leaves_o],
-        [0.29, 7.5,  'rock_arch',          13, 0.76, A.mossycobble],
-        [0.47, 17.0, 'oak_canopy',         12, 0.82, A.leaves_o],
-        [0.64, 8.0,  'rock_arch',          14, 0.78, A.stone],
-        [0.82, 14.5, 'oak_canopy',         12, 0.80, A.leaves_o],
-      ],
       darkforest: [
-        [0.12, 18.0, 'darkoak_tunnel',     12, 0.86, A.darkoak_leaves_o],
-        [0.27, 6.0,  'mushroom_arch',      13, 0.78, A.mush_red],
-        [0.43, 21.0, 'darkoak_tunnel',     12, 0.86, A.darkoak_leaves_o],
-        [0.59, 6.0,  'mushroom_arch',      13, 0.78, A.mush_brown],
-        [0.74, 19.0, 'darkoak_tunnel',     12, 0.86, A.darkoak_leaves_o],
-        [0.88, 6.0,  'mushroom_arch',      13, 0.78, A.mush_red],
-      ],
-      taiga: [
-        [0.13, 6.5,  'fallen_spruce_arch', 13, 0.72, A.pine],
-        [0.28, 11.5, 'rock_overhang',      13, 0.86, A.stone],
-        [0.46, 7.0,  'fallen_spruce_arch', 13, 0.74, A.pine],
-        [0.63, 11.0, 'rock_overhang',      13, 0.86, A.stone],
-        [0.81, 6.5,  'fallen_spruce_arch', 13, 0.72, A.pine],
+        [0.24, 21.0, 'darkoak_tunnel', 12, 0.86, A.darkoak_leaves_o, 0.14, 1.15],
+        [0.68, 7.0,  'mushroom_arch',  14, 0.78, A.mush_red,        -0.18, 1.25],
       ],
       cherry: [
-        [0.12, 15.0, 'sakura_tunnel',      12, 0.82, A.cherry_leaves_o],
-        [0.27, 8.0,  'rock_arch',          13, 0.78, A.mossycobble],
-        [0.44, 17.0, 'sakura_tunnel',      12, 0.84, A.cherry_leaves_o],
-        [0.62, 8.5,  'rock_arch',          13, 0.78, A.mossycobble],
-        [0.78, 16.0, 'sakura_tunnel',      12, 0.82, A.cherry_leaves_o],
-      ],
-      peaks: [
-        [0.14, 8.0,  'glacier_arch',       13, 0.80, A.packed_ice],
-        [0.31, 12.0, 'glacier_arch',       13, 0.84, A.blue_ice],
-        [0.50, 8.5,  'glacier_arch',       14, 0.78, A.packed_ice],
-        [0.68, 12.5, 'glacier_arch',       13, 0.84, A.blue_ice],
-        [0.85, 8.0,  'glacier_arch',       13, 0.80, A.packed_ice],
+        [0.42, 18.0, 'sakura_tunnel',  12, 0.84, A.cherry_leaves_o,  0.16, 1.10],
       ],
       badlands: [
-        [0.12, 10.5, 'canyon_arch',        14, 0.85, A.tc_red],
-        [0.28, 8.5,  'canyon_arch',        13, 0.82, A.tc_orange],
-        [0.44, 12.5, 'canyon_arch',        14, 0.86, A.tc_brown],
-        [0.61, 9.0,  'canyon_arch',        13, 0.84, A.tc_yellow],
-        [0.76, 11.5, 'canyon_arch',        14, 0.85, A.tc_red],
-        [0.89, 8.0,  'canyon_arch',        13, 0.82, A.tc_orange],
-      ],
-      desert: [
-        [0.13, 8.5,  'sandstone_arch',     14, 0.80, A.sandstone],
-        [0.28, 10.5, 'sandstone_arch',     14, 0.82, A.desert_sandstone],
-        [0.45, 9.0,  'sandstone_arch',     13, 0.80, A.sandstone],
-        [0.62, 11.0, 'sandstone_arch',     14, 0.82, A.desert_sandstone],
-        [0.78, 8.5,  'sandstone_arch',     14, 0.80, A.sandstone],
-        [0.90, 9.5,  'sandstone_arch',     13, 0.80, A.desert_sandstone],
-      ],
-      arctic: [
-        [0.14, 8.0,  'glacier_arch',       13, 0.78, A.blue_ice],
-        [0.32, 11.5, 'glacier_arch',       13, 0.82, A.packed_ice],
-        [0.51, 8.0,  'glacier_arch',       14, 0.78, A.blue_ice],
-        [0.70, 12.0, 'glacier_arch',       13, 0.82, A.packed_ice],
-        [0.86, 7.5,  'glacier_arch',       13, 0.78, A.blue_ice],
-      ],
-      meadow: [
-        [0.15, 8.5,  'rock_arch',          14, 0.80, A.mossycobble],
-        [0.32, 6.5,  'fallen_spruce_arch', 13, 0.72, A.tree],
-        [0.50, 9.5,  'rock_arch',          14, 0.80, A.stone],
-        [0.68, 6.5,  'fallen_spruce_arch', 13, 0.72, A.tree],
-        [0.85, 8.5,  'rock_arch',          14, 0.80, A.mossycobble],
+        [0.46, 13.5, 'canyon_arch',    15, 0.86, A.tc_red,          -0.22, 1.35],
       ],
       ocean: [
-        [0.12, 9.0,  'coral_arch',         12, 0.72, A.coral_pink],
-        [0.27, 8.0,  'sea_rock_arch',      12, 0.74, A.stone],
-        [0.44, 9.5,  'coral_arch',         12, 0.72, A.coral_blue],
-        [0.60, 8.5,  'sea_rock_arch',      12, 0.74, A.mossycobble],
-        [0.76, 9.0,  'coral_arch',         12, 0.72, A.coral_purple],
-        [0.89, 8.0,  'sea_rock_arch',      12, 0.74, A.stone],
+        [0.34, 11.5, 'coral_arch',     12, 0.72, A.coral_pink,       0.20, 1.15],
       ],
       jungle: [
-        [0.13, 14.5, 'jungle_canopy',      12, 0.84, A.jungleleaves_o],
-        [0.29, 8.5,  'karst_arch',         13, 0.84, A.mossycobble],
-        [0.47, 15.5, 'jungle_canopy',      12, 0.84, A.jungleleaves_o],
-        [0.65, 9.0,  'karst_arch',         13, 0.84, A.mossycobble],
-        [0.82, 14.0, 'jungle_canopy',      12, 0.84, A.jungleleaves_o],
+        [0.28, 16.0, 'jungle_canopy',  12, 0.84, A.jungleleaves_o,   0.12, 1.05],
+        [0.74, 14.0, 'jungle_canopy',  13, 0.84, A.jungleleaves_o,  -0.15, 1.20],
       ],
     }[st];
     if (!specs) return [];
@@ -3857,7 +3679,7 @@ export class World {
     const padR = pillarOut + 3.0;
     const out = [];
     for (let idx = 0; idx < specs.length; idx++) {
-      const [uC, halfLen, kind, baseClear, shade, proxyTile] = specs[idx];
+      const [uC, halfLen, kind, baseClear, shade, proxyTile, skew = 0, liftScale = 1] = specs[idx];
       const sMid = Math.round(uC * N) % N;
       // Keep well clear of start/finish gantry & grid boxes
       if (sMid < halfLen + 42 || sMid > N - halfLen - 62) continue;
@@ -3882,7 +3704,7 @@ export class World {
         clearH = Math.min(baseClear, Math.max(11, Math.floor(this.water - maxRoadH - 4.5)));
       }
       out.push({
-        idx, sMid, halfLen, kind, clearH, shade, proxyTile,
+        idx, sMid, halfLen, kind, clearH, shade, proxyTile, skew, liftScale,
         pillarIn, pillarOut, minX, maxX, minZ, maxZ,
         cx: t.X[sMid], cz: t.Z[sMid], cy: t.H[sMid],
         tx: t.TX[sMid], tz: t.TZ[sMid],
@@ -3932,15 +3754,17 @@ export class World {
         let ds = q.s - a.sMid;
         if (ds > N * 0.5) ds -= N;
         else if (ds < -N * 0.5) ds += N;
-        // Organic noise-modulated arch footprint so mouths are jagged & asymmetrical (never flat rectangles!)
-        const edgeWobble = 2.2 * n.n2(x / 6.5, z / 6.5) + 0.9 * n2.n2(x / 3.5, z / 3.5);
+        // Asymmetric natural diagonal skew + organic noise-modulated arch footprint (never rigid copy-paste blocks!)
+        const skewedDs = ds - (a.skew || 0) * q.lat;
+        const edgeWobble = 2.4 * n.n2(x / 6.5, z / 6.5) + 0.9 * n2.n2(x / 3.5, z / 3.5);
         const effHL = Math.max(2.5, hL + edgeWobble * 0.65);
-        const absDs = Math.abs(ds);
+        const absDs = Math.abs(skewedDs);
         if (absDs > effHL) continue;
 
         const h = Math.round(q.h);
         const uLat = clamp(q.d / pIn, 0, 1);
-        const archLift = Math.round((3.4 + 1.1 * n.n2(x / 9, z / 9)) * (1 - uLat * uLat));
+        const asymTilt = clamp(q.lat / pIn, -1, 1) * (a.skew || 0) * 6.5;
+        const archLift = Math.round(((3.8 * (a.liftScale || 1)) + 1.2 * n.n2(x / 9, z / 9)) * (1 - uLat * uLat) + asymTilt);
         const rr = hash2(x, z, 113 + ai * 7);
         const spanPut = (S >= 2 && hL > 9) ? cPut : put;
 
@@ -4239,8 +4063,8 @@ export class World {
     const t = this.treeAtCell(cx, cz);
     if (!t || t.type === 'bush' || t.type === 'glow' || t.type === 'kelp_grove' || t.type === 'wildlife_turtle' || t.type === 'wildlife_dolphin' || t.type === 'wildlife_fish') return null;
     if (t.hs) return Math.abs(ix - t.x) <= t.hs && Math.abs(iz - t.z) <= t.hs ? t : null;
-    const w = t.type === 'giant' || t.type === 'darkoak' || t.type === 'dripstone_col' ? 2 : t.type === 'pillar' && t.r > 0.55 ? 2 : t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' || t.type === 'sculk_spire' || t.type === 'obsidian_spire' || t.type === 'rock_stack_ocean' ? 2 : 1;
-    const o = t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' || t.type === 'dripstone_col' || t.type === 'sculk_spire' || t.type === 'obsidian_spire' || t.type === 'rock_stack_ocean' ? -1 : 0;
+    const w = t.type === 'giant' || t.type === 'darkoak' || t.type === 'dripstone_col' || t.type === 'sequoia' ? 2 : t.type === 'pillar' && t.r > 0.55 ? 2 : t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' || t.type === 'sculk_spire' || t.type === 'obsidian_spire' || t.type === 'rock_stack_ocean' ? 2 : 1;
+    const o = t.type === 'spire' || t.type === 'spike' || t.type === 'coral' || t.type === 'stalagmite' || t.type === 'dripstone_col' || t.type === 'sculk_spire' || t.type === 'obsidian_spire' || t.type === 'rock_stack_ocean' || t.type === 'sequoia' ? -1 : 0;
     if (ix >= t.x + o && ix < t.x + o + w + (o ? 1 : 0) && iz >= t.z + o && iz < t.z + o + w + (o ? 1 : 0)) return t;
     return null;
   }
@@ -4304,26 +4128,10 @@ export class World {
         const u = clamp(q.d / maxSpan, 0, 1);
         const h = Math.round(q.h);
         const archH = Math.round(
-          prof.ceilH - (prof.ceilH - 16) * Math.pow(u, 1.85)
-          + 4.6 * this.noise3.fbm(x / 22, z / 22, 2)
-          + 1.9 * this.noise2.n2(x / 7.5, z / 7.5)
+          prof.ceilH - (prof.ceilH - 16) * Math.pow(u, 1.80)
+          + 2.2 * this.noise3.fbm(x / 38, z / 38, 2)
         );
-        let ceilY = h + Math.max(16, archH);
-        const sub = prof.sub;
-        const safeMinY = q.d < this.hw + 3 ? h + 15 : h + 12;
-        if (sub === 'ancient_city' || sub === 'ancient_viaducts') {
-          const ribN = this.noise2.fbm(x / 32 + 4.7, z / 32 - 8.3, 2) + 0.30 * this.noise3.n2(x / 11, z / 11);
-          if (ribN > 0.44) ceilY = Math.min(ceilY, Math.max(safeMinY + 1, ceilY - Math.round(clamp((ribN - 0.44) * 26, 2, 11))));
-        } else if (sub === 'dripstone_cathedral' || sub === 'lava_dripstone') {
-          const ridgeN = this.noise2.fbm(x / 34 - 5.1, z / 34 + 3.8, 2) + 0.28 * this.noise3.n2(x / 10, z / 10);
-          if (ridgeN > 0.44) ceilY = Math.min(ceilY, Math.max(safeMinY + 2, ceilY - Math.round(clamp((ridgeN - 0.44) * 24, 2, 10))));
-        } else if (sub === 'lush_river' || sub === 'lush_waterfall') {
-          const overN = this.noise2.fbm(x / 28 + 3.4, z / 28 - 6.1, 2) + 0.25 * this.noise3.n2(x / 9, z / 9);
-          if (overN > 0.36) ceilY = Math.min(ceilY, Math.max(safeMinY + 2, ceilY - Math.round(clamp((overN - 0.36) * 18, 1, 6))));
-        } else if (sub === 'amethyst_geode') {
-          const seamN = Math.abs(this.noise2.fbm((x + z * 0.35) / 26 + 4.1, (z - x * 0.35) / 26 - 2.9, 2));
-          if (seamN < 0.11) ceilY = Math.min(ceilY, Math.max(safeMinY + 1, ceilY - Math.min(5, Math.max(1, Math.round((0.11 - seamN) * 42)))));
-        }
+        const ceilY = h + Math.max(16, archH);
         return ceilY - 0.5;
       }
       return null;
@@ -4338,12 +4146,12 @@ export class World {
         const zone = this.netherZone(q.s);
         if (q.d <= this.hw + 16) {
           if (zone === 'crimson' || zone === 'warped') {
-            const fPeriod = 92, fIdx = Math.floor(q.s / fPeriod);
-            const fSlot = (((q.s + hash2(fIdx, 19, 93) * 18) % fPeriod) + fPeriod) % fPeriod;
+            const fPeriod = 260, fIdx = Math.floor(q.s / fPeriod);
+            const fSlot = (((q.s + hash2(fIdx, 19, 93) * 34) % fPeriod) + fPeriod) % fPeriod;
             if (fSlot < 8.5) ceilY = Math.min(ceilY, h + 16);
           } else {
-            const aPeriod = zone === 'fortress' ? 106 : 98, aIdx = Math.floor(q.s / aPeriod);
-            const aSlot = (((q.s + hash2(aIdx, 23, 94) * 20) % aPeriod) + aPeriod) % aPeriod;
+            const aPeriod = 280, aIdx = Math.floor(q.s / aPeriod);
+            const aSlot = (((q.s + hash2(aIdx, 23, 94) * 38) % aPeriod) + aPeriod) % aPeriod;
             if (aSlot < 10.0) ceilY = Math.min(ceilY, h + 16);
           }
         }
@@ -4804,9 +4612,9 @@ export class World {
         const h2 = this.terrainRaw(sx - qS, sz + qS, c.d, c.s);
         const hMax = h1 > h2 ? (h1 > chVal ? h1 : chVal) : (h2 > chVal ? h2 : chVal);
         if (hMax > chVal + 1.2) {
-          chVal = Math.round(chVal * 0.35 + hMax * 0.65);
+          chVal = Math.round(chVal * 0.55 + hMax * 0.45);
           // Preserve crisp alpine snowline on raised peaks
-          if ((this.st === 'peaks' && chVal > this.B.base + 55) || (this.st === 'taiga' && chVal > this.B.base + 95) || ((this.st === 'cherry' || this.st === 'meadow') && chVal > this.B.base + 110)) {
+          if ((this.st === 'peaks' && chVal > this.B.base + 54) || (this.st === 'taiga' && chVal > this.B.base + 95) || ((this.st === 'cherry' || this.st === 'meadow') && chVal > this.B.base + 110)) {
             cTop = A.snow; cSide = A.snow_side;
           }
         }
@@ -4821,7 +4629,7 @@ export class World {
       if (sm[k] || top[k] === A.ice || fl[k]) continue;
       const h = hg[k];
       const st = Math.max(Math.abs(h - hg[k - 1]), Math.abs(h - hg[k + 1]), Math.abs(h - hg[k - W]), Math.abs(h - hg[k + W])) / S;
-      if (st >= 2.5 && top[k] !== A.snow) { top[k] = this.cliff; sideTop[k] = this.cliff; sub[k] = this.cliff; }
+      if (st >= 2.5 && (top[k] !== A.snow || (this.st === 'peaks' && h < this.B.base + 112))) { top[k] = this.cliff; sideTop[k] = this.cliff; sub[k] = this.cliff; }
     }
     // Only sample smooth track corner heights when this tile actually touches the road/verge (saves 1089 queries on ~85% of tiles!)
     if (anySmooth) {
@@ -5280,18 +5088,16 @@ export class World {
       if (this.isCave && S <= 8) {
         const deepT = A.deepslate ?? A.basalt;
         const tuffT = A.tuff ?? A.stone;
-        const dripT = A.dripstone ?? A.tc_brown;
         const sculkT = A.sculk ?? A.dark_prismarine;
-        const calT = A.calcite ?? A.tc_white;
         const caveCeilAt = (wx, wz) => {
           const q = this.track.near(wx, wz, false);
           const prof = this.caveProfile(q.s, q.lat);
           const u = clamp(q.d / prof.halfW, 0, 1);
-          return q.h + Math.max(16, prof.ceilH - (prof.ceilH - 16) * Math.pow(u, 1.85));
+          return q.h + Math.max(16, prof.ceilH - (prof.ceilH - 16) * Math.pow(u, 1.80));
         };
         for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
           const k = j * W + i;
-          if (dd[k] > 58) continue;
+          if (dd[k] > 56) continue;
           const x0 = (i - 1) * S, z0 = (j - 1) * S, x1 = x0 + S, z1 = z0 + S;
           const wx = ox + x0, wz = oz + z0;
           const q = this.track.near(wx + S * 0.5, wz + S * 0.5, false);
@@ -5299,14 +5105,10 @@ export class World {
           if (dd[k] > prof.halfW + 6) continue;
           const y00 = caveCeilAt(wx, wz), y10 = caveCeilAt(wx + S, wz);
           const y11 = caveCeilAt(wx + S, wz + S), y01 = caveCeilAt(wx, wz + S);
-          const sub = prof.sub;
+          const isLush = prof.sub === 'lush_river' || prof.sub === 'lush_waterfall';
           const rr = hash2(wx, wz, 87);
-          let rt;
-          if (sub === 'ancient_city' || sub === 'ancient_viaducts') rt = rr < 0.22 ? sculkT : deepT;
-          else if (sub === 'dripstone_cathedral' || sub === 'lava_dripstone') rt = rr < 0.56 ? dripT : rr < 0.80 ? tuffT : deepT;
-          else if (sub === 'amethyst_geode') rt = rr < 0.16 ? calT : rr < 0.55 ? deepT : tuffT;
-          else rt = rr < 0.42 ? A.moss : rr < 0.72 ? tuffT : deepT;
-          ceilGeo.bottomH(x0, z0, x1, z1, y00, y10, y11, y01, rt, 0.78, wx, wz);
+          const rt = isLush ? (rr < 0.55 ? A.moss : rr < 0.85 ? A.stone : tuffT) : (rr < 0.34 ? sculkT : rr < 0.78 ? deepT : tuffT);
+          ceilGeo.bottomH(x0, z0, x1, z1, y00, y10, y11, y01, rt, 0.80, wx, wz);
         }
       }
       if (S >= 4 && S <= 8 && this._arches && this._arches.length) {
@@ -5452,17 +5254,18 @@ export class World {
       if (patch < -0.25 && r < 0.44) return [A.p_rose, A.p_tulip, A.p_viola, A.p_grass2][Math.floor(r * 1000) & 3];
       if (r < 0.40) return A.p_grass2;
     } else if (k === 'desert') {
-      if (top === A.grass && r < 0.34) return r < 0.22 ? A.p_grass2 : [A.p_dandelion, A.p_tulip][Math.floor(r * 1000) & 1];
-      if (r < 0.022) return A.p_dry_shrub;
-      if (r < 0.036) return A.p_dry_grass;
+      if (top === A.grass && r < 0.42) return r < 0.24 ? A.p_grass2 : [A.p_dandelion, A.p_tulip][Math.floor(r * 1000) & 1];
+      if ((top === A.dry_dirt || top === A.tc_brown) && r < 0.16) return r < 0.09 ? A.p_dry_grass : r < 0.13 ? A.p_dry_shrub : A.p_grass;
+      if (r < 0.024) return A.p_dry_shrub;
+      if (r < 0.042) return A.p_dry_grass;
     } else if (k === 'nether') {
       if ((top === A.crimson_nylium || top === A.warped_nylium) && r < 0.11) return A.p_mushroom;
       if (r < 0.016) return A.p_mushroom;
     } else if (k === 'plains' && top === A.grass) {
-      // sunflower plains: tall grass everywhere, vibrant drifts of golden dandelions & wildflowers
-      if (patch > 0.12 && r < 0.46) return r < 0.30 ? A.p_dandelion : A.p_grass2;
-      if (r < 0.30) return r < 0.17 ? A.p_grass : A.p_grass2;
-      if (patch < -0.22 && r < 0.52) return [A.p_rose, A.p_tulip, A.p_viola, A.p_dandelion][Math.floor(r * 1000) & 3];
+      // Image 12: Expansive sunlit wildflower & golden-sunflower meadows!
+      if (patch > 0.04 && r < 0.56) return r < 0.36 ? A.p_dandelion : A.p_grass2;
+      if (r < 0.36) return r < 0.19 ? A.p_grass : A.p_grass2;
+      if (patch < -0.20 && r < 0.54) return [A.p_dandelion, A.p_rose, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'shore') {
       if (h < this.water - 0.5) {
         if (top === A.sand && r < 0.18) return A.p_seagrass;
@@ -5492,25 +5295,28 @@ export class World {
       if (top === A.coniferous_litter && r < 0.16) return r < 0.11 ? A.p_mushroom : A.p_fern;
       if (top === A.moss && r < 0.24) return r < 0.18 ? A.p_fern : A.p_mushroom;
     } else if (k === 'cherry' && top === A.grass) {
-      if (r < 0.54 + 0.24 * Math.max(0, patch)) return r < 0.42 ? A.p_petals : A.p_grass;
-      if (patch < -0.26 && r < 0.56) return r < 0.53 ? A.p_grass2 : A.p_tulip;
+      // Image 7: Generous pink cherry petal carpets & lush tall green grass across terraced hillsides!
+      if (r < 0.64 + 0.22 * Math.max(0, patch)) return r < 0.48 ? A.p_petals : r < 0.58 ? A.p_grass2 : A.p_grass;
+      if (patch < -0.22 && r < 0.68) return r < 0.64 ? A.p_grass2 : A.p_tulip;
     } else if (k === 'meadow' && top === A.grass) {
-      if (r < 0.24) return r < 0.13 ? A.p_grass2 : A.p_grass;
-      if (r < 0.36 + 0.34 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
+      // Image 10: Dense sunlit emerald fern, tall-grass & wildflower meadow clearings beneath towering Giant Redwoods!
+      if (r < 0.38) return r < 0.16 ? A.p_grass2 : r < 0.28 ? A.p_fern : A.p_grass;
+      if (r < 0.50 + 0.32 * (0.5 + 0.5 * patch)) return [A.p_rose, A.p_dandelion, A.p_tulip, A.p_viola][Math.floor(r * 1000) & 3];
     } else if (k === 'peaks') {
       if (top === A.grass && r < 0.28) return r < 0.10 ? [A.p_viola, A.p_dandelion][Math.floor(r * 1000) & 1] : A.p_grass;
       if (top === A.stone && r < 0.018) return A.p_dry_shrub;
     } else if (k === 'badlands') {
-      if (top === A.red_sand && r < 0.022) return r < 0.014 ? A.p_dry_shrub : A.p_dry_grass;
-      if ((top === A.grass || top === A.dry_dirt) && r < 0.32) return r < 0.26 ? A.p_dry_grass : A.p_dry_shrub;
+      // Image 3: Lush riverbank dry grass, yellow desert blooms & dry shrubs along the canyon water!
+      if ((top === A.dry_grass || top === A.grass) && r < 0.48) return r < 0.28 ? A.p_dry_grass : r < 0.39 ? A.p_grass : r < 0.44 ? A.p_dandelion : A.p_dry_shrub;
+      if ((top === A.sand || top === A.desert_sand) && r < 0.14) return r < 0.08 ? A.p_dry_grass : r < 0.11 ? A.p_dry_shrub : A.p_dandelion;
+      if (top === A.red_sand && r < 0.026) return r < 0.014 ? A.p_dry_shrub : A.p_dry_grass;
     } else if (k === 'arctic' && top === A.snow) {
       if (r < 0.014) return A.p_dry_shrub;
     } else if (k === 'deepdark') {
-      if (top === A.dripstone && A.pointed_dripstone_up != null && r < 0.26) return A.pointed_dripstone_up;
-      if (top === A.tuff && A.pointed_dripstone_up != null && patch > 0.05 && r < 0.16) return A.pointed_dripstone_up;
-      if ((top === A.amethyst || top === A.calcite) && A.amethyst_cluster != null && r < 0.32) return A.amethyst_cluster;
-      if (top === A.moss && r < 0.34) return r < 0.15 ? A.p_fern : r < 0.26 ? A.p_grass : A.p_petals;
-      if ((top === A.sculk || top === A.dark_prismarine) && r < 0.05) return A.p_mushroom;
+      // Lush Caves (Image 2): rich emerald grass, ferns & blooming azalea petals on moss; Deep Dark: clean & minimal
+      if (top === A.moss && r < 0.56) return r < 0.22 ? A.p_grass2 : r < 0.36 ? A.p_fern : r < 0.46 ? A.p_grass : r < 0.53 ? A.p_petals : A.p_rose;
+      if (top === A.mossycobble && r < 0.24) return r < 0.14 ? A.p_fern : A.p_grass;
+      if ((top === A.sculk || top === A.dark_prismarine) && r < 0.025) return A.p_mushroom;
     }
     return -1;
   }
