@@ -1048,7 +1048,7 @@ export class World {
     const sunRad = ((B.sunAz ?? 180) * Math.PI) / 180;
     const PAL = {
       deepdark: { low: 0x091926, mid: 0x16384d, top: 0x269bb8, step: 20, amp: 360, mode: 'cavern' },
-      nether: { low: 0x46100a, mid: 0x7c2212, top: 0xe6521a, step: 18, amp: 345, mode: 'fortress' },
+      nether: { low: 0x46100a, mid: 0x7c2212, top: 0xe6521a, step: 18, amp: 345, mode: 'volcanic' },
       peaks: { low: 0x486280, mid: 0x7490b0, top: 0xf7fbff, step: 16, amp: 450, mode: 'alpine' },
       badlands: { low: 0xa84622, mid: 0xdc6d32, top: 0xf2b068, step: 22, amp: 275, mode: 'mesa' },
       desert: { low: 0xd0a868, mid: 0xe8c27e, top: 0xf6dea8, step: 14, amp: 205, mode: 'dune' },
@@ -1085,8 +1085,8 @@ export class World {
         let h;
         if (pal.mode === 'mesa') {
           h = v > 0.54 ? 0.94 : v > 0.40 ? 0.60 : v > 0.27 ? 0.36 : 0.14;
-        } else if (pal.mode === 'fortress' || pal.mode === 'cavern') {
-          h = 0.44 + 0.46 * Math.pow(r2, 1.2) + 0.16 * crag + (i % 9 === 0 ? 0.24 : 0);
+        } else if (pal.mode === 'volcanic' || pal.mode === 'cavern') {
+          h = 0.44 + 0.48 * Math.pow(r2, 1.2) + 0.22 * crag;
         } else if (pal.mode === 'fuji') {
           const fuji = Math.exp(-Math.pow(((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI, 2) * 5.2);
           h = 0.20 + 0.36 * v + 0.12 * crag + 0.78 * fuji;
@@ -1095,7 +1095,7 @@ export class World {
         } else if (pal.mode === 'reef') {
           h = 0.18 + 0.40 * v + 0.48 * Math.pow(r2, 1.45) + 0.10 * crag;
         } else if (pal.mode === 'dune') {
-          h = 0.16 + 0.44 * v + 0.08 * crag + (i % 23 === 0 ? 0.44 : 0);
+          h = 0.16 + 0.46 * v + 0.14 * crag + 0.22 * Math.pow(r2, 1.8);
         } else {
           h = 0.18 + 0.40 * v + 0.56 * Math.pow(r2, 1.65) + 0.12 * crag;
         }
@@ -1124,7 +1124,7 @@ export class World {
         col.push(tmp.r, tmp.g, tmp.b);
         tmp.copy(pal.mode === 'mesa' ? cTop : cMid).multiplyScalar(slopeShade).lerp(sunC, sunRim * 0.14).lerp(fogC, fogMix * 0.62);
         col.push(tmp.r, tmp.g, tmp.b);
-        tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'fortress' || pal.mode === 'reef' ? cTop : cMid)
+        tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'volcanic' || pal.mode === 'reef' ? cTop : cMid)
           .multiplyScalar(0.94 + 0.08 * slopeShade)
           .lerp(sunC, sunRim * 0.18)
           .lerp(horC, fogMix * 0.56);
@@ -1214,7 +1214,7 @@ export class World {
       bump(ib, up); if (down > 0) bump(ia, -down);
     }
   }
-  // deck of the bridge: stone slab over the lower road, with mossy arch haunches
+  // deck of the natural mossy rock & earth land-bridge arch over the lower pass (keeping smooth figure-8 clearance!)
   buildBridge(ox, oz, size, put) {
     const t = this.track, c = t.cross, A = this.A;
     if (ox > c.x + 65 || ox + size < c.x - 65 || oz > c.z + 65 || oz + size < c.z - 65) return;
@@ -1223,15 +1223,19 @@ export class World {
       const a = t._nearWin(x + 0.5, z + 0.5, c.iLow, t.qa), ad = a.d;
       if (ad > c.R + 4.5) continue;
       const b = t._nearWin(x + 0.5, z + 0.5, c.iUp, t.qb);
-      if (b.d > this.hw + 1.6) continue;
+      if (b.d > this.hw + 1.8) continue;
       // keep bridge voxel top faces (y+1) strictly below the smooth upper road ribbon (never poking through asphalt)
       const y = Math.floor(b.h - 1.15), ends = smoothstep(c.R - 6, c.R + 4.0, ad), r = hash2(x, z, 74);
       const minClearY = ad < this.hw + 3.2 ? Math.ceil(a.h) + 7 : Math.floor(a.h) - 2;
-      put(x, y, z, b.d > this.hw + 0.6 ? A.grass : A.stone_brick);
+      const topTile = b.d > this.hw + 0.5 ? (r < 0.42 ? A.moss : r < 0.80 ? A.grass : A.cherry_leaves) : (r < 0.35 ? A.mossycobble : A.stone);
+      put(x, y, z, topTile, topTile === A.cherry_leaves);
       const th = 2 + Math.round(ends * 6 + r);
       for (let k = 1; k <= th; k++) {
         if (y - k < minClearY) break;
-        put(x, y - k, z, hash2(x, z + k, 75) < 0.25 ? A.mossycobble : A.stone_brick);
+        const hv = hash2(x, z + k, 75);
+        const bt = (k === 1 && b.d > this.hw + 0.4 && hv < 0.38) ? A.moss
+          : hv < 0.34 ? A.mossycobble : hv < 0.68 ? A.stone : A.cobble;
+        put(x, y - k, z, bt);
       }
     }
   }
@@ -1420,7 +1424,7 @@ export class World {
       let r, g, b;
       if (reg === 'crimson') { r = lerp(132, 186, 0.5 + 0.5 * n2); g = lerp(24, 38, 0.5 + 0.5 * n2); b = lerp(32, 46, 0.5 + 0.5 * n2); }
       else if (reg === 'warped') { r = lerp(18, 34, 0.5 + 0.5 * n2); g = lerp(136, 186, 0.5 + 0.5 * n2); b = lerp(132, 174, 0.5 + 0.5 * n2); }
-      else if (reg === 'fortress') { r = lerp(46, 72, 0.5 + 0.5 * n2); g = lerp(34, 48, 0.5 + 0.5 * n2); b = lerp(48, 66, 0.5 + 0.5 * n2); if (n2 > 0.62) { r = 198; g = 148; b = 46; } }
+      else if (reg === 'fortress') { r = lerp(48, 76, 0.5 + 0.5 * n2); g = lerp(34, 48, 0.5 + 0.5 * n2); b = lerp(42, 58, 0.5 + 0.5 * n2); if (n2 > 0.62) { r = 212; g = 88; b = 34; } }
       else if (reg === 'soul') { r = lerp(74, 102, 0.5 + 0.5 * n2); g = lerp(58, 82, 0.5 + 0.5 * n2); b = lerp(52, 74, 0.5 + 0.5 * n2); if (n2 > 0.55) { r = 46; g = 196; b = 216; } }
       else { r = lerp(58, 86, 0.5 + 0.5 * n2); g = lerp(54, 78, 0.5 + 0.5 * n2); b = lerp(66, 92, 0.5 + 0.5 * n2); }
       const lit = lerp(1.08, 0.54, outerFade);
@@ -1938,7 +1942,6 @@ export class World {
         const reg = this.netherRegion(x, z);
         const r = hash2(x, z, 68);
         const blkT = A.blackstone ?? A.basalt;
-        const gildT = A.gilded_blackstone ?? blkT;
         const magT = A.magma ?? A.netherrack;
         c.sub = A.netherrack; c.deep = A.netherrack; c.sideTop = A.netherrack;
         // Glowing cracked magma & dark blackstone shorelines rimming the lava seas!
@@ -1954,8 +1957,9 @@ export class World {
           c.top = r < 0.84 ? A.warped_nylium : A.netherrack;
           c.sideTop = A.netherrack; c.sub = A.netherrack;
         } else if (reg === 'fortress') {
-          c.top = r < 0.46 ? blkT : r < 0.78 ? A.nether_brick : r < 0.88 ? gildT : A.crimson_nylium;
-          c.sideTop = blkT; c.sub = blkT; c.deep = A.obsidian;
+          // Raw volcanic blackstone, basalt, netherrack & magma-cracked canyon floor (ZERO bricks!)
+          c.top = r < 0.36 ? blkT : r < 0.64 ? A.basalt_top : r < 0.80 ? A.netherrack : r < 0.90 ? magT : A.crimson_nylium;
+          c.sideTop = blkT; c.sub = A.basalt; c.deep = A.obsidian;
         } else if (reg === 'soul') {
           c.top = r < 0.62 ? A.nether_sand : A.soul_soil;
           c.sideTop = A.soul_soil; c.sub = A.soul_soil; c.deep = A.basalt;
@@ -2011,7 +2015,6 @@ export class World {
         const oz = this.oceanZone(c.s);
         const reef = this.noise2.fbm(x / 85, z / 85, 3), r = hash2(x, z, 66);
         const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
-        const pbT = A.prismarine_bricks ?? A.prismarine;
         const magT = A.magma ?? A.obsidian;
         if (oz === 'coral_reef') {
           if (reef > 0.04 && this.noise3.n2(x / 7, z / 7) > -0.25) {
@@ -2021,8 +2024,9 @@ export class World {
           c.top = r < 0.14 ? A.silver_sand : A.sand; c.sideTop = A.sand; c.sub = A.sand; c.deep = A.sandstone; break;
         }
         if (oz === 'ruins') {
+          // Sunlit eroded limestone/sandstone reef shelves & vibrant coral shoals (100% raw ocean floor)
           if (reef > 0.18) {
-            c.top = r < 0.55 ? A.sandstone : r < 0.85 ? A.stone_brick : A.sandstone_block;
+            c.top = r < 0.58 ? A.sandstone : r < 0.84 ? A.desert_sandstone : A.stone;
             c.sideTop = A.sandstone; c.sub = A.sandstone; c.deep = A.stone; break;
           }
           if (reef < -0.14 && this.noise3.n2(x / 7, z / 7) > -0.2) {
@@ -2036,12 +2040,12 @@ export class World {
           c.top = pv > 0.36 ? A.gravel : pv < -0.45 ? A.clay : A.sand;
           c.sideTop = c.top; c.sub = A.sand; c.deep = A.stone; break;
         }
-        // monument_deep: deep ocean stone/prismarine floor with glowing hydrothermal magma vents in trenches!
+        // monument_deep: deep ocean stone/deepslate trench floor with glowing hydrothermal magma vents & mineral prismarine seams
         if (H < b - 4 && this.noise3.n2(x / 8, z / 8) > 0.48) {
           c.top = r < 0.65 ? magT : A.obsidian; c.sideTop = A.obsidian; c.sub = A.basalt; c.deep = A.obsidian; break;
         }
-        if (reef > 0.16) {
-          c.top = r < 0.55 ? pbT : r < 0.82 ? A.prismarine : A.dark_prismarine;
+        if (reef > 0.18) {
+          c.top = r < 0.52 ? A.prismarine : r < 0.82 ? A.dark_prismarine : A.stone;
           c.sideTop = A.prismarine; c.sub = A.stone; c.deep = A.deepslate ?? A.stone; break;
         }
         c.top = r < 0.52 ? A.gravel : r < 0.80 ? A.stone : A.sand;
@@ -3517,16 +3521,14 @@ export class World {
     }
   }
 
-  // Real Minecraft Nether vaulted cavern roof (50-64m high, non-shadow-casting ceilGeo):
-  // studded with hanging glowstone chandeliers, delicate crimson weeping vines, tall glowing vertical
-  // lava curtains pouring into the lava seas, and overhead Nether Fortress / Bastion bridge arches!
+  // Raw Volcanic Nether Vaulted Cavern Roof (50-64m high, airtight non-shadow-casting ceilGeo):
+  // hanging natural glowstone clusters, crimson weeping vines, pouring vertical lava curtains,
+  // raw lava-carved basalt/netherrack/obsidian natural cavern arches & colossal overhanging giant fungal canopies!
   buildNetherRoof(ox, oz, size, put, cPut, putCross, S) {
     const A = this.A, n = this.noise3, n2 = this.noise2, hw = this.hw;
     const blkT = A.blackstone ?? A.basalt;
-    const gildT = A.gilded_blackstone ?? blkT;
+    const magT = A.magma ?? A.netherrack;
     const wvT = A.weeping_vines ?? A.wart;
-    const chT = A.chain;
-    const lanT = A.lantern;
     const step = S >= 2 ? 2 : 1;
     const maxSpan = 86;
     const slabH = S >= 2 ? 4 : 3;
@@ -3552,7 +3554,7 @@ export class World {
         for (let ty = 1; ty < slabH; ty++) cPut(x + dx, ceilY + ty, z + dz, ty === 1 ? roofT : blkT);
         if (rr < 0.26) cPut(x + dx, ceilY - 1, z + dz, roofT);
       }
-      // 1. Spaced-out hanging Glowstone clusters tucked along the cavernous side vaults (Screenshot #1, zero centerline bloom clutter!)
+      // 1. Spaced-out natural hanging Glowstone crystal clusters along side vaults
       if (rr < 0.0014 && u > 0.22 && u < 0.84) {
         const gDepth = 3 + Math.floor(hash2(x, z, 88) * 3);
         for (let k = 1; k <= gDepth; k++) {
@@ -3565,104 +3567,95 @@ export class World {
           }
         }
       }
-      // 2. Delicate Crimson weeping vines draping down from the ceiling
+      // 2. Delicate Crimson weeping vines draping down from the volcanic roof
       if (putCross && S <= 2 && (reg === 'crimson' || reg === 'fortress') && rr > 0.962 && u < 0.86) {
         const vlen = 4 + Math.floor(hash2(x, z, 89) * 10);
         for (let k = 1; k <= vlen; k++) putCross(x, ceilY - k, z, wvT, hash2(x, z + k, 89), 0.44, 1.0);
       }
-      // 3. Tall dramatic glowing vertical Lava Curtains pouring from the Nether roof down into the lava sea! (Screenshots #1 & #2)
+      // 3. Tall raw glowing vertical Lava Curtains pouring from volcanic roof vents down into the lava sea!
       if (q.d >= hw + 14 && q.d <= 74) {
         const lPeriod = zone === 'crimson' || zone === 'fortress' ? 44 : 62;
-        const lSlot = ((q.s % lPeriod) + lPeriod) % lPeriod;
-        // Alternate sides along the lap so glowing curtains frame both sides without cluttering
-        const sideSign = (Math.floor(q.s / lPeriod) & 1) === 0 ? 1 : -1;
-        const targetDist = 26 + Math.floor(hash2(Math.floor(q.s / lPeriod), 7, 91) * 34);
-        if (lSlot < 2.2 && q.lat * sideSign > 0 && Math.abs(q.d - targetDist) < 1.35) {
+        const idxSlot = Math.floor(q.s / lPeriod);
+        const jitter = hash2(idxSlot, 13, 91) * 14;
+        const lSlot = (((q.s + jitter) % lPeriod) + lPeriod) % lPeriod;
+        const sideSign = (idxSlot & 1) === 0 ? 1 : -1;
+        const targetDist = 25 + Math.floor(hash2(idxSlot, 7, 91) * 35);
+        if (lSlot < 2.2 && q.lat * sideSign > 0 && Math.abs(q.d - targetDist) < 1.45) {
           const botY = Math.max(this.lava - 1, h - 18);
           for (let y = botY; y <= ceilY - 1; y++) cPut(x, y, z, A.lava);
         }
       }
-      // 4. Monumental overhead Nether Fortress, Fungal Canopy & Bastion Bridge Arches spanning the Strip!
-      if (zone === 'fortress' && q.d <= hw + 22) {
-        const bPeriod = 104;
-        const bSlot = ((q.s % bPeriod) + bPeriod) % bPeriod;
-        if (bSlot < 6.2) {
-          const edge = bSlot < 1.1 || bSlot > 5.1;
-          const deckY = h + 16;
-          if (q.d >= hw + 6 && q.d <= hw + 13) {
-            // Massive blackstone & nether-brick fortress bridge piers outside the track shoulders
-            for (let y = this.lava - 2; y <= deckY + 3; y++) {
-              const trim = (y === deckY + 3) || (y % 5 === 0 && edge);
-              const bt = trim ? (hash2(x, y, z) < 0.34 ? gildT : blkT) : (hash2(x, y, z) < 0.48 ? blkT : A.nether_brick);
-              put(x, y, z, bt);
-            }
-            // Flaming golden brazier / lantern on outer parapet pier top
-            if (bSlot >= 2.2 && bSlot <= 3.8 && Math.abs(q.d - (hw + 9.5)) < 1.1) {
-              put(x, deckY + 4, z, A.shroomlight);
-            }
-          } else if (q.d < hw + 18) {
-            // Overhead fortress bridge span + spiky battlements + hanging chains & glowing golden lanterns!
-            const archLift = Math.round(2.5 * (1 - clamp(q.d / (hw + 12), 0, 1) ** 2));
-            const by = deckY + archLift;
-            cPut(x, by, z, edge ? blkT : A.nether_brick);
-            cPut(x, by + 1, z, edge ? (hash2(x, z, 94) < 0.28 ? gildT : blkT) : A.nether_brick);
-            if (edge) {
-              cPut(x, by + 2, z, blkT);
-              if (((Math.floor(q.lat) & 1) === 0)) cPut(x, by + 3, z, blkT); // fortress battlement merlons!
-              // Hanging iron chains + glowing golden lanterns suspended cleanly above the track (13m+ clearance!)
-              if (putCross && S <= 2 && chT != null && lanT != null && (Math.abs(Math.abs(q.lat) - (hw - 1.5)) < 0.8 || q.d < 0.9) && bSlot < 1.1) {
-                putCross(x, by - 1, z, chT, 0.25, 0.42, 1.0);
-                putCross(x, by - 2, z, chT, 0.25, 0.42, 1.0);
-                putCross(x, by - 3, z, lanT, 0.25, 0.50, 1.1);
-              }
-            }
-          }
-        }
-      } else if ((zone === 'crimson' || zone === 'warped') && q.d <= hw + 18) {
-        // Bioluminescent Crimson & Warped Fungal Canopy Arches draping weeping vines & shroomlights overhead!
-        const fSlot = ((q.s % 88) + 88) % 88;
-        if (fSlot < 5.0) {
+      // 4. Raw Natural Volcanic Cavern Arches & Colossal Wild Overhanging Fungal Canopies (ZERO bricks/chains/lanterns, >=16m headroom!)
+      if ((zone === 'crimson' || zone === 'warped') && q.d <= hw + 19) {
+        // Colossal wild overhanging Crimson & Warped giant fungal canopies studded with shroomlights & weeping vines!
+        const fPeriod = 92;
+        const fIdx = Math.floor(q.s / fPeriod);
+        const fJit = hash2(fIdx, 19, 93) * 18;
+        const fSlot = (((q.s + fJit) % fPeriod) + fPeriod) % fPeriod;
+        const spanW = 6.2 + 2.2 * n.n2(x / 7, z / 7);
+        if (fSlot < spanW) {
           const isCr = zone === 'crimson';
           const stemT = isCr ? A.crimson_stem : A.warped_stem;
           const wartT = isCr ? A.wart : A.warped_wart;
           const deckY = h + 16;
-          if (q.d >= hw + 6.5 && q.d <= hw + 11.5) {
-            for (let y = this.lava - 2; y <= deckY + 2; y++) put(x, y, z, y > deckY - 1 ? wartT : stemT);
-          } else if (q.d < hw + 14) {
-            const archLift = Math.round(2.8 * (1 - clamp(q.d / (hw + 11), 0, 1) ** 2));
-            const by = deckY + archLift;
-            cPut(x, by, z, (rr < 0.08 && q.d > 2) ? A.shroomlight : wartT);
-            cPut(x, by + 1, z, fSlot > 1.3 && fSlot < 3.7 ? stemT : wartT);
-            cPut(x, by + 2, z, wartT);
-            if (putCross && S <= 2 && rr < 0.16 && by - 3 >= h + 13) {
-              const vlen = 2 + Math.floor(hash2(x, z, 181) * 3);
+          if (q.d >= hw + 6.8 && q.d <= hw + 12.2 && fSlot > 1.2 && fSlot < spanW - 1.2) {
+            // Gnarled giant fungal trunks rising out of the lava seas outside road shoulders
+            for (let y = this.lava - 2; y <= deckY + 2; y++) {
+              put(x, y, z, y > deckY - 1 ? wartT : stemT);
+            }
+          } else if (q.d < hw + 16) {
+            const archLift = Math.round(3.4 * (1 - clamp(q.d / (hw + 12), 0, 1) ** 2) + 1.4 * n2.n2(x / 6, z / 6));
+            const by = Math.max(h + 16, deckY + archLift);
+            const thick = 2 + Math.round(Math.max(0, 1 - Math.abs(fSlot - spanW * 0.5) / (spanW * 0.5)) * 2.5);
+            for (let dy = 0; dy <= thick; dy++) {
+              const isGlow = dy === 0 && rr < 0.085 && q.d > 2.0;
+              cPut(x, by + dy, z, isGlow ? A.shroomlight : (dy === 1 && rr < 0.25 ? stemT : wartT));
+            }
+            if (putCross && S <= 2 && rr < 0.18 && by - 3 >= h + 13) {
+              const vlen = 2 + Math.floor(hash2(x, z, 181) * 4);
               for (let k = 1; k <= vlen; k++) putCross(x, by - k, z, wvT, hash2(x, z + k, 181), 0.44, 1.0);
             }
           }
         }
-      } else if ((zone === 'basalt' || zone === 'soul') && q.d <= hw + 18) {
-        // Gilded Blackstone & Soul-Fire Bastion Arch Spans over Basalt Deltas & Soul Sand Valley!
-        const sSlot = ((q.s % 96) + 96) % 96;
-        if (sSlot < 4.8) {
-          const edge = sSlot < 1.1 || sSlot > 3.7;
+      } else if (q.d <= hw + 22) {
+        // 100% raw lava-carved volcanic basalt, netherrack & obsidian natural rock cavern arches!
+        const aPeriod = zone === 'fortress' ? 106 : 98;
+        const aIdx = Math.floor(q.s / aPeriod);
+        const aJit = hash2(aIdx, 23, 94) * 20;
+        const aSlot = (((q.s + aJit) % aPeriod) + aPeriod) % aPeriod;
+        const spanW = 7.4 + 2.6 * n.n2(x / 8, z / 8);
+        if (aSlot < spanW) {
           const deckY = h + 16;
-          if (q.d >= hw + 6.5 && q.d <= hw + 11.5) {
-            for (let y = this.lava - 2; y <= deckY + 3; y++) {
-              put(x, y, z, (y % 4 === 0 && rr < 0.35) ? gildT : (y & 1 ? blkT : A.basalt));
+          const edgeShape = Math.max(0, 1 - Math.pow((aSlot - spanW * 0.5) / (spanW * 0.52), 2));
+          const pickVolc = (y) => {
+            const hv = hash2(x * 3 + y, z * 5 - y, 95);
+            const crack = n2.n2((x + y * 0.8) / 7, (z - y * 0.7) / 7);
+            if (crack > 0.58 && hv < 0.48) return magT;
+            if (zone === 'soul' && y > deckY + 2 && hv < 0.28) return A.soul_soil ?? blkT;
+            return hv < 0.34 ? blkT : hv < 0.62 ? A.basalt : hv < 0.84 ? A.netherrack : A.obsidian;
+          };
+          if (q.d >= hw + 6.8 && q.d <= hw + 13.8) {
+            // Jagged raw volcanic basalt/obsidian pillars plunging into the lava sea
+            const topY = deckY + 4 + Math.round(edgeShape * 3 + 1.5 * n2.n2(x / 5, z / 5));
+            for (let y = this.lava - 2; y <= topY; y++) {
+              if (y > h + 2 && y < deckY - 1 && edgeShape < 0.22 && hash2(x + y, z, 96) < 0.4) continue;
+              put(x, y, z, pickVolc(y));
             }
-            if (sSlot >= 1.6 && sSlot <= 3.2 && Math.abs(q.d - (hw + 9.0)) < 1.1) {
-              put(x, deckY + 4, z, A.soul_soil ?? blkT);
-              if (putCross && A.soul_fire != null) putCross(x, deckY + 5, z, A.soul_fire, rr, 0.56, 1.8);
+            // Occasional raw pouring lava vein streaming down the outer volcanic pillar flank
+            if (q.d >= hw + 12.2 && aSlot > spanW * 0.42 && aSlot < spanW * 0.58 && hash2(aIdx, 31, 97) < 0.55) {
+              for (let y = this.lava; y <= deckY + 1; y++) cPut(x, y, z, A.lava);
             }
-          } else if (q.d < hw + 14) {
-            const archLift = Math.round(2.4 * (1 - clamp(q.d / (hw + 11), 0, 1) ** 2));
-            const by = deckY + archLift;
-            cPut(x, by, z, edge ? blkT : A.basalt);
-            cPut(x, by + 1, z, edge ? (rr < 0.25 ? gildT : blkT) : blkT);
-            if (putCross && S <= 2 && edge && chT != null && Math.abs(Math.abs(q.lat) - (hw - 1.8)) < 0.85 && sSlot < 1.1) {
-              putCross(x, by - 1, z, chT, 0.25, 0.42, 1.0);
-              putCross(x, by - 2, z, chT, 0.25, 0.42, 1.0);
-              cPut(x, by - 3, z, zone === 'soul' ? (A.soul_lantern ?? A.shroomlight) : (lanT ?? A.shroomlight));
+          } else if (q.d < hw + 17) {
+            const archLift = Math.round(3.6 * (1 - clamp(q.d / (hw + 12), 0, 1) ** 2) + 1.4 * n2.n2(x / 7, z / 7));
+            const by = Math.max(h + 16, deckY + archLift);
+            const thick = 2 + Math.round(edgeShape * 3.5);
+            for (let y = by; y <= by + thick; y++) {
+              cPut(x, y, z, pickVolc(y));
+            }
+            // Occasional hanging volcanic stalactite / weeping lava drip strictly >= h + 14!
+            if (rr < 0.05 && by - 2 >= h + 14) {
+              cPut(x, by - 1, z, A.basalt);
+              if (rr < 0.018) cPut(x, by - 2, z, magT);
             }
           }
         }
@@ -4301,16 +4294,15 @@ export class World {
         const roofWave = 4.5 * this.noise3.n2(x / 32, z / 32) + 2.2 * this.noise2.n2(x / 11, z / 11);
         let ceilY = h + Math.round(58 + roofWave - 14 * u * u);
         const zone = this.netherZone(q.s);
-        if (q.d <= this.hw + 14) {
-          if (zone === 'fortress') {
-            const bSlot = ((q.s % 104) + 104) % 104;
-            if (bSlot < 6.2) ceilY = Math.min(ceilY, h + 16);
-          } else if (zone === 'crimson' || zone === 'warped') {
-            const fSlot = ((q.s % 88) + 88) % 88;
-            if (fSlot < 5.2) ceilY = Math.min(ceilY, h + 16);
+        if (q.d <= this.hw + 16) {
+          if (zone === 'crimson' || zone === 'warped') {
+            const fPeriod = 92, fIdx = Math.floor(q.s / fPeriod);
+            const fSlot = (((q.s + hash2(fIdx, 19, 93) * 18) % fPeriod) + fPeriod) % fPeriod;
+            if (fSlot < 8.5) ceilY = Math.min(ceilY, h + 16);
           } else {
-            const sSlot = ((q.s % 96) + 96) % 96;
-            if (sSlot < 5.0) ceilY = Math.min(ceilY, h + 16);
+            const aPeriod = zone === 'fortress' ? 106 : 98, aIdx = Math.floor(q.s / aPeriod);
+            const aSlot = (((q.s + hash2(aIdx, 23, 94) * 20) % aPeriod) + aPeriod) % aPeriod;
+            if (aSlot < 10.0) ceilY = Math.min(ceilY, h + 16);
           }
         }
         return ceilY - 0.5;
