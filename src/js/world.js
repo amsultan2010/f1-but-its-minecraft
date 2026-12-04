@@ -737,60 +737,125 @@ export class World {
       this._buildBackdropMesh();
     }
   }
-  // ---- Procedural F1 Road: pixel-crisp asphalt, rubbered-in racing line, white edge lines,
-  //      3D alternating red/white (or biome-accented) corner kerbs, and chequered start/grid boxes.
+  // ---- Procedural F1 Road: rich dark-charcoal aggregate asphalt (ZERO road lines except main.js start/finish),
+  //      curvature-driven rubbered-in racing groove, and sculpted serrated 3D corner kerbs.
   _buildRoadMeshes() {
     const t = this.track, N = t.N, hw = this.hw, st = this.st;
-    // 1. Pixel-crisp F1 asphalt texture (256x256, tiling along track every 16 m)
+    // 1. Rich multi-scale F1 asphalt textures (512x512 albedo + roughnessMap + bumpMap, seamless along track)
+    const SZ = 512;
     const cv = document.createElement('canvas');
-    cv.width = 256; cv.height = 256;
+    cv.width = SZ; cv.height = SZ;
     const g = cv.getContext('2d');
-    const img = g.createImageData(256, 256), d = img.data;
-    // biome-harmonised tarmac base RGB
-    let br = 46, bg = 48, bb = 54;
-    if (st === 'nether') { br = 38; bg = 32; bb = 36; }
-    else if (st === 'deepdark') { br = 30; bg = 37; bb = 45; }
-    else if (st === 'desert' || st === 'badlands') { br = 56; bg = 52; bb = 47; }
-    else if (st === 'ocean' || st === 'shore') { br = 42; bg = 47; bb = 54; }
-    else if (st === 'arctic') { br = 48; bg = 52; bb = 60; }
-    for (let y = 0; y < 256; y++) {
-      for (let x = 0; x < 256; x++) {
-        const u = x / 255;
-        // subtle Minecraft-style 2x2 pixel aggregate grain + faint longitudinal paving seams
-        const px = x >> 1, py = y >> 1;
-        const h1 = hash2(px, py, 301) - 0.5;
-        const h2 = hash2(x, y, 307) - 0.5;
-        const seam = (x === 84 || x === 171) ? -7 : 0;
-        let r = br + h1 * 18 + h2 * 8 + seam;
-        let gr = bg + h1 * 18 + h2 * 8 + seam;
-        let bl = bb + h1 * 18 + h2 * 8 + seam;
-        // faint shoulder dust right at the outer asphalt margin
+    const img = g.createImageData(SZ, SZ), d = img.data;
+
+    const rCv = document.createElement('canvas');
+    rCv.width = SZ; rCv.height = SZ;
+    const rg = rCv.getContext('2d');
+    const rImg = rg.createImageData(SZ, SZ), rd = rImg.data;
+
+    const bCv = document.createElement('canvas');
+    bCv.width = SZ; bCv.height = SZ;
+    const bgCtx = bCv.getContext('2d');
+    const bImg = bgCtx.createImageData(SZ, SZ), bd = bImg.data;
+
+    // Seamless periodic 2D value noise (tiles seamlessly in both X and Y with period P)
+    const tileNoise = (x, y, P, seed) => {
+      const fx = x / P, fy = y / P;
+      const x0 = Math.floor(fx), y0 = Math.floor(fy);
+      const tx = fx - x0, ty = fy - y0;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const M = Math.max(1, Math.round(SZ / P));
+      const ix0 = ((x0 % M) + M) % M, ix1 = (ix0 + 1) % M;
+      const iy0 = ((y0 % M) + M) % M, iy1 = (iy0 + 1) % M;
+      const a = hash2(ix0, iy0, seed), b = hash2(ix1, iy0, seed);
+      const c = hash2(ix0, iy1, seed), e = hash2(ix1, iy1, seed);
+      return lerp(lerp(a, b, sx), lerp(c, e, sx), sy) - 0.5;
+    };
+
+    // Deep charcoal F1 tarmac base RGB + biome-harmonised shoulder dust tint
+    let br = 36, bg = 38, bb = 43, dr = 68, dg = 66, db = 58;
+    if (st === 'nether') { br = 30; bg = 26; bb = 30; dr = 56; dg = 34; db = 32; }
+    else if (st === 'deepdark') { br = 26; bg = 31; bb = 38; dr = 40; dg = 52; db = 60; }
+    else if (st === 'desert') { br = 44; bg = 42; bb = 39; dr = 138; dg = 118; db = 82; }
+    else if (st === 'badlands') { br = 44; bg = 39; bb = 37; dr = 136; dg = 78; db = 52; }
+    else if (st === 'ocean' || st === 'shore') { br = 34; bg = 38; bb = 44; dr = 84; dg = 86; db = 78; }
+    else if (st === 'arctic' || st === 'peaks') { br = 38; bg = 42; bb = 49; dr = 112; dg = 122; db = 134; }
+    else if (st === 'jungle' || st === 'darkforest') { br = 33; bg = 36; bb = 39; dr = 58; dg = 64; db = 50; }
+    else if (st === 'cherry') { br = 37; bg = 38; bb = 43; dr = 82; dg = 74; db = 76; }
+
+    for (let y = 0; y < SZ; y++) {
+      for (let x = 0; x < SZ; x++) {
+        const u = x / (SZ - 1);
         const edge = Math.min(u, 1 - u);
-        if (edge < 0.028) {
-          const f = 1 - edge / 0.028;
-          r += f * 10; gr += f * 9; bl += f * 7;
+        // Multi-scale mineral aggregate: macro bitumen undulation + coarse stone chips + fine mineral pepper
+        const nMacro = tileNoise(x, y, 64, 301) * 10 + tileNoise(x, y, 24, 303) * 7;
+        const nMed = tileNoise(x, y, 6, 305) * 11;
+        const px2 = x >> 1, py2 = y >> 1;
+        const hChip = hash2(px2, py2, 307) - 0.5;
+        const hFine = hash2(x, y, 311) - 0.5;
+        // Occasional subtle bright quartz / basalt mineral aggregate glints & dark bitumen pores
+        const hSpec = hash2(x, y, 317);
+        const chipGlint = hSpec > 0.945 ? 14 : hSpec < 0.055 ? -9 : 0;
+        const agg = nMacro + nMed + hChip * 16 + hFine * 11 + chipGlint;
+
+        // Subtle longitudinal tyre-sweep sheen variation across center driving lane (ZERO white lines or paving seams!)
+        const centerBand = Math.exp(-Math.pow((u - 0.5) / 0.34, 2));
+        const streak = tileNoise(x * 2, y * 0.25, 32, 319) * 5 * centerBand;
+
+        let r = br + agg - centerBand * 3.5 + streak;
+        let gr = bg + agg - centerBand * 3.5 + streak;
+        let bl = bb + agg - centerBand * 3.0 + streak;
+
+        // Subtle off-line marbles / gritty track margin texture (0.04..0.14 from edge)
+        const marbleZone = smoothstep(0.15, 0.04, edge) * smoothstep(0.0, 0.03, edge);
+        if (marbleZone > 0 && hash2(px2, py2, 323) > 0.86) {
+          r -= 9 * marbleZone; gr -= 9 * marbleZone; bl -= 9 * marbleZone;
         }
-        // crisp white F1 track-edge lines just inside ±hw
-        if ((u >= 0.028 && u <= 0.044) || (u >= 0.956 && u <= 0.972)) {
-          const wear = 0.92 + 0.08 * hash2(px, py, 313);
-          r = 242 * wear; gr = 242 * wear; bl = 244 * wear;
+
+        // Organic weathered shoulder dust fade right into the biome verge (outer 6.5% of road width)
+        const edgeNoise = tileNoise(x, y, 16, 329) * 0.024;
+        const dustF = clamp(1 - (edge + edgeNoise) / 0.068, 0, 1);
+        const dustMix = dustF * dustF * 0.44;
+        if (dustMix > 0.001) {
+          r = lerp(r, dr + hChip * 18, dustMix);
+          gr = lerp(gr, dg + hChip * 18, dustMix);
+          bl = lerp(bl, db + hChip * 18, dustMix);
         }
-        const i = (y * 256 + x) * 4;
+
+        const i = (y * SZ + x) * 4;
         d[i] = clamp(Math.round(r), 0, 255);
         d[i + 1] = clamp(Math.round(gr), 0, 255);
         d[i + 2] = clamp(Math.round(bl), 0, 255);
         d[i + 3] = 255;
+
+        // Roughness: smoother dark rubbered-in sheen on driving lanes (~0.70-0.80), grittier off-line & dusty edges (~0.88-0.97)
+        const roughBase = lerp(0.93, 0.75, centerBand) + dustMix * 0.14;
+        const roughVal = clamp(Math.round((roughBase - (chipGlint > 0 ? 0.14 : 0) + hChip * 0.09 + hFine * 0.06) * 255), 115, 252);
+        rd[i] = rd[i + 1] = rd[i + 2] = roughVal; rd[i + 3] = 255;
+
+        // Micro-bump height map for grazing-angle aggregate grain relief
+        const bumpVal = clamp(Math.round(128 + nMed * 2.2 + hChip * 52 + hFine * 36 + chipGlint * 1.6), 0, 255);
+        bd[i] = bd[i + 1] = bd[i + 2] = bumpVal; bd[i + 3] = 255;
       }
     }
     g.putImageData(img, 0, 0);
-    const asphaltTex = new THREE.CanvasTexture(cv);
-    asphaltTex.wrapS = THREE.ClampToEdgeWrapping;
-    asphaltTex.wrapT = THREE.RepeatWrapping;
-    asphaltTex.magFilter = THREE.NearestFilter;
-    asphaltTex.minFilter = THREE.LinearMipmapLinearFilter;
-    asphaltTex.anisotropy = 8;
-    asphaltTex.colorSpace = THREE.SRGBColorSpace;
-    this._roadDisposables.push(asphaltTex);
+    rg.putImageData(rImg, 0, 0);
+    bgCtx.putImageData(bImg, 0, 0);
+
+    const mkRoadTex = (canvas, isSRGB) => {
+      const tx = new THREE.CanvasTexture(canvas);
+      tx.wrapS = THREE.ClampToEdgeWrapping;
+      tx.wrapT = THREE.RepeatWrapping;
+      tx.magFilter = THREE.LinearFilter;
+      tx.minFilter = THREE.LinearMipmapLinearFilter;
+      tx.anisotropy = 8;
+      if (isSRGB) tx.colorSpace = THREE.SRGBColorSpace;
+      this._roadDisposables.push(tx);
+      return tx;
+    };
+    const asphaltTex = mkRoadTex(cv, true);
+    const asphaltRoughTex = mkRoadTex(rCv, false);
+    const asphaltBumpTex = mkRoadTex(bCv, false);
 
     // 2. Multi-strip F1 asphalt ribbon following exact track height & curvature-driven rubber groove
     // Smooth cross-section normals slightly on tight hairpins so inner asphalt/kerb edges never self-fold
@@ -806,7 +871,7 @@ export class World {
       const l = Math.hypot(sx, sz) || 1;
       RX[i] = sx / l; RZ[i] = sz / l;
     }
-    const fracs = [-1.0, -0.74, -0.32, 0.32, 0.74, 1.0];
+    const fracs = [-1.0, -0.84, -0.60, -0.30, 0.0, 0.30, 0.60, 0.84, 1.0];
     const C = fracs.length, rings = N + 1;
     const rPos = new Float32Array(rings * C * 3);
     const rNrm = new Float32Array(rings * C * 3);
@@ -827,8 +892,8 @@ export class World {
       const nl = Math.hypot(nx, ny, nz) || 1;
       nx /= nl; ny /= nl; nz /= nl;
       const rLat = t.raceLat[i];
-      const brakeZone = clamp(Math.abs(t.K[(i + 18) % N]) * 38, 0, 0.14);
-      const vCoord = ring / 16;
+      const brakeZone = clamp(Math.abs(t.K[(i + 18) % N]) * 42, 0, 0.17);
+      const vCoord = ring / 14;
       for (let c = 0; c < C; c++) {
         const f = fracs[c];
         const lat = f * hw;
@@ -839,10 +904,10 @@ export class World {
         rNrm[vi * 3] = nx; rNrm[vi * 3 + 1] = ny; rNrm[vi * 3 + 2] = nz;
         rUv[vi * 2] = f * 0.5 + 0.5;
         rUv[vi * 2 + 1] = vCoord;
-        // rubbered-in racing line darkening + subtle edge gutter AO near kerbs
+        // Smooth curvature-driven rubbered-in racing groove + subtle verge edge grounding AO
         const distLine = Math.abs(f - rLat);
-        const rubber = Math.exp(-distLine * distLine * 7.5) * (0.20 + brakeZone);
-        const edgeAO = Math.abs(f) > 0.95 ? 0.90 : 1.0;
+        const rubber = Math.exp(-distLine * distLine * 7.0) * (0.24 + brakeZone);
+        const edgeAO = Math.abs(f) > 0.94 ? 0.88 : 1.0;
         const shade = (1.0 - rubber) * edgeAO;
         rCol[vi * 3] = shade; rCol[vi * 3 + 1] = shade; rCol[vi * 3 + 2] = shade;
       }
@@ -864,7 +929,8 @@ export class World {
     roadGeo.setIndex(new THREE.BufferAttribute(rIdx, 1));
     roadGeo.computeBoundingSphere();
     const roadMat = fogPatch(new THREE.MeshStandardMaterial({
-      map: asphaltTex, vertexColors: true, roughness: 0.78, metalness: 0.04,
+      map: asphaltTex, roughnessMap: asphaltRoughTex, bumpMap: asphaltBumpTex, bumpScale: 0.022,
+      vertexColors: true, roughness: 0.94, metalness: 0.06,
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     }));
     const roadMesh = new THREE.Mesh(roadGeo, roadMat);
@@ -874,49 +940,128 @@ export class World {
     this._roadMeshes.push(roadMesh);
     this._roadDisposables.push(roadGeo, roadMat);
 
-    // 3. 3D Beveled Alternating F1 Corner Kerbs (single batched draw call with baked AO)
+    // 3. Sculpted Serrated 3D Beveled F1 Corner Kerbs (high-contrast painted rumble texture + bump + rubber scuffs!)
     const kerbPal = {
-      ocean: [[0.0, 0.72, 0.84], [0.95, 0.96, 0.98]],
-      badlands: [[0.78, 0.25, 0.14], [0.96, 0.92, 0.84]],
-      nether: [[0.98, 0.34, 0.09], [0.88, 0.84, 0.82]],
-      desert: [[0.82, 0.14, 0.14], [0.96, 0.92, 0.84]],
-      deepdark: [[0.06, 0.88, 0.95], [0.18, 0.23, 0.30]],
-      cherry: [[0.94, 0.45, 0.64], [0.97, 0.95, 0.96]],
-    }[st] || [[0.85, 0.14, 0.14], [0.95, 0.95, 0.95]];
-    const kp = [], kn = [], kc = [], ki = [];
+      ocean: [[0.04, 0.78, 0.90], [0.96, 0.97, 0.99]],
+      badlands: [[0.84, 0.24, 0.12], [0.97, 0.93, 0.84]],
+      nether: [[0.98, 0.36, 0.08], [0.90, 0.87, 0.84]],
+      desert: [[0.86, 0.14, 0.14], [0.97, 0.93, 0.85]],
+      deepdark: [[0.06, 0.90, 0.96], [0.16, 0.22, 0.29]],
+      cherry: [[0.95, 0.40, 0.62], [0.98, 0.96, 0.97]],
+    }[st] || [[0.88, 0.13, 0.13], [0.97, 0.97, 0.97]];
+
+    // Procedural serrated F1 rumble-strip texture (256x256: 2 alternating painted blocks x 8 crisp FIA rumble teeth each)
+    const KSZ = 256;
+    const kCv = document.createElement('canvas'); kCv.width = KSZ; kCv.height = KSZ;
+    const kg = kCv.getContext('2d');
+    const kImg = kg.createImageData(KSZ, KSZ), kd = kImg.data;
+    const kbCv = document.createElement('canvas'); kbCv.width = KSZ; kbCv.height = KSZ;
+    const kbg = kbCv.getContext('2d');
+    const kbImg = kbg.createImageData(KSZ, KSZ), kbd = kbImg.data;
+    const cA = kerbPal[0], cB = kerbPal[1];
+
+    for (let y = 0; y < KSZ; y++) {
+      const v = y / KSZ;
+      const col = v < 0.5 ? cA : cB;
+      // 16 serrated rumble teeth per 4m tile (25cm FIA rumble spacing)
+      const toothPhase = (v * 16) % 1;
+      // Sharp ramp up, crisp beveled plateau, dark recessed trough
+      const toothH = toothPhase < 0.18 ? toothPhase / 0.18
+        : toothPhase < 0.72 ? 1.0
+        : toothPhase < 0.88 ? 1.0 - (toothPhase - 0.72) / 0.16
+        : 0.0;
+      const toothShade = 0.84 + 0.20 * toothH;
+      // Crisp concrete slab expansion seam between alternating color blocks
+      const dSeam = Math.min(Math.abs(v - 0.5), v, 1 - v);
+      const seamCut = dSeam < 0.009 ? 0.62 : 1.0;
+
+      for (let x = 0; x < KSZ; x++) {
+        const u = x / (KSZ - 1);
+        const onRumble = smoothstep(0.10, 0.22, u) * (1 - smoothstep(0.76, 0.88, u));
+        const grain = (hash2(x >> 1, y >> 1, 341) - 0.5) * 0.065 + (hash2(x, y, 347) - 0.5) * 0.035;
+        const shade = lerp(0.95, toothShade, onRumble) * seamCut + grain;
+
+        let r = col[0] * 255 * shade;
+        let gr = col[1] * 255 * shade;
+        let bl = col[2] * 255 * shade;
+
+        // Realistic F1 slick-tyre rubber scuff streaks concentrated on inner apex crest (u = 0.16..0.62)
+        const scuffBand = Math.exp(-Math.pow((u - 0.36) / 0.20, 2));
+        const streakN = hash2(Math.floor(x / 5), Math.floor(y / 14), 353) * 0.6 + hash2(x >> 1, y >> 2, 359) * 0.4;
+        const scuff = smoothstep(0.64, 0.94, streakN) * scuffBand * (0.28 + 0.34 * toothH);
+        if (scuff > 0.01) {
+          r = lerp(r, 24, scuff);
+          gr = lerp(gr, 25, scuff);
+          bl = lerp(bl, 28, scuff);
+        }
+
+        // Subtle dark tarmac lip shadow along inner edge (u < 0.08) and concrete edge along outer bevel (u > 0.86)
+        if (u < 0.08) {
+          const f = 1 - u / 0.08;
+          r *= 1 - f * 0.26; gr *= 1 - f * 0.26; bl *= 1 - f * 0.26;
+        } else if (u > 0.86) {
+          const f = (u - 0.86) / 0.14;
+          r = lerp(r, 98, f * 0.45); gr = lerp(gr, 98, f * 0.45); bl = lerp(bl, 96, f * 0.45);
+        }
+
+        const idx = (y * KSZ + x) * 4;
+        kd[idx] = clamp(Math.round(r), 0, 255);
+        kd[idx + 1] = clamp(Math.round(gr), 0, 255);
+        kd[idx + 2] = clamp(Math.round(bl), 0, 255);
+        kd[idx + 3] = 255;
+
+        const bH = lerp(0.5, toothH, onRumble) * seamCut + grain * 0.8;
+        const bByte = clamp(Math.round(bH * 240), 0, 255);
+        kbd[idx] = kbd[idx + 1] = kbd[idx + 2] = bByte; kbd[idx + 3] = 255;
+      }
+    }
+    kg.putImageData(kImg, 0, 0);
+    kbg.putImageData(kbImg, 0, 0);
+    const kerbTex = mkRoadTex(kCv, true);
+    const kerbBumpTex = mkRoadTex(kbCv, false);
+
+    const kp = [], kn = [], kuv = [], kc = [], ki = [];
     const pushKerbSide = (mask, sign) => {
-      // Cross-section from inner edge -> raised crest -> outer edge -> embedded skirt
-      const offs = [hw - 0.14, hw + 0.32, hw + 1.18, hw + 1.24];
-      const ys = [0.048, 0.165, 0.075, -0.22];
-      const aos = [0.76, 1.0, 0.92, 0.58];
+      // 4-strip sculpted FIA bevel profile: inner lip -> raised crest -> sloped rumble deck -> outer bevel -> embedded skirt
+      const offs = [hw - 0.16, hw + 0.18, hw + 0.92, hw + 1.16, hw + 1.24];
+      const ys = [0.048, 0.158, 0.116, 0.042, -0.24];
+      const us = [0.0, 0.22, 0.76, 0.92, 1.0];
+      const aos = [0.74, 1.0, 0.94, 0.82, 0.54];
+      const nyS = [0.84, 0.99, 0.90, 0.16];
+      const nOutS = [-0.54, 0.08, 0.44, 0.98];
       for (let i = 0; i < N; i++) {
         if (!mask[i]) continue;
-        const i1 = (i + 1) % N;
-        const col = kerbPal[(i >> 1) & 1];
+        const im = (i - 1 + N) % N, ip = (i + 1) % N;
+        const startRamp = !mask[im];
+        const endRamp = !mask[ip];
+        const yScale0 = startRamp ? 0.15 : 1.0;
+        const yScale1 = endRamp ? 0.15 : 1.0;
         const x0 = t.X[i], z0 = t.Z[i], y0 = t.H[i], rx0 = RX[i] * sign, rz0 = RZ[i] * sign;
-        const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1], rx1 = RX[i1] * sign, rz1 = RZ[i1] * sign;
-        for (let s = 0; s < 3; s++) {
+        const x1 = t.X[ip], z1 = t.Z[ip], y1 = t.H[ip], rx1 = RX[ip] * sign, rz1 = RZ[ip] * sign;
+        const v0 = i / 4.0, v1 = (i + 1) / 4.0;
+        // Subtle extra apex rubber darkening where corner curvature peaks
+        const apexWear = 1.0 - clamp(Math.abs(t.K[i]) * 10, 0, 0.10);
+        for (let s = 0; s < 4; s++) {
           const base = kp.length / 3;
-          const oA = offs[s], oB = offs[s + 1], yA = ys[s], yB = ys[s + 1];
-          const aoA = aos[s], aoB = aos[s + 1];
-          // approximate face normal for each bevel strip
-          const ny = s === 2 ? 0.15 : s === 0 ? 0.92 : 0.98;
-          const nOut = s === 2 ? 0.98 : s === 0 ? -0.38 : 0.18;
+          const oA = offs[s], oB = offs[s + 1];
+          const yA0 = s < 3 ? lerp(0.048, ys[s], yScale0) : ys[s];
+          const yB0 = s < 3 ? lerp(0.048, ys[s + 1], yScale0) : ys[s + 1];
+          const yA1 = s < 3 ? lerp(0.048, ys[s], yScale1) : ys[s];
+          const yB1 = s < 3 ? lerp(0.048, ys[s + 1], yScale1) : ys[s + 1];
+          const aoA = aos[s] * (s <= 1 ? apexWear : 1.0);
+          const aoB = aos[s + 1] * (s <= 1 ? apexWear : 1.0);
+          const ny = nyS[s], nOut = nOutS[s];
           const n0x = rx0 * nOut, n0z = rz0 * nOut;
           const n1x = rx1 * nOut, n1z = rz1 * nOut;
           kp.push(
-            x0 + rx0 * oA, y0 + yA, z0 + rz0 * oA,
-            x0 + rx0 * oB, y0 + yB, z0 + rz0 * oB,
-            x1 + rx1 * oB, y1 + yB, z1 + rz1 * oB,
-            x1 + rx1 * oA, y1 + yA, z1 + rz1 * oA,
+            x0 + rx0 * oA, y0 + yA0, z0 + rz0 * oA,
+            x0 + rx0 * oB, y0 + yB0, z0 + rz0 * oB,
+            x1 + rx1 * oB, y1 + yB1, z1 + rz1 * oB,
+            x1 + rx1 * oA, y1 + yA1, z1 + rz1 * oA,
           );
           kn.push(n0x, ny, n0z, n0x, ny, n0z, n1x, ny, n1z, n1x, ny, n1z);
-          kc.push(
-            col[0] * aoA, col[1] * aoA, col[2] * aoA,
-            col[0] * aoB, col[1] * aoB, col[2] * aoB,
-            col[0] * aoB, col[1] * aoB, col[2] * aoB,
-            col[0] * aoA, col[1] * aoA, col[2] * aoA,
-          );
+          kuv.push(us[s], v0, us[s + 1], v0, us[s + 1], v1, us[s], v1);
+          kc.push(aoA, aoA, aoA, aoB, aoB, aoB, aoB, aoB, aoB, aoA, aoA, aoA);
           if (sign > 0) ki.push(base, base + 1, base + 2, base, base + 2, base + 3);
           else ki.push(base, base + 2, base + 1, base, base + 3, base + 2);
         }
@@ -928,10 +1073,14 @@ export class World {
       const kGeo = new THREE.BufferGeometry();
       kGeo.setAttribute('position', new THREE.Float32BufferAttribute(kp, 3));
       kGeo.setAttribute('normal', new THREE.Float32BufferAttribute(kn, 3));
+      kGeo.setAttribute('uv', new THREE.Float32BufferAttribute(kuv, 2));
       kGeo.setAttribute('color', new THREE.Float32BufferAttribute(kc, 3));
       kGeo.setIndex(ki);
       kGeo.computeBoundingSphere();
-      const kMat = fogPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02 }));
+      const kMat = fogPatch(new THREE.MeshStandardMaterial({
+        map: kerbTex, bumpMap: kerbBumpTex, bumpScale: 0.06,
+        vertexColors: true, roughness: 0.56, metalness: 0.03,
+      }));
       const kMesh = new THREE.Mesh(kGeo, kMat);
       kMesh.receiveShadow = true; kMesh.castShadow = false;
       kMesh.matrixAutoUpdate = false; kMesh.updateMatrix();
@@ -940,58 +1089,7 @@ export class World {
       this._roadDisposables.push(kGeo, kMat);
     }
 
-    // 4. Clean F1 Starting Grid Boxes & Timing Line behind s = 0
-    const gp = [], gn = [], gc = [], gi = [];
-    const addQuadOnTrack = (s0, s1, lat0, lat1, r, gr, b, yOff = 0.058) => {
-      const i0 = ((Math.round(s0) % N) + N) % N, i1 = ((Math.round(s1) % N) + N) % N;
-      const x0 = t.X[i0], z0 = t.Z[i0], y0 = t.H[i0] + yOff, rx0 = RX[i0], rz0 = RZ[i0];
-      const x1 = t.X[i1], z1 = t.Z[i1], y1 = t.H[i1] + yOff, rx1 = RX[i1], rz1 = RZ[i1];
-      const base = gp.length / 3;
-      gp.push(
-        x0 + rx0 * lat0, y0, z0 + rz0 * lat0,
-        x0 + rx0 * lat1, y0, z0 + rz0 * lat1,
-        x1 + rx1 * lat1, y1, z1 + rz1 * lat1,
-        x1 + rx1 * lat0, y1, z1 + rz1 * lat0,
-      );
-      gn.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-      gc.push(r, gr, b, r, gr, b, r, gr, b, r, gr, b);
-      gi.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    };
-    // Crisp white timing stripe right before chequered line
-    addQuadOnTrack(-1.4, -0.8, -(hw - 0.55), hw - 0.55, 0.94, 0.94, 0.94, 0.056);
-    // 10 staggered F1 starting grid boxes behind the start line
-    const slotW = Math.min(2.6, hw * 0.34), lineW = 0.22;
-    for (let slot = 0; slot < 10; slot++) {
-      const sFront = N - 8 - slot * 8;
-      const side = (slot & 1) === 0 ? -1 : 1;
-      const cLat = side * Math.min(hw * 0.42, 3.6);
-      const l0 = cLat - slotW * 0.5, l1 = cLat + slotW * 0.5;
-      // Front white bar + short side brackets (authentic F1 grid box)
-      addQuadOnTrack(sFront - 0.35, sFront, l0, l1, 0.93, 0.93, 0.94, 0.057);
-      addQuadOnTrack(sFront - 3.2, sFront, l0, l0 + lineW, 0.93, 0.93, 0.94, 0.057);
-      addQuadOnTrack(sFront - 3.2, sFront, l1 - lineW, l1, 0.93, 0.93, 0.94, 0.057);
-      // Yellow front-tyre target line
-      addQuadOnTrack(sFront - 1.15, sFront - 0.92, l0 + 0.35, l1 - 0.35, 0.96, 0.80, 0.12, 0.057);
-    }
-    if (gp.length) {
-      const gGeo = new THREE.BufferGeometry();
-      gGeo.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
-      gGeo.setAttribute('normal', new THREE.Float32BufferAttribute(gn, 3));
-      gGeo.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
-      gGeo.setIndex(gi);
-      gGeo.computeBoundingSphere();
-      const gMat = fogPatch(new THREE.MeshLambertMaterial({
-        vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      }));
-      const gMesh = new THREE.Mesh(gGeo, gMat);
-      gMesh.receiveShadow = true; gMesh.castShadow = false;
-      gMesh.matrixAutoUpdate = false; gMesh.updateMatrix();
-      this.group.add(gMesh);
-      this._roadMeshes.push(gMesh);
-      this._roadDisposables.push(gGeo, gMat);
-    }
-
-    // 5. Permanent Figure-8 Bridge Deck Underside & Parapet Aprons (visible at ALL LODs & quality settings!)
+    // 4. Permanent Figure-8 Bridge Deck Underside & Natural Mossy Aprons (visible at ALL LODs & quality settings!)
     if (t.cross) {
       const bp = [], bn = [], bc = [], bi = [];
       const bSpan = 36, bw = hw + 1.45;
