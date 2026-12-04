@@ -32,6 +32,7 @@ const MAJOR_STRUCTS = new Set([
   'plains_cottage', 'woodland_tower', 'taiga_cabin', 'cherry_pagoda',
   'mineshaft_portal', 'ruined_portal', 'coastal_villa',
   'stone_aqueduct', 'stone_watchtower', 'woodland_manor', 'taiga_watchtower', 'alpine_castle',
+  'cherry_pavilion', 'alpine_observatory', 'ice_cathedral', 'frozen_beacon',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
 
@@ -40,6 +41,7 @@ const LARGE_STRUCTS = new Set([
   'desert_oasis', 'waterfall_cliff', 'lush_waterfall', 'ancient_viaduct', 'plains_cottage',
   'coastal_villa', 'taiga_cabin', 'woodland_tower', 'cherry_pagoda', 'mineshaft_portal', 'ruined_portal',
   'stone_aqueduct', 'stone_watchtower', 'woodland_manor', 'taiga_watchtower', 'alpine_castle',
+  'cherry_pavilion', 'alpine_observatory', 'ice_cathedral', 'frozen_beacon',
 ]);
 
 // Ultra-lean 2..5 box architectural proxy for far LOD tiles (S=8, S=16):
@@ -131,9 +133,10 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'torii_shrine':
-      box(-5, -2, -1, -3, 10, 1, A.crimson_stem);
-      box(3, -2, -1, 5, 10, 1, A.crimson_stem);
-      box(-6.5, 8.5, -1.2, 6.5, 11, 1.2, A.crimson_stem);
+      box(-6.5, -3, -1.5, -4.5, 12, 1.5, A.crimson_stem);
+      box(4.5, -3, -1.5, 6.5, 12, 1.5, A.crimson_stem);
+      box(-8.5, 11, -1.8, 8.5, 14, 1.8, A.crimson_stem);
+      box(-9.5, 13.5, -2, 9.5, 15, 2, A.darkoak);
       return true;
     case 'hoodoo': {
       const H = 12 + Math.floor(st.r * 10);
@@ -217,10 +220,11 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-5.5, 11, -5.5, 5.5, 14, 5.5, A.cobble);
       return true;
     case 'cherry_pagoda':
-      box(-5, -2, -5, 5, 5, 5, A.crimson_stem);
-      box(-6.5, 5, -6.5, 6.5, 7, 6.5, A.darkoak);
-      box(-3.5, 7, -3.5, 3.5, 12, 3.5, A.cherry_leaves_o);
-      box(-4.5, 12, -4.5, 4.5, 14, 4.5, A.darkoak);
+      box(-5.5, -3, -5.5, 5.5, 5, 5.5, A.crimson_stem);
+      box(-7.5, 5, -7.5, 7.5, 7, 7.5, A.darkoak);
+      box(-4.2, 7, -4.2, 4.2, 13, 4.2, A.wool_white);
+      box(-6, 13, -6, 6, 15, 6, A.cherry_leaves_o);
+      box(-2.5, 15, -2.5, 2.5, 21, 2.5, A.crimson_stem);
       return true;
     case 'mineshaft_portal':
       box(-5, -2, -3, 5, 6, 3, A.tc_orange);
@@ -260,6 +264,31 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-6.5, 10, -5.5, -1.5, 20, -0.5, A.stone_brick);
       box(-7, 20, -6, -1, 23, 0, A.wool_red);
       box(-4.8, 16.5, -3.8, -3.2, 19, -2.2, A.glowstone);
+      return true;
+    case 'cherry_pavilion':
+      box(-7, -3, -7, 7, 1, 7, A.stone_brick);
+      box(-4.5, 1, -4.5, 4.5, 7, 4.5, A.crimson_stem);
+      box(-6.5, 7, -6.5, 6.5, 9.5, 6.5, A.darkoak);
+      box(-3.5, 9.5, -3.5, 3.5, 12, 3.5, A.cherry_leaves_o);
+      return true;
+    case 'alpine_observatory':
+      box(-6, -4, -6, 6, 8, 6, A.stone_brick);
+      box(-4.5, 8, -4.5, 4.5, 17, 4.5, A.packed_ice);
+      box(-3.5, 17, -3.5, 3.5, 21.5, 3.5, A.sea_lantern ?? A.glowstone);
+      box(-2, 21.5, -2, 2, 24, 2, A.snow);
+      return true;
+    case 'ice_cathedral':
+      box(-8, -4, -6, 8, 12, 6, A.packed_ice);
+      box(-7.5, 12, -4, -4, 23, 4, A.blue_ice);
+      box(4, 12, -4, 7.5, 23, 4, A.blue_ice);
+      box(-3, 12, -3, 3, 27, 3, A.blue_ice);
+      box(-1.5, 15, -3.3, 1.5, 22, 3.3, A.sea_lantern ?? A.glowstone);
+      return true;
+    case 'frozen_beacon':
+      box(-4.5, -4, -4.5, 4.5, 5, 4.5, A.stone_brick);
+      box(-3.2, 5, -3.2, 3.2, 16, 3.2, A.packed_ice);
+      box(-2.8, 16, -2.8, 2.8, 21, 2.8, A.sea_lantern ?? A.glowstone);
+      box(-2.2, 21, -2.2, 2.2, 23.5, 2.2, A.snow);
       return true;
   }
   return false;
@@ -339,7 +368,7 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.28 ? 'woodland_manor' : r < 0.56 ? 'shroom_grove' : r < 0.80 ? 'woodland_tower' : r < 0.93 ? 'mossy_arch' : 'fallen_giant';
       break;
     case 'cherry':
-      type = c.fluid ? null : r < 0.30 ? 'torii_shrine' : r < 0.56 ? 'cherry_pagoda' : r < 0.78 ? 'cherry_pond' : 'waterfall_cliff';
+      type = c.fluid ? null : r < 0.30 ? 'cherry_pagoda' : r < 0.56 ? 'torii_shrine' : r < 0.80 ? 'cherry_pavilion' : r < 0.92 ? 'waterfall_cliff' : 'cherry_pond';
       break;
     case 'meadow':
       type = c.fluid ? null : r < 0.28 ? 'alpine_castle' : r < 0.52 ? 'windmill' : r < 0.74 ? 'plains_cottage' : r < 0.90 ? 'waterfall_cliff' : 'stone_ruin';
@@ -348,15 +377,15 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.26 ? 'stone_aqueduct' : r < 0.52 ? 'windmill' : r < 0.72 ? 'stone_watchtower' : r < 0.90 ? 'plains_cottage' : 'stone_ruin';
       break;
     case 'peaks':
-      type = c.fluid ? null : r < 0.32 ? 'glacial_ridge' : r < 0.56 ? 'ice_spire_cluster' : r < 0.74 ? 'taiga_cabin' : r < 0.90 ? 'ice_arch' : 'waterfall_cliff';
+      type = c.fluid ? null : r < 0.26 ? 'alpine_observatory' : r < 0.52 ? 'glacial_ridge' : r < 0.72 ? 'ice_spire_cluster' : r < 0.88 ? 'ice_arch' : 'taiga_cabin';
       break;
     case 'badlands':
       type = c.fluid ? null : r < 0.36 ? 'hoodoo' : r < 0.64 ? 'mesa_arch' : r < 0.86 ? 'mineshaft_portal' : 'fossil';
       break;
     case 'arctic':
       type = c.top === A.ice
-        ? (r < 0.42 ? 'ice_spire_cluster' : r < 0.72 ? 'iceberg' : 'ice_arch')
-        : (r < 0.34 ? 'ice_spire_cluster' : r < 0.58 ? 'ice_arch' : r < 0.80 ? 'igloo' : 'iceberg');
+        ? (r < 0.28 ? 'ice_cathedral' : r < 0.56 ? 'iceberg' : r < 0.78 ? 'frozen_beacon' : 'ice_arch')
+        : (r < 0.26 ? 'ice_cathedral' : r < 0.48 ? 'frozen_beacon' : r < 0.66 ? 'ice_spire_cluster' : r < 0.84 ? 'igloo' : 'ice_arch');
       break;
     case 'deepdark': {
       const sub = typeof world.caveSubZone === 'function' ? world.caveSubZone(c.s) : (typeof world.caveZone === 'function' ? world.caveZone(c.s) : 'ancient_city');
@@ -721,18 +750,26 @@ export function buildStructure(world, st) {
       break;
     }
     case 'ice_arch': {
-      // sculpted arctic/peaks glacial blue-ice arch & crystal spikes
-      const span = 5 + Math.floor(st.r * 3), H = 8 + Math.floor(st.r * 5);
+      // Sculpted arctic/peaks crystal blue-ice arch with hanging icicles, snow crest & glowing sea-lantern keystone!
+      const slT = A.sea_lantern ?? A.glowstone;
+      const span = 6 + Math.floor(st.r * 4), H = 10 + Math.floor(st.r * 6);
       for (let a = -span; a <= span; a++) {
         const archY = Math.round(H * Math.cos((a / (span + 1)) * (Math.PI * 0.5)));
         const pillar = Math.abs(a) >= span - 1;
-        const yMin = pillar ? -3 : Math.max(archY - 2, 3);
+        const yMin = pillar ? -4 : Math.max(archY - 3, 4);
         for (let y = yMin; y <= archY + 1; y++) {
           for (let b = -1; b <= 1; b++) {
-            if (Math.abs(b) === 1 && h(a, y, b) < 0.4) continue;
+            if (Math.abs(b) === 1 && !pillar && h(a, y, b) < 0.35) continue;
             const [px, pz] = rot(a, b);
-            put(px, y, pz, y > archY ? A.snow : h(a, y, b) < 0.35 ? A.blue_ice : A.packed_ice);
+            const keystone = a === 0 && b === 0 && y === archY - 1;
+            put(px, y, pz, keystone ? slT : y > archY ? A.snow : h(a, y, b) < 0.42 ? A.blue_ice : A.packed_ice);
           }
+        }
+        // Hanging crystal icicle stalactites under the arch vault
+        if (!pillar && Math.abs(a) % 2 === 1) {
+          const [ix, iz] = rot(a, 0);
+          const ilen = 1 + Math.floor(h(a, 5, 1) * 3);
+          for (let k = 1; k <= ilen; k++) put(ix, yMin - k, iz, k === ilen ? A.ice : A.blue_ice);
         }
       }
       break;
@@ -782,27 +819,59 @@ export function buildStructure(world, st) {
       break;
     }
     case 'igloo': {
-      const R = 4.5;
-      box(-5, -3, -5, 5, -1, 5, A.snow);
-      for (let y = 0; y <= 5; y++) for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) if (x * x + z * z + (y * 1.05) ** 2 <= R * R) put(x, y, z, A.snow);
-      for (let d = -7; d <= -4; d++) for (let k = -1; k <= 1; k++) for (let y = 0; y <= 2; y++) { const [a, b] = rot(k, d); put(a, y, b, A.snow); }
-      for (let d = -7; d <= -3; d++) for (let y = 0; y <= 1; y++) { const [a, b] = rot(0, d); del(a, y, b); }
-      // Warm cozy interior hearth glow peeking out of frosted ice window
-      put(0, 1, 0, A.glowstone);
-      for (const s of [-4, 4]) { const [wx, wz] = rot(s, 0); put(wx, 1, wz, A.glass); }
-      put(0, 6, 0, A.packed_ice);
+      // Cozy lantern-lit Arctic Igloo with arched snow tunnel, glowing frosted windows, ice chimney & snow lantern post!
+      const lanT = A.lantern ?? A.glowstone;
+      const R = 5.0;
+      box(-6, -4, -6, 6, -1, 6, A.snow);
+      for (let y = 0; y <= 6; y++) for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) {
+        const d2 = x * x + z * z + (y * 1.05) ** 2;
+        if (d2 <= R * R && d2 >= (R - 1.35) ** 2) put(x, y, z, (y === 0 && h(x, z, 2) < 0.3) ? A.packed_ice : A.snow);
+      }
+      // Arched snow entry tunnel
+      for (let d = -8; d <= -4; d++) for (let k = -2; k <= 2; k++) for (let y = 0; y <= 3; y++) {
+        if (Math.abs(k) === 2 && y === 3) continue;
+        const [a, b] = rot(k, d);
+        put(a, y, b, (d === -8 && y === 3) ? A.packed_ice : A.snow);
+      }
+      for (let d = -8; d <= -3; d++) for (let k = -1; k <= 1; k++) for (let y = 0; y <= 2; y++) {
+        if (Math.abs(k) === 1 && y === 2) continue;
+        const [a, b] = rot(k, d); del(a, y, b);
+      }
+      // Warm cozy hearth glow peeking out of frosted ice windows & entryway lantern
+      put(0, 1, 0, A.glowstone); put(0, 2, 0, A.glowstone);
+      for (const s of [-4, 4]) { const [wx, wz] = rot(s, 0); put(wx, 2, wz, A.glass); put(wx, 1, wz, A.glass); }
+      put(0, 6, 0, A.packed_ice); put(0, 7, 0, A.blue_ice);
+      // Warm outdoor lantern post flanking the entrance
+      const [lx, lz] = rot(3, -8);
+      put(lx, 0, lz, A.packed_ice); put(lx, 1, lz, A.pine); put(lx, 2, lz, A.pine); put(lx, 3, lz, lanT);
       break;
     }
     case 'iceberg': {
-      const R = 5 + st.r * 5, H = 7 + st.r * 12;
-      for (let y = -4; y <= H; y++) {
-        const rr = R * (1 - Math.max(0, y) / (H + 2)) ** 0.8;
-        for (let x = -12; x <= 12; x++) for (let z = -12; z <= 12; z++) {
-          const n = h(x, z, 0) * 1.6;
+      // Towering jagged arctic cathedral iceberg with crystalline blue-ice veins & snow crests!
+      const R = 6 + st.r * 5, H = 13 + st.r * 13;
+      const slT = A.sea_lantern ?? A.blue_ice;
+      for (let y = -5; y <= H; y++) {
+        const f = Math.max(0, 1 - Math.max(0, y) / (H + 2));
+        const rr = R * Math.pow(f, 0.78);
+        const lim = Math.ceil(rr + 3);
+        for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
+          const n = h(x, z, y >> 2) * 2.1;
           if (x * x + z * z > (rr + n) * (rr + n)) continue;
-          put(x, y, z, y >= H - 1 ? A.snow : h(x, y, z) < 0.22 ? A.blue_ice : A.packed_ice);
+          const vein = Math.abs(x - z) <= 1 && y > 2 && y < H - 2 && h(x, y, z) < 0.35;
+          put(x, y, z, y >= H - 2 ? A.snow : vein ? A.blue_ice : h(x, y, z) < 0.25 ? A.blue_ice : A.packed_ice);
         }
       }
+      // Twin dramatic secondary jagged ice ridges flanking the main spire
+      for (const [ox, oz, sh] of [[4, 3, Math.floor(H * 0.62)], [-4, -3, Math.floor(H * 0.55)]]) {
+        for (let y = -3; y <= sh; y++) {
+          const rad = y < sh * 0.4 ? 2 : y < sh * 0.75 ? 1 : 0;
+          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+            if (Math.abs(dx) + Math.abs(dz) > rad) continue;
+            put(ox + dx, y, oz + dz, y === sh ? A.snow : (dx === 0 && dz === 0) ? A.blue_ice : A.packed_ice);
+          }
+        }
+      }
+      put(0, Math.floor(H * 0.45), 0, slT);
       break;
     }
     case 'bridge': {
@@ -1295,23 +1364,59 @@ export function buildStructure(world, st) {
       break;
     }
     case 'torii_shrine': {
-      // Iconic Japanese crimson Torii gate + mossy stone lanterns for Cherry biome
-      for (const s of [-4, 4]) {
+      // Grand Vermilion Japanese Torii Shrine with twin crimson pillars, upturned dark-oak kasagi roof, shrine stairs & glowing stone lanterns!
+      const lanT = A.lantern ?? A.shroomlight;
+      // Ceremonial stone-brick shrine terrace & steps
+      for (let a = -7; a <= 7; a++) for (let b = -3; b <= 3; b++) {
+        const [px, pz] = rot(a, b);
+        put(px, -3, pz, A.cobble); put(px, -2, pz, A.stone_brick); put(px, -1, pz, A.stone_brick);
+        if (Math.abs(b) <= 2) put(px, 0, pz, Math.abs(a) <= 3 ? A.stone_block : A.mossycobble);
+      }
+      // Twin thick vermilion crimson pillars with stone-brick pedestals & support struts
+      for (const s of [-5, 5]) {
         const [px, pz] = rot(s, 0);
-        box(px - 1, -3, pz - 1, px + 1, 0, pz + 1, A.stone_brick);
-        for (let y = 1; y <= 9; y++) put(px, y, pz, A.crimson_stem);
+        box(px - 1, -3, pz - 1, px + 1, 1, pz + 1, A.obsidian);
+        for (let y = 2; y <= 12; y++) {
+          for (const da of [0, s < 0 ? 1 : -1]) {
+            const [cx, cz] = rot(s + da, 0);
+            put(cx, y, cz, A.crimson_stem);
+          }
+        }
+        // Flanking buttress posts
+        for (const sb of [-2, 2]) {
+          const [bx, bz] = rot(s, sb);
+          for (let y = 0; y <= 4; y++) put(bx, y, bz, y === 0 ? A.stone_brick : A.crimson_stem);
+        }
       }
-      for (let a = -6; a <= 6; a++) {
+      // Lower nuki tie-beam, central gilded tablet & soaring upturned kasagi lintel roof!
+      for (let a = -8; a <= 8; a++) {
         const [px, pz] = rot(a, 0);
-        put(px, 7, pz, A.crimson_stem);
-        put(px, 9, pz, A.crimson_stem);
-        put(px, 10, pz, Math.abs(a) >= 5 ? A.darkoak : A.obsidian);
-        if (Math.abs(a) === 6) put(px, 11, pz, A.darkoak);
+        if (Math.abs(a) <= 7) put(px, 9, pz, A.crimson_stem);
+        put(px, 12, pz, A.crimson_stem);
+        const curve = Math.abs(a) >= 7 ? 2 : Math.abs(a) >= 5 ? 1 : 0;
+        for (let b = -1; b <= 1; b++) {
+          const [rx, rz] = rot(a, b);
+          put(rx, 13 + curve, rz, Math.abs(a) >= 6 ? A.darkoak : A.obsidian);
+        }
       }
-      // Flanking mossy stone lanterns with shroomlight glow
-      for (const s of [-6, 6]) {
-        const [lx, lz] = rot(s, 3);
-        put(lx, 0, lz, A.mossycobble); put(lx, 1, lz, A.cobble); put(lx, 2, lz, A.shroomlight); put(lx, 3, lz, A.stone_brick);
+      // Central ornate shrine plaque between tie-beam and lintel
+      for (let y = 10; y <= 11; y++) {
+        const [px, pz] = rot(0, 0);
+        put(px, y, pz, y === 10 ? A.gilded_blackstone ?? A.tc_yellow : A.darkoak);
+      }
+      // Flanking mossy stone tōrō lanterns + blooming cherry boughs
+      for (const s of [-7, 7]) for (const sb of [-3, 3]) {
+        const [lx, lz] = rot(s, sb);
+        put(lx, 0, lz, A.mossycobble); put(lx, 1, lz, A.stone_brick);
+        put(lx, 2, lz, A.shroomlight); put(lx, 3, lz, A.stone_block);
+        put(lx, 4, lz, lanT);
+      }
+      // Blooming cherry blossom bough framing one side
+      const [tx, tz] = rot(-8, -2);
+      for (let y = 0; y <= 7; y++) put(tx, y, tz, A.cherry_log);
+      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = 0; dy <= 2; dy++) {
+        if (dx * dx + dz * dz + dy * dy > 6) continue;
+        put(tx + dx, 7 + dy, tz + dz, A.cherry_leaves_o);
       }
       break;
     }
@@ -1349,15 +1454,19 @@ export function buildStructure(world, st) {
       break;
     }
     case 'glacial_ridge': {
-      // Dramatic jagged wall of snow-capped blue-ice alpine spires
-      const L = 7 + Math.floor(st.r * 4);
+      // Colossal jagged Blue-Ice Glacial Ridge with swept alpine razor crests & luminous sea-lantern ice heart!
+      const slT = A.sea_lantern ?? A.blue_ice;
+      const L = 9 + Math.floor(st.r * 5);
       for (let a = -L; a <= L; a++) {
-        const peak = Math.round((1 - Math.abs(a) / (L + 2)) * (14 + st.r * 10) + h(a, 1, 8) * 5);
-        for (let y = -3; y <= peak; y++) {
-          const w = y < peak * 0.45 ? 2 : y < peak * 0.8 ? 1 : 0;
+        const env = 1 - Math.abs(a) / (L + 2);
+        const peak = Math.round(env * (19 + st.r * 11) + h(a, 1, 8) * 6);
+        const lean = Math.round(a * 0.16);
+        for (let y = -4; y <= peak; y++) {
+          const w = y < peak * 0.42 ? 3 : y < peak * 0.76 ? 2 : y < peak - 2 ? 1 : 0;
           for (let b = -w; b <= w; b++) {
-            const [px, pz] = rot(a, b);
-            const t = y >= peak - 1 ? A.snow : h(a, y, b) < 0.35 ? A.blue_ice : A.packed_ice;
+            const [px, pz] = rot(a, b + Math.round((y / Math.max(1, peak)) * lean));
+            const heart = Math.abs(a) <= 1 && b === 0 && (y === Math.floor(peak * 0.5) || y === Math.floor(peak * 0.72));
+            const t = heart ? slT : y >= peak - 2 ? A.snow : h(a, y, b) < 0.44 ? A.blue_ice : A.packed_ice;
             put(px, y, pz, t);
           }
         }
@@ -1759,23 +1868,40 @@ export function buildStructure(world, st) {
       break;
     }
     case 'cherry_pagoda': {
-      // Multi-tiered Japanese Minecraft Cherry Grove pagoda with crimson pillars, dark eaves & shroomlight lanterns
-      box(-5, -3, -5, 5, 0, 5, A.stone_brick);
-      const tiers = [[4, 1, 4], [3, 6, 4], [2, 11, 3]];
+      // Ornate 4-tier Japanese Cherry Pagoda with crimson pillars, glowing shoji windows, upturned blossom eaves & hanging lanterns!
+      const lanT = A.lantern ?? A.shroomlight;
+      const chT = A.chain;
+      box(-6, -5, -6, 6, 0, 6, (x, y, z) => (h(x, z, y) < 0.25 ? A.mossycobble : A.stone_brick));
+      const tiers = [[5, 1, 4], [4, 6, 4], [3, 11, 4], [2, 16, 3]];
       for (const [rad, y0, hh] of tiers) {
+        // Crimson corner pillars + white shoji screen walls with warm glowing lantern windows
         for (let y = y0; y < y0 + hh; y++) {
-          for (const sx of [-rad, rad]) for (const sz of [-rad, rad]) put(sx, y, sz, A.crimson_stem);
-          if (y === y0 + 1) put(0, y, 0, A.shroomlight);
+          for (let a = -rad; a <= rad; a++) for (let b = -rad; b <= rad; b++) {
+            if (Math.abs(a) !== rad && Math.abs(b) !== rad) continue;
+            const corner = Math.abs(a) === rad && Math.abs(b) === rad;
+            const win = (y === y0 + 1 || y === y0 + 2) && (Math.abs(a) <= 1 || Math.abs(b) <= 1);
+            put(a, y, b, corner ? A.crimson_stem : win ? A.glass : A.wool_white);
+          }
         }
-        // Flared curved roof eaves
+        put(0, y0 + 1, 0, A.glowstone); put(0, y0 + 2, 0, A.shroomlight);
+        // Sweeping upturned dark-oak eaves accented with pink cherry blossoms + hanging corner lanterns!
         const er = rad + 2;
         for (let a = -er; a <= er; a++) for (let b = -er; b <= er; b++) {
           if (Math.max(Math.abs(a), Math.abs(b)) < rad) continue;
           const corner = Math.abs(a) === er && Math.abs(b) === er;
-          put(a, y0 + hh + (corner ? 1 : 0), b, corner ? A.cherry_leaves : A.darkoak);
+          const edge = Math.abs(a) === er || Math.abs(b) === er;
+          put(a, y0 + hh + (corner ? 1 : 0), b, corner ? A.cherry_leaves_o : edge && ((a + b) & 1) === 0 ? A.cherry_leaves_o : A.darkoak);
+        }
+        if (rad >= 3) {
+          for (const sx of [-er, er]) for (const sz of [-er, er]) {
+            if (chT != null) put(sx, y0 + hh, sz, chT);
+            put(sx, y0 + hh - 1, sz, lanT);
+          }
         }
       }
-      put(0, 15, 0, A.shroomlight); put(0, 16, 0, A.crimson_stem);
+      // Golden pagoda spire finial
+      box(-1, 20, -1, 1, 20, 1, A.darkoak);
+      put(0, 21, 0, A.shroomlight); put(0, 22, 0, A.crimson_stem); put(0, 23, 0, A.gilded_blackstone ?? A.tc_yellow);
       break;
     }
     case 'mineshaft_portal': {
@@ -2071,6 +2197,173 @@ export function buildStructure(world, st) {
         for (let y = 3; y <= 9; y++) if (h(va, y, vb) < 0.65) put(vx, y, vz, A.vine);
         put(vx, 1, vz, A.azalea_leaves ?? A.moss);
       }
+      break;
+    }
+    case 'cherry_pavilion': {
+      // Tranquil Cherry Lantern Pavilion perched over a stone-rimmed koi pond with sweeping dark-oak & cherry blossom roof!
+      const lanT = A.lantern ?? A.shroomlight;
+      const chT = A.chain;
+      // Serene mossy stone terrace & surrounding koi pond moat
+      for (let x = -7; x <= 7; x++) for (let z = -7; z <= 7; z++) {
+        const d2 = x * x + z * z;
+        if (d2 > 52) continue;
+        put(x, -4, z, A.stone); put(x, -3, z, A.cobble); put(x, -2, z, A.clay);
+        const core = Math.abs(x) <= 4 && Math.abs(z) <= 4;
+        if (core) {
+          put(x, -1, z, A.stone_brick);
+          put(x, 0, z, (Math.abs(x) === 4 || Math.abs(z) === 4) ? A.stone_block : A.planks);
+        } else if (d2 <= 40) {
+          put(x, -1, z, A.clay);
+          put(x, 0, z, A.water);
+        } else {
+          put(x, -1, z, A.mossycobble);
+          put(x, 0, z, h(x, z, 3) < 0.55 ? A.moss : A.mossycobble);
+        }
+      }
+      // Stone garden footbridge across the koi pond
+      for (let b = 4; b <= 7; b++) for (let a = -1; a <= 1; a++) {
+        const [px, pz] = rot(a, b);
+        put(px, 0, pz, Math.abs(a) === 1 ? A.crimson_stem : A.stone_brick);
+      }
+      // Open-air vermilion crimson pavilion columns + glowing central shroomlight altar
+      for (const sx of [-4, 4]) for (const sz of [-4, 4]) {
+        for (let y = 1; y <= 6; y++) put(sx, y, sz, A.crimson_stem);
+        put(sx, 1, sz, A.stone_brick);
+      }
+      put(0, 1, 0, A.stone_block); put(0, 2, 0, A.shroomlight); put(0, 3, 0, lanT);
+      // Sweeping two-tier curved dark-oak & cherry-blossom roof + suspended corner lanterns!
+      for (let r = 0; r <= 4; r++) {
+        const er = 6 - r;
+        for (let a = -er; a <= er; a++) for (let b = -er; b <= er; b++) {
+          if (r > 0 && Math.abs(a) < er && Math.abs(b) < er) continue;
+          const corner = Math.abs(a) === er && Math.abs(b) === er;
+          const lift = (r === 0 && corner) ? 1 : 0;
+          const tile = corner ? A.cherry_leaves_o : (r >= 3 ? A.cherry_leaves_o : A.darkoak);
+          put(a, 7 + r + lift, b, tile);
+        }
+      }
+      for (const sx of [-6, 6]) for (const sz of [-6, 6]) {
+        if (chT != null) put(sx, 7, sz, chT);
+        put(sx, 6, sz, lanT);
+      }
+      put(0, 12, 0, A.shroomlight); put(0, 13, 0, A.crimson_stem);
+      // Leaning cherry blossom tree draping over the pond edge
+      const [cx, cz] = rot(-6, -5);
+      for (let y = 0; y <= 6; y++) put(cx, y, cz, A.cherry_log);
+      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = 0; dy <= 2; dy++) {
+        if (dx * dx + dz * dz + dy * dy > 6) continue;
+        put(cx + dx, 6 + dy, cz + dz, A.cherry_leaves_o);
+      }
+      break;
+    }
+    case 'alpine_observatory': {
+      // Dramatic Glacial Ice Citadel / Mountain Observatory Spire with blue-ice buttresses & glowing glass-and-sea-lantern dome!
+      const slT = A.sea_lantern ?? A.glowstone;
+      // Heavy alpine stone-brick & packed-ice fortress plinth anchored into mountain slopes
+      box(-6, -6, -6, 6, 3, 6, (x, y, z) => (y === 3 ? A.snow : h(x, z, y) < 0.35 ? A.packed_ice : A.stone_brick));
+      // Tapered crystalline tower shaft with glowing blue-ice corner buttresses
+      for (let y = 4; y <= 15; y++) {
+        const rad = y < 10 ? 5 : 4;
+        for (let a = -rad; a <= rad; a++) for (let b = -rad; b <= rad; b++) {
+          if (Math.abs(a) !== rad && Math.abs(b) !== rad) continue;
+          const corner = Math.abs(a) === rad && Math.abs(b) === rad;
+          const slit = (y === 7 || y === 8 || y === 12 || y === 13) && (Math.abs(a) <= 1 || Math.abs(b) <= 1);
+          put(a, y, b, corner ? A.blue_ice : slit ? A.glass : (y % 4 === 0 ? A.stone_block : A.packed_ice));
+        }
+      }
+      put(0, 7, 0, slT); put(0, 12, 0, slT);
+      // Cantilevered observation ring gallery + twin snow-capped spire needles
+      box(-5, 16, -5, 5, 16, 5, A.stone_brick);
+      for (const [sx, sz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) {
+        for (let y = 17; y <= 21; y++) put(sx, y, sz, y === 21 ? A.snow : A.blue_ice);
+      }
+      // Luminous faceted glass & sea-lantern astronomical observatory dome!
+      for (let y = 17; y <= 23; y++) {
+        const dy = y - 17;
+        const rad = dy <= 2 ? 4 : dy === 3 ? 3 : dy === 4 ? 2 : 1;
+        for (let a = -rad; a <= rad; a++) for (let b = -rad; b <= rad; b++) {
+          const d2 = a * a + b * b;
+          if (d2 > rad * rad + 1) continue;
+          const shell = d2 >= (rad - 1) * (rad - 1);
+          const rib = a === 0 || b === 0;
+          put(a, y, b, shell ? (rib ? A.blue_ice : A.glass) : slT);
+        }
+      }
+      put(0, 24, 0, A.snow); put(0, 25, 0, slT);
+      break;
+    }
+    case 'ice_cathedral': {
+      // Colossal Arctic Blue-Ice Spire Cathedral with twin flanking crystalline towers, vaulted nave arch & glowing sea-lantern ice veins!
+      const slT = A.sea_lantern ?? A.glowstone;
+      // Glacial ice foundation plinth
+      box(-9, -6, -6, 9, 1, 6, (x, y, z) => (y === 1 ? A.snow : h(x, z, y) < 0.32 ? A.blue_ice : A.packed_ice));
+      // Vaulted central Gothic ice nave arch (open crystalline portal through the heart!)
+      for (let y = 2; y <= 14; y++) {
+        for (let a = -5; a <= 5; a++) for (let b = -4; b <= 4; b++) {
+          if (Math.abs(a) !== 5 && Math.abs(b) !== 4) continue;
+          const archOpen = Math.abs(a) <= 2 && y <= 10 - Math.abs(a);
+          if (archOpen) continue;
+          const [px, pz] = rot(a, b);
+          const vein = (Math.abs(a) === 3 || Math.abs(b) === 0) && (y % 3 === 0);
+          put(px, y, pz, vein ? slT : h(a, y, b) < 0.45 ? A.blue_ice : A.packed_ice);
+        }
+      }
+      // Soaring central cathedral spire (28m tall!) with pulsing aqua sea-lantern crystal veins
+      for (let y = 14; y <= 28; y++) {
+        const f = 1 - (y - 14) / 15;
+        const rad = Math.max(0, Math.round(f * 3.2));
+        for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+          if (Math.abs(dx) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
+          const vein = dx === 0 && dz === 0 && (y % 2 === 0);
+          put(dx, y, dz, vein ? slT : y >= 26 ? A.snow : (Math.abs(dx) === rad || Math.abs(dz) === rad) ? A.blue_ice : A.packed_ice);
+        }
+      }
+      // Twin flanking needle-sharp bell towers (23m tall!) with glowing sea-lantern crowns
+      for (const s of [-7, 7]) {
+        for (let y = 2; y <= 23; y++) {
+          const rad = y < 12 ? 2 : y < 19 ? 1 : 0;
+          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+            if (rad === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+            const [px, pz] = rot(s + dx, dz);
+            const glow = dx === 0 && dz === 0 && (y === 8 || y === 14 || y === 20);
+            put(px, y, pz, glow ? slT : y >= 22 ? A.snow : h(s + dx, y, dz) < 0.48 ? A.blue_ice : A.packed_ice);
+          }
+        }
+      }
+      // Luminous crystal altar beacon inside the nave
+      put(0, 2, 0, A.blue_ice); put(0, 3, 0, slT); put(0, 4, 0, A.glass);
+      break;
+    }
+    case 'frozen_beacon': {
+      // Towering Ice-Encrusted Arctic Frozen Beacon Lighthouse with icicle gallery, glowing glass beacon & snow-draped cap!
+      const slT = A.sea_lantern ?? A.glowstone;
+      box(-5, -6, -5, 5, 2, 5, (x, y, z) => (y === 2 ? A.snow : h(x, z, y) < 0.35 ? A.packed_ice : A.stone_brick));
+      for (let y = 3; y <= 16; y++) {
+        const rad = y < 9 ? 3 : 2;
+        const band = ((Math.floor(y / 3) & 1) === 0);
+        for (let x = -rad; x <= rad; x++) for (let z = -rad; z <= rad; z++) {
+          if (x * x + z * z > rad * rad + 1) continue;
+          const iceCoat = h(x, y, z) < 0.28;
+          put(x, y, z, iceCoat ? A.blue_ice : band ? A.packed_ice : A.stone_brick);
+        }
+      }
+      // Frozen observation gallery deck with hanging crystal icicles
+      box(-4, 16, -4, 4, 16, 4, A.stone_brick);
+      for (const [ix, iz] of [[-4, -2], [4, 2], [-2, 4], [2, -4], [-4, 3], [4, -3]]) {
+        put(ix, 15, iz, A.blue_ice); put(ix, 14, iz, A.ice);
+      }
+      // Blazing dual-tone aqua sea-lantern + warm golden beacon lantern room behind frosted glass
+      for (let y = 17; y <= 20; y++) {
+        for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) {
+          const edge = Math.abs(x) === 2 || Math.abs(z) === 2;
+          const corner = Math.abs(x) === 2 && Math.abs(z) === 2;
+          put(x, y, z, corner ? A.blue_ice : edge ? A.glass : (y === 18 || y === 19 ? A.glowstone : slT));
+        }
+      }
+      box(-3, 21, -3, 3, 21, 3, A.packed_ice);
+      box(-2, 22, -2, 2, 22, 2, A.snow);
+      box(-1, 23, -1, 1, 23, 1, A.blue_ice);
+      put(0, 24, 0, slT);
       break;
     }
   }
