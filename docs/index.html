@@ -69,6 +69,12 @@ img,canvas.px{image-rendering:pixelated}
 .mcb.primary:hover,.mcb.primary:focus-visible{
   background-color:#c4342c;color:#ffffa0;border-color:#fff;
 }
+.mcb.emerald{
+  background-color:#2c7d36;background-blend-mode:multiply;color:#fff;font-size:23px;height:46px;
+}
+.mcb.emerald:hover,.mcb.emerald:focus-visible{
+  background-color:#3a9e46;color:#ffffa0;border-color:#fff;
+}
 .mcb .kerb{
   position:absolute;left:0;right:0;bottom:0;height:5px;
   background:repeating-linear-gradient(90deg,var(--f1-red) 0 12px,#f4f4f4 12px 24px);
@@ -78,92 +84,112 @@ img,canvas.px{image-rendering:pixelated}
   background:var(--btn-bg) center/64px repeat, #626262;
 }
 
-/* ---------- Classic Minecraft Title Screen ---------- */
+/* ---------- Flagship Built-Out Minecraft×F1 Title Screen ---------- */
 #title{
-  justify-content:flex-start;align-items:center;
-  padding:max(calc(var(--ah,100vh) * 0.028),14px) 16px 14px;
+  justify-content:space-between;align-items:center;
+  padding:max(calc(var(--ah,100vh) * 0.024),12px) 16px 36px;
   pointer-events:none;
 }
 #titleTop{display:flex;flex-direction:column;align-items:center;width:100%}
 #logoWrap{position:relative;display:inline-flex;flex-direction:column;align-items:center;pointer-events:none}
 #logo{
-  width:min(660px,calc(var(--aw,100vw) * 0.84));height:auto;image-rendering:pixelated;
-  filter:drop-shadow(0 8px 0 rgba(0,0,0,.52));
+  width:min(620px,calc(var(--aw,100vw) * 0.78));height:auto;image-rendering:pixelated;
+  filter:drop-shadow(0 8px 0 rgba(0,0,0,.58));
 }
 #splash{
-  position:absolute;right:-10px;top:73%;color:var(--mc-yellow);
+  position:absolute;right:-14px;top:74%;color:var(--mc-yellow);
   text-shadow:3px 3px 0 #3f3f00;font-size:clamp(16px,calc(var(--aw,100vw) * 0.022),25px);
-  white-space:nowrap;transform:rotate(-15deg);animation:splash .55s ease-in-out infinite alternate;
+  white-space:nowrap;transform:rotate(-13deg);animation:splash .55s ease-in-out infinite alternate;
   transform-origin:center;pointer-events:none;
 }
-@keyframes splash{from{transform:rotate(-15deg) scale(1)}to{transform:rotate(-15deg) scale(1.08)}}
+@keyframes splash{from{transform:rotate(-13deg) scale(1)}to{transform:rotate(-13deg) scale(1.08)}}
 
 #titleBottom{
-  margin-top:max(calc(var(--ah,100vh) * 0.02),12px);
+  margin-top:auto;
   display:flex;flex-direction:column;align-items:center;gap:10px;
-  width:min(560px,calc(var(--aw,100vw) * 0.92));pointer-events:auto;
+  width:min(920px,calc(var(--aw,100vw) * 0.94));pointer-events:auto;
 }
 #cmdBar{
-  width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px;
+  width:100%;display:grid;grid-template-columns:1.34fr 1fr;gap:10px;
+  padding:12px;
+  background:var(--deep-bg) center/48px repeat, rgba(14,16,22,.88);
+  border:3px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.22),inset -3px -3px 0 rgba(0,0,0,.8),0 8px 0 rgba(0,0,0,.52);
+  position:relative;
 }
-#bRace{grid-column:1/3;width:100%;height:58px;font-size:30px;letter-spacing:.04em}
+#cmdBar::before{
+  content:'';position:absolute;left:0;right:0;top:0;height:5px;
+  background:repeating-linear-gradient(90deg,var(--f1-red) 0 14px,#f4f4f4 14px 28px);
+  border-bottom:2px solid #000;pointer-events:none;
+}
+.cmdActions{grid-column:1/3;display:grid;grid-template-columns:1.45fr repeat(4,1fr);gap:8px;margin-top:2px}
+#bRace{width:100%;height:54px;font-size:28px;letter-spacing:.05em}
 #bRace .kerb{height:6px}
-.cmdNav{grid-column:1/3;display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.cmdNav .mcb{width:100%;height:48px;font-size:22px}
+.cmdNav{display:contents}
+.cmdNav .mcb{width:100%;height:54px;font-size:20px;min-width:0;padding:0 10px}
 
-/* Bold Minecraft×F1 Track Selector Card on Title Screen */
-.cmdCircuit{grid-column:1/3;display:flex;align-items:stretch;gap:6px}
-.qnav{width:46px;min-width:46px;height:74px;padding:0;font-size:26px}
+/* Bold Side-by-Side Minecraft×F1 Quick-Launch Deck on Title Screen */
+.cmdCircuit{grid-column:1/2;display:flex;align-items:stretch;gap:6px;margin-top:4px}
+.qnav{width:42px;min-width:42px;height:78px;padding:0;font-size:24px}
 .cmdPill{
-  position:relative;flex:1;min-width:0;height:74px;display:flex;align-items:center;gap:10px;padding:6px 10px 6px 12px;
-  background:var(--deep-bg) center/48px repeat, rgba(16,18,24,.92);border:3px solid #000;color:#fff;cursor:pointer;text-align:left;outline:none;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.22),inset -2px -3px 0 rgba(0,0,0,.72),0 4px 0 rgba(0,0,0,.45);
+  position:relative;flex:1;min-width:0;height:78px;display:flex;align-items:center;gap:10px;padding:7px 10px 7px 13px;
+  background:var(--cobble-bg) center/48px repeat, rgba(20,22,30,.94);border:3px solid #000;color:#fff;cursor:pointer;text-align:left;outline:none;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.18),inset -2px -3px 0 rgba(0,0,0,.78);
 }
-.cmdPill::after{
-  content:'';position:absolute;left:0;right:0;top:0;height:4px;
-  background:repeating-linear-gradient(90deg,var(--f1-red) 0 12px,#f4f4f4 12px 24px);
-  border-bottom:1px solid #000;pointer-events:none;
-}
-.cmdPill:hover,.cmdPill:focus-visible{border-color:var(--mc-yellow);color:var(--mc-yellow);filter:brightness(1.08)}
-.pillAccent{position:absolute;left:0;top:4px;bottom:0;width:5px;border-right:1px solid #000;pointer-events:none}
+.cmdPill:hover,.cmdPill:focus-visible{border-color:var(--mc-yellow);color:var(--mc-yellow);filter:brightness(1.1)}
+.pillAccent{position:absolute;left:0;top:0;bottom:0;width:5px;border-right:1px solid #000;pointer-events:none}
 .pillThumb{
-  width:58px;height:58px;flex:none;margin-top:3px;padding:2px;background:#b9a278;border:2px solid #000;overflow:hidden;
+  width:60px;height:60px;flex:none;padding:2px;background:#b9a278;border:2px solid #000;overflow:hidden;
   box-shadow:inset 2px 2px 0 #e2d2ac,inset -2px -2px 0 #6e5c3a;
 }
 .pillThumb canvas{width:100%;height:100%;display:block;image-rendering:pixelated;border:1px solid #3d3322}
-.pillText{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px;margin-top:3px}
+.pillText{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px}
 .pillTop{display:flex;align-items:center;gap:7px;min-width:0}
-.pillName{font-size:21px;line-height:1.05;color:#fff;text-shadow:2px 2px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tflag{
+  width:24px;height:16px;image-rendering:crisp-edges;image-rendering:pixelated;
+  border:1px solid rgba(0,0,0,0.85);box-shadow:0 1px 0 rgba(255,255,255,0.22);
+  flex-shrink:0;vertical-align:middle;display:inline-block;
+}
+.pillName{font-size:22px;line-height:1.05;color:#fff;text-shadow:2px 2px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pillBadge{
   font-size:12px;padding:1px 6px;border:2px solid #000;white-space:nowrap;flex:none;
   text-shadow:1px 1px 0 #000;line-height:1.15;
 }
 .pillMetaRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .pillMeta{font-size:14px;color:#cfcfcf;text-shadow:1px 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pillPb{font-size:13px;color:var(--f1-purple);text-shadow:1px 1px 0 #000;white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
+.pillPb.empty{color:#888;text-shadow:none}
 .pillAction{
-  flex:none;font-size:13px;padding:3px 7px;color:var(--mc-yellow);text-shadow:1px 1px 0 #000;
+  flex:none;font-size:13px;padding:4px 8px;color:var(--mc-yellow);text-shadow:1px 1px 0 #000;
   background:var(--btn-bg) center/48px repeat, #52525c;border:2px solid #000;
   box-shadow:inset 1px 1px 0 rgba(255,255,255,.35),inset -1px -2px 0 rgba(0,0,0,.55);
 }
 #qtSub{display:none}
 
-.cmdCar{grid-column:1/3;display:flex}
-.cmdCar .cmdPill{width:100%;height:46px;padding:4px 10px 4px 12px}
-.cmdCar .cmdPill::after{display:none}
-.cmdCar .pillText{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;margin-top:0}
-#selSw{width:24px;height:24px;border:2px solid #000;flex:none;box-shadow:inset 1px 1px 0 rgba(255,255,255,.3)}
-#qcEra{font-size:13px;padding:1px 6px;background:#1a1a24;border:1px solid #000;color:var(--mc-yellow);flex:none}
-#qcEngine{font-size:14px;color:var(--mc-gray);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmdCar{grid-column:2/3;display:flex;margin-top:4px}
+.cmdCar .cmdPill{width:100%;height:78px;padding:7px 10px 7px 12px}
+.cmdCar .pillText{flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;margin-top:0}
+#selSw{width:46px;height:46px;border:2px solid #000;flex:none;box-shadow:inset 2px 2px 0 rgba(255,255,255,.32),inset -2px -2px 0 rgba(0,0,0,.5)}
+#qcEra{font-size:12px;padding:1px 6px;background:#1a1a24;border:2px solid #000;color:var(--mc-yellow);flex:none}
+#qcEngine{font-size:14px;color:var(--mc-gray);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 
 #carShimmer{
-  position:fixed;left:50%;bottom:16px;transform:translateX(-50%);
-  padding:4px 12px;font-size:16px;color:var(--mc-yellow);
-  background:rgba(16,16,20,.88);border:2px solid #000;text-shadow:2px 2px 0 #000;
+  position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+  padding:6px 14px;font-size:18px;color:var(--mc-yellow);
+  background:rgba(16,16,20,.92);border:2px solid #000;text-shadow:2px 2px 0 #000;
   pointer-events:none;
 }
-#titleMetaBar{position:fixed;left:8px;right:8px;bottom:6px;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;font-size:16px}
-#ver{color:#fff;text-shadow:2px 2px 0 #222;margin-bottom:38px}
-#legal{color:#fff;text-shadow:2px 2px 0 #222;text-decoration:none;pointer-events:auto}
+#titleMetaBar{
+  position:fixed;left:12px;right:12px;bottom:8px;
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  pointer-events:none;font-size:15px;
+}
+#ver{color:#e8e8e8;text-shadow:2px 2px 0 #000}
+#titleHints{
+  color:#d8dce8;text-shadow:2px 2px 0 #000;font-size:14px;
+  padding:2px 10px;background:rgba(12,14,20,.72);border:2px solid #000;
+}
+#legal{color:#e8e8e8;text-shadow:2px 2px 0 #000;text-decoration:none;pointer-events:auto}
 #legal:hover,#legal:focus-visible{color:var(--mc-yellow);text-decoration:underline;outline:none}
 #fsBtn{position:fixed;right:12px;top:52px;height:34px;min-width:0;padding:0 12px;font-size:16px;pointer-events:auto}
 
@@ -218,23 +244,23 @@ img,canvas.px{image-rendering:pixelated}
 #trackSelInfo .pxt{color:#dcdcdc;font-size:16px}
 
 #trackLayout{
-  width:100%;max-width:1680px;height:100%;min-height:0;display:grid;
-  grid-template-columns:minmax(0,1.42fr) minmax(420px,490px);
+  width:100%;max-width:1740px;height:100%;min-height:0;display:grid;
+  grid-template-columns:minmax(0,1.58fr) minmax(420px,500px);
   gap:14px;align-items:stretch;
 }
 #trackList{
   min-height:0;overflow-y:auto;padding:10px;
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:9px;align-content:start;
+  gap:10px;align-content:start;
   background:var(--cobble-bg) center/48px repeat, rgba(16,16,20,.88);
   border:3px solid #000;
   box-shadow:inset 3px 3px 0 rgba(0,0,0,.78),inset -2px -2px 0 rgba(255,255,255,.16);
 }
-@media (min-width:1520px){
+@media (min-width:1460px){
   #trackList{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 .tcard{
-  position:relative;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 12px;
+  position:relative;display:flex;align-items:center;gap:10px;padding:9px 10px 9px 13px;
   text-align:left;color:#fff;cursor:pointer;overflow:hidden;
   background:var(--deep-bg) center/48px repeat, #181a22;border:3px solid #000;
   box-shadow:inset 2px 2px 0 rgba(255,255,255,.18),inset -2px -3px 0 rgba(0,0,0,.76);
@@ -245,8 +271,8 @@ img,canvas.px{image-rendering:pixelated}
 }
 .tcard:hover,.tcard:focus-visible{filter:brightness(1.12);border-color:#d8d8e6;outline:none}
 .tcard.sel{
-  background:linear-gradient(180deg,rgba(46,48,66,.92),rgba(28,30,44,.95));border-color:var(--mc-yellow);
-  box-shadow:0 0 0 2px #000,inset 2px 2px 0 rgba(255,255,85,.34),inset -2px -3px 0 rgba(0,0,0,.8);
+  background:linear-gradient(180deg,rgba(46,56,42,.95),rgba(24,30,28,.96));border-color:var(--mc-yellow);
+  box-shadow:0 0 0 2px #000,0 0 12px rgba(255,255,85,.25),inset 2px 2px 0 rgba(255,255,85,.38),inset -2px -3px 0 rgba(0,0,0,.8);
 }
 .tcard.featured{border-color:#2ab8c8}
 .tcard.featured.sel{border-color:var(--mc-yellow)}
@@ -259,9 +285,10 @@ img,canvas.px{image-rendering:pixelated}
 .tcard-thumb canvas{width:100%;height:100%;display:block;image-rendering:pixelated;border:1px solid #3d3322}
 .tcard-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .tcard-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.tcard-title{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
 .tcard-name{font-size:20px;color:#fff;text-shadow:2px 2px 0 #000;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tcard-tag{
-  font-size:12px;padding:1px 6px;border:2px solid #000;flex:none;line-height:1.1;
+  font-size:11px;padding:1px 5px;border:2px solid #000;flex:none;line-height:1.1;
   background:#12383e;color:var(--mc-yellow);text-shadow:1px 1px 0 #000;
 }
 .tcard-tag.selTag{background:#a8241e;color:#fff}
@@ -290,7 +317,8 @@ img,canvas.px{image-rendering:pixelated}
 }
 .scIcon canvas{width:100%;height:100%;display:block;image-rendering:pixelated;border:1px solid #3d3322}
 .scTitleBox{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.scName{font-size:28px;line-height:1;color:#fff;text-shadow:2px 2px 0 #000}
+.scName{display:flex;align-items:center;gap:8px;font-size:28px;line-height:1;color:#fff;text-shadow:2px 2px 0 #000}
+.scName .tflag{width:30px;height:20px}
 .scBadgeRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .scBadge{
   font-size:13px;padding:2px 8px;border:2px solid #000;background:rgba(0,0,0,.76);
@@ -342,10 +370,10 @@ img,canvas.px{image-rendering:pixelated}
 }
 #garageDock{
   pointer-events:auto;position:relative;
-  width:min(980px,calc(var(--aw,100vw) - 24px));
+  width:min(1140px,calc(var(--aw,100vw) - 24px));
   background:var(--panel);border:3px solid #000;color:#2e2e2e;
-  box-shadow:inset 3px 3px 0 #fff,inset -3px -3px 0 #555,0 7px 0 rgba(0,0,0,.48);
-  padding:13px 16px 15px;display:flex;flex-direction:column;gap:10px;
+  box-shadow:inset 3px 3px 0 #fff,inset -3px -3px 0 #555,0 8px 0 rgba(0,0,0,.52);
+  padding:14px 18px 16px;display:flex;flex-direction:column;gap:11px;
 }
 .garageTop{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:2px solid #8b8b8b;padding-bottom:8px}
 .tabs{
@@ -425,7 +453,11 @@ img,canvas.px{image-rendering:pixelated}
 
 /* ---------- Full-Viewport Options & Controls (Minecraft Stone Panels) ---------- */
 .optwrap{
-  width:100%;max-width:1560px;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch;
+  width:100%;max-width:1620px;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch;
+}
+.optPresetDesc{
+  font-size:14px;color:#cfd4e0;text-shadow:1px 1px 0 #000;padding:7px 10px;
+  background:rgba(10,12,18,.82);border:2px solid #000;border-left:4px solid var(--mc-green);
 }
 .optsec,.ctrlPanel{
   position:relative;display:flex;flex-direction:column;gap:12px;padding:18px 16px 16px;
@@ -573,7 +605,7 @@ html.racing #vol{right:auto;top:auto;left:12px;bottom:12px}
 .short.touch.racing #vol{transform:translateX(-50%) scale(.8);transform-origin:top center}
 
 #fpsBox{
-  position:fixed;right:12px;top:184px;z-index:25;pointer-events:none;
+  position:fixed;right:12px;top:256px;z-index:25;pointer-events:none;
   background:rgba(14,16,22,.82);border:2px solid #000;padding:3px 9px;
   box-shadow:inset 1px 1px 0 rgba(255,255,255,.16),inset -1px -1px 0 rgba(0,0,0,.65);
   font-size:15px;font-variant-numeric:tabular-nums;text-shadow:2px 2px 0 #000;
@@ -585,16 +617,19 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 
 /* Top-Left: Classic Minecraft Sidebar Scoreboard */
 #tower{
-  position:absolute;left:12px;top:12px;width:244px;display:flex;
-  background:rgba(0,0,0,.48);border:2px solid #000;color:#fff;text-shadow:2px 2px 0 #000;
+  position:absolute;left:12px;top:12px;width:258px;display:flex;
+  background:rgba(10,12,18,.68);border:3px solid #000;color:#fff;text-shadow:2px 2px 0 #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),inset -2px -2px 0 rgba(0,0,0,.7),0 4px 0 rgba(0,0,0,.4);
 }
 #towerAccent{width:5px;flex:none;background:var(--f1-red);border-right:2px solid #000}
 #towerInner{flex:1;min-width:0;display:flex;flex-direction:column}
-#tower .sbT{display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.42);padding:4px 7px;border-bottom:2px solid #000;font-size:16px}
+#tower .sbT{display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.48);padding:5px 7px;border-bottom:2px solid #000;font-size:16px}
 #posBadge{background:var(--f1-red);color:#fff;padding:0 5px;border:2px solid #000;font-size:15px}
 #tower .sbT .lapTag{color:var(--mc-yellow)}
 #tower .sbT b{color:#fff;font-weight:400}
-#trkName{color:var(--mc-gray);font-size:14px;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#trkGrp{margin-left:auto;display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:128px}
+#hudFlag{width:18px;height:12px;border:1px solid #000;box-shadow:none}
+#trkName{color:#d6d6d6;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #tower .sbB{padding:5px 8px;display:flex;flex-direction:column;gap:1px}
 #tower .row{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;line-height:1.25;font-variant-numeric:tabular-nums}
 #tower .row span{color:var(--mc-gray)}
@@ -636,13 +671,18 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 #spTime{font-size:21px;font-weight:400;color:#fff}
 #spDelta{font-size:16px;color:var(--mc-green)}
 
-/* Top-Right: Authentic Minecraft Filled Map Item */
+/* Top-Right: Large Pro-Grade Minecraft Obsidian-Beveled Racing Minimap */
 #mapItem{
-  position:absolute;right:12px;top:12px;width:166px;height:166px;padding:6px;
-  background:#c9b48a;border:2px solid #000;
-  box-shadow:inset 3px 3px 0 #e6d6b0,inset -3px -3px 0 #7a6642;
+  position:absolute;right:12px;top:12px;width:236px;height:236px;padding:7px;
+  background:var(--deep-bg) center/48px repeat, #191b23;border:3px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.26),inset -3px -3px 0 rgba(0,0,0,.82),0 5px 0 rgba(0,0,0,.48);
 }
-#map{width:100%;height:100%;image-rendering:pixelated;border:1px solid #5a4a2c}
+#mapItem::before,#mapItem::after{
+  content:'';position:absolute;width:6px;height:6px;background:#d6b96a;border:1px solid #000;pointer-events:none;z-index:2;
+}
+#mapItem::before{left:2px;top:2px;box-shadow:218px 0 0 #d6b96a,218px 0 0 1px #000}
+#mapItem::after{left:2px;bottom:2px;box-shadow:218px 0 0 #d6b96a,218px 0 0 1px #000}
+#map{width:100%;height:100%;display:block;image-rendering:crisp-edges;image-rendering:pixelated;border:2px solid #000;background:#0c1018}
 
 /* Bottom-Center: Authentic Minecraft XP Bar + Floating XP-Level Gear + Hotbar */
 #hotbarWrap{
@@ -721,7 +761,7 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 
 /* Authentic Minecraft Advancement Toast */
 #toast{
-  position:absolute;right:12px;top:220px;width:288px;display:flex;gap:10px;align-items:center;padding:8px 10px;
+  position:absolute;right:12px;top:292px;width:288px;display:flex;gap:10px;align-items:center;padding:8px 10px;
   background:#212121;border:2px solid #000;
   box-shadow:inset 2px 2px 0 #555,inset -2px -2px 0 #111;
   transform:translateX(340px);transition:transform .32s;
@@ -731,17 +771,31 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 #toast .a{color:var(--mc-yellow);font-size:17px;text-shadow:2px 2px 0 #000}
 #toast .b{color:#fff;font-size:17px;text-shadow:2px 2px 0 #000}
 #camName{
-  position:absolute;left:12px;bottom:50px;font-size:15px;
-  background:rgba(0,0,0,.55);padding:3px 8px;border:2px solid #000;color:#fff;text-shadow:2px 2px 0 #000;
+  position:absolute;left:12px;bottom:50px;font-size:15px;pointer-events:auto;cursor:pointer;
+  background:rgba(12,14,20,.74);padding:4px 10px;border:2px solid #000;color:#fff;text-shadow:2px 2px 0 #000;
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.18),inset -1px -1px 0 rgba(0,0,0,.65);
 }
-#menuBtn{
+#camName:hover{color:var(--mc-yellow);border-color:var(--mc-yellow)}
+#hudTopBar{
   position:absolute;top:12px;left:50%;transform:translateX(-50%);pointer-events:auto;
-  height:34px;font-size:16px;padding:0 12px;color:#e6e6e6;text-shadow:2px 2px 0 #2b2b2b;cursor:pointer;
+  display:flex;align-items:center;gap:6px;z-index:4;
+}
+#menuBtn,.hudBtn{
+  height:34px;font-size:15px;padding:0 11px;color:#e6e6e6;text-shadow:2px 2px 0 #2b2b2b;cursor:pointer;
   border:2px solid #000;background:var(--btn-bg) center/64px repeat, var(--stone);image-rendering:pixelated;
   box-shadow:inset 2px 2px 0 rgba(255,255,255,.35),inset -2px -2px 0 rgba(0,0,0,.48);
+  white-space:nowrap;
 }
-#menuBtn:hover{color:#ffffa0;border-color:#fff}
-.touch #menuBtn{display:none}
+#menuBtn:hover,.hudBtn:hover{color:#ffffa0;border-color:#fff;background-color:#7480b8;background-blend-mode:multiply}
+.hudBtn.recArmed,.hudBtn.recLive{
+  background-color:#a8201a;background-blend-mode:multiply;color:#fff;border-color:#ff7272;
+}
+.hudBtn.recLive{animation:recPulse 0.85s ease-in-out infinite alternate}
+@keyframes recPulse{from{filter:brightness(1)}to{filter:brightness(1.28)}}
+.hudBtn.autoOn{
+  background-color:#267c32;background-blend-mode:multiply;color:var(--mc-yellow);border-color:var(--mc-green);
+}
+.touch #hudTopBar{display:none}
 
 /* ---------- Touch Controls ---------- */
 #touch{position:fixed;inset:0;pointer-events:none;touch-action:none}
@@ -771,20 +825,35 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 #pause{background:rgba(0,0,0,.68);justify-content:center;gap:10px;z-index:5}
 #pauseCard{
   position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;
-  width:min(420px,calc(var(--aw,100vw) * 0.9));padding:22px 20px 18px;
-  background:var(--deep-bg) center/48px repeat, rgba(18,20,26,.95);border:3px solid #000;
-  box-shadow:inset 2px 2px 0 rgba(255,255,255,.2),inset -3px -3px 0 rgba(0,0,0,.82),0 8px 0 rgba(0,0,0,.5);
+  width:min(460px,calc(var(--aw,100vw) * 0.92));padding:22px 20px 16px;
+  background:var(--deep-bg) center/48px repeat, rgba(18,20,26,.96);border:3px solid #000;
+  box-shadow:inset 2px 2px 0 rgba(255,255,255,.2),inset -3px -3px 0 rgba(0,0,0,.82),0 8px 0 rgba(0,0,0,.55);
 }
 #pauseCard::before{
   content:'';position:absolute;left:0;right:0;top:0;height:6px;
   background:repeating-linear-gradient(90deg,var(--f1-red) 0 16px,#f4f4f4 16px 32px);
   border-bottom:2px solid #000;
 }
-#pause h2{font-size:30px;margin-bottom:4px;color:var(--mc-yellow);text-shadow:2px 2px 0 #000}
+#pause h2{font-size:30px;margin-bottom:2px;color:var(--mc-yellow);text-shadow:2px 2px 0 #000}
+#pauseMeta{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:7px 10px;background:rgba(10,12,18,.86);border:2px solid #000;font-size:15px;color:#e6e6e6;
+}
+.pmSide{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmSw{width:14px;height:14px;border:2px solid #000;flex:none;display:inline-block}
+.pauseHints{
+  width:100%;text-align:center;font-size:13px;color:var(--mc-gray);padding-top:4px;
+  border-top:2px solid rgba(255,255,255,.1);
+}
 #pause .mcb{width:100%;height:46px;font-size:21px}
 
 /* ---------- Responsive ---------- */
 @media (max-width:860px){
+  #cmdBar{grid-template-columns:1fr;padding:10px}
+  .cmdCircuit,.cmdCar,.cmdActions{grid-column:1/2}
+  .cmdActions{grid-template-columns:1fr 1fr}
+  #bRace{grid-column:1/3}
+  #titleHints{display:none}
   #tracks .body{overflow-y:auto}
   #trackLayout{grid-template-columns:1fr;height:auto}
   #trackList{overflow:visible}
@@ -796,8 +865,9 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
   #logo{width:min(400px,calc(var(--aw,100vw) * 0.84))}
   #trackList{grid-template-columns:1fr;gap:7px}
   .garageBody{grid-template-columns:1fr}
-  #mapItem{width:118px;height:118px;padding:5px}
-  #fpsBox{top:138px;font-size:14px}
+  #mapItem{width:176px;height:176px;padding:5px}
+  #mapItem::before,#mapItem::after{display:none}
+  #fpsBox{top:196px;font-size:14px}
   #tower{width:196px} #cur{font-size:22px} #tower .row{font-size:15px}
   .hslot{min-width:52px;height:48px}.hslot .v{font-size:24px}.hslot.wide{min-width:78px}.hslot.gearSlot{min-width:48px}#gearLvl{font-size:32px}
   #gBox{display:none}
@@ -815,15 +885,17 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 .touch #lights{top:16%;transform:translateX(-50%) scale(.62);transform-origin:top center}
 .touch #toast{top:auto;bottom:calc(150px + env(safe-area-inset-bottom))}
 .touch .mcb{min-height:42px}
-.short #title{padding-top:8px}
-.short #logo{width:min(360px,calc(var(--aw,100vw) * 0.65))}
-.short #titleBottom{margin-top:6px;gap:5px}
-.short .cmdNav .mcb,.short #bRace{height:36px;font-size:18px}
-.short .cmdPill,.short .qnav{height:52px}
-.short .pillThumb{width:40px;height:40px}
-.short .cmdCar .cmdPill{height:36px}
+.short #title{padding-top:6px;padding-bottom:28px}
+.short #logo{width:min(340px,calc(var(--aw,100vw) * 0.58))}
+.short #cmdBar{padding:8px;gap:6px}
+.short .cmdNav .mcb,.short #bRace{height:40px;font-size:18px}
+.short .cmdPill,.short .qnav,.short .cmdCar .cmdPill{height:58px}
+.short .pillThumb{width:44px;height:44px}
+.short #selSw{width:34px;height:34px}
 .short #garageDock{padding:8px 10px 10px;max-height:calc(var(--ah,100vh) * 0.64);overflow-y:auto}
-.short #mapItem{width:118px;height:118px;padding:5px}
+.short #mapItem{width:176px;height:176px;padding:5px}
+.short #mapItem::before,.short #mapItem::after{display:none}
+.short #fpsBox{top:196px}
 </style>
 </head>
 <body>
@@ -845,23 +917,16 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 
   <div id="titleBottom">
     <div id="cmdBar">
-      <button class="mcb primary" id="bRace">Race<span class="kerb"></span></button>
-      <div class="cmdNav">
-        <button class="mcb" id="bTracks">Tracks</button>
-        <button class="mcb" id="bGarage">Garage</button>
-        <button class="mcb" id="bOptions">Options...</button>
-        <button class="mcb" id="bControls">Controls</button>
-      </div>
       <div class="cmdCircuit">
         <button class="mcb qnav" id="qtPrev" aria-label="Previous circuit">&lt;</button>
         <button class="cmdPill" id="qtPill" aria-label="Select Track">
           <span class="pillAccent" id="qtAccent"></span>
           <span class="pillThumb" id="qtThumb"></span>
           <span class="pillText">
-            <span class="pillTop"><span class="pillName" id="qtName"></span><span class="pillBadge" id="qtBiome"></span></span>
-            <span class="pillMetaRow"><span class="pillMeta"><span id="qtDist"></span><span id="qtSub"></span></span></span>
+            <span class="pillTop"><img class="tflag" id="qtFlag" alt=""><span class="pillName" id="qtName"></span><span class="pillBadge" id="qtBiome"></span></span>
+            <span class="pillMetaRow"><span class="pillMeta"><span id="qtDist"></span><span id="qtSub"></span></span><span class="pillPb" id="qtPb"></span></span>
           </span>
-          <span class="pillAction">TRACKS &#9656;</span>
+          <span class="pillAction">CIRCUITS &#9656;</span>
         </button>
         <button class="mcb qnav" id="qtNext" aria-label="Next circuit">&gt;</button>
       </div>
@@ -875,10 +940,20 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
           <span class="pillAction">GARAGE &#9656;</span>
         </button>
       </div>
+      <div class="cmdActions">
+        <button class="mcb primary" id="bRace">RACE<span class="kerb"></span></button>
+        <div class="cmdNav">
+          <button class="mcb" id="bTracks">Circuits</button>
+          <button class="mcb" id="bGarage">Garage</button>
+          <button class="mcb" id="bOptions">Options</button>
+          <button class="mcb" id="bControls">Controls</button>
+        </div>
+      </div>
     </div>
 
     <div id="titleMetaBar">
       <span id="ver">F1 but it's Minecraft 2.0</span>
+      <span id="titleHints">WASD Drive · C Camera (8 Views) · E Aero · R Reset · Esc Pause</span>
       <a id="legal" href="https://www.amsultan.site" target="_blank" rel="noopener">Built by Abdullah Sultan</a>
     </div>
   </div>
@@ -951,6 +1026,7 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
         <h4>Graphics &amp; RTX Shaders</h4>
         <span class="optPillTag" id="optRtxTag">VIBRANT RTX</span>
       </div>
+      <div class="optPresetDesc" id="optPresetDesc">Full PBR voxel shading, bloom halos, volumetric sky clouds &amp; 2048px shadows.</div>
       <div class="optgrid" id="gfxGrid"></div>
       <div class="optSummary" id="optGfxSummary"></div>
     </div>
@@ -1071,7 +1147,7 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
   <div id="tower">
     <div id="towerAccent"></div>
     <div id="towerInner">
-      <div class="sbT"><span id="posBadge">P1</span><span class="lapTag">LAP <b id="lapN">–</b></span><span id="trkName"></span></div>
+      <div class="sbT"><span id="posBadge">P1</span><span class="lapTag">LAP <b id="lapN">–</b></span><span id="trkGrp"><img class="tflag" id="hudFlag" alt=""><span id="trkName"></span></span></div>
       <div class="sbB">
         <div class="row"><b id="cur">0:00.000</b><b id="delta">&nbsp;</b></div>
         <div id="sectors">
@@ -1088,7 +1164,7 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
     </div>
   </div>
   <div id="sectorPop" class="hidden"><span id="spBar"></span><span id="spTag">S1</span><b id="spTime">0.000</b><span id="spDelta"></span></div>
-  <div id="mapItem"><canvas id="map" width="256" height="256"></canvas></div>
+  <div id="mapItem"><canvas id="map" width="384" height="384"></canvas></div>
   <div id="hotbarWrap">
     <div id="hotbar">
       <div id="xp"></div>
@@ -1107,8 +1183,12 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
     </div>
   </div>
   <div id="lights" class="hidden"></div>
-  <div id="camName" class="mct"></div>
-  <button id="menuBtn">Menu · Esc</button>
+  <div id="camName" class="mct" title="Cycle Camera (C)"></div>
+  <div id="hudTopBar">
+    <button class="hudBtn" id="btnRecPath" title="Record a full lap path for Auto-Drive">● REC PATH</button>
+    <button class="hudBtn" id="btnAutoDrive" title="Toggle Auto-Drive (V)">AUTO · V</button>
+    <button id="menuBtn">Menu · Esc</button>
+  </div>
   <div id="msg" class="mct"></div>
   <div id="toast"><canvas id="toastIcon" width="16" height="16" class="px"></canvas><div><div class="a" id="toastA">Advancement Made!</div><div class="b" id="toastB"></div></div></div>
 </div>
@@ -1123,11 +1203,15 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 <div id="pause" class="screen hidden">
   <div id="pauseCard">
     <h2 class="mct">Game Menu</h2>
-    <button class="mcb primary" id="pResume">Back to Game<span class="kerb"></span></button>
+    <div id="pauseMeta"></div>
+    <button class="mcb emerald" id="pResume">Back to Game<span class="kerb"></span></button>
+    <button class="mcb" id="pAuto">Auto-Drive: Off</button>
+    <button class="mcb" id="pRec">Record Auto-Drive Lap</button>
     <button class="mcb" id="pRestart">Restart Grid</button>
     <button class="mcb" id="pGhost">Ghost Car: On</button>
     <button class="mcb" id="pOptions">Options...</button>
     <button class="mcb" id="pMenu">Save and Quit to Title</button>
+    <div class="pauseHints">C Camera · V Auto-Drive · E Active Aero · R Reset · M Mute</div>
   </div>
 </div>
 
@@ -1137,6 +1221,6 @@ html:not(.racing) #fpsBox{top:52px;right:12px}
 </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
-<script type="module" src="./main.js?v=8dcac888"></script>
+<script type="module" src="./main.js?v=6fd7db9b"></script>
 </body>
 </html>

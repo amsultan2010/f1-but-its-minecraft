@@ -34,18 +34,18 @@ const QUALITY = [
   { key: 'low', name: 'Low', pr: isTouch ? Math.min(DPR, 1.0) : 1, range: 420, detail: 0.72, shadow: 1, clouds: false, particles: false, dist: 0, resScale: 1, budget: 3, probe: false, pbr: false, ao: false, vox: 1, msaa: 0, postQ: 0, fx: null },
   // Medium: Vibrant BSL/Complementary Minecraft Shaders direct render (60-120fps)
   { key: 'medium', name: 'Medium', pr: Math.min(DPR, 1.25), range: 620, detail: 0.86, shadow: 2, clouds: true, particles: true, dist: 1, resScale: 2, budget: 4, probe: false, pbr: true, ao: false, vox: 1, msaa: 0, postQ: 0, fx: { bloom: 0, rays: 0, sharp: 0, aoAmt: 0, bump: 0.65, env: 0.50 } },
-  // High: full Luminous RTX Shaders + bloom + sun god rays + crisp 2048 shadows + 850m horizon (DPR capped <= 1.5 for crisp Retina perf)
-  { key: 'high', name: 'High', pr: Math.min(DPR, 1.5), range: 850, detail: 0.94, shadow: 3, clouds: true, particles: true, dist: 2, resScale: 2, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: 2, postQ: 1, fx: { bloom: 0.22, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.75, env: 0.54 } },
-  // Ultra: massive 1100m vista draw distance + full shaders + high-detail voxel flora
-  { key: 'ultra', name: 'Ultra', pr: Math.min(DPR, 1.75), range: 1100, detail: 1.0, shadow: 3, clouds: true, particles: true, dist: 3, resScale: 3, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: 4, postQ: 2, fx: { bloom: 0.26, rays: 0.42, sharp: 0.34, aoAmt: 0.85, bump: 0.85, env: 0.58 } },
+  // High: full Luminous RTX Shaders + bloom + sun god rays + crisp 2048 shadows + 850m horizon (DPR <= 1.5, skip FBO MSAA on Retina)
+  { key: 'high', name: 'High', pr: Math.min(DPR, 1.5), range: 850, detail: 0.94, shadow: 3, clouds: true, particles: true, dist: 2, resScale: 2, budget: 5, probe: false, pbr: true, ao: false, vox: 1, msaa: DPR >= 1.4 ? 0 : 2, postQ: 1, fx: { bloom: 0.22, rays: 0.36, sharp: 0.3, aoAmt: 0.75, bump: 0.75, env: 0.54 } },
+  // Ultra: massive 1100m vista draw distance + full shaders + high-detail voxel flora (DPR <= 1.5 for rock-solid 60 FPS on Retina)
+  { key: 'ultra', name: 'Ultra', pr: Math.min(DPR, 1.5), range: 1100, detail: 1.0, shadow: 3, clouds: true, particles: true, dist: 3, resScale: 3, budget: 6, probe: false, pbr: true, ao: true, vox: 2, msaa: DPR >= 1.4 ? 0 : 2, postQ: 2, fx: { bloom: 0.26, rays: 0.42, sharp: 0.34, aoAmt: 0.85, bump: 0.85, env: 0.58 } },
 ];
 const SHADOW_SIZES = [0, 512, 1024, 2048];
 const SHADOW_LABELS = ['Off', 'Low', 'Medium', 'High'];
 const DIST_RANGES = [420, 620, 850, 1100];
 const DIST_LABELS = ['420m · Near', '620m · Normal', '850m · Far', '1100m · Ultra'];
-const RES_SCALES = [0.5, 0.75, 1.0, Math.min(DPR, 1.75)];
+const RES_SCALES = [0.5, 0.75, 1.0, Math.min(DPR, 1.5)];
 const RES_LABELS = ['50%', '75%', '100%', 'Native'];
-const CAMS = ['Pro Chase', 'Low Action', 'TV Pod', 'Cockpit', 'Nose', 'Scenic Chase', 'Heli'];
+const CAMS = ['Pro Chase', 'Low Action', 'TV Pod', 'Cockpit', 'Nose', 'Scenic Chase', 'Heli', 'TV Broadcast'];
 const isChaseCam = (cm) => cm === 0 || cm === 1 || cm === 5;
 const isOnboardCam = (cm) => cm >= 2 && cm <= 4;
 const canOrbitCam = (cm) => isChaseCam(cm) || cm === 6;
@@ -78,8 +78,8 @@ function applyPreset(idx) {
 function getBaseDPR() {
   const Q = QUALITY[settings.q];
   return settings.resScale === 3
-    ? Math.min(DPR, 1.75)
-    : Math.max(0.5, Math.min(Q.pr, 1.75) * RES_SCALES[settings.resScale]);
+    ? Math.min(DPR, 1.5)
+    : Math.max(0.5, Math.min(Q.pr, 1.5) * RES_SCALES[settings.resScale]);
 }
 // Reusable quality config object (zero per-frame GC allocations in frame())
 const _qCfg = {};
@@ -90,7 +90,7 @@ function getQualityCfg() {
   _qCfg.clouds = settings.clouds; _qCfg.particles = settings.particles; _qCfg.dist = settings.dist;
   _qCfg.resScale = settings.resScale; _qCfg.budget = Q.budget; _qCfg.probe = Q.probe;
   _qCfg.pbr = Q.pbr; _qCfg.ao = Q.ao; _qCfg.vox = Q.vox; _qCfg.msaa = Q.msaa;
-  _qCfg.postQ = Q.postQ; _qCfg.fx = Q.fx; _qCfg.baseDpr = getBaseDPR(); _qCfg.minResScale = 0.92;
+  _qCfg.postQ = Q.postQ; _qCfg.fx = Q.fx; _qCfg.baseDpr = getBaseDPR(); _qCfg.minResScale = 0.85;
   return _qCfg;
 }
 function getRenderRange() { return DIST_RANGES[settings.dist] || QUALITY[settings.q].range; }
@@ -139,7 +139,7 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 3);
 sun.castShadow = true;
-const SCAM = sun.shadow.camera; SCAM.left = -52; SCAM.right = 52; SCAM.top = 52; SCAM.bottom = -52; SCAM.near = 25; SCAM.far = 480;
+const SCAM = sun.shadow.camera; SCAM.left = -42; SCAM.right = 42; SCAM.top = 42; SCAM.bottom = -42; SCAM.near = 25; SCAM.far = 420;
 sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.035;
 scene.add(sun, sun.target);
 const rtx = createRTXSystem({ renderer, scene, camera, sun, hemi });
@@ -158,14 +158,14 @@ scene.add(sky);
 const sunShafts = typeof fx.createSunShafts === 'function' ? fx.createSunShafts() : null;
 if (sunShafts) scene.add(sunShafts.mesh);
 
-// Forward-only headlamp SpotLight (aims strictly onto asphalt 5..28m AHEAD of nose — NEVER washes back onto car body!)
-const carHeadLight = new THREE.SpotLight(0xfff4df, 0, 54, Math.PI * 0.24, 0.72, 1.35);
+// Forward-only headlamp SpotLight (rakes strictly onto asphalt & kerbs ahead of nose — clear at 300 km/h in dark caves!)
+const carHeadLight = new THREE.SpotLight(0xfff5e4, 0, 96, Math.PI * 0.27, 0.68, 1.22);
 const carHeadTarget = new THREE.Object3D();
 carHeadLight.target = carHeadTarget;
 // Subtle localized rear rain/brake light glow strictly behind the diffuser
 const carTailLight = new THREE.PointLight(0xff2414, 0, 7.5, 2.0);
-// Soft overhead cavern-ceiling bounce light (active only inside Jeddah's lantern/glow-berry caverns)
-const carCaveBounce = new THREE.PointLight(0x98dce8, 0, 19, 1.45);
+// Tight localized car/road illumination halo in dark caves & nether (keeps walls/ceilings dark & moody)
+const carCaveBounce = new THREE.PointLight(0x42d8f0, 0, 17, 1.65);
 scene.add(carHeadLight, carHeadTarget, carTailLight, carCaveBounce);
 
 function makeShaderSky() {
@@ -382,6 +382,11 @@ function applyBiomeLook(B) {
     hemi.groundColor.setHex(B.hemi[1]).lerp(DAY_GND_TINT, 0.14);
   }
   sun.color.copy(sunCol);
+  const shSize = SHADOW_SIZES[settings.shadows] || 0;
+  const wantShadow = shSize > 0 && !deepDark && B.style !== 'nether';
+  sun.castShadow = wantShadow;
+  renderer.shadowMap.enabled = wantShadow;
+  renderer.shadowMap.autoUpdate = wantShadow;
   applyFogDensity();
   applyLightLevels();
   buildSkyEnv();
@@ -444,12 +449,14 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
 
   let envMul, shadowFactor, lightScale, ambientTint = null, groundBounce = null;
   if (deepDark) {
-    // Jeddah 7-biome cavern: grounded ambient bounce from soul lanterns, lava & glow berries so livery stays legible
-    envMul = lerp(0.20, 0.16, clamp(occ, 0, 1));
-    shadowFactor = 0.64;
+    // Jeddah dark cave (Deep Dark sculk cyan vs Lush Caves golden glow-berry): moody cavern lighting with crisp car livery legibility
+    const cz = typeof world?.caveZone === 'function' ? world.caveZone(curS) : 'deepdark';
+    const isLush = cz === 'lush';
+    envMul = lerp(0.17, 0.13, clamp(occ, 0, 1));
+    shadowFactor = 0.58;
     lightScale = lerp(0.84, 0.76, clamp(occ, 0, 1));
-    ambientTint = 0xa8dce6;
-    groundBounce = 0x3298a8;
+    ambientTint = isLush ? 0xecc470 : 0x58cce4;
+    groundBounce = isLush ? 0x5c8a42 : 0x187e96;
   } else if (inTunnel) {
     envMul = 0.08;
     shadowFactor = 0.28;
@@ -512,9 +519,11 @@ function applyGroundedCarLighting(occ = carOccSmooth, inTunnel = false) {
 
   carEnvCur = envMul;
   const sunScale = (deepDark ? 0.52 : (isNether ? 0.48 : (night ? 0.36 : 0.80))) * shadowFactor;
-  carLightU.uCarSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunScale);
-  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(hemi.intensity * (0.28 + 0.38 * shadowFactor));
-  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.52);
+  const carSunInt = deepDark ? Math.max(sun.intensity, 1.15) : sun.intensity;
+  const carHemiInt = deepDark ? Math.max(hemi.intensity, 0.92) : hemi.intensity;
+  carLightU.uCarSun.value.copy(sun.color).multiplyScalar(carSunInt * sunScale);
+  carLightU.uCarSky.value.copy(hemi.color).multiplyScalar(carHemiInt * (0.28 + 0.38 * shadowFactor));
+  carLightU.uCarGround.value.copy(hemi.groundColor).multiplyScalar(carHemiInt * 0.52);
   car?.setWorldLighting?.((_worldLightOpts.envMul = envMul, _worldLightOpts.shadowFactor = shadowFactor, _worldLightOpts.ambientTint = ambientTint, _worldLightOpts.lightScale = lightScale, _worldLightOpts.groundBounce = groundBounce, _worldLightOpts));
 }
 const _worldLightOpts = { envMul: 0.14, shadowFactor: 1, ambientTint: null, lightScale: 0.76, groundBounce: null };
@@ -546,14 +555,14 @@ function applyLightLevels() {
     ? ((st === 'cherry' || st === 'darkforest' || st === 'taiga' || st === 'jungle') ? 1.42 : 1.28)
     : 1.0;
   hemi.intensity = deepDark
-    ? (B.hemi?.[2] ?? 0.92) * (pbr ? 0.92 : 1.08)
+    ? (B.hemi?.[2] ?? 0.58) * (pbr ? 0.90 : 1.02)
     : B.hemi[2] * (B.night ? (pbr ? 0.65 : 0.86) : (pbr ? 1.04 : 1.14) * shadowBoost);
-  sun.intensity = deepDark ? (B.sun ?? 1.55) * (pbr ? 1.05 : 0.98) : B.sun * (pbr ? 1.18 : 1.10);
-  renderer.toneMappingExposure = (B.exposure || 1.0) * (deepDark ? 1.08 : (pbr ? 1.03 : 0.98));
+  sun.intensity = deepDark ? (B.sun ?? 0.68) * (pbr ? 0.98 : 0.94) : B.sun * (pbr ? 1.18 : 1.10);
+  renderer.toneMappingExposure = (B.exposure || 1.0) * (deepDark ? 1.0 : (pbr ? 1.03 : 0.98));
   if (matsP) {
     const envBase = QUALITY[settings.q].fx?.env ?? 0.54;
     for (const k of ['solid', 'plant', 'lava']) {
-      matsP[k].envMapIntensity = (deepDark ? 0.95 : (B.night ? 0.78 : 1.02)) * envBase;
+      matsP[k].envMapIntensity = (deepDark ? 0.42 : (B.night ? 0.78 : 1.02)) * envBase;
     }
   }
   carStudio();
@@ -873,6 +882,158 @@ const CIRCUIT_TURNS = {
   vegas: 17, spa: 19, desert: 16, monza: 11, miami: 19, jungle: 15, mexico: 17, forest: 10,
 };
 const ERA_TAB_LABELS = { '2026': '2026 HYBRID', '2010': '2010 V8', '2006': '2006 V8' };
+const TRACK_COUNTRY = {
+  jeddah: 'sa', coast: 'mc', badlands: 'us', vegas: 'us', miami: 'us',
+  plains: 'gb', arctic: 'ca', suzuka: 'jp', spa: 'be', desert: 'qa',
+  monza: 'it', jungle: 'br', mexico: 'mx', forest: 'at',
+};
+const COUNTRY_NAMES = {
+  sa: 'Saudi Arabia', mc: 'Monaco', us: 'United States', gb: 'United Kingdom',
+  ca: 'Canada', jp: 'Japan', be: 'Belgium', qa: 'Qatar',
+  it: 'Italy', br: 'Brazil', mx: 'Mexico', at: 'Austria',
+};
+const pixelFlagCache = new Map();
+function makePixelFlag(rawCode) {
+  const code = String(rawCode || '').toLowerCase();
+  if (!code) return '';
+  const hit = pixelFlagCache.get(code);
+  if (hit) return hit;
+  const cv = document.createElement('canvas');
+  cv.width = 18; cv.height = 12;
+  const g = cv.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  const px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  switch (code) {
+    case 'sa':
+      px(0, 0, 18, 12, '#006c35');
+      // Crisp pixel Arabic calligraphy band
+      px(5, 2, 1, 1, '#fff'); px(12, 2, 1, 1, '#fff');
+      px(4, 3, 2, 1, '#fff'); px(8, 3, 1, 1, '#fff'); px(11, 3, 3, 1, '#fff');
+      px(3, 4, 4, 1, '#fff'); px(8, 4, 2, 1, '#fff'); px(11, 4, 4, 1, '#fff');
+      px(3, 5, 4, 1, '#fff'); px(8, 5, 2, 1, '#fff'); px(11, 5, 4, 1, '#fff');
+      px(4, 6, 3, 1, '#fff'); px(9, 6, 4, 1, '#fff');
+      // Crisp pixel sword below calligraphy
+      px(3, 8, 10, 1, '#fff');
+      px(13, 7, 1, 3, '#fff');
+      px(14, 8, 1, 1, '#fff');
+      break;
+    case 'mc':
+      px(0, 0, 18, 6, '#ce1126');
+      px(0, 6, 18, 6, '#ffffff');
+      break;
+    case 'us':
+      for (let y = 0; y < 12; y++) px(0, y, 18, 1, (y & 1) === 0 ? '#b22234' : '#ffffff');
+      px(0, 0, 8, 7, '#3c3b6e');
+      px(1, 1, 1, 1, '#fff'); px(3, 1, 1, 1, '#fff'); px(5, 1, 1, 1, '#fff');
+      px(2, 3, 1, 1, '#fff'); px(4, 3, 1, 1, '#fff'); px(6, 3, 1, 1, '#fff');
+      px(1, 5, 1, 1, '#fff'); px(3, 5, 1, 1, '#fff'); px(5, 5, 1, 1, '#fff');
+      break;
+    case 'gb':
+      px(0, 0, 18, 12, '#012169');
+      // St Andrew white diagonal saltires
+      for (let x = 0; x < 18; x++) {
+        const yA = Math.round(x * 11 / 17), yB = 11 - yA;
+        px(x, Math.max(0, yA - 1), 1, 3, '#ffffff');
+        px(x, Math.max(0, yB - 1), 1, 3, '#ffffff');
+      }
+      // St Patrick red inner diagonals
+      for (let x = 0; x < 18; x++) {
+        const yA = Math.round(x * 11 / 17), yB = 11 - yA;
+        px(x, yA, 1, 1, '#c8102e');
+        px(x, yB, 1, 1, '#c8102e');
+      }
+      // St George white fimbriation + red cross
+      px(7, 0, 4, 12, '#ffffff');
+      px(0, 4, 18, 4, '#ffffff');
+      px(8, 0, 2, 12, '#c8102e');
+      px(0, 5, 18, 2, '#c8102e');
+      break;
+    case 'ca':
+      px(0, 0, 4, 12, '#d80621');
+      px(4, 0, 10, 12, '#ffffff');
+      px(14, 0, 4, 12, '#d80621');
+      // Crisp symmetric pixel maple leaf
+      px(8, 2, 2, 1, '#d80621');
+      px(7, 3, 4, 1, '#d80621');
+      px(5, 4, 2, 1, '#d80621'); px(8, 4, 2, 1, '#d80621'); px(11, 4, 2, 1, '#d80621');
+      px(5, 5, 8, 1, '#d80621');
+      px(6, 6, 6, 1, '#d80621');
+      px(7, 7, 4, 1, '#d80621');
+      px(8, 8, 2, 2, '#d80621');
+      break;
+    case 'jp':
+      px(0, 0, 18, 12, '#ffffff');
+      for (let y = 2; y <= 9; y++) {
+        for (let x = 5; x <= 12; x++) {
+          const dx = x - 8.5, dy = y - 5.5;
+          if (dx * dx + dy * dy <= 10.5) px(x, y, 1, 1, '#bc002d');
+        }
+      }
+      break;
+    case 'be':
+      px(0, 0, 6, 12, '#141414');
+      px(6, 0, 6, 12, '#fdda24');
+      px(12, 0, 6, 12, '#ef3340');
+      break;
+    case 'qa':
+      px(0, 0, 18, 12, '#8a1538');
+      px(0, 0, 4, 12, '#ffffff');
+      // 5-tooth crisp pixel serrated hoist edge
+      for (let t = 0; t < 5; t++) px(4, 1 + t * 2, 2, 1, '#ffffff');
+      break;
+    case 'it':
+      px(0, 0, 6, 12, '#009246');
+      px(6, 0, 6, 12, '#ffffff');
+      px(12, 0, 6, 12, '#ce2b37');
+      break;
+    case 'br':
+      px(0, 0, 18, 12, '#009c3b');
+      for (let y = 1; y <= 10; y++) {
+        for (let x = 1; x <= 16; x++) {
+          if (Math.abs(x - 8.5) / 7.5 + Math.abs(y - 5.5) / 4.8 <= 1.0) px(x, y, 1, 1, '#ffdf00');
+        }
+      }
+      for (let y = 3; y <= 8; y++) {
+        for (let x = 6; x <= 11; x++) {
+          const dx = x - 8.5, dy = y - 5.5;
+          if (dx * dx + dy * dy <= 6.5) px(x, y, 1, 1, '#002776');
+        }
+      }
+      px(7, 5, 2, 1, '#ffffff'); px(9, 6, 2, 1, '#ffffff');
+      break;
+    case 'mx':
+      px(0, 0, 6, 12, '#006847');
+      px(6, 0, 6, 12, '#ffffff');
+      px(12, 0, 6, 12, '#ce1126');
+      px(8, 4, 2, 3, '#8b5a2b');
+      px(7, 5, 4, 1, '#9c6630');
+      px(8, 4, 1, 1, '#d4a017');
+      px(7, 7, 4, 1, '#2e7d32');
+      break;
+    case 'at':
+      px(0, 0, 18, 4, '#ed2939');
+      px(0, 4, 18, 4, '#ffffff');
+      px(0, 8, 18, 4, '#ed2939');
+      break;
+    default:
+      px(0, 0, 18, 12, '#444');
+      px(1, 1, 16, 10, '#888');
+      break;
+  }
+  const url = cv.toDataURL();
+  pixelFlagCache.set(code, url);
+  return url;
+}
+function trackCountryCode(k, B) {
+  return String(B?.country || TRACK_COUNTRY[k] || '').toLowerCase();
+}
+function trackFlagHtml(k, B) {
+  const code = trackCountryCode(k, B);
+  if (!code) return '';
+  const url = makePixelFlag(code);
+  const label = COUNTRY_NAMES[code] || code.toUpperCase();
+  return `<img class="tflag" src="${url}" alt="${label}" title="${label}">`;
+}
 
 function orderedBiomes() {
   const list = BIOME_ORDER.filter((k) => BIOMES[k] && TRACKS[k]);
@@ -891,6 +1052,18 @@ function updateTitleSel() {
   if ($('selTxt')) $('selTxt').textContent = `${t.name} #${t.num}`;
   if ($('qcEra')) $('qcEra').textContent = ERA_TAB_LABELS[sel.era] || sel.era;
   if ($('qcEngine')) $('qcEngine').textContent = ERAS[sel.era].engine;
+  if ($('qtFlag')) {
+    const code = trackCountryCode(sel.biome, B);
+    const fEl = $('qtFlag');
+    if (code) {
+      fEl.src = makePixelFlag(code);
+      fEl.alt = COUNTRY_NAMES[code] || code.toUpperCase();
+      fEl.title = fEl.alt;
+      fEl.classList.remove('hidden');
+    } else {
+      fEl.classList.add('hidden');
+    }
+  }
   if ($('qtName')) $('qtName').textContent = B.circuit;
   if ($('qtBiome')) {
     const bEl = $('qtBiome');
@@ -905,7 +1078,13 @@ function updateTitleSel() {
     th.innerHTML = '';
     th.appendChild(makeTrackThumb(sel.biome, B, 64));
   }
-  if ($('qtDist')) $('qtDist').textContent = `${circuitKm(sel.biome)} km · ${circuitTurns(sel.biome)} turns`;
+  if ($('qtDist')) $('qtDist').textContent = `${circuitKm(sel.biome)} km · ${circuitTurns(sel.biome)}T`;
+  if ($('qtPb')) {
+    const pb = getTrackBest(sel.biome);
+    const pbEl = $('qtPb');
+    pbEl.textContent = pb.time != null ? `PB ${fmt(pb.time)}` : 'NO PB';
+    pbEl.className = 'pillPb' + (pb.time != null ? '' : ' empty');
+  }
   if ($('qtSub')) $('qtSub').textContent = isDeepDark(B) ? 'FEATURED' : 'CIRCUITS';
 }
 function stepBiome(dir) {
@@ -937,14 +1116,11 @@ function getTrackBest(k) {
   };
 }
 function biomeDisplayName(k, B) {
-  if (k === 'jeddah') {
-    if (B.name && /dripstone|lush/i.test(B.name)) return B.name;
-    return 'Dripstone · Deep Dark · Lush';
-  }
+  if (k === 'jeddah') return 'Deep Dark · Lush Caves';
   return B.name;
 }
 function biomeCardName(k, B) {
-  if (k === 'jeddah') return 'Caves · Deep Dark · Lush';
+  if (k === 'jeddah') return 'Deep Dark · Lush Caves';
   return B.name;
 }
 function biomeSurfaceTag(k, B) {
@@ -1019,59 +1195,38 @@ function nearestCoarse(ct, wx, wz) {
   return { d: Math.sqrt(bestD2), frac: bestF };
 }
 
-// Jeddah 7-zone cave-biome floor palette (matches deepdark / dripstone / lush / amethyst families, ZERO ceiling static)
+// Jeddah dual-biome cavern floor palette: strictly Deep Dark (abyssal sculk + cyan catalysts) & Lush Caves (moss + pools + golden glow-berries)
 function sampleJeddahCaveRGB(wx, wz, dTrack, frac, seed) {
   const n1 = mFbm(wx * 0.0055, wz * 0.0055, seed + 3);
   const n2 = mFbm(wx * 0.014, wz * 0.014, seed + 29);
   const n3 = mValNoise(wx * 0.032, wz * 0.032, seed + 71);
-  // Smooth zone progression matching Jeddah's 7 landmark cavern zones (wrapped seamlessly around start/finish)
-  const f = (frac + (n1 - 0.5) * 0.055 + 1) % 1;
-  let zone = 'deepdark';
-  if (f < 0.14 || f > 0.88) zone = 'deepdark';
-  else if (f < 0.30) zone = 'dripstone';
-  else if (f < 0.44) zone = 'lush';
-  else if (f < 0.55) zone = 'amethyst';
-  else if (f < 0.72) zone = 'lava_dripstone';
-  else zone = 'lush';
+  const f = (frac + (n1 - 0.5) * 0.045 + 1) % 1;
+  const isLush = (f >= 0.24 && f < 0.48) || (f >= 0.72 && f < 0.94);
 
-  const deepSlate = [16, 24, 36];
-  const slateWall = [26, 36, 52];
-  const sculkDark = [11, 50, 62];
-  const sculkGlow = [32, 206, 214];
-  const dripBase = [92, 62, 46];
-  const dripWarm = [132, 92, 66];
-  const lavaOrange = [235, 108, 28];
-  const mossDark = [38, 76, 34];
-  const mossBright = [76, 134, 48];
-  const caveWater = [24, 152, 168];
-  const ameDark = [78, 42, 128];
-  const ameBright = [178, 106, 242];
+  const deepSlate = [12, 18, 28];
+  const slateWall = [22, 32, 46];
+  const sculkDark = [8, 44, 56];
+  const sculkGlow = [32, 224, 232];
+  const mossDark = [30, 68, 28];
+  const mossBright = [74, 146, 46];
+  const caveWater = [24, 162, 178];
+  const glowGold = [246, 188, 64];
 
   let col;
-  if (zone === 'deepdark') {
+  let isFluid = false;
+  if (!isLush) {
     col = blendRgb(deepSlate, slateWall, clamp(n1 * 1.15, 0, 1));
-    if (n2 > 0.53) col = blendRgb(col, sculkDark, clamp((n2 - 0.53) * 3.2, 0, 0.9));
-    if (n2 > 0.66 && n3 > 0.56) col = blendRgb(col, sculkGlow, 0.72);
-  } else if (zone === 'dripstone' || zone === 'lava_dripstone') {
-    col = blendRgb(deepSlate, dripBase, 0.45 + 0.55 * n1);
-    if (n2 > 0.48) col = blendRgb(col, dripWarm, clamp((n2 - 0.48) * 2.2, 0, 0.85));
-    const lavaThresh = zone === 'lava_dripstone' ? 0.63 : 0.74;
-    if (n2 > lavaThresh && dTrack > 32) col = blendRgb(col, lavaOrange, clamp((n2 - lavaThresh) * 5.2, 0.25, 0.92));
-  } else if (zone === 'amethyst') {
-    col = blendRgb(deepSlate, ameDark, 0.35 + 0.55 * n1);
-    if (n2 > 0.52) col = blendRgb(col, ameBright, clamp((n2 - 0.52) * 3.0, 0, 0.88));
-    if (n3 > 0.74 && n2 > 0.45) col = blendRgb(col, [215, 185, 245], 0.45);
+    if (n2 > 0.48) col = blendRgb(col, sculkDark, clamp((n2 - 0.48) * 3.0, 0, 0.92));
+    if (n2 > 0.64 && n3 > 0.52) col = blendRgb(col, sculkGlow, 0.78);
   } else {
     col = blendRgb(mossDark, mossBright, clamp(n1 * 1.25, 0, 1));
-    if (n2 < 0.36 && dTrack > 26) col = blendRgb(col, caveWater, clamp((0.36 - n2) * 4.5, 0.2, 0.9));
-    else if (n2 > 0.73) col = blendRgb(col, ameBright, 0.65);
-    else if (n3 > 0.78) col = blendRgb(col, [238, 178, 62], 0.55); // glow-berries
+    if (n2 < 0.38 && dTrack > 24) { col = blendRgb(col, caveWater, clamp((0.38 - n2) * 4.8, 0.3, 0.94)); isFluid = true; }
+    else if (n3 > 0.72) col = blendRgb(col, glowGold, 0.68);
   }
-  // Subtle carved cavern canyon corridor shading so the gorge reads cleanly around the 27 turns
   const wallFade = clamp((dTrack - 18) / 140, 0, 1);
   const ridge = n1 * 0.7 + n2 * 0.3;
-  const shade = lerp(0.96, 0.66 + ridge * 0.44, wallFade);
-  return { r: clamp(col[0] * shade, 6, 250), g: clamp(col[1] * shade, 8, 250), b: clamp(col[2] * shade, 12, 250), h: ridge * 18 + wallFade * 16 };
+  const shade = lerp(0.96, 0.64 + ridge * 0.46, wallFade);
+  return { r: clamp(col[0] * shade, 6, 250), g: clamp(col[1] * shade, 8, 250), b: clamp(col[2] * shade, 12, 250), h: ridge * 20 + wallFade * 18, fluid: isFluid };
 }
 
 function sampleBiomeMapRGB(k, B, wx, wz, dTrack, frac, ct) {
@@ -1461,7 +1616,7 @@ function renderTrackShowcase(k) {
   scEl.innerHTML = `<div class="scHdr">
       <div class="scIcon" id="scIconBox"></div>
       <div class="scTitleBox">
-        <div class="scName">${B.circuit}</div>
+        <div class="scName">${trackFlagHtml(k, B)}<span>${B.circuit}</span></div>
         <div class="scBadgeRow">
           <span class="scBadge">${biomeDisplayName(k, B).toUpperCase()}</span>
           ${featured ? '<span class="tcard-tag">FEATURED</span>' : ''}
@@ -1496,7 +1651,7 @@ function renderTrackShowcase(k) {
       </div>
     </div>
     <div class="scActions">
-      <button class="mcb primary" id="scRaceBtn">Race ${B.circuit}<span class="kerb"></span></button>
+      <button class="mcb emerald" id="scRaceBtn">Race ${B.circuit}<span class="kerb"></span></button>
     </div>`;
 
   const iconBox = $('scIconBox');
@@ -1545,7 +1700,7 @@ function renderTracks() {
       : (featured ? '<span class="tcard-tag">NEW</span>' : '');
 
     const info = document.createElement('div'); info.className = 'tcard-info';
-    info.innerHTML = `<div class="tcard-top"><span class="tcard-name">${B.circuit}</span>${tagHtml}</div>
+    info.innerHTML = `<div class="tcard-top"><span class="tcard-title">${trackFlagHtml(k, B)}<span class="tcard-name">${B.circuit}</span></span>${tagHtml}</div>
       <div class="tcard-meta"><span class="tcard-biome"><i></i>${biomeCardName(k, B)}</span></div>
       <div class="tcard-foot"><span>${circuitKm(k)} km · ${circuitTurns(k)}T</span><span class="tcard-best${pb.time != null ? '' : ' empty'}">${pb.time != null ? fmt(pb.time) : 'NO PB'}</span></div>`;
 
@@ -1560,7 +1715,7 @@ function renderTracks() {
   const selInfo = $('trackSelInfo');
   if (selInfo) {
     const B = BIOMES[sel.biome];
-    selInfo.innerHTML = `<strong>${B.circuit}</strong><span class="pxt">${biomeDisplayName(sel.biome, B).toUpperCase()} · ${circuitKm(sel.biome)} KM</span>`;
+    selInfo.innerHTML = `${trackFlagHtml(sel.biome, B)}<strong>${B.circuit}</strong><span class="pxt">${biomeDisplayName(sel.biome, B).toUpperCase()} · ${circuitKm(sel.biome)} KM</span>`;
   }
 }
 async function switchWorld() {
@@ -1608,9 +1763,9 @@ function renderGarage() {
       ${bar('Power', hp + ' HP', hp / 1080)}
       ${bar('Downforce', P.claZ.toFixed(1) + ' Cl', P.claZ / 4.8)}
       ${bar('Top Speed', topKmh + ' km/h', (topKmh - 270) / 95)}
-      ${bar('Grip', P.mu.toFixed(2) + ' μ', (P.mu - 1.35) / 0.72)}
+      ${bar('Rev Limit', (P.rpmMax / 1000).toFixed(1) + 'k RPM', (P.rpmMax - 9000) / 11000)}
     </div>
-    <div class="tg">${P.mass} kg · ${P.gearsKmh.length}-speed · ${aeroTag}</div>`;
+    <div class="tg">${P.mass} kg · ${P.gearsKmh.length}-speed · ${P.mu.toFixed(2)} μ grip · ${aeroTag}</div>`;
 }
 
 function optBtn(label, get, cycle) {
@@ -1633,6 +1788,16 @@ function syncOptionsSummary() {
   if (badge) badge.textContent = `RTX ${Q.name.toUpperCase()}`;
   const rtxTag = $('optRtxTag');
   if (rtxTag) rtxTag.textContent = Q.pbr ? (Q.postQ > 0 ? 'VIBRANT RTX + BLOOM' : 'VIBRANT SHADERS') : 'FAST VOXEL';
+  const pDesc = $('optPresetDesc');
+  if (pDesc) {
+    const descs = [
+      'Maximum FPS direct voxel lighting, compact 420m horizon, zero post-processing.',
+      'Crisp BSL/Complementary PBR shaders, 1024px shadows, clouds & 620m horizon.',
+      'Full Luminous RTX bloom, volumetric sky clouds, sunbeams, 2048px shadows & 850m horizon.',
+      'Maximum 1100m vista draw distance, high-density voxel flora, full RTX bloom & crisp Retina DPR.',
+    ];
+    pDesc.textContent = descs[settings.q] || descs[2];
+  }
   const assistTag = $('optAssistTag');
   if (assistTag) {
     const nAssists = (settings.tc > 0 ? 1 : 0) + (settings.abs ? 1 : 0) + (settings.steer ? 1 : 0);
@@ -1700,6 +1865,7 @@ function renderOptions() {
     optBtn('Steering Assist', () => (settings.steer ? 'On' : 'Off'), () => { settings.steer = !settings.steer; store.set('steer', settings.steer); syncAssists(); }),
     optBtn('Racing Line', () => (settings.line ? 'On' : 'Off'), () => { settings.line = !settings.line; store.set('line', settings.line); }),
     optBtn('Ghost Car', () => (settings.ghost ? 'On' : 'Off'), () => setGhostEnabled(!settings.ghost)),
+    optBtn('Auto-Drive', () => (autoDrive.on ? (autoDrive.recData ? 'Your Lap' : 'AI') : 'Off'), () => toggleAutoDrive()),
     optBtn('Track Walls', () => (settings.walls ? 'On' : 'Off'), () => { settings.walls = !settings.walls; store.set('walls', settings.walls); }),
     optBtn('Camera', () => CAMS[settings.cam], () => cycleCam()),
     optBtn('Speed Units', () => (settings.units === 'kmh' ? 'km/h' : 'mph'), () => { settings.units = settings.units === 'kmh' ? 'mph' : 'kmh'; store.set('units', settings.units); }),
@@ -1713,7 +1879,7 @@ function cycleCam() {
   settings.cam = (settings.cam + 1) % CAMS.length; store.set('cam', settings.cam); $('camName').textContent = CAMS[settings.cam] + ' · C';
   if (screen === 'race') flash(CAMS[settings.cam] + ' camera', 0.9, '#ffffff');
   look.yaw = look.pitch = 0;
-  camState.init = false;
+  resetCamState();
 }
 // mouse look (chase & heli cams): hold the right mouse button and move the mouse to swing the camera
 // around the car; let go and it drifts back behind the car
@@ -1733,9 +1899,12 @@ window.addEventListener('mousemove', (e) => {
 function applyQuality() {
   const Q = QUALITY[settings.q];
   const shSize = SHADOW_SIZES[settings.shadows] || 0;
-  sun.castShadow = shSize > 0;
-  renderer.shadowMap.enabled = shSize > 0;
-  if (shSize > 0 && sun.shadow.mapSize.x !== shSize) {
+  const vaulted = !!(curBiome && (isDeepDark(curBiome) || curBiome.style === 'nether'));
+  const wantShadow = shSize > 0 && !vaulted;
+  sun.castShadow = wantShadow;
+  renderer.shadowMap.enabled = wantShadow;
+  renderer.shadowMap.autoUpdate = wantShadow;
+  if (wantShadow && sun.shadow.mapSize.x !== shSize) {
     sun.shadow.mapSize.set(shSize, shSize);
     sun.shadow.map?.dispose();
     sun.shadow.map = null;
@@ -1832,7 +2001,21 @@ function closeOptions() {
   else showScreen('title');
 }
 $('cDone').onclick = () => showScreen('title');
-document.addEventListener('pointerdown', (e) => { if (e.target.closest('button, .slot, .tab, .tcard, .fchip, #legal')) { audio.init().then(() => { audio.setVolume(settings.vol); audio.setMuted(!settings.sound); audio.resume(); audio.uiClick(); }); } });
+function playUiSfx(select = false) {
+  audio.init().then(() => {
+    audio.setVolume(settings.vol);
+    audio.setMuted(!settings.sound);
+    audio.resume();
+    if (select && typeof audio.select === 'function') audio.select();
+    else audio.click();
+  });
+}
+document.addEventListener('pointerdown', (e) => {
+  const hit = e.target.closest('button, .mcb, .cmdPill, .slot, .tab, .tcard, .fchip, .tbtn, #volBar, #optVolBar, #camName, #legal');
+  if (!hit) return;
+  const isSelect = !!hit.closest('.tcard, .slot, .tab, .fchip, #volBar, #optVolBar, .optgrid .mcb');
+  playUiSfx(isSelect);
+});
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
@@ -1883,7 +2066,8 @@ window.addEventListener('keydown', (e) => {
   // in race: Esc opens the menu; inside the menu it steps back (options -> menu -> race)
   if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); if (overlay === 'options') closeOptions(); else togglePause(); return; }
   if (paused) return;
-  if (e.code === 'KeyC') cycleCam();
+  if (e.code === 'KeyC') { cycleCam(); playUiSfx(true); }
+  if (e.code === 'KeyV') { toggleAutoDrive(); playUiSfx(false); }
   if (e.code === 'KeyR') respawn(true);
   if (e.code === 'KeyM') setSound(!settings.sound);
   if (e.code === 'KeyE' && veh) veh.drsReq = !veh.drsReq;
@@ -2434,11 +2618,14 @@ async function startRace() {
   resetLapSectors();
   ghostSys.load(sel.biome);
   ghostSys.resetRec();
+  loadAutoDrivePath(sel.biome);
+  autoRec.armed = false; autoRec.recording = false; autoRec.buf.length = 0; autoRec.passedHalf = false;
+  autoDrive.on = false; autoDrive.inputGrace = 0;
   sectorPopT = 0;
   $('sectorPop')?.classList.add('hidden');
   raceTime = 0; lap.start = 0;
   if (vfx) vfx.clear(); else skid.clear();
-  camState.init = false;
+  resetCamState();
   const Q = QUALITY[settings.q];
   const preloadRange = getRenderRange();
   world.preloadTrackTiles?.(null, { range: preloadRange, detail: Q.detail });
@@ -2454,6 +2641,7 @@ async function startRace() {
     tick();
   });
   setupHud();
+  syncAutoDriveUi();
   showScreen('race');
   canvas.tabIndex = -1; try { canvas.focus({ preventScroll: true }); } catch { /* ignore */ }
   paused = false;
@@ -2480,6 +2668,7 @@ function respawn(manual) {
 }
 function backToTitle() {
   paused = false; overlay = null;
+  autoDrive.on = false; autoRec.armed = false; autoRec.recording = false;
   document.documentElement.classList.remove('menuopen');
   $('options').classList.remove('ingame');
   $('pause').classList.add('hidden');
@@ -2494,7 +2683,15 @@ let overlay = null; // null | 'pause' | 'options' (in-race menus)
 function togglePause() {
   paused = !paused;
   overlay = paused ? 'pause' : null;
-  if (paused) syncGhostHudBadge();
+  if (paused) {
+    syncGhostHudBadge();
+    syncAutoDriveUi();
+    const pm = $('pauseMeta');
+    if (pm) {
+      const B = BIOMES[sel.biome], t = teamOf();
+      pm.innerHTML = `<span class="pmSide">${trackFlagHtml(sel.biome, B)}<span>${B.circuit}</span></span><span class="pmSide"><i class="pmSw" style="background:linear-gradient(125deg,${t.base} 56%,${t.accent} 56%)"></i><span>#${t.num} ${t.name} · ${sel.era}</span></span>`;
+    }
+  }
   $('pause').classList.toggle('hidden', !paused);
   $('options').classList.add('hidden'); $('options').classList.remove('ingame');
   document.documentElement.classList.toggle('menuopen', paused);
@@ -2503,6 +2700,11 @@ function togglePause() {
   if (!paused) { canvas.focus?.({ preventScroll: true }); keys.clear(); }
 }
 $('menuBtn').onclick = () => { if (!paused) togglePause(); };
+if ($('camName')) $('camName').onclick = () => { if (screen === 'race' && !paused) cycleCam(); };
+if ($('btnRecPath')) $('btnRecPath').onclick = () => { if (screen === 'race' && !paused) toggleRecordAutoPath(); };
+if ($('btnAutoDrive')) $('btnAutoDrive').onclick = () => { if (screen === 'race' && !paused) toggleAutoDrive(); };
+if ($('pAuto')) $('pAuto').onclick = () => { toggleAutoDrive(); if (paused) togglePause(); };
+if ($('pRec')) $('pRec').onclick = () => { if (paused) togglePause(); toggleRecordAutoPath(true); };
 $('pResume').onclick = togglePause;
 document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'race' && !paused) togglePause(); });
 $('pRestart').onclick = () => { togglePause(); startRace(); };
@@ -2519,6 +2721,12 @@ function setupHud() {
   $('teamSw').style.background = `linear-gradient(${t.base} 60%, ${t.accent} 60%)`;
   $('teamLbl').textContent = `#${t.num} ${t.name} · ${sel.era}`;
   $('trkName').textContent = BIOMES[sel.biome].circuit;
+  if ($('hudFlag')) {
+    const code = trackCountryCode(sel.biome, BIOMES[sel.biome]);
+    const hf = $('hudFlag');
+    if (code) { hf.src = makePixelFlag(code); hf.alt = COUNTRY_NAMES[code] || code.toUpperCase(); hf.classList.remove('hidden'); }
+    else hf.classList.add('hidden');
+  }
   vmax = 0;
   $('camName').textContent = CAMS[settings.cam] + ' · C';
   const accent = $('towerAccent');
@@ -2578,8 +2786,8 @@ function paintMap(world, W, full) {
   const useSampleMap = isCave || (hasMinimapSample && (isNether || isOcean || world.minimapSample(Math.floor(cx), Math.floor(cz)) != null));
 
   if (useSampleMap) {
-    // Clean floor-biome minimap for Jeddah caverns, Las Vegas Nether (zero roof static!), & Miami Ocean reefs
-    const step = W >= 200 ? 2 : 1;
+    // Crisp 2D hill-shaded floor-biome minimap for Jeddah caverns, Las Vegas Nether, & Miami Ocean reefs
+    const step = W >= 300 ? 2 : 1;
     const cols = Math.ceil(W / step);
     const prevC = new Float32Array(cols);
     const trackPts = [];
@@ -2591,6 +2799,7 @@ function paintMap(world, W, full) {
     for (let ry = -1; ry * step < W; ry++) {
       const py0 = ry * step;
       const wz = cz + (py0 + step * 0.5 - W / 2) / sc;
+      let prevH = 64, prevFl = false;
       for (let rx = 0; rx < cols; rx++) {
         const px0 = rx * step;
         const wx = cx + (px0 + step * 0.5 - W / 2) / sc;
@@ -2601,11 +2810,15 @@ function paintMap(world, W, full) {
         }
         const h = ms.h ?? 64;
         if (ry < 0) { prevC[rx] = h; continue; }
-        const dh = clamp(h - prevC[rx], -3, 3);
-        prevC[rx] = h;
-        const shade = ms.fluid
-          ? (0.90 + 0.06 * ((rx + ry) & 1))
-          : clamp(0.90 + dh * 0.065, 0.68, 1.14);
+        const dhY = clamp(h - prevC[rx], -4, 4);
+        const dhX = rx > 0 ? clamp(h - prevH, -4, 4) : 0;
+        prevC[rx] = h; prevH = h;
+        const fl = !!ms.fluid;
+        const edge = rx > 0 && fl !== prevFl;
+        prevFl = fl;
+        const shade = fl
+          ? (edge ? 1.12 : 0.90 + 0.06 * ((rx + ry) & 1))
+          : clamp(0.92 + (dhY * 0.65 + dhX * 0.45) * 0.068, 0.62, 1.18);
         const r = clamp(Math.round(ms.r * shade), 0, 255);
         const gg = clamp(Math.round(ms.g * shade), 0, 255);
         const bb = clamp(Math.round(ms.b * shade), 0, 255);
@@ -2620,28 +2833,60 @@ function paintMap(world, W, full) {
     g.putImageData(img, 0, 0);
   } else {
     const G = world.treeGrid;
-    const leafOf = { oak: A.leaves, bigoak: A.leaves, birch: A.aspen_leaves, spruce: A.pine_needles, giant: A.jungleleaves, jungle: A.jungleleaves, bush: A.jungleleaves, acacia: A.acacia_leaves, palm: A.leaves, cactus: A.cactus, crimson: A.wart, warped: A.warped_wart, pillar: A.basalt, spire: A.netherrack, glow: A.glowstone, spike: A.packed_ice, cherry: A.cherry_leaves, darkoak: A.darkoak_leaves };
-    for (let py = -1; py < W; py++) for (let px = 0; px < W; px++) {
-      const wx = cx + (px - W / 2) / sc, wz = cz + (py - W / 2) / sc;
-      const c0 = world.column(Math.floor(wx), Math.floor(wz));
-      const col = { fluid: c0.fluid, h: c0.h, top: c0.top, kind: c0.kind, smooth: c0.smooth };
-      const h = col.fluid === 1 ? world.water : col.fluid === 2 ? world.lava : col.h;
-      if (py < 0) { prev[px] = h; continue; }
-      let tile = col.top;
-      if (col.fluid === 1) tile = A.water; else if (col.fluid === 2) tile = A.lava;
-      else if (!col.smooth) {
-        const tr = world.treeAtCell(Math.floor(wx / G), Math.floor(wz / G));
-        if (tr && Math.abs(tr.x - wx) < 3 / Math.max(1, sc) + 2 && Math.abs(tr.z - wz) < 3 / Math.max(1, sc) + 2 && leafOf[tr.type] !== undefined) tile = leafOf[tr.type];
+    const leafOf = { oak: A.leaves, bigoak: A.leaves, birch: A.aspen_leaves, spruce: A.pine_needles, tallspruce: A.pine_needles, sequoia: A.pine_needles, giant: A.jungleleaves, jungle: A.jungleleaves, bush: A.jungleleaves, acacia: A.acacia_leaves, palm: A.leaves, oasis_palm: A.leaves, cactus: A.cactus, crimson: A.wart, warped: A.warped_wart, pillar: A.basalt, spire: A.netherrack, glow: A.glowstone, spike: A.packed_ice, cherry: A.cherry_leaves, bigcherry: A.cherry_leaves, darkoak: A.darkoak_leaves, redmush: A.mush_red, brownmush: A.mush_brown };
+    const step = W >= 300 ? 2 : 1;
+    const cols = Math.ceil(W / step);
+    const prevS = new Float32Array(cols);
+    const prevFlRow = new Uint8Array(cols);
+    for (let ry = -1; ry * step < W; ry++) {
+      const py0 = ry * step;
+      const wz = cz + (py0 + step * 0.5 - W / 2) / sc;
+      let prevH = 64, prevFl = 0;
+      for (let rx = 0; rx < cols; rx++) {
+        const px0 = rx * step;
+        const wx = cx + (px0 + step * 0.5 - W / 2) / sc;
+        const c0 = world.column(Math.floor(wx), Math.floor(wz));
+        const col = { fluid: c0.fluid, h: c0.h, top: c0.top, kind: c0.kind, smooth: c0.smooth };
+        const h = col.fluid === 1 ? world.water : col.fluid === 2 ? world.lava : col.h;
+        if (ry < 0) { prevS[rx] = h; prevFlRow[rx] = col.fluid; continue; }
+        let tile = col.top;
+        if (col.fluid === 1) tile = A.water; else if (col.fluid === 2) tile = A.lava;
+        else if (!col.smooth) {
+          const tr = world.treeAtCell(Math.floor(wx / G), Math.floor(wz / G));
+          if (tr && Math.abs(tr.x - wx) < 3 / Math.max(1, sc) + 2 && Math.abs(tr.z - wz) < 3 / Math.max(1, sc) + 2 && leafOf[tr.type] !== undefined) tile = leafOf[tr.type];
+        }
+        let rgb = tileRGB[tile] || [128, 128, 128];
+        if (world.under) rgb = [rgb[0] * 0.55 + 18, rgb[1] * 0.55 + 60, rgb[2] * 0.55 + 85];
+        const shoreEdge = (rx > 0 && col.fluid !== prevFl) || col.fluid !== prevFlRow[rx];
+        let shade;
+        let rr, gg, bb;
+        if (col.fluid === 1) {
+          // Water depth tinting + crisp shoreline foam/highlight where rivers, lakes & seas meet land
+          const depth = clamp((world.water - col.h) / 14, 0, 1);
+          const wShade = shoreEdge ? 1.18 : (1.02 - depth * 0.28 + 0.04 * ((rx + ry) & 1));
+          rr = clamp(rgb[0] * wShade + (shoreEdge ? 26 : 0), 0, 255);
+          gg = clamp(rgb[1] * wShade + (shoreEdge ? 32 : (1 - depth) * 18), 0, 255);
+          bb = clamp(rgb[2] * wShade + (shoreEdge ? 28 : 12), 0, 255);
+        } else if (col.fluid === 2) {
+          shade = 0.94 + 0.08 * ((rx + ry) & 1);
+          rr = clamp(rgb[0] * shade, 0, 255); gg = clamp(rgb[1] * shade, 0, 255); bb = clamp(rgb[2] * shade, 0, 255);
+        } else {
+          // 2D NW directional hill-shading for rich mountain, canyon & dune relief
+          const dhY = clamp(h - prevS[rx], -5, 5);
+          const dhX = rx > 0 ? clamp(h - prevH, -5, 5) : 0;
+          const slope = dhY * 0.65 + dhX * 0.45;
+          shade = clamp(0.88 + slope * 0.072, 0.56, 1.18);
+          if (col.kind === 1) shade = Math.max(shade, 0.96);
+          rr = clamp(rgb[0] * shade, 0, 255); gg = clamp(rgb[1] * shade, 0, 255); bb = clamp(rgb[2] * shade, 0, 255);
+        }
+        prevS[rx] = h; prevH = h; prevFl = col.fluid; prevFlRow[rx] = col.fluid;
+        for (let dy = 0; dy < step && py0 + dy < W; dy++) {
+          for (let dx = 0; dx < step && px0 + dx < W; dx++) {
+            const i = ((py0 + dy) * W + (px0 + dx)) * 4;
+            D[i] = rr; D[i + 1] = gg; D[i + 2] = bb; D[i + 3] = 255;
+          }
+        }
       }
-      let rgb = tileRGB[tile] || [128, 128, 128];
-      if (world.under) rgb = [rgb[0] * 0.55 + 18, rgb[1] * 0.55 + 60, rgb[2] * 0.55 + 85];   // seen through the sea
-      let shade;
-      if (col.fluid) shade = 0.86 + 0.06 * ((px + py) & 1);
-      else { const dh = h - prev[px]; shade = dh > 0.3 ? 1.0 : dh < -0.3 ? 0.71 : 0.86; if (dh < -3) shade = 0.6; }
-      if (col.kind === 1) shade = Math.max(shade, 0.95);
-      prev[px] = h;
-      const i = (py * W + px) * 4;
-      D[i] = rgb[0] * shade; D[i + 1] = rgb[1] * shade; D[i + 2] = rgb[2] * shade; D[i + 3] = 255;
     }
     g.putImageData(img, 0, 0);
   }
@@ -2660,36 +2905,37 @@ function paintMap(world, W, full) {
     for (let i = 0; i < M; i++) { if (i === 0) g.moveTo(mapped[i][0], mapped[i][1]); else g.lineTo(mapped[i][0], mapped[i][1]); }
     g.closePath();
   };
-  // Heavy dark outer casing + inner asphalt road + bright glowing S1/S2/S3 sector core
+  // Heavy dark outer casing + inner asphalt road + high-contrast white/silver or glowing sector ribbon
+  const kScale = W / 256;
   traceAll();
-  g.strokeStyle = darkMap ? 'rgba(0,0,0,0.96)' : 'rgba(24,18,12,0.92)';
-  g.lineWidth = Math.max(darkMap ? 9 : 6.5, 28 * sc);
+  g.strokeStyle = 'rgba(0,0,0,0.96)';
+  g.lineWidth = Math.max((darkMap ? 9.5 : 8.0) * kScale, 32 * sc);
   g.stroke();
   traceAll();
-  g.strokeStyle = darkMap ? '#181e28' : '#2a2622';
-  g.lineWidth = Math.max(darkMap ? 6.5 : 4.5, 20 * sc);
+  g.strokeStyle = darkMap ? '#181e28' : '#262422';
+  g.lineWidth = Math.max((darkMap ? 6.8 : 5.6) * kScale, 22 * sc);
   g.stroke();
 
   if (darkMap) {
-    // Glowing S1/S2/S3 sector core makes Jeddah's 27-turn layout 100% unmistakable!
+    // Glowing S1/S2/S3 sector core makes dark cavern/nether/subsea layouts 100% unmistakable!
     const ranges = [[0, s1Idx, SECTOR_COLS[0]], [s1Idx, s2Idx, SECTOR_COLS[1]], [s2Idx, M, SECTOR_COLS[2]]];
     g.save();
-    g.globalAlpha = 0.28;
+    g.globalAlpha = 0.30;
     for (const [a, b2, col] of ranges) {
       g.beginPath();
       for (let i = a; i <= b2; i++) { const pt = mapped[i % M]; if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); }
-      g.strokeStyle = col; g.lineWidth = Math.max(6.5, 16 * sc); g.stroke();
+      g.strokeStyle = col; g.lineWidth = Math.max(7.2 * kScale, 18 * sc); g.stroke();
     }
     g.restore();
     for (const [a, b2, col] of ranges) {
       g.beginPath();
       for (let i = a; i <= b2; i++) { const pt = mapped[i % M]; if (i === a) g.moveTo(pt[0], pt[1]); else g.lineTo(pt[0], pt[1]); }
-      g.strokeStyle = col; g.lineWidth = Math.max(3.2, 10 * sc); g.stroke();
+      g.strokeStyle = col; g.lineWidth = Math.max(3.6 * kScale, 11 * sc); g.stroke();
     }
   } else {
     traceAll();
-    g.strokeStyle = 'rgba(244,236,214,0.96)';
-    g.lineWidth = Math.max(3.2, 16 * sc);
+    g.strokeStyle = 'rgba(248,248,252,0.96)';
+    g.lineWidth = Math.max(3.6 * kScale, 15 * sc);
     g.stroke();
   }
 
@@ -2699,15 +2945,16 @@ function paintMap(world, W, full) {
     return { canvas: c, xf: mapXf };
   }
   // F1 sector ticks at 33% (S2 start) and 66% (S3 start)
+  const tickR = Math.round(4 * kScale);
   for (let k = 1; k <= 2; k++) {
     const i = Math.floor(t.N * k / 3); const [x, y] = mapXf(t.X[i], t.Z[i]);
-    g.fillStyle = '#000'; g.fillRect(Math.round(x) - 4, Math.round(y) - 4, 8, 8);
-    g.fillStyle = SECTOR_COLS[k]; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
-    g.font = '11px Tiny5, monospace';
-    const lx = x > W * 0.78 ? Math.round(x) - 20 : Math.round(x) + 6;
-    const ly = y < 18 ? Math.round(y) + 12 : Math.round(y) - 4;
-    g.fillStyle = '#000'; g.fillText('S' + (k + 1), lx + 1, ly + 1);
-    g.fillStyle = darkMap ? SECTOR_COLS[k] : '#fff'; g.fillText('S' + (k + 1), lx, ly);
+    g.fillStyle = '#000'; g.fillRect(Math.round(x) - tickR - 1, Math.round(y) - tickR - 1, (tickR + 1) * 2, (tickR + 1) * 2);
+    g.fillStyle = SECTOR_COLS[k]; g.fillRect(Math.round(x) - tickR + 1, Math.round(y) - tickR + 1, (tickR - 1) * 2, (tickR - 1) * 2);
+    g.font = `${Math.round(12 * kScale)}px Tiny5, monospace`;
+    const lx = x > W * 0.78 ? Math.round(x) - Math.round(24 * kScale) : Math.round(x) + tickR + 4;
+    const ly = y < 24 * kScale ? Math.round(y) + Math.round(15 * kScale) : Math.round(y) - tickR;
+    g.fillStyle = '#000'; g.fillText('S' + (k + 1), lx + 2, ly + 2);
+    g.fillStyle = SECTOR_COLS[k]; g.fillText('S' + (k + 1), lx, ly);
   }
   // Curated surface landmarks only (never spam white squares for cave columns/stalactites on Jeddah!)
   const landmarkColors = {
@@ -2721,24 +2968,26 @@ function paintMap(world, W, full) {
       const col = landmarkColors[s2.type];
       if (!col) continue;
       const [x, y] = mapXf(s2.x, s2.z);
-      if (x < 4 || y < 4 || x > W - 4 || y > W - 4) continue;
+      if (x < 6 || y < 6 || x > W - 6 || y > W - 6) continue;
       g.fillStyle = '#000'; g.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
       g.fillStyle = col; g.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
     }
   }
   // Checkered start/finish block + forward direction chevron
   const [sx, sy] = mapXf(t.X[0], t.Z[0]);
-  g.fillStyle = '#000'; g.fillRect(Math.round(sx) - 5, Math.round(sy) - 5, 10, 10);
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - 4 + i * 2, Math.round(sy) - 4 + j * 2, 2, 2); }
+  const chk = Math.max(2, Math.round(2.5 * kScale));
+  const chkHalf = chk * 2;
+  g.fillStyle = '#000'; g.fillRect(Math.round(sx) - chkHalf - 2, Math.round(sy) - chkHalf - 2, chkHalf * 2 + 4, chkHalf * 2 + 4);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) & 1 ? '#000' : '#fff'; g.fillRect(Math.round(sx) - chkHalf + i * chk, Math.round(sy) - chkHalf + j * chk, chk, chk); }
   const dIdx = Math.min(Math.max(3, Math.floor(M * 0.045)), M - 2);
   const pa = mapped[dIdx], pb = mapped[dIdx + 1];
   if (pa && pb) {
     g.save();
     g.translate(pa[0], pa[1]);
     g.rotate(Math.atan2(pb[1] - pa[1], pb[0] - pa[0]));
-    g.beginPath(); g.moveTo(6, 0); g.lineTo(-3.5, -4); g.lineTo(-1, 0); g.lineTo(-3.5, 4); g.closePath();
+    g.beginPath(); g.moveTo(8 * kScale, 0); g.lineTo(-4.5 * kScale, -5 * kScale); g.lineTo(-1.5 * kScale, 0); g.lineTo(-4.5 * kScale, 5 * kScale); g.closePath();
     g.fillStyle = '#fff'; g.fill();
-    g.lineWidth = 1.2; g.strokeStyle = '#000'; g.stroke();
+    g.lineWidth = 1.6 * kScale; g.strokeStyle = '#000'; g.stroke();
     g.restore();
   }
   return { canvas: c, xf: mapXf };
@@ -2755,33 +3004,40 @@ async function makeThumbs(size = 160) {
   }
   return out.toDataURL('image/png');
 }
-let mapDirty = true, mapLastKey = '';
+let mapDirty = true, mapLastKey = -1;
 function drawMap() {
   if (!mapBase || !mapXf || !veh) return;
   const pt = mapXf(veh.x, veh.z);
   const px = Math.round(pt[0]), py = Math.round(pt[1]);
-  const pyaw = Math.round(veh.yaw * 28);
+  const pyaw = Math.round(veh.yaw * 28) & 255;
   const ga = ghostSys.pose.active ? 1 : 0;
   let gx = 0, gy = 0, gyaw = 0;
   if (ga) {
     const gp = mapXf(ghostSys.pose.x, ghostSys.pose.z);
-    gx = Math.round(gp[0]); gy = Math.round(gp[1]); gyaw = Math.round(ghostSys.pose.yaw * 20);
+    gx = Math.round(gp[0]); gy = Math.round(gp[1]); gyaw = Math.round(ghostSys.pose.yaw * 20) & 255;
   }
-  const key = `${px},${py},${pyaw},${ga},${gx},${gy},${gyaw}`;
+  // Zero-allocation numeric dirty key (skips redraw whenever car & ghost stay on same pixel/heading)
+  const key = (px + py * 512 + pyaw * 262144) + ga * (67108864 + gx * 134217728 + gy * 68719476736 + gyaw * 1099511627776);
   if (!mapDirty && key === mapLastKey) return;
   mapDirty = false; mapLastKey = key;
   mapCtx.clearRect(0, 0, mapCv.width, mapCv.height);
   mapCtx.drawImage(mapBase, 0, 0);
+  const ms = mapCv.width / 256;
   if (ga) {
     mapCtx.save(); mapCtx.translate(gx, gy); mapCtx.rotate(-ghostSys.pose.yaw + Math.PI);
-    mapCtx.beginPath(); mapCtx.moveTo(0, -7); mapCtx.lineTo(5, 5); mapCtx.lineTo(0, 2); mapCtx.lineTo(-5, 5); mapCtx.closePath();
-    mapCtx.fillStyle = 'rgba(85, 255, 255, 0.85)'; mapCtx.fill(); mapCtx.lineWidth = 1.5; mapCtx.strokeStyle = '#002228'; mapCtx.stroke();
+    mapCtx.beginPath(); mapCtx.moveTo(0, -8 * ms); mapCtx.lineTo(6 * ms, 6 * ms); mapCtx.lineTo(0, 2.5 * ms); mapCtx.lineTo(-6 * ms, 6 * ms); mapCtx.closePath();
+    mapCtx.fillStyle = 'rgba(85, 255, 255, 0.90)'; mapCtx.fill(); mapCtx.lineWidth = 2 * ms; mapCtx.strokeStyle = '#001e26'; mapCtx.stroke();
     mapCtx.restore();
   }
   mapCtx.save(); mapCtx.translate(px, py); mapCtx.rotate(-veh.yaw + Math.PI);
-  mapCtx.beginPath(); mapCtx.moveTo(0, -9); mapCtx.lineTo(6, 7); mapCtx.lineTo(0, 3); mapCtx.lineTo(-6, 7); mapCtx.closePath();
+  mapCtx.beginPath(); mapCtx.moveTo(0, -10.5 * ms); mapCtx.lineTo(7.2 * ms, 8 * ms); mapCtx.lineTo(0, 3.6 * ms); mapCtx.lineTo(-7.2 * ms, 8 * ms); mapCtx.closePath();
   const tm = teamOf();
-  mapCtx.fillStyle = tm.base; mapCtx.fill(); mapCtx.lineWidth = 2; mapCtx.strokeStyle = '#fff'; mapCtx.stroke();
+  // Crisp outer black shadow casing + team color fill + bright white outline + team accent nose pip
+  mapCtx.lineWidth = 4.2 * ms; mapCtx.strokeStyle = '#000'; mapCtx.stroke();
+  mapCtx.fillStyle = tm.base; mapCtx.fill();
+  mapCtx.lineWidth = 2.0 * ms; mapCtx.strokeStyle = '#fff'; mapCtx.stroke();
+  mapCtx.beginPath(); mapCtx.moveTo(0, -8 * ms); mapCtx.lineTo(2.4 * ms, -2 * ms); mapCtx.lineTo(-2.4 * ms, -2 * ms); mapCtx.closePath();
+  mapCtx.fillStyle = tm.accent; mapCtx.fill();
   mapCtx.restore();
 }
 let hudAcc = 0, mapAcc = 0, curClockAcc = 0, vmax = 0;
@@ -2898,11 +3154,294 @@ function updateHud(dt) {
     const gMag10 = Math.round(gMag * 10);
     if (hudPrev.gMag10 !== gMag10) { hudPrev.gMag10 = gMag10; hudDom.gVal.textContent = (gMag10 / 10).toFixed(1) + 'G'; }
   }
-  // Throttle minimap canvas redraws to ~16.7 Hz (0.06s) instead of 60 Hz
-  if (mapAcc >= 0.06) { mapAcc = 0; drawMap(); }
+  // Throttle minimap chevron redraws to ~30 Hz (0.033s) with zero-GC numeric dirty check
+  if (mapAcc >= 0.033) { mapAcc = 0; drawMap(); }
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) hudDom.msg.classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) hudDom.toast.classList.remove('show'); }
   if (sectorPopT > 0) { sectorPopT -= dt; if (sectorPopT <= 0) hudDom.sectorPop?.classList.add('hidden'); }
+}
+
+// ---------------------------------------------------------------- recordable lap path & Auto-Drive
+const AUTO_STRIDE = 12; // [t, x, y, z, yaw, speed, steer, thr, brk, gear, rpm, aeroMode]
+const autoRec = { armed: false, recording: false, startT: 0, lastT: -1, buf: [], startS: 0, passedHalf: false, trackKey: '' };
+const autoDrive = {
+  on: false, recData: null, recDur: 0, recN: 0, trackKey: '',
+  playT: 0, aiS: 0, aiSpeed: 0, prevGear: 1, inputGrace: 0,
+};
+const _autoInput = { thr: 0, brk: 0, steer: 0, drs: false };
+
+function loadAutoDrivePath(trackKey) {
+  autoDrive.trackKey = trackKey;
+  autoDrive.recData = null; autoDrive.recDur = 0; autoDrive.recN = 0;
+  try {
+    const raw = localStorage.getItem('pixelprix.autodrive.' + trackKey);
+    if (!raw) return false;
+    const obj = JSON.parse(raw);
+    if (!obj || !Array.isArray(obj.d) || obj.d.length < AUTO_STRIDE * 10 || !(obj.dur > 5)) return false;
+    autoDrive.recData = new Float64Array(obj.d);
+    autoDrive.recN = Math.floor(obj.d.length / AUTO_STRIDE);
+    autoDrive.recDur = obj.dur;
+    return true;
+  } catch { return false; }
+}
+function saveAutoDrivePath(trackKey, buf, dur) {
+  const n = Math.floor(buf.length / AUTO_STRIDE);
+  if (n < 10 || !(dur > 5)) return false;
+  autoDrive.trackKey = trackKey;
+  autoDrive.recData = new Float64Array(buf);
+  autoDrive.recN = n;
+  autoDrive.recDur = dur;
+  try {
+    localStorage.setItem('pixelprix.autodrive.' + trackKey, JSON.stringify({ v: 1, dur: +dur.toFixed(3), n, d: buf }));
+  } catch { /* storage quota fallback keeps in-memory recording */ }
+  return true;
+}
+function syncAutoDriveUi() {
+  const recBtn = $('btnRecPath');
+  if (recBtn) {
+    if (autoRec.recording) {
+      recBtn.textContent = '● REC LAP';
+      recBtn.className = 'hudBtn recLive';
+    } else if (autoRec.armed) {
+      recBtn.textContent = '● REC READY';
+      recBtn.className = 'hudBtn recArmed';
+    } else {
+      recBtn.textContent = autoDrive.recData ? '● RE-REC LAP' : '● REC PATH';
+      recBtn.className = 'hudBtn';
+    }
+  }
+  const autoBtn = $('btnAutoDrive');
+  if (autoBtn) {
+    if (autoDrive.on) {
+      autoBtn.textContent = autoDrive.recData ? 'AUTO · YOUR LAP' : 'AUTO · AI';
+      autoBtn.className = 'hudBtn autoOn';
+    } else {
+      autoBtn.textContent = autoDrive.recData ? 'AUTO · LAP (V)' : 'AUTO · V';
+      autoBtn.className = 'hudBtn';
+    }
+  }
+  const pAuto = $('pAuto');
+  if (pAuto) {
+    pAuto.textContent = 'Auto-Drive: ' + (autoDrive.on ? (autoDrive.recData ? 'Your Lap' : 'AI') : 'Off');
+  }
+  const pRec = $('pRec');
+  if (pRec) {
+    pRec.textContent = (autoRec.armed || autoRec.recording) ? 'Cancel Lap Recording' : (autoDrive.recData ? 'Re-Record Auto-Drive Lap' : 'Record Auto-Drive Lap');
+  }
+}
+function toggleRecordAutoPath(forceStart = false) {
+  if (!world || !veh) return;
+  if (!forceStart && (autoRec.armed || autoRec.recording)) {
+    autoRec.armed = false; autoRec.recording = false; autoRec.buf.length = 0; autoRec.passedHalf = false;
+    syncAutoDriveUi();
+    flash('Lap Recording Cancelled', 1.2, '#ffb070');
+    return;
+  }
+  autoDrive.on = false;
+  autoRec.armed = true;
+  autoRec.recording = false;
+  autoRec.buf.length = 0;
+  autoRec.lastT = -1;
+  autoRec.passedHalf = false;
+  autoRec.trackKey = sel.biome;
+  autoRec.startS = world.track.near(veh.x, veh.z).s;
+  syncAutoDriveUi();
+  flash('Recording Armed — Drive 1 Full Lap!', 2.0, '#ff6868');
+}
+function toggleAutoDrive(forceState) {
+  if (!world || !veh) return;
+  const want = typeof forceState === 'boolean' ? forceState : !autoDrive.on;
+  if (want === autoDrive.on) { syncAutoDriveUi(); return; }
+  if (want) {
+    if (autoDrive.trackKey !== sel.biome) loadAutoDrivePath(sel.biome);
+    autoRec.armed = false; autoRec.recording = false; autoRec.buf.length = 0;
+    ensureRacingLine();
+    autoDrive.on = true;
+    autoDrive.inputGrace = 0.40;
+    autoDrive.prevGear = Math.max(1, veh.gear || 1);
+    if (autoDrive.recData && autoDrive.recN >= 10) {
+      // Pick the recorded sample closest to the car's current position for a seamless handover
+      let bestI = 0, bestD2 = Infinity;
+      const d = autoDrive.recData, n = autoDrive.recN;
+      for (let i = 0; i < n; i++) {
+        const b = i * AUTO_STRIDE;
+        const dx = d[b + 1] - veh.x, dz = d[b + 3] - veh.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) { bestD2 = d2; bestI = i; }
+      }
+      autoDrive.playT = d[bestI * AUTO_STRIDE];
+      flash('AUTO-DRIVE · YOUR RECORDED LAP', 1.8, '#80ff20');
+    } else {
+      const q = world.track.near(veh.x, veh.z);
+      autoDrive.aiS = q.d < 1e8 ? q.s : 0;
+      autoDrive.aiSpeed = Math.max(Math.abs(veh.u || 0), 18);
+      flash('AUTO-DRIVE · AI RACING LINE', 1.8, '#55ffff');
+    }
+  } else {
+    autoDrive.on = false;
+    flash('Manual Control', 1.1, '#ffff55');
+  }
+  syncAutoDriveUi();
+}
+function sampleAutoRec(I) {
+  if (!autoRec.armed && !autoRec.recording) return;
+  const spd = Math.abs(veh.u);
+  if (!autoRec.recording) {
+    if (spd < 1.2) return;
+    autoRec.recording = true;
+    autoRec.startT = raceTime;
+    autoRec.lastT = -1;
+    autoRec.startS = lap.curS ?? world.track.near(veh.x, veh.z).s;
+    autoRec.passedHalf = false;
+    autoRec.buf.length = 0;
+    syncAutoDriveUi();
+  }
+  const tRel = raceTime - autoRec.startT;
+  if (autoRec.lastT >= 0 && tRel - autoRec.lastT < 0.04) return;
+  autoRec.lastT = tRel;
+  const steerAng = veh.steerAngle != null ? veh.steerAngle : (veh.delta || 0);
+  autoRec.buf.push(
+    +tRel.toFixed(3),
+    +veh.x.toFixed(2),
+    +carY.toFixed(2),
+    +veh.z.toFixed(2),
+    +veh.yaw.toFixed(3),
+    +veh.u.toFixed(2),
+    +steerAng.toFixed(3),
+    +I.thr.toFixed(2),
+    +I.brk.toFixed(2),
+    veh.gear || 1,
+    Math.round(veh.rpm || 4000),
+    +(veh.aeroMode || 0).toFixed(2),
+  );
+  // Track halfway progress for mid-lap recording completion as well
+  const N = world.track.N;
+  const dS = (((lap.curS ?? 0) - autoRec.startS) % N + N) % N;
+  if (dS > N * 0.42 && dS < N * 0.62) autoRec.passedHalf = true;
+}
+function finishAutoRecLap(I) {
+  if (!autoRec.recording || autoRec.buf.length < AUTO_STRIDE * 12) return false;
+  const tRel = Math.max(0.05, raceTime - autoRec.startT);
+  const steerAng = veh.steerAngle != null ? veh.steerAngle : (veh.delta || 0);
+  autoRec.buf.push(
+    +tRel.toFixed(3),
+    +veh.x.toFixed(2),
+    +carY.toFixed(2),
+    +veh.z.toFixed(2),
+    +veh.yaw.toFixed(3),
+    +veh.u.toFixed(2),
+    +steerAng.toFixed(3),
+    +I.thr.toFixed(2),
+    +I.brk.toFixed(2),
+    veh.gear || 1,
+    Math.round(veh.rpm || 4000),
+    +(veh.aeroMode || 0).toFixed(2),
+  );
+  const saved = saveAutoDrivePath(sel.biome, autoRec.buf.slice(), tRel);
+  autoRec.armed = false; autoRec.recording = false; autoRec.buf.length = 0; autoRec.passedHalf = false;
+  if (saved) {
+    audio.sectorChime?.('purple');
+    toast('Auto-Drive Ready!', `${BIOMES[sel.biome].circuit} lap saved (${fmt(tRel)})`, A.emerald ?? A.glowstone);
+    toggleAutoDrive(true);
+    flash('Auto-Drive lap path saved!', 2.4, '#80ff20');
+  } else {
+    syncAutoDriveUi();
+  }
+  return saved;
+}
+function stepAutoDrive(dt) {
+  const P = veh.P;
+  if (autoDrive.recData && autoDrive.recN >= 10) {
+    const d = autoDrive.recData, n = autoDrive.recN, dur = autoDrive.recDur;
+    autoDrive.playT = (autoDrive.playT + dt) % dur;
+    const t = autoDrive.playT;
+    let lo = 0, hi = n - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (d[mid * AUTO_STRIDE] <= t) lo = mid; else hi = mid;
+    }
+    const b0 = lo * AUTO_STRIDE, b1 = hi * AUTO_STRIDE;
+    const t0 = d[b0], t1 = d[b1];
+    const a = t1 > t0 ? clamp((t - t0) / (t1 - t0), 0, 1) : 0;
+    const prevU = veh.u || 0, prevYaw = veh.yaw || 0;
+    veh.x = lerp(d[b0 + 1], d[b1 + 1], a);
+    veh.z = lerp(d[b0 + 3], d[b1 + 3], a);
+    veh.yaw = d[b0 + 4] + angDiff(d[b0 + 4], d[b1 + 4]) * a;
+    veh.u = lerp(d[b0 + 5], d[b1 + 5], a);
+    veh.v = 0;
+    veh.vx = Math.sin(veh.yaw) * veh.u;
+    veh.vz = Math.cos(veh.yaw) * veh.u;
+    const steer = lerp(d[b0 + 6], d[b1 + 6], a);
+    veh.delta = steer; veh.steerAngle = steer;
+    const thr = lerp(d[b0 + 7], d[b1 + 7], a);
+    const brk = lerp(d[b0 + 8], d[b1 + 8], a);
+    const gear = Math.max(1, Math.round(d[b0 + 9]));
+    const rpm = lerp(d[b0 + 10], d[b1 + 10], a);
+    const aero = lerp(d[b0 + 11], d[b1 + 11], a);
+    if (gear !== autoDrive.prevGear) {
+      veh.events.push(gear > autoDrive.prevGear ? 'up' : 'down');
+      autoDrive.prevGear = gear;
+    }
+    veh.gear = gear; veh.rpm = rpm; veh.aeroMode = aero;
+    veh.boost = clamp((thr * 0.8 + (rpm / P.rpmMax) * 0.4), 0, 1);
+    veh.limiter = rpm >= P.rpmMax * 0.99;
+    veh.wf = veh.u / (car.rFront || 0.36);
+    veh.wr = veh.u / (car.rRear || 0.36);
+    veh.slipF = 0; veh.slipR = 0; veh.slipRatio = 0; veh.tcCut = 0; veh.bottoming = 0;
+    veh.ax = dt > 1e-4 ? clamp((veh.u - prevU) / dt, -55, 35) : 0;
+    veh.ay = dt > 1e-4 ? clamp(angDiff(prevYaw, veh.yaw) / dt * veh.u, -55, 55) : 0;
+    veh.longG = veh.ax / 9.81; veh.latG = veh.ay / 9.81;
+    _autoInput.thr = thr; _autoInput.brk = brk; _autoInput.steer = steer; _autoInput.drs = aero > 0.5;
+    inp.thr = thr; inp.brk = brk; inp.steer = steer;
+    return _autoInput;
+  }
+  // Fallback: smooth AI Racing-Line Auto-Drive following calibrated rlGeom / rlProfile
+  const rl = rlGeom && rlGeom.N > 20 ? rlGeom : world.track;
+  const N = rl.N;
+  const s0 = ((Math.floor(autoDrive.aiS) % N) + N) % N;
+  const vRaw = rlProfile?.v ? rlProfile.v[s0] : 58;
+  const vAhead = rlProfile?.v ? rlProfile.v[(s0 + 18) % N] : vRaw;
+  const vTgt = clamp(Math.min(vRaw, vAhead * 1.04) * 0.95, 18, (P.gearsKmh[P.gearsKmh.length - 1] / 3.6) * 0.97);
+  const prevU = autoDrive.aiSpeed;
+  const dv = vTgt - autoDrive.aiSpeed;
+  const maxStep = (dv >= 0 ? 25.0 : 44.0) * dt;
+  autoDrive.aiSpeed = Math.max(12, autoDrive.aiSpeed + clamp(dv, -maxStep, maxStep));
+  autoDrive.aiS = (autoDrive.aiS + autoDrive.aiSpeed * dt) % N;
+  const i0 = Math.floor(autoDrive.aiS) % N, i1 = (i0 + 1) % N, frac = autoDrive.aiS - Math.floor(autoDrive.aiS);
+  const prevYaw = veh.yaw || 0;
+  veh.x = lerp(rl.X[i0], rl.X[i1], frac);
+  veh.z = lerp(rl.Z[i0], rl.Z[i1], frac);
+  const tx = lerp(rl.TX[i0], rl.TX[i1], frac), tz = lerp(rl.TZ[i0], rl.TZ[i1], frac);
+  veh.yaw = Math.atan2(tx, tz);
+  veh.u = autoDrive.aiSpeed; veh.v = 0;
+  veh.vx = Math.sin(veh.yaw) * veh.u; veh.vz = Math.cos(veh.yaw) * veh.u;
+  const k = rl.K ? lerp(rl.K[i0], rl.K[i1], frac) : 0;
+  const steer = clamp(k * 12.0, -P.steerLock, P.steerLock);
+  veh.delta = steer; veh.steerAngle = steer;
+  const kmh = veh.u * 3.6;
+  let gear = 1;
+  for (let g = 0; g < P.gearsKmh.length; g++) { if (kmh > P.gearsKmh[g] * 0.94 && g + 1 < P.gearsKmh.length) gear = g + 2; }
+  const gTop = P.gearsKmh[gear - 1] / 3.6;
+  const gBot = gear > 1 ? P.gearsKmh[gear - 2] / 3.6 * 0.72 : 0;
+  const rpmFrac = clamp((veh.u - gBot) / Math.max(4, gTop - gBot), 0.15, 1.0);
+  const rpm = lerp(P.rpmIdle + 1800, P.rpmMax * 0.97, rpmFrac);
+  if (gear !== autoDrive.prevGear) {
+    veh.events.push(gear > autoDrive.prevGear ? 'up' : 'down');
+    autoDrive.prevGear = gear;
+  }
+  const thr = dv >= -0.4 ? clamp(0.45 + dv * 0.08, 0.25, 1) : 0;
+  const brk = dv < -0.8 ? clamp(-dv * 0.06, 0, 1) : 0;
+  const aero = (P.mode === 'active' && Math.abs(k) < 0.004 && thr > 0.7 && veh.u > 48) ? 1 : 0;
+  veh.gear = gear; veh.rpm = rpm; veh.aeroMode = lerp(veh.aeroMode || 0, aero, Math.min(1, dt * 8));
+  veh.boost = clamp(thr * 0.85, 0, 1); veh.limiter = false;
+  veh.wf = veh.u / (car.rFront || 0.36); veh.wr = veh.u / (car.rRear || 0.36);
+  veh.slipF = 0; veh.slipR = 0; veh.slipRatio = 0; veh.tcCut = 0; veh.bottoming = 0;
+  veh.ax = dt > 1e-4 ? clamp((veh.u - prevU) / dt, -55, 35) : 0;
+  veh.ay = dt > 1e-4 ? clamp(angDiff(prevYaw, veh.yaw) / dt * veh.u, -55, 55) : 0;
+  veh.longG = veh.ax / 9.81; veh.latG = veh.ay / 9.81;
+  _autoInput.thr = thr; _autoInput.brk = brk; _autoInput.steer = steer; _autoInput.drs = aero > 0.5;
+  inp.thr = thr; inp.brk = brk; inp.steer = steer;
+  return _autoInput;
 }
 
 // ---------------------------------------------------------------- simulation
@@ -2912,42 +3451,57 @@ let waterT = 0, lastHit = 0;
 const AIR = { grip: 0.02, drag: 0 };
 const dbg = { air: 0, maxVyErr: 0 };
 function simulate(dt) {
-  const I = readInput(dt);
-  if (lights && !lights.done) {
-    lights.t += dt;
-    const n = Math.min(5, Math.floor(lights.t));
-    if (n !== lights.lit) { lights.lit = n; renderLights(n); audio.beep(n ? 660 : 1320, 0.18); }
-    veh.rpm = lerp(veh.rpm, lerp(veh.P.rpmIdle, veh.P.rpmLaunch, I.thr), Math.min(1, dt * 8));
-    if (lights.t >= lights.out) {
-      lights.done = true; renderLights(0); audio.beep(1320, 0.3, 0.3); flash('LIGHTS OUT AND AWAY WE GO!', 1.8, '#ffff55');
-      setTimeout(() => $('lights').classList.add('hidden'), 900);
+  let I = readInput(dt);
+  if (autoDrive.on) {
+    if (autoDrive.inputGrace > 0) autoDrive.inputGrace -= dt;
+    const manualInput = autoDrive.inputGrace <= 0 && (I.thr > 0.15 || I.brk > 0.15 || Math.abs(I.steer) > 0.2);
+    if (manualInput) {
+      toggleAutoDrive(false);
+    } else {
+      I = stepAutoDrive(dt);
     }
-    world.surface(veh.x, veh.z, sC);
-    pushAudio(I);
-    syncCarTransform(dt);
-    return;
   }
-  const steps = Math.ceil(dt / 0.002), h = dt / steps;
-  for (let k = 0; k < steps; k++) {
-    const sy = Math.sin(veh.yaw), cy = Math.cos(veh.yaw);
-    world.surface(veh.x + sy * veh.a, veh.z + cy * veh.a, sF);
-    world.surface(veh.x - sy * veh.b, veh.z - cy * veh.b, sR);
-    const slope = clamp((sF.y - sR.y) / veh.L, -0.4, 0.4);
-    const airborne = !sC.smooth && prevGy != null && carY > prevGy + 0.3;
-    if (airborne) dbg.air++;
-    veh.step(h, I, airborne ? AIR : sF, airborne ? AIR : sR, airborne ? 0 : slope);
+  if (!autoDrive.on) {
+    if (lights && !lights.done) {
+      lights.t += dt;
+      const n = Math.min(5, Math.floor(lights.t));
+      if (n !== lights.lit) { lights.lit = n; renderLights(n); audio.beep(n ? 660 : 1320, 0.18); }
+      veh.rpm = lerp(veh.rpm, lerp(veh.P.rpmIdle, veh.P.rpmLaunch, I.thr), Math.min(1, dt * 8));
+      if (lights.t >= lights.out) {
+        lights.done = true; renderLights(0); audio.beep(1320, 0.3, 0.3); flash('LIGHTS OUT AND AWAY WE GO!', 1.8, '#ffff55');
+        setTimeout(() => $('lights').classList.add('hidden'), 900);
+      }
+      world.surface(veh.x, veh.z, sC);
+      pushAudio(I);
+      syncCarTransform(dt);
+      return;
+    }
+    const steps = Math.ceil(dt / 0.002), h = dt / steps;
+    for (let k = 0; k < steps; k++) {
+      const sy = Math.sin(veh.yaw), cy = Math.cos(veh.yaw);
+      world.surface(veh.x + sy * veh.a, veh.z + cy * veh.a, sF);
+      world.surface(veh.x - sy * veh.b, veh.z - cy * veh.b, sR);
+      const slope = clamp((sF.y - sR.y) / veh.L, -0.4, 0.4);
+      const airborne = !sC.smooth && prevGy != null && carY > prevGy + 0.3;
+      if (airborne) dbg.air++;
+      veh.step(h, I, airborne ? AIR : sF, airborne ? AIR : sR, airborne ? 0 : slope);
+    }
   }
   raceTime += dt;
   syncCarTransform(dt);
   const sy = Math.sin(veh.yaw), cy = Math.cos(veh.yaw), rx = -cy, rz = sy;
   const cg = car.halfWB - veh.a;
   // with walls on the car never leaves the verge, so block collisions are not needed
-  if (settings.walls) barrier(dt); else collide(veh.x - sy * cg, veh.z - cy * cg, sy, cy, rx, rz);
+  if (!autoDrive.on) {
+    if (settings.walls) barrier(dt); else collide(veh.x - sy * cg, veh.z - cy * cg, sy, cy, rx, rz);
+  }
   world.surface(veh.x, veh.z, sC);
-  if (sC.fluid === 2 && carY < world.lava + 0.4) { flash('Tried to swim in lava', 1.6, '#ffb070'); audio.thump(1); respawn(false); }
-  else if (sC.fluid === 1 && carY < world.water) {
-    veh.u *= 1 - Math.min(1, 2.2 * dt); veh.v *= 1 - Math.min(1, 3 * dt);
-    waterT += dt; if (waterT > 1.8) { flash('Splashdown!', 1.4, '#9fd4ff'); respawn(false); waterT = 0; }
+  if (!autoDrive.on) {
+    if (sC.fluid === 2 && carY < world.lava + 0.4) { flash('Tried to swim in lava', 1.6, '#ffb070'); audio.thump(1); respawn(false); }
+    else if (sC.fluid === 1 && carY < world.water) {
+      veh.u *= 1 - Math.min(1, 2.2 * dt); veh.v *= 1 - Math.min(1, 3 * dt);
+      waterT += dt; if (waterT > 1.8) { flash('Splashdown!', 1.4, '#9fd4ff'); respawn(false); waterT = 0; }
+    } else waterT = 0;
   } else waterT = 0;
   const q = world.track.near(veh.x, veh.z), N = world.track.N;
   if (q.d < 1e8) {
@@ -2957,7 +3511,14 @@ function simulate(dt) {
       const ds = s - lap.prevS;
       const s1End = Math.floor(N / 3), s2End = Math.floor((2 * N) / 3);
       if (ds < -N / 2) {
-        if (lap.n > 0 && lap.armed) completeLap();
+        if (lap.n > 0 && lap.armed) {
+          if (autoDrive.on) lap.valid = false;
+          completeLap();
+          if (autoRec.recording) finishAutoRecLap(I);
+        } else if (autoRec.recording && lap.n === 0) {
+          // Crossed start/finish from grid launch: cleanly anchor recorded loop to s=0 for seamless replay!
+          autoRec.buf.length = 0; autoRec.startT = raceTime; autoRec.lastT = -1; autoRec.startS = 0; autoRec.passedHalf = false;
+        }
         lap.n++; lap.start = raceTime; lap.armed = false; lap.valid = true; lap.splits = [];
         resetLapSectors();
         ghostSys.resetRec();
@@ -2975,9 +3536,14 @@ function simulate(dt) {
       if (s > N * 0.45 && s < N * 0.55) lap.armed = true;
       const k = Math.floor(s / 10);
       if (lap.n && lap.splits[k] == null) lap.splits[k] = raceTime - lap.start;
+      // Also complete mid-lap recording if started mid-circuit and player loops back past startS
+      if (autoRec.recording && autoRec.passedHalf && autoRec.startS > 35 && lap.prevS < autoRec.startS && s >= autoRec.startS) {
+        finishAutoRecLap(I);
+      }
     }
     lap.prevS = s;
   }
+  if (!autoDrive.on && (autoRec.armed || autoRec.recording)) sampleAutoRec(I);
   if (lap.n > 0) {
     const lapT = raceTime - lap.start;
     ghostSys.sampleRec(lapT, car.root.position.x, carY, car.root.position.z, veh.yaw, -gTilt.p, gTilt.r);
@@ -3016,7 +3582,8 @@ function simulate(dt) {
   }
   veh.events.length = 0;
 }
-const _audioOpts = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0.9, lp: 0.7, speed: 0, windMul: 0.6, slip: 0, onPath: true, offroad: false, kerb: 0, onKerb: false, inTunnel: false };
+const _audioOpts = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0.9, lp: 0.7, speed: 0, windMul: 0.6, slip: 0, onPath: true, offroad: false, kerb: 0, onKerb: false, inTunnel: false, camDist: 0, doppler: 1, pan: 0, tvMode: false };
+const _audioSpatial = { prevCarY: 0, init: false };
 function pushAudio(I) {
   if (!audio.ready) return;
   const spd = Math.abs(veh.u);
@@ -3041,6 +3608,60 @@ function pushAudio(I) {
   _audioOpts.kerb = veh.kerbIntensity || 0;
   _audioOpts.onKerb = !!veh.onKerb;
   _audioOpts.inTunnel = inTunnel;
+}
+function flushAudio(dt) {
+  if (!audio.ready || !car || !veh) return;
+  const cm = settings.cam;
+  // Full trackside acoustic fly-by in TV Broadcast (7), gentle 45% aerial blend in Heli (6)
+  const tvMode = cm === 7 ? 1 : (cm === 6 ? 0.45 : 0);
+  if (tvMode > 0) {
+    const px = car.root.position.x, py = car.root.position.y, pz = car.root.position.z;
+    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    const dx = cx - px, dy = cy - py, dz = cz - pz;
+    const camDist = Math.hypot(dx, dy, dz);
+    const invD = camDist > 1e-4 ? 1 / camDist : 0;
+    // Unit vector from car -> camera
+    const ux = dx * invD, uy = dy * invD, uz = dz * invD;
+    const vx = veh.vx != null ? veh.vx : Math.sin(veh.yaw) * veh.u;
+    const vz = veh.vz != null ? veh.vz : Math.cos(veh.yaw) * veh.u;
+    const invDt = dt > 1e-4 ? 1 / dt : 0;
+    const vy = _audioSpatial.init ? clamp((py - _audioSpatial.prevCarY) * invDt, -30, 30) : 0;
+    // Camera 3D velocity: stationary trackside mic in TV Broadcast, smoothed flight velocity in Heli
+    let camVx = 0, camVy = 0, camVz = 0;
+    if (cm === 6) {
+      camVx = camState.posVel.x; camVy = camState.posVel.y; camVz = camState.posVel.z;
+    }
+    // True radial closing velocity (positive approaching camera, negative receding)
+    const vRel = (vx - camVx) * ux + (vy - camVy) * uy + (vz - camVz) * uz;
+    const doppler = clamp(343 / clamp(343 - vRel * 1.18, 175, 540), 0.68, 1.38);
+
+    // Stereo pan from camera's right axis (camera.matrixWorld) dotted with unit vector from camera -> car (-u)
+    const e = camera.matrixWorld.elements;
+    let pan = e[0] * (-ux) + e[1] * (-uy) + e[2] * (-uz);
+    if (cm === 7) {
+      const fx = camState.tvRoadX - cx, fz = camState.tvRoadZ - cz;
+      const fLen = Math.hypot(fx, fz);
+      if (fLen > 0.5) {
+        // Trackside station's fixed horizontal right axis so the car sweeps ear-to-ear as it flies past
+        const rx0 = -fz / fLen, rz0 = fx / fLen;
+        const hLen = Math.hypot(-dx, -dz) || 1;
+        const stationPan = (rx0 * (-dx) + rz0 * (-dz)) / hLen;
+        pan = stationPan * 0.85 + pan * 0.15;
+      }
+    }
+    _audioOpts.camDist = camDist;
+    _audioOpts.doppler = doppler;
+    _audioOpts.pan = clamp(pan, -0.88, 0.88);
+    _audioOpts.tvMode = tvMode;
+    _audioSpatial.prevCarY = py;
+    _audioSpatial.init = true;
+  } else {
+    _audioOpts.camDist = 0;
+    _audioOpts.doppler = 1;
+    _audioOpts.pan = 0;
+    _audioOpts.tvMode = false;
+    _audioSpatial.init = false;
+  }
   audio.update(_audioOpts);
 }
 // points along the track ahead of the car: the next ~4 s of driving (160-360 m)
@@ -3062,16 +3683,20 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   const p = car.root.position;
   const sy = Math.sin(veh ? veh.yaw : 0), cy = Math.cos(veh ? veh.yaw : 0);
   if (darkScene) {
-    // Strictly forward headlamp cone ahead of nose onto asphalt (+5..28m), zero backward spill on bodywork
+    // Crisp forward headlamp beam sweeping asphalt & upcoming apexes (+5..85m in dark caves, zero ceiling wash)
     const noseDist = (car.nose || 2.6) + 0.55;
-    carHeadLight.position.set(p.x + sy * noseDist, p.y + 0.78, p.z + cy * noseDist);
-    carHeadTarget.position.set(p.x + sy * 21.0, p.y + 0.05, p.z + cy * 21.0);
+    const spdNow = veh ? Math.abs(veh.u) : 0;
+    const aimD = deepDark ? (26.0 + clamp(spdNow * 0.28, 0, 28.0)) : 22.0;
+    carHeadLight.position.set(p.x + sy * noseDist, p.y + (deepDark ? 0.92 : 0.78), p.z + cy * noseDist);
+    carHeadTarget.position.set(p.x + sy * aimD, p.y + (deepDark ? -0.15 : 0.05), p.z + cy * aimD);
     carHeadTarget.updateMatrixWorld();
-    carHeadLight.intensity = deepDark ? 36.0 : 20.0;
+    carHeadLight.distance = deepDark ? 96 : 56;
+    carHeadLight.angle = deepDark ? Math.PI * 0.27 : Math.PI * 0.24;
+    carHeadLight.intensity = deepDark ? 125.0 : 24.0;
   } else {
     carHeadLight.intensity = 0;
   }
-  const tailBoost = (brakeAmt > 0.14 ? brakeAmt * 1.05 : 0) + (darkScene ? 0.55 : (rainLight ? 0.25 : 0));
+  const tailBoost = (brakeAmt > 0.14 ? brakeAmt * 1.05 : 0) + (darkScene ? 0.65 : (rainLight ? 0.25 : 0));
   if (tailBoost > 0.05) {
     const tailDist = Math.abs(car.tail || -2.4) + 0.85;
     carTailLight.position.set(p.x - sy * tailDist, p.y + 0.52, p.z - cy * tailDist);
@@ -3082,24 +3707,20 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
   const curS = world?.track?.hint ?? lap.curS ?? 0;
   const st = curBiome?.style || curBiome?.key;
   if (deepDark) {
-    // Overhead cavern bounce reflects Jeddah's Deep Dark (cyan), Dripstone (amber), Lush (emerald-gold), & Amethyst (lavender)
-    let cHex = 0x80dce8;
-    if (typeof world?.caveZone === 'function') {
-      const z = world.caveZone(curS);
-      cHex = z === 'dripstone' ? 0xf2bc86 : z === 'lush' ? 0xc6ea96 : z === 'amethyst' ? 0xd4a4ff : 0x80dce8;
-    } else {
-      const frac = world?.track?.N ? (((curS % world.track.N) + world.track.N) % world.track.N) / world.track.N : 0;
-      cHex = frac < 0.34 ? 0x80dce8 : (frac < 0.68 ? 0xf2bc86 : 0xc6ea96);
-    }
+    // Tight close-range road/kerb & livery illumination tinted by Jeddah Deep Dark (cyan) vs Lush Caves (warm gold)
+    const z = typeof world?.caveZone === 'function' ? world.caveZone(curS) : 'deepdark';
+    const cHex = z === 'lush' ? 0xffc864 : 0x38d4ee;
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
-    carCaveBounce.position.set(p.x - sy * 1.1, p.y + 3.5, p.z - cy * 1.1);
-    carCaveBounce.intensity = 11.5;
+    carCaveBounce.distance = 16;
+    carCaveBounce.position.set(p.x + sy * 1.8, p.y + 2.5, p.z + cy * 1.8);
+    carCaveBounce.intensity = 13.5;
   } else if (st === 'nether') {
     // Las Vegas Nether: warm hellish crimson-amber firelight bounce (warped cyan in Warped Forest, soul-fire blue in Soul Valley)
     const nz = typeof world?.netherZone === 'function' ? world.netherZone(curS) : 'crimson';
     const cHex = nz === 'warped' ? 0x42e0d2 : nz === 'soul' ? 0x68d4f4 : nz === 'basalt' ? 0xff9238 : 0xff702c;
     const flicker = 0.94 + 0.06 * Math.sin(performance.now() * 0.0055);
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
+    carCaveBounce.distance = 19;
     carCaveBounce.position.set(p.x - sy * 0.8, p.y + 2.8, p.z - cy * 0.8);
     carCaveBounce.intensity = 9.2 * flicker;
   } else if (curBiome?.underwater || st === 'ocean') {
@@ -3108,6 +3729,7 @@ function updateDynamicCarLights(darkScene, deepDark, brakeAmt, rainLight) {
     const cHex = oz === 'kelp_shipwreck' ? 0x5cdcc0 : oz === 'monument_deep' ? 0x52c2e8 : 0x7cecf6;
     const shimmer = 0.92 + 0.08 * Math.sin(performance.now() * 0.0028);
     carCaveBounce.color.lerp(tmpCaveCol.setHex(cHex), 0.12);
+    carCaveBounce.distance = 19;
     carCaveBounce.position.set(p.x + sy * 0.4, p.y + 4.2, p.z + cy * 0.4);
     carCaveBounce.intensity = 7.4 * shimmer;
   } else {
@@ -3255,8 +3877,9 @@ function completeLap() {
       ghostSys.sampleRec(t, car.root.position.x, carY, car.root.position.z, veh.yaw, -gTilt.p, gTilt.r, true);
       ghostSys.saveRec(sel.biome, sel.era, t, lapSecs);
     }
-    toast('Advancement Made!', 'Purple Lap  ' + fmt(t), A.glowstone);
-    flash('NEW PB  ' + fmt(t), 2.2, '#d46eff');
+    audio.sectorChime?.('purple');
+    toast('Advancement Made!', 'New Personal Best  ' + fmt(t), A.glowstone);
+    flash('NEW PERSONAL BEST!  ' + fmt(t), 2.4, '#d46eff');
   } else flash((lap.valid ? 'Lap ' : 'Invalid lap ') + fmt(t), 2, lap.valid ? '#fff' : '#ff6b6b');
 }
 // invisible walls along the outer edge of the verge
@@ -3330,12 +3953,28 @@ function collide(ox, oz, sy, cy, rx, rz) {
   }
 }
 
-// ---------------------------------------------------------------- camera (True F1 Sim: Pro Chase / Low Action / TV Pod / Cockpit / Nose / Scenic Chase / Heli)
+// ---------------------------------------------------------------- camera (Pro Chase / Low Action / TV Pod / Cockpit / Nose / Scenic Chase / Heli / TV Broadcast)
 const camState = {
   init: false, pos: new THREE.Vector3(), posVel: new THREE.Vector3(),
   yaw: 0, yawVel: 0, look: new THREE.Vector3(),
-  fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0, shake: 0, shakeT: 0,
+  fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0,
+  bumpY: 0, bumpVel: 0, bumpPitch: 0, bumpPitchVel: 0, kerbDist: 0, offDist: 0, prevBottom: 0,
+  heliPhase: 0, heliAngle: 0.42, heliAlt: 18.5, heliRad: 24.0, heliBank: 0, heliEnclosed: 0,
+  heliRelX: 0, heliRelY: 18.5, heliRelZ: -24.0, heliLookRelX: 0, heliLookRelY: 0.9, heliLookRelZ: 0, heliAvailH: 26,
+  tvStation: -1, tvWorld: null, tvX: 0, tvY: 0, tvZ: 0, tvBaseY: 0, tvMaxY: Infinity, tvZoneCenter: 0,
+  tvRoadX: 0, tvRoadZ: 0, tvSide: 1, tvEscX: 0, tvEscZ: 0, tvBlockedT: 0, tvCutCooldown: 0,
+  tvAltValid: false, tvAltX: 0, tvAltY: 0, tvAltZ: 0, tvAltMaxY: Infinity, tvAltRoadX: 0, tvAltRoadZ: 0,
 };
+function resetCamState() {
+  camState.init = false;
+  camState.bumpY = 0; camState.bumpVel = 0;
+  camState.bumpPitch = 0; camState.bumpPitchVel = 0;
+  camState.kerbDist = 0; camState.offDist = 0; camState.prevBottom = 0;
+  camState.tvStation = -1;
+  camState.tvBlockedT = 0;
+  camState.tvCutCooldown = 0;
+  camState.tvAltValid = false;
+}
 function minCeilingAlong(cx, cz, tx, tz, fx, fz) {
   if (typeof world.ceiling !== 'function') return null;
   let best = null;
@@ -3355,13 +3994,13 @@ function minCeilingAlong(cx, cz, tx, tz, fx, fz) {
 const _onboardPts = [[0.11, 1.40, 0], [0, 0.90, 0], [0, 0.46, 0]];
 function onboardPos(c) {
   const cz = c.frontAxleZ - (sel.era === '2026' ? 1.46 : 1.32);
-  // TV Pod: authentic slightly-offset F1 broadcast T-Cam over airbox/halo framing nose, front tyres & steering wheel top
+  // TV Pod: wider, zoomed-out F1 broadcast T-Cam over airbox/halo framing halo, front wheels, nose & sweeping corners
   _onboardPts[0][0] = 0.11;
-  _onboardPts[0][1] = Math.max(1.38, c.height + 0.12);
-  _onboardPts[0][2] = cz - 0.24;
-  // Cockpit: true driver visor height with clear view of front wheels turning into the apex
+  _onboardPts[0][1] = Math.max(1.54, c.height + 0.24);
+  _onboardPts[0][2] = cz - 0.42;
+  // Cockpit: low-slung F1 helmet visor eye-line (~0.76m) tucked inside the cockpit/halo with crisp apex & front-tyre sightlines
   _onboardPts[1][0] = 0;
-  _onboardPts[1][1] = clamp(c.height - 0.32, 0.86, 0.94);
+  _onboardPts[1][1] = clamp(c.height - 0.44, 0.75, 0.78);
   _onboardPts[1][2] = cz + 0.14;
   // Nose: ultra-low front-wing / asphalt cam near the nose tip (~0.46m high)
   _onboardPts[2][0] = 0;
@@ -3371,6 +4010,317 @@ function onboardPos(c) {
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 const camUpTmp = new THREE.Vector3();
+const _losW = {};
+const _losTb = { rad: 3.0, y0: 0, y1: 14 };
+function getTreeLosBounds(t, out) {
+  if (t._losSkip) return false;
+  if (t._losRad != null) {
+    out.rad = t._losRad; out.y0 = t._losY0; out.y1 = t._losY1;
+    return true;
+  }
+  const tp = t.type;
+  if (tp === 'wildlife_turtle' || tp === 'wildlife_dolphin' || tp === 'wildlife_fish' || tp === 'deadbush') {
+    t._losSkip = true;
+    return false;
+  }
+  if (t.rad != null && t.y1 != null) {
+    t._losRad = t.rad; t._losY0 = t.y0 ?? 0; t._losY1 = t.y1;
+    out.rad = t._losRad; out.y0 = t._losY0; out.y1 = t._losY1;
+    return true;
+  }
+  if (typeof world.treeProxy === 'function') {
+    const pr = world.treeProxy(t);
+    if (!pr) { t._losSkip = true; return false; }
+    t._losRad = pr.rad ?? 3.0;
+    t._losY0 = pr.y0 ?? 0;
+    t._losY1 = pr.y1 ?? 14;
+    out.rad = t._losRad; out.y0 = t._losY0; out.y1 = t._losY1;
+    return true;
+  }
+  const r = t.r || 0;
+  switch (tp) {
+    case 'oak': out.rad = 2.8; out.y0 = 0; out.y1 = 7.5 + r * 3; break;
+    case 'bigoak': out.rad = 4.6; out.y0 = 0; out.y1 = 12.5 + r * 4; break;
+    case 'birch': out.rad = 2.4; out.y0 = 0; out.y1 = 9.5 + r * 4; break;
+    case 'spruce': out.rad = 3.2; out.y0 = 0; out.y1 = 11 + r * 9; break;
+    case 'tallspruce': out.rad = 4.0; out.y0 = 0; out.y1 = 17 + r * 10; break;
+    case 'sequoia': out.rad = 5.2; out.y0 = 0; out.y1 = 30 + r * 12; break;
+    case 'giant': out.rad = 5.6; out.y0 = 0; out.y1 = 24 + r * 10; break;
+    case 'jungle': out.rad = 3.5; out.y0 = 0; out.y1 = 12 + r * 8; break;
+    case 'bush': case 'cbush': out.rad = 2.3; out.y0 = 0; out.y1 = 3.0; break;
+    case 'acacia': out.rad = 3.4; out.y0 = 0; out.y1 = 8.0; break;
+    case 'cactus': out.rad = 1.2; out.y0 = 0; out.y1 = 3.5 + r * 4; break;
+    case 'darkoak': out.rad = 5.2; out.y0 = 0; out.y1 = 10.5 + r * 4; break;
+    case 'redmush': out.rad = 4.8 + r * 1.8; out.y0 = 0; out.y1 = 14 + r * 7; break;
+    case 'brownmush': out.rad = 5.0 + r * 1.8; out.y0 = 0; out.y1 = 13 + r * 7; break;
+    case 'cherry': out.rad = 4.5; out.y0 = 0; out.y1 = 10.5 + r * 2; break;
+    case 'bigcherry': out.rad = 5.5; out.y0 = 0; out.y1 = 13.5 + r * 2; break;
+    case 'coral': out.rad = 2.6; out.y0 = 0; out.y1 = 5.0 + r * 5; break;
+    case 'rock_stack_ocean': out.rad = 2.4; out.y0 = 0; out.y1 = 11 + r * 14; break;
+    case 'magma_vent': out.rad = 1.6; out.y0 = 0; out.y1 = 2.5; break;
+    case 'kelp_grove': out.rad = 2.2; out.y0 = 0; out.y1 = 15; break;
+    case 'palm': out.rad = 2.8; out.y0 = 0; out.y1 = 8 + r * 4; break;
+    case 'oasis_palm': out.rad = 3.6; out.y0 = 0; out.y1 = 12 + r * 6; break;
+    case 'spike': out.rad = 1.6; out.y0 = 0; out.y1 = 9 + r * r * 26; break;
+    case 'pillar': out.rad = 1.4; out.y0 = 0; out.y1 = 5 + r * r * 22; break;
+    case 'obsidian_spire': out.rad = 2.0; out.y0 = 0; out.y1 = 9 + r * r * 20; break;
+    case 'soul_vent': out.rad = 2.0; out.y0 = 0; out.y1 = 4.5; break;
+    case 'spire': out.rad = 2.2; out.y0 = 0; out.y1 = 11 + r * r * 30; break;
+    case 'glow': out.rad = 1.6; out.y0 = 0; out.y1 = 3.0; break;
+    case 'crimson': case 'warped': out.rad = 3.4 + r * 1.9; out.y0 = 0; out.y1 = 9.5 + r * 11; break;
+    case 'stalagmite': out.rad = 1.8; out.y0 = 0; out.y1 = 9 + r * r * 19; break;
+    case 'dripstone_col': out.rad = 2.4; out.y0 = 0; out.y1 = 34 + r * 13; break;
+    case 'sculk_spire': out.rad = 2.0; out.y0 = 0; out.y1 = 8 + r * r * 15; break;
+    case 'azalea': out.rad = 3.0; out.y0 = 0; out.y1 = 7.5 + r * 3; break;
+    case 'amethyst_spire': out.rad = 1.8; out.y0 = 0; out.y1 = 6.5 + r * 6; break;
+    case 'glow_cluster': out.rad = 1.5; out.y0 = 0; out.y1 = 2.5; break;
+    default: out.rad = t.rad ?? 3.0; out.y0 = t.y0 ?? 0; out.y1 = t.y1 ?? 14; break;
+  }
+  t._losRad = out.rad; t._losY0 = out.y0; t._losY1 = out.y1;
+  return true;
+}
+function isPointInTree(rx, ry, rz) {
+  const G = world.treeGrid;
+  if (!G || typeof world.treeAtCell !== 'function') return false;
+  const gcx = Math.floor(rx / G), gcz = Math.floor(rz / G);
+  // Scan +/-2 cells on dense grids (treeGrid <= 5) so wide giant mushroom & sequoia canopies are never missed
+  const cr = G <= 5 ? 2 : 1;
+  for (let dx = -cr; dx <= cr; dx++) {
+    for (let dz = -cr; dz <= cr; dz++) {
+      const tr = world.treeAtCell(gcx + dx, gcz + dz);
+      if (!tr || !getTreeLosBounds(tr, _losTb)) continue;
+      if (ry < tr.y - 0.5 || ry > tr.y + _losTb.y1 + 1.2) continue;
+      const ddx = rx - (tr.x + 0.5), ddz = rz - (tr.z + 0.5);
+      const rad = _losTb.rad + 1.2;
+      if (ddx * ddx + ddz * ddz <= rad * rad) return true;
+    }
+  }
+  return false;
+}
+// Fast, zero-GC ray sightline check across terrain, solid blocks/structures/arches, ceilings, and tree trunks/canopies
+function isSightlineClear(ax, ay, az, bx, by, bz) {
+  if (isPointInTree(ax, ay, az)) return false;
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  // Guard immediate foreground right in front of the camera lens
+  if (isPointInTree(ax + dx * 0.04, ay + dy * 0.04, az + dz * 0.04)) return false;
+  const hasCeil = typeof world.ceiling === 'function';
+  for (let k = 1; k <= 7; k++) {
+    const u = k * 0.125;
+    const rx = ax + dx * u, ry = ay + dy * u, rz = az + dz * u;
+    // 1. Terrain height
+    if (world.surface(rx, rz, _losW).y + 0.45 > ry) return false;
+    // 2. Solid blocks, structures, arches, decor & tree trunks
+    const obs = world.obstacle(rx, rz, ry);
+    if (obs != null && obs > ry - 0.35) return false;
+    // 3. Cave / tunnel / arch / bridge ceilings
+    if (hasCeil) {
+      const ceil = world.ceiling(rx, rz);
+      if (ceil != null && ry > ceil - 0.35) return false;
+    }
+    // 4. Tree trunks & canopies
+    if (isPointInTree(rx, ry, rz)) return false;
+  }
+  return true;
+}
+
+// Preallocated TV Broadcast vantage candidate templates (zero GC)
+// [sideMul, dS, mode (0=normal, 1=elevated, 2=vergeCrane, 3=vergeLow), styleBonus]
+const _tvCandDefs = [
+  [1, 0, 0, 5.5],    // outside-low (preferred primary)
+  [1, 0, 1, 5.0],    // outside-elevated crane
+  [-1, 0, 0, 3.2],   // inside-low
+  [-1, 0, 1, 2.8],   // inside-elevated crane
+  [1, 0, 2, 4.2],    // high crane over outside road verge
+  [-1, 0, 2, 2.6],   // high crane over inside road verge
+  [1, 0, 3, 3.6],    // close outside road-verge flyby
+  [-1, 0, 3, 2.0],   // close inside road-verge flyby
+  [1, -25, 1, 2.2],  // -25m along track, outside elevated
+  [1, 25, 1, 2.2],   // +25m along track, outside elevated
+  [-1, -25, 2, 1.4], // -25m along track, inside verge crane
+  [-1, 25, 2, 1.4],  // +25m along track, inside verge crane
+];
+
+function resolveTvStation(idx, numStations, zoneLen) {
+  const trk = world.track, N = trk.N;
+  const zoneStart = idx * zoneLen;
+  const zoneCenter = (idx + 0.5) * zoneLen;
+  const h0 = (((idx * 2654435761) >>> 0) % 10000) / 10000;
+  const h1 = ((((idx + 7) * 2246822519) >>> 0) % 10000) / 10000;
+
+  // Scan 7 points across the zone to spot corners & elevation crests for broadcast-director placement
+  let maxAbsK = 0, peakK = 0, peakS = zoneStart + zoneLen * 0.62;
+  let maxH = -1e9, minH = 1e9, crestS = zoneCenter;
+  for (let k = 0; k < 7; k++) {
+    const ss = zoneStart + zoneLen * (0.20 + k * 0.11);
+    const si = ((Math.round(ss) % N) + N) % N;
+    const kv = trk.K ? (trk.K[si] || 0) : 0;
+    if (Math.abs(kv) > maxAbsK) { maxAbsK = Math.abs(kv); peakK = kv; peakS = ss; }
+    const hv = trk.H[si];
+    if (hv > maxH) { maxH = hv; crestS = ss; }
+    if (hv < minH) minH = hv;
+  }
+
+  let stationS, prefSide, desiredH, desiredOff;
+  if (maxAbsK > 0.0052) {
+    // Corner zone: elevated apex crane or sweeping low-apex telephoto strictly on the outside of the turn
+    stationS = peakS + 14;
+    prefSide = peakK >= 0 ? -1 : 1;
+    const style = idx % 3;
+    desiredH = style === 0 ? (4.4 + h1 * 1.4) : style === 1 ? (8.6 + h1 * 1.9) : (2.1 + h1 * 0.6);
+    desiredOff = style === 0 ? (10.5 + h0 * 3.0) : style === 1 ? (12.5 + h0 * 3.5) : (8.2 + h0 * 2.2);
+  } else if (maxH - minH > 3.2) {
+    // Elevation crest zone: dramatic opposite-side crane panning across the rise & drop
+    stationS = crestS + 10;
+    prefSide = (idx & 1) ? 1 : -1;
+    desiredH = 5.2 + h1 * 4.3;
+    desiredOff = 10.5 + h0 * 4.8;
+  } else {
+    // Fast straight / sweeper: low kerbside telephoto flyby or mid barrier-crane alternating track sides
+    stationS = zoneStart + zoneLen * (0.58 + h0 * 0.18);
+    prefSide = (idx & 1) ? 1 : -1;
+    const lowShot = (idx % 3) !== 1;
+    desiredH = lowShot ? (2.0 + h1 * 0.65) : (4.5 + h1 * 1.2);
+    desiredOff = lowShot ? (8.0 + h0 * 2.8) : (10.0 + h0 * 3.5);
+  }
+
+  const isCave = isDeepDark(curBiome);
+  const isNether = curBiome?.style === 'nether';
+  const isOcean = !!(curBiome?.underwater || curBiome?.style === 'ocean');
+  const hasCeil = typeof world.ceiling === 'function';
+
+  // 3 zone car checkpoints (entry, apex/mid, exit) to verify completely unobstructed sightlines
+  const si0 = ((Math.round(zoneStart + zoneLen * 0.15) % N) + N) % N;
+  const si1 = ((Math.round(maxAbsK > 0.0052 ? peakS : zoneCenter) % N) + N) % N;
+  const si2 = ((Math.round(zoneStart + zoneLen * 0.85) % N) + N) % N;
+  const c0x = trk.X[si0], c0y = trk.H[si0] + 1.15, c0z = trk.Z[si0];
+  const c1x = trk.X[si1], c1y = trk.H[si1] + 1.15, c1z = trk.Z[si1];
+  const c2x = trk.X[si2], c2y = trk.H[si2] + 1.15, c2z = trk.Z[si2];
+
+  const baseSi = ((Math.round(stationS) % N) + N) % N;
+  let bestScore = -1e9;
+  let bestX = trk.X[baseSi] - trk.TZ[baseSi] * (world.hw + 3.5);
+  let bestZ = trk.Z[baseSi] + trk.TX[baseSi] * (world.hw + 3.5);
+  let bestBaseY = trk.H[baseSi] + desiredH, bestMaxY = Infinity;
+  let bestRoadX = trk.X[baseSi], bestRoadZ = trk.Z[baseSi], bestSide = prefSide;
+
+  let altScore = -1e9, altValid = false;
+  let altX = bestX, altY = bestBaseY, altZ = bestZ, altMaxY = Infinity, altRoadX = bestRoadX, altRoadZ = bestRoadZ;
+
+  for (let ci = 0; ci < _tvCandDefs.length; ci++) {
+    const def = _tvCandDefs[ci];
+    const side = def[0] * prefSide;
+    const candS = stationS + def[1];
+    const mode = def[2];
+    const styleBonus = def[3];
+    const si = ((Math.round(candS) % N) + N) % N;
+    const tx0 = trk.X[si], tz0 = trk.Z[si], th0 = trk.H[si];
+    const nx = -trk.TZ[si], nz = trk.TX[si];
+    const inMonTun = curBiome?.style === 'shore' && typeof world.inTunnel === 'function' && world.inTunnel(si);
+
+    let off, h;
+    if (inMonTun) {
+      off = mode === 2 ? 0.9 : 1.45;
+      h = mode === 1 || mode === 2 ? 4.4 : clamp(desiredH, 2.1, 3.6);
+    } else if (mode === 2) {
+      // High crane right over the road verge (inside tree-clearance corridor!)
+      off = isCave || isNether ? 2.2 : 2.6 + h0 * 1.1;
+      h = isCave || isNether ? 7.4 : Math.max(7.8, desiredH + 3.4);
+    } else if (mode === 3) {
+      // Close road-verge low telephoto flyby
+      off = isCave || isNether ? 2.4 : 3.2 + h0 * 1.2;
+      h = 2.4 + h1 * 1.1;
+    } else if (mode === 1) {
+      // Elevated trackside crane
+      off = (isCave || isNether) ? (5.2 + h1 * 2.5) : (desiredOff + 1.8);
+      h = (isCave || isNether) ? 8.2 : Math.max(9.6, desiredH + 4.4);
+    } else {
+      // Primary low/mid trackside vantage
+      off = (isCave || isNether) ? (5.5 + h1 * 3.0) : desiredOff;
+      h = desiredH;
+    }
+
+    let px = tx0 + nx * side * (world.hw + off);
+    let pz = tz0 + nz * side * (world.hw + off);
+    if ((isCave || isNether) && hasCeil) {
+      for (let k = 0; k < 5; k++) {
+        const candOff = k === 0 ? off : k === 1 ? Math.min(off, 6.0) : k === 2 ? 3.8 : k === 3 ? 2.2 : 1.3;
+        px = tx0 + nx * side * (world.hw + candOff);
+        pz = tz0 + nz * side * (world.hw + candOff);
+        off = candOff;
+        const cc = world.ceiling(px, pz);
+        if (cc != null && cc - Math.max(th0, world.surface(px, pz, sW).y) >= 4.2) break;
+      }
+    }
+
+    let surfY = world.surface(px, pz, sW).y;
+    if (!isOcean && world.water != null && surfY < world.water) surfY = world.water;
+    if (world.lava != null && surfY < world.lava) surfY = world.lava + 1.0;
+    const ceilY = minCeilingAlong(tx0, tz0, px, pz);
+    const ceilMargin = isCave ? 1.6 : 1.4;
+    let maxY = ceilY != null ? ceilY - ceilMargin : (isCave ? th0 + 10.5 : Infinity);
+    if (isOcean && world.water != null) maxY = Math.min(maxY, world.water - 2.0);
+
+    // Over deep cavern abysses or canyons (surfY < th0), keep crane cleanly above road level (clamped below maxY)
+    let baseY = Math.max(surfY + h, th0 + Math.min(h, isCave ? h : 5.5));
+    let obs = world.obstacle(px, pz, baseY - 0.6);
+    if (obs != null && obs + 0.9 < maxY) {
+      baseY = Math.max(baseY, obs + 0.9);
+      obs = world.obstacle(px, pz, baseY - 0.6);
+    }
+    baseY = Math.min(baseY, maxY);
+    const floorY = Math.min(maxY, surfY + 1.25);
+    if (baseY < floorY) baseY = floorY;
+
+    // Evaluate sightlines to entry, apex/mid, and exit car positions
+    const clr0 = isSightlineClear(px, baseY, pz, c0x, c0y, c0z);
+    const clr1 = isSightlineClear(px, baseY, pz, c1x, c1y, c1z);
+    const clr2 = isSightlineClear(px, baseY, pz, c2x, c2y, c2z);
+    const clearN = (clr0 ? 1 : 0) + (clr1 ? 1 : 0) + (clr2 ? 1 : 0);
+
+    let score = styleBonus + clearN * 34.0 + (clearN === 3 ? 16.0 : 0) + (clr1 ? 8.0 : 0);
+    if (isPointInTree(px, baseY, pz)) score -= 42.0;
+    if (!inMonTun && trk.near(px, pz, false).d < world.hw + 1.6) score -= 24.0;
+    if ((isCave || isNether) && hasCeil && world.ceiling(px, pz) == null) score -= 28.0;
+    if (obs != null) score -= 16.0;
+    if (surfY - th0 > 16) score -= (surfY - th0) * 0.55;
+    if (maxY < surfY + 1.8) score -= 14.0;
+
+    if (score > bestScore) {
+      // Demote previous best to alt if on opposite side or well separated
+      if (bestScore > -1e8 && (bestSide !== side || Math.hypot(bestX - px, bestZ - pz) > 16) && bestScore > altScore) {
+        altScore = bestScore; altValid = true;
+        altX = bestX; altY = bestBaseY; altZ = bestZ; altMaxY = bestMaxY; altRoadX = bestRoadX; altRoadZ = bestRoadZ;
+      }
+      bestScore = score; bestX = px; bestZ = pz; bestBaseY = baseY; bestMaxY = maxY;
+      bestRoadX = tx0; bestRoadZ = tz0; bestSide = side;
+    } else if (score > altScore && (side !== bestSide || Math.hypot(px - bestX, pz - bestZ) > 16)) {
+      altScore = score; altValid = true;
+      altX = px; altY = baseY; altZ = pz; altMaxY = maxY; altRoadX = tx0; altRoadZ = tz0;
+    }
+  }
+
+  camState.tvStation = idx;
+  camState.tvWorld = worldKey;
+  camState.tvZoneCenter = zoneCenter;
+  camState.tvX = bestX;
+  camState.tvBaseY = bestBaseY;
+  camState.tvY = bestBaseY;
+  camState.tvZ = bestZ;
+  camState.tvMaxY = bestMaxY;
+  camState.tvRoadX = bestRoadX;
+  camState.tvRoadZ = bestRoadZ;
+  camState.tvSide = bestSide;
+  camState.tvEscX = bestX;
+  camState.tvEscZ = bestZ;
+  camState.tvBlockedT = 0;
+  camState.tvAltValid = altValid;
+  camState.tvAltX = altX;
+  camState.tvAltY = altY;
+  camState.tvAltZ = altZ;
+  camState.tvAltMaxY = altMaxY;
+  camState.tvAltRoadX = altRoadX;
+  camState.tvAltRoadZ = altRoadZ;
+}
 function raceCamera(dt) {
   const cdt = Math.min(dt, 0.05);
   const yaw = veh.yaw, spd = Math.abs(veh.u), cm = settings.cam, root = car.root;
@@ -3385,17 +4335,63 @@ function raceCamera(dt) {
   const steerTarget = clamp(-steerAng * 2.25 + latG * 0.052, -0.58, 0.58) * clamp(spd / 16, 0, 1);
   camState.apex = lerp(camState.apex, steerTarget, Math.min(1, cdt * 7.8));
 
-  // Tactile kerb rib rumble, off-track chatter, floor bottoming & high-speed aero buffeting
+  // Realistic damped spring-damper vertical bump impulse model (silky-smooth on flat asphalt — zero sine-wave jitter!)
   const kerbAmt = veh.kerbIntensity != null ? veh.kerbIntensity : ((sC.kerb || sF.kerb || (sC.path && sC.d != null && sC.d > world.hw - 1.4 && sC.d < world.hw + 1.4)) ? clamp(spd / 26, 0, 1) : 0);
   const offTrack = veh.offTrack != null ? veh.offTrack : (sC.path === false);
-  const targetShake = kerbAmt * 0.78
-    + (offTrack ? 0.96 : 0) * clamp(spd / 20, 0, 1)
-    + (veh.bottoming || 0) * 0.52
-    + spdNorm * spdNorm * 0.19;
-  camState.shake = lerp(camState.shake, targetShake, Math.min(1, cdt * 16));
-  camState.shakeT += cdt * (30 + spd * 0.68);
-  const shX = Math.sin(camState.shakeT * 1.73) * Math.cos(camState.shakeT * 0.67) * camState.shake;
-  const shY = (Math.sin(camState.shakeT * 2.35 + 1.1) * 0.7 + Math.sin(camState.shakeT * 4.9) * 0.3) * camState.shake;
+  const bottoming = veh.bottoming || 0;
+
+  if (kerbAmt > 0.05 && spd > 2) {
+    camState.kerbDist += spd * cdt;
+    // Distance-locked kerb rib impulse (~1.15m painted F1 kerb rib spacing)
+    if (camState.kerbDist >= 1.15) {
+      camState.kerbDist %= 1.15;
+      const kImp = clamp(kerbAmt, 0, 1) * clamp(spd / 32, 0.25, 1.15);
+      camState.bumpVel += 0.30 * kImp;
+      camState.bumpPitchVel += 0.11 * kImp;
+    }
+  } else {
+    camState.kerbDist = 0;
+  }
+
+  if (offTrack && spd > 2) {
+    camState.offDist += spd * cdt;
+    if (camState.offDist >= 1.55) {
+      camState.offDist %= 1.55;
+      const cell = Math.floor(veh.x * 1.7) * 73856093 ^ Math.floor(veh.z * 1.7) * 19349663;
+      const rnd = ((cell >>> 0) % 1000) / 1000;
+      const oImp = clamp(spd / 24, 0.2, 1.1) * (0.65 + rnd * 0.7);
+      camState.bumpVel += 0.44 * oImp;
+      camState.bumpPitchVel += 0.14 * oImp;
+    }
+  } else {
+    camState.offDist = 0;
+  }
+
+  const botRise = Math.max(0, bottoming - camState.prevBottom);
+  if (botRise > 0.04) {
+    camState.bumpVel -= botRise * 0.92;
+    camState.bumpPitchVel += botRise * 0.28;
+  } else if (bottoming > 0.4 && spd > 30) {
+    camState.bumpVel -= bottoming * 0.18 * cdt * 20;
+  }
+  camState.prevBottom = bottoming;
+
+  // Unconditionally stable implicit damped spring-damper (crisp vertical settle, zero sideways wobble)
+  const bOmega = 26, bZeta = 0.74;
+  const bf = 1 + 2 * cdt * bZeta * bOmega;
+  const bhoo = cdt * bOmega * bOmega;
+  const bDet = 1 / (bf + cdt * bhoo);
+  const oldBumpY = camState.bumpY;
+  camState.bumpY = clamp((bf * oldBumpY + cdt * camState.bumpVel) * bDet, -0.045, 0.045);
+  camState.bumpVel = (camState.bumpVel - bhoo * oldBumpY) * bDet;
+
+  const pOmega = 22, pZeta = 0.78;
+  const pf = 1 + 2 * cdt * pZeta * pOmega;
+  const phoo = cdt * pOmega * pOmega;
+  const pDet = 1 / (pf + cdt * phoo);
+  const oldBumpP = camState.bumpPitch;
+  camState.bumpPitch = clamp((pf * oldBumpP + cdt * camState.bumpPitchVel) * pDet, -0.026, 0.026);
+  camState.bumpPitchVel = (camState.bumpPitchVel - phoo * oldBumpP) * pDet;
 
   // Longitudinal acceleration, crisp brake dive, lateral roll/head lean & upshift kick
   const longAcc = clamp(longG * 9.81, -62, 38);
@@ -3408,7 +4404,7 @@ function raceCamera(dt) {
   const fovKick = clamp(camState.acc * 0.065, -2.6, 3.2) + camState.shiftKick * 1.7;
 
   if (cm === 0) {
-    // Pro Chase (index 0): kept 100% unchanged in math, framing, feel & FOV
+    // Pro Chase (index 0): locked-heading rock-solid chase with ZERO shake
     if (!camState.init) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
       camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
@@ -3443,7 +4439,7 @@ function raceCamera(dt) {
       camState.pos.z = tz;
       camState.pos.y = lerp(camState.pos.y, ty, Math.min(1, cdt * 22));
     }
-    camera.position.set(camState.pos.x + shX * 0.025, camState.pos.y + shY * 0.022, camState.pos.z);
+    camera.position.set(camState.pos.x, camState.pos.y, camState.pos.z);
     const la = 8.5 * Math.max(0, Math.cos(look.yaw));
     camState.look.set(
       root.position.x + Math.sin(yaw) * la,
@@ -3455,7 +4451,7 @@ function raceCamera(dt) {
     const targetFov = 58 + Math.min(14, spd * 0.13);
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 4));
   } else if (cm === 1) {
-    // Low Action: aggressive, super-low rear-wing/diffuser chase (~4.3m behind, ~1.18m high, FOV 63->78°)
+    // Low Action: dynamic low-slung rear-wing/diffuser chase with cornering weight-shift, crest compression & ultra-subtle bump impulse
     if (!camState.init) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
       camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
@@ -3464,11 +4460,12 @@ function raceCamera(dt) {
     camState.yawVel = 0;
 
     const crestDip = clamp(gTilt.p, -0.20, 0.20);
-    const d0 = 4.30 + spd * 0.0055 - camState.dive * 0.14 + camState.shiftKick * 0.08;
-    const hgt = 1.18 - crestDip * 0.45 - camState.dive * 0.045;
+    const d0 = 4.25 + spd * 0.0065 - camState.dive * 0.16 + camState.shiftKick * 0.09;
+    const hgt = 1.16 - crestDip * 0.48 - camState.dive * 0.045;
     const cyaw = yaw + look.yaw;
     const d = d0 * Math.cos(look.pitch);
-    const latSlide = -camState.headLean * 1.15 * Math.max(0, Math.cos(look.yaw));
+    // Lateral cornering weight-shift reveals the sidepod & loaded rear tyre in fast sweepers
+    const latSlide = -camState.headLean * 1.48 * Math.max(0, Math.cos(look.yaw));
     const tx = root.position.x - Math.sin(cyaw) * d + Math.cos(cyaw) * latSlide;
     const tz = root.position.z - Math.cos(cyaw) * d - Math.sin(cyaw) * latSlide;
     let ty = root.position.y + hgt + d0 * Math.sin(look.pitch);
@@ -3487,194 +4484,462 @@ function raceCamera(dt) {
     } else {
       camState.pos.x = tx;
       camState.pos.z = tz;
-      // Slightly softer vertical tracking so crests & dips give visceral rear suspension feel
-      camState.pos.y = lerp(camState.pos.y, ty, Math.min(1, cdt * 15));
+      camState.pos.y = lerp(camState.pos.y, ty, Math.min(1, cdt * 14));
     }
-    camera.position.set(camState.pos.x + shX * 0.032, camState.pos.y + shY * 0.028, camState.pos.z);
-    const la = 9.5 * Math.max(0, Math.cos(look.yaw));
+    camera.position.set(camState.pos.x, camState.pos.y + camState.bumpY * 0.22, camState.pos.z);
+    const la = 9.8 * Math.max(0, Math.cos(look.yaw));
     camState.look.set(
       root.position.x + Math.sin(yaw) * la,
-      root.position.y + 0.72 + crestDip * 1.35,
+      root.position.y + 0.72 + crestDip * 1.45,
       root.position.z + Math.cos(yaw) * la,
     );
-    const lowRoll = camState.rollLag * 0.35;
+    const lowRoll = camState.rollLag * 0.42;
     const sr = Math.sin(lowRoll);
     camUpTmp.set(Math.cos(cyaw) * sr, Math.cos(lowRoll), -Math.sin(cyaw) * sr);
     camera.up.copy(camUpTmp);
     camera.lookAt(camState.look);
-    const targetFov = 63 + 15 * Math.pow(clamp(spdNorm, 0, 1), 1.15) + fovKick * 0.75;
-    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.2));
+    const targetFov = 62 + 16 * Math.pow(clamp(spdNorm, 0, 1), 1.12) + fovKick * 0.72;
+    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.4));
   } else if (cm === 5) {
-    // Scenic Chase: sweeping cinematic chase (~8.8m behind, ~3.0m high) with elastic corner yaw swing & elevation framing
+    // Scenic Chase: sweeping, ultra-smooth cinematic chase showcasing car profile + biome vistas (ZERO shake!)
     if (!camState.init) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
       camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
+      camState.look.set(root.position.x + Math.sin(yaw) * 14, root.position.y + 1.45, root.position.z + Math.cos(yaw) * 14);
     }
     const dyaw = angDiff(camState.yaw, yaw);
-    camState.yaw += dyaw * (1 - Math.exp(-cdt * 4.8));
-    // Clamp elastic corner swing to ~±0.16 rad so you admire the car's apex line + biome vistas without laggy disorientation
-    camState.yaw = yaw + clamp(angDiff(yaw, camState.yaw), -0.16, 0.16);
+    camState.yaw += dyaw * (1 - Math.exp(-cdt * 4.2));
+    // Silky elastic cornering swing (±0.22 rad) shows off car profile through sweepers
+    camState.yaw = yaw + clamp(angDiff(yaw, camState.yaw), -0.22, 0.22);
 
-    const aheadY = world.surface(root.position.x + Math.sin(yaw) * 26, root.position.z + Math.cos(yaw) * 26, sW).y;
-    const elevBias = clamp((aheadY - root.position.y) * 0.14, -0.65, 0.95);
-    const d0 = 8.8 + spd * 0.018 + Math.max(0, camState.acc) * 0.012;
-    const hgt = 3.0 + elevBias * 0.5 + clamp(spdNorm, 0, 1) * 0.22;
+    const aheadY = world.surface(root.position.x + Math.sin(yaw) * 28, root.position.z + Math.cos(yaw) * 28, sW).y;
+    const elevBias = clamp((aheadY - root.position.y) * 0.16, -0.75, 1.05);
+    const d0 = 8.9 + spd * 0.021 + Math.max(0, camState.acc) * 0.015;
+    const hgt = 3.05 + elevBias * 0.55 + clamp(spdNorm, 0, 1) * 0.28;
     const cyaw = camState.yaw + look.yaw;
     const d = d0 * Math.cos(look.pitch);
-    const tx = root.position.x - Math.sin(cyaw) * d;
-    const tz = root.position.z - Math.cos(cyaw) * d;
+    const scenicLat = -camState.headLean * 3.8 * Math.max(0, Math.cos(look.yaw));
+    const tx = root.position.x - Math.sin(cyaw) * d + Math.cos(cyaw) * scenicLat;
+    const tz = root.position.z - Math.cos(cyaw) * d - Math.sin(cyaw) * scenicLat;
     let ty = root.position.y + hgt + d0 * Math.sin(look.pitch);
     const ground = world.surface(tx, tz, sW).y;
     const blockTop = world.obstacle(tx, tz, ty - 0.6);
-    ty = Math.max(ty, ground + 1.1, blockTop != null ? blockTop + 0.7 : -1e9);
+    ty = Math.max(ty, ground + 1.15, blockTop != null ? blockTop + 0.7 : -1e9);
     const minCeil = minCeilingAlong(root.position.x, root.position.z, tx, tz);
-    if (minCeil != null) ty = Math.min(ty, minCeil - 1.3);
+    if (minCeil != null) ty = Math.min(ty, minCeil - 1.35);
     else if (isDeepDark(curBiome)) ty = Math.min(ty, root.position.y + 5.5);
-    if (curBiome?.style === 'ocean' && world.water != null) ty = Math.min(ty, world.water - 1.6);
+    if ((curBiome?.underwater || curBiome?.style === 'ocean') && world.water != null) ty = Math.min(ty, world.water - 1.8);
 
+    const la = 15.0 * Math.max(0, Math.cos(look.yaw));
+    tmpV.set(
+      root.position.x + Math.sin(yaw) * la,
+      root.position.y + 1.48 + elevBias * 0.60,
+      root.position.z + Math.cos(yaw) * la,
+    );
     if (camState.pos.lengthSq() === 0 || camState.pos.distanceToSquared(root.position) > 625) {
       camState.pos.set(tx, ty, tz);
+      camState.look.copy(tmpV);
     } else {
-      const kXZ = 1 - Math.exp(-cdt * 11.5);
-      const kY = 1 - Math.exp(-cdt * 8.5);
+      const kXZ = 1 - Math.exp(-cdt * 10.5);
+      const kY = 1 - Math.exp(-cdt * 7.8);
       camState.pos.x = lerp(camState.pos.x, tx, kXZ);
       camState.pos.z = lerp(camState.pos.z, tz, kXZ);
       camState.pos.y = lerp(camState.pos.y, ty, kY);
       const postGround = world.surface(camState.pos.x, camState.pos.z, sW).y;
-      if (camState.pos.y < postGround + 1.1) camState.pos.y = postGround + 1.1;
+      if (camState.pos.y < postGround + 1.15) camState.pos.y = postGround + 1.15;
       const postCeil = minCeilingAlong(root.position.x, root.position.z, camState.pos.x, camState.pos.z);
-      if (postCeil != null && camState.pos.y > postCeil - 1.3) camState.pos.y = postCeil - 1.3;
-      if (curBiome?.style === 'ocean' && world.water != null && camState.pos.y > world.water - 1.6) camState.pos.y = world.water - 1.6;
+      if (postCeil != null && camState.pos.y > postCeil - 1.35) camState.pos.y = postCeil - 1.35;
+      if ((curBiome?.underwater || curBiome?.style === 'ocean') && world.water != null && camState.pos.y > world.water - 1.8) camState.pos.y = world.water - 1.8;
+      camState.look.lerp(tmpV, 1 - Math.exp(-cdt * 12.5));
     }
-    camera.position.set(camState.pos.x + shX * 0.012, camState.pos.y + shY * 0.010, camState.pos.z);
-    const la = 14.5 * Math.max(0, Math.cos(look.yaw));
-    camState.look.set(
-      root.position.x + Math.sin(yaw) * la,
-      root.position.y + 1.45 + elevBias * 0.55,
-      root.position.z + Math.cos(yaw) * la,
-    );
+    camera.position.set(camState.pos.x, camState.pos.y, camState.pos.z);
     camera.up.set(0, 1, 0);
     camera.lookAt(camState.look);
-    const targetFov = 55 + 12 * Math.pow(clamp(spdNorm, 0, 1), 1.15) + fovKick * 0.35;
+    const targetFov = 54 + 13 * Math.pow(clamp(spdNorm, 0, 1), 1.15) + fovKick * 0.30;
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 3.5));
   } else if (cm === 6) {
-    // Heli: elevated sweeping broadcast chopper cam (~17.5-21.7m high, silky spring damping, strict ceiling & terrain clearance)
+    // Heli: car-anchored broadcast helicopter smoothing ONLY relative offset (zero lag/rubberbanding at 350+ km/h!)
     const cx = root.position.x, cy = root.position.y, cz = root.position.z;
-    const aheadX = cx + Math.sin(yaw) * 18, aheadZ = cz + Math.cos(yaw) * 18;
+    const aheadX = cx + Math.sin(yaw) * 20, aheadZ = cz + Math.cos(yaw) * 20;
+    const trk = world.track, tN = trk.N;
+    const curS = ((lap.curS ?? trk.hint ?? 0) % tN + tN) % tN;
+    const sIdx = Math.floor(curS) % tN;
     const isCaveOrNether = isDeepDark(curBiome) || curBiome?.style === 'nether';
+    const isOcean = !!(curBiome?.underwater || curBiome?.style === 'ocean');
+    const inMonTun = curBiome?.style === 'shore' && typeof world.inTunnel === 'function' && (world.inTunnel(curS) || world.inTunnel((curS + 25) % tN));
     const carCeil = minCeilingAlong(cx, cz, cx, cz, aheadX, aheadZ);
-    const isEnclosed = isCaveOrNether || carCeil != null;
+    let rawAvailH = carCeil != null ? Math.max(2.6, carCeil - 1.8 - cy) : (isDeepDark(curBiome) ? 10.5 : 28.0);
+    if (isOcean && world.water != null) rawAvailH = Math.min(rawAvailH, Math.max(2.6, world.water - 2.2 - cy));
+    // Treat tight tunnels & low cave squeezes as enclosed; allow Jeddah's colossal mega-caverns (availH > 18m) to sweep wide!
+    const isTightEnclosed = inMonTun || (carCeil != null && rawAvailH < 16.5);
 
-    if (!camState.init) {
+    const wasInit = camState.init;
+    if (!wasInit) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
-      camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
+      camState.posVel.set(0, 0, 0);
+      camState.heliAngle = 0.55; camState.heliAlt = 18.5; camState.heliRad = 24.0;
+      camState.heliBank = 0; camState.heliEnclosed = isTightEnclosed ? 1 : 0;
+      camState.heliAvailH = rawAvailH;
     }
-    const yawRate = isEnclosed ? 5.2 : 2.6;
+
+    // Smooth continuous flight progression (zero lap-wrap jump, zero high-speed spring lag)
+    camState.heliPhase += cdt * (0.09 + clamp(spd, 0, 98) * 0.0038);
+    camState.heliEnclosed = lerp(camState.heliEnclosed, isTightEnclosed ? 1 : 0, 1 - Math.exp(-cdt * 3.5));
+    const availRate = rawAvailH < camState.heliAvailH ? 9.5 : 2.6;
+    camState.heliAvailH = lerp(camState.heliAvailH, rawAvailH, 1 - Math.exp(-cdt * availRate));
+    const yawRate = lerp(2.1, 5.4, camState.heliEnclosed);
     camState.yaw += angDiff(camState.yaw, yaw) * (1 - Math.exp(-cdt * yawRate));
 
-    // Scale trailing distance & off-axis sweep down cleanly whenever a roof/tunnel/bridge lowers headroom
-    const availH = carCeil != null ? Math.max(3.0, carCeil - 1.5 - cy) : (isDeepDark(curBiome) ? 11.0 : 24.0);
-    const ceilScale = clamp((availH - 2.0) / 14.0, 0.32, 1.0);
-    const baseHgt = Math.min(17.5 + clamp(spdNorm, 0, 1) * 4.2, availH);
-    const trailD = (16.5 + clamp(spdNorm, 0, 1) * 5.2) * lerp(0.45, 1.0, ceilScale);
-    const sideAmp = isCaveOrNether ? 2.2 * ceilScale : (carCeil != null ? 0 : 7.5);
-    const sideOff = Math.sin(raceTime * 0.22) * sideAmp * Math.max(0, Math.cos(look.yaw));
+    // Continuous curvature bias (smooth through 0 — zero chicane sign-flip snap!)
+    const kNow = trk.K ? (trk.K[sIdx] || 0) : 0;
+    const kAhead = trk.K ? (trk.K[(sIdx + 45) % tN] || 0) : 0;
+    const kBlend = kNow * 0.42 + kAhead * 0.58;
+    const kSmooth = clamp(kBlend * 80, -1, 1);
+    const turnMag = Math.abs(kSmooth);
 
-    const cyaw = camState.yaw + look.yaw;
-    const d = trailD * Math.cos(look.pitch);
-    let tx = cx - Math.sin(cyaw) * d + Math.cos(cyaw) * sideOff;
-    let tz = cz - Math.cos(cyaw) * d - Math.sin(cyaw) * sideOff;
-    // In caves/nether, keep camera inside the carved vault if the offset target steps outside ceiling bounds
-    if (isCaveOrNether && typeof world.ceiling === 'function' && world.ceiling(tx, tz) == null) {
-      tx = lerp(cx, tx, 0.45);
-      tz = lerp(cz, tz, 0.45);
-      if (world.ceiling(tx, tz) == null) {
-        tx = lerp(cx, tx, 0.45);
-        tz = lerp(cz, tz, 0.45);
+    const p = camState.heliPhase;
+    // Continuous aerial angle sweep across rear-3/4, broadside tracking, and leading front-3/4 angles
+    let tgtAngle = Math.sin(p) * 1.72 + Math.sin(p * 0.43 + 1.15) * 0.48 + kSmooth * 0.52;
+    if (isCaveOrNether) tgtAngle = clamp(tgtAngle, -1.25, 1.25);
+    if (camState.heliEnclosed > 0.01) {
+      const safeAngle = inMonTun ? 0 : clamp(tgtAngle, -0.45, 0.45);
+      tgtAngle = lerp(tgtAngle, safeAngle, camState.heliEnclosed);
+    }
+
+    // Dynamic altitude (13.5m-23.5m) & horizontal radius (17.5m-30m) evolving smoothly with flight phase & speed
+    const tgtAlt = clamp(18.5 + Math.cos(p * 0.74) * 3.4 + clamp(spdNorm, 0, 1) * 1.6 - turnMag * 2.0, 13.5, 23.5);
+    const tgtRad = clamp(24.0 + Math.sin(p * 0.58 + 0.85) * 4.6 + clamp(spdNorm, 0, 1) * 2.2 - turnMag * 3.0, 17.5, 30.0);
+    camState.heliAngle = lerp(camState.heliAngle, tgtAngle, 1 - Math.exp(-cdt * 1.7));
+    camState.heliAlt = lerp(camState.heliAlt, tgtAlt, 1 - Math.exp(-cdt * 1.8));
+    camState.heliRad = lerp(camState.heliRad, tgtRad, 1 - Math.exp(-cdt * 1.8));
+
+    // Scale altitude & radius cleanly inside tight squeezes, mega-caverns, Nether, Monaco tunnel, and underwater Miami
+    const ceilScale = clamp((camState.heliAvailH - 2.2) / 14.0, 0.28, 1.0);
+    const desiredHgt = Math.min(camState.heliAlt, camState.heliAvailH);
+    const effRad = camState.heliRad * lerp(inMonTun ? 0.34 : 0.44, 1.0, ceilScale);
+
+    const orbitYaw = camState.yaw + camState.heliAngle + look.yaw;
+    const horizD = effRad * Math.cos(look.pitch);
+    let desRelX = -Math.sin(orbitYaw) * horizD;
+    let desRelZ = -Math.cos(orbitYaw) * horizD;
+
+    // Inside caves/Nether/Monaco tunnel, pull relative offset gently inside the carved cavern vault
+    if ((isCaveOrNether || inMonTun) && typeof world.ceiling === 'function') {
+      for (let step = 0; step < 4; step++) {
+        const tc = world.ceiling(cx + desRelX, cz + desRelZ);
+        if (tc != null && tc - cy >= 4.2) break;
+        desRelX *= 0.62;
+        desRelZ *= 0.62;
       }
     }
 
-    let ty = cy + baseHgt + trailD * Math.sin(look.pitch);
+    const tx = cx + desRelX, tz = cz + desRelZ;
+    let ty = cy + desiredHgt + effRad * Math.sin(look.pitch);
     const groundT = world.surface(tx, tz, sW).y;
     const groundMid = world.surface((tx + cx) * 0.5, (tz + cz) * 0.5, sW).y;
-    const minGroundY = Math.max(groundT, groundMid - 2.0) + 1.2;
     const sightCeil = minCeilingAlong(cx, cz, tx, tz, aheadX, aheadZ);
-    let maxCeilY = sightCeil != null ? sightCeil - 1.5 : (isDeepDark(curBiome) ? cy + 11.0 : Infinity);
-    if (curBiome?.style === 'ocean' && world.water != null) maxCeilY = Math.min(maxCeilY, world.water - 1.8);
+    let maxCeilY = sightCeil != null ? sightCeil - 1.75 : (isDeepDark(curBiome) ? cy + 10.5 : Infinity);
+    if (isOcean && world.water != null) maxCeilY = Math.min(maxCeilY, world.water - 2.2);
 
     const blockTop = world.obstacle(tx, tz, ty - 0.8);
-    if (blockTop != null && blockTop + 0.8 < maxCeilY) ty = Math.max(ty, blockTop + 0.8);
-    ty = Math.max(ty, minGroundY);
+    if (blockTop != null && blockTop + 1.0 < maxCeilY) ty = Math.max(ty, blockTop + 1.0);
+    const minTerrainY = Math.max(groundT, groundMid - 1.5) + 2.5;
+    ty = Math.max(ty, minTerrainY);
     if (ty > maxCeilY) ty = maxCeilY;
     if (ty < groundT + 1.2 && groundT + 1.2 <= maxCeilY) ty = groundT + 1.2;
+    const desRelY = ty - cy;
 
-    const lookDist = (10.5 + clamp(spdNorm, 0, 1) * 7.5) * Math.max(0, Math.cos(look.yaw));
-    tmpV.set(
-      cx + Math.sin(yaw) * lookDist,
-      cy + 0.85,
-      cz + Math.cos(yaw) * lookDist,
-    );
+    // Velocity-based relative look-ahead keeps the car framed dynamically in motion
+    const leadScale = 0.22 * Math.max(0.25, Math.cos(look.yaw));
+    const desLookX = clamp((veh.vx || Math.sin(yaw) * spd) * leadScale, -14, 14);
+    const desLookY = 0.9;
+    const desLookZ = clamp((veh.vz || Math.cos(yaw) * spd) * leadScale, -14, 14);
 
-    if (camState.pos.lengthSq() === 0 || camState.pos.distanceToSquared(root.position) > 3600) {
-      camState.pos.set(tx, ty, tz);
-      camState.posVel.set(0, 0, 0);
-      camState.look.copy(tmpV);
+    const prevPosX = camState.pos.x, prevPosY = camState.pos.y, prevPosZ = camState.pos.z;
+    const prevRelX = camState.heliRelX, prevRelZ = camState.heliRelZ;
+
+    if (!wasInit) {
+      camState.heliRelX = desRelX; camState.heliRelY = desRelY; camState.heliRelZ = desRelZ;
+      camState.heliLookRelX = desLookX; camState.heliLookRelY = desLookY; camState.heliLookRelZ = desLookZ;
     } else {
-      // Unconditionally stable critically-damped spring for silky broadcast helicopter inertia
-      const omega = isEnclosed ? 7.5 : 4.2;
-      const f = 1 + 2 * cdt * omega;
-      const oo = omega * omega;
-      const hoo = cdt * oo;
-      const hhoo = cdt * hoo;
-      const detInv = 1 / (f + hhoo);
-      const nx = (f * camState.pos.x + cdt * camState.posVel.x + hhoo * tx) * detInv;
-      const ny = (f * camState.pos.y + cdt * camState.posVel.y + hhoo * ty) * detInv;
-      const nz = (f * camState.pos.z + cdt * camState.posVel.z + hhoo * tz) * detInv;
-      camState.posVel.x = (camState.posVel.x + hoo * (tx - camState.pos.x)) * detInv;
-      camState.posVel.y = (camState.posVel.y + hoo * (ty - camState.pos.y)) * detInv;
-      camState.posVel.z = (camState.posVel.z + hoo * (tz - camState.pos.z)) * detInv;
-      camState.pos.set(nx, ny, nz);
-
-      // Post-spring hard clearance clamp so Heli NEVER clips ceilings/tunnels/bridges or terrain mid-swoop
-      const postGround = world.surface(camState.pos.x, camState.pos.z, sW).y;
-      const postCeil = minCeilingAlong(cx, cz, camState.pos.x, camState.pos.z, aheadX, aheadZ);
-      let postMaxY = postCeil != null ? postCeil - 1.5 : (isDeepDark(curBiome) ? cy + 11.0 : Infinity);
-      if (curBiome?.style === 'ocean' && world.water != null) postMaxY = Math.min(postMaxY, world.water - 1.8);
-      if (camState.pos.y > postMaxY) {
-        camState.pos.y = postMaxY;
-        if (camState.posVel.y > 0) camState.posVel.y = 0;
-      }
-      if (camState.pos.y < postGround + 1.2) {
-        camState.pos.y = Math.min(postMaxY, postGround + 1.2);
-        if (camState.posVel.y < 0) camState.posVel.y = 0;
-      }
-      camState.look.lerp(tmpV, 1 - Math.exp(-cdt * 8.5));
+      // Unconditionally stable exponential decay on RELATIVE offset — impossible to lag behind or rubberband!
+      const kXZ = 1 - Math.exp(-cdt * lerp(3.4, 6.2, camState.heliEnclosed));
+      const kY = 1 - Math.exp(-cdt * lerp(4.2, 7.6, camState.heliEnclosed));
+      const kL = 1 - Math.exp(-cdt * 8.2);
+      camState.heliRelX = lerp(camState.heliRelX, desRelX, kXZ);
+      camState.heliRelY = lerp(camState.heliRelY, desRelY, kY);
+      camState.heliRelZ = lerp(camState.heliRelZ, desRelZ, kXZ);
+      camState.heliLookRelX = lerp(camState.heliLookRelX, desLookX, kL);
+      camState.heliLookRelY = lerp(camState.heliLookRelY, desLookY, kL);
+      camState.heliLookRelZ = lerp(camState.heliLookRelZ, desLookZ, kL);
     }
-    const hover = isEnclosed ? 0 : Math.sin(raceTime * 1.35) * 0.08;
-    camera.position.set(camState.pos.x, camState.pos.y + hover, camState.pos.z);
+
+    let px = cx + camState.heliRelX;
+    let py = cy + camState.heliRelY;
+    let pz = cz + camState.heliRelZ;
+
+    // Smooth post-offset vertical clearance guard (hard ceiling safety, smooth ground cushion — never clips or snaps)
+    const postGround = world.surface(px, pz, sW).y;
+    const postCeil = minCeilingAlong(cx, cz, px, pz, aheadX, aheadZ);
+    let postMaxY = postCeil != null ? postCeil - 1.65 : (isDeepDark(curBiome) ? cy + 10.5 : Infinity);
+    if (isOcean && world.water != null) postMaxY = Math.min(postMaxY, world.water - 2.2);
+    if (py > postMaxY) {
+      py = postMaxY;
+      camState.heliRelY = py - cy;
+    }
+    const softMinY = Math.min(postMaxY, postGround + (postMaxY < postGround + 3.2 ? 1.25 : 2.5));
+    if (py < softMinY) {
+      py = wasInit ? lerp(py, softMinY, 1 - Math.exp(-cdt * 14.0)) : softMinY;
+      const hardMinY = Math.min(postMaxY, postGround + 1.15);
+      if (py < hardMinY) py = hardMinY;
+      camState.heliRelY = py - cy;
+    }
+
+    camState.pos.set(px, py, pz);
+    camState.look.set(cx + camState.heliLookRelX, cy + camState.heliLookRelY, cz + camState.heliLookRelZ);
+
+    // Track smooth world velocity for Heli audio Doppler & lateral relative motion for subtle banking
+    if (!wasInit || cdt <= 1e-4) {
+      camState.posVel.set(veh.vx || 0, 0, veh.vz || 0);
+    } else {
+      const invDt = 1 / cdt;
+      const kV = 1 - Math.exp(-cdt * 10.0);
+      camState.posVel.x = lerp(camState.posVel.x, clamp((px - prevPosX) * invDt, -130, 130), kV);
+      camState.posVel.y = lerp(camState.posVel.y, clamp((py - prevPosY) * invDt, -50, 50), kV);
+      camState.posVel.z = lerp(camState.posVel.z, clamp((pz - prevPosZ) * invDt, -130, 130), kV);
+    }
+
+    // Subtle aerial roll bank into helicopter lateral orbit motion (ZERO synthetic shake/hover wobble!)
+    const lx = camState.look.x - px, lz = camState.look.z - pz;
+    const lLen = Math.hypot(lx, lz) || 1;
+    const camRightX = -lz / lLen, camRightZ = lx / lLen;
+    const relVx = wasInit && cdt > 1e-4 ? clamp((camState.heliRelX - prevRelX) / cdt, -45, 45) : 0;
+    const relVz = wasInit && cdt > 1e-4 ? clamp((camState.heliRelZ - prevRelZ) / cdt, -45, 45) : 0;
+    const latOrbitVel = relVx * camRightX + relVz * camRightZ;
+    const bankTgt = clamp(latOrbitVel * 0.0022, -0.042, 0.042) * (1 - camState.heliEnclosed * 0.7);
+    camState.heliBank = lerp(camState.heliBank, bankTgt, 1 - Math.exp(-cdt * 3.2));
+    const sb = Math.sin(camState.heliBank);
+    camUpTmp.set(camRightX * sb, Math.cos(camState.heliBank), camRightZ * sb);
+
+    camera.position.copy(camState.pos);
+    camera.up.copy(camUpTmp);
+    camera.lookAt(camState.look);
+    // Subtle broadcast telephoto auto-zoom (38° far -> 52° close)
+    const camDist = camState.pos.distanceTo(root.position);
+    const distT = clamp((camDist - 17) / 23, 0, 1);
+    const targetFov = lerp(52, 38, distT);
+    camState.fov = wasInit ? lerp(camState.fov, targetFov, Math.min(1, cdt * 3.2)) : targetFov;
+  } else if (cm === 7) {
+    // TV Broadcast: cheap deterministic trackside F1 TV camera stations with telephoto auto-zoom, sightline crest-lift & ZERO shake
+    const cx = root.position.x, cy = root.position.y, cz = root.position.z;
+    const trk = world.track, N = trk.N;
+    const q = trk.near(cx, cz);
+    const curS = ((q.s % N) + N) % N;
+    const numStations = Math.max(6, Math.round(N / 135));
+    const zoneLen = N / numStations;
+
+    // Clean station cut with 6% hysteresis past half-zone so cameras NEVER flicker back and forth
+    if (camState.tvCutCooldown > 0) camState.tvCutCooldown -= cdt;
+    let cut = !camState.init || camState.tvStation < 0 || camState.tvWorld !== worldKey;
+    if (!cut) {
+      let dS = curS - camState.tvZoneCenter;
+      if (dS > N * 0.5) dS -= N;
+      else if (dS < -N * 0.5) dS += N;
+      if (Math.abs(dS) > zoneLen * 0.56) cut = true;
+    }
+    if (cut) {
+      const nextIdx = Math.floor(curS / zoneLen) % numStations;
+      resolveTvStation(nextIdx, numStations, zoneLen);
+      camState.init = true;
+    }
+
+    const isOcean = !!(curBiome?.underwater || curBiome?.style === 'ocean');
+    const isCave = isDeepDark(curBiome);
+    const hasCeil = typeof world.ceiling === 'function';
+    const carAimY = cy + 1.15;
+
+    let sx = camState.tvEscX, sz = camState.tvEscZ;
+    // Fast 2-point midpoint terrain check (1/3 & 2/3 along ray): baseline crane lift over hill crests
+    const m1x = sx + (cx - sx) * 0.3333, m1z = sz + (cz - sz) * 0.3333;
+    const m2x = sx + (cx - sx) * 0.6667, m2z = sz + (cz - sz) * 0.6667;
+    const g1 = world.surface(m1x, m1z, sW).y + 1.15;
+    const g2 = world.surface(m2x, m2z, sW).y + 1.15;
+    const reqY1 = (3 * g1 - carAimY) * 0.5;
+    const reqY2 = 3 * g2 - 2 * carAimY;
+
+    let maxLiftY = camState.tvMaxY;
+    const tvCeilMargin = isCave ? 1.6 : 1.4;
+    if (hasCeil) {
+      const c0 = world.ceiling(sx, sz);
+      if (c0 != null) maxLiftY = Math.min(maxLiftY, c0 - tvCeilMargin);
+      const c1 = world.ceiling(m1x, m1z);
+      if (c1 != null) maxLiftY = Math.min(maxLiftY, c1 - tvCeilMargin);
+      const c2 = world.ceiling(m2x, m2z);
+      if (c2 != null) maxLiftY = Math.min(maxLiftY, c2 - tvCeilMargin);
+    }
+    if (isOcean && world.water != null) maxLiftY = Math.min(maxLiftY, world.water - 2.0);
+    let desiredY = Math.min(Math.max(camState.tvBaseY, reqY1, reqY2), maxLiftY);
+
+    // Live per-frame 7-point sightline guard: trees, blocks, arches & crests NEVER block the car
+    let sightClear = isSightlineClear(sx, desiredY, sz, cx, carAimY, cz);
+    if (!sightClear) {
+      let foundEscape = false;
+      // 1. Try smooth vertical crane lift first (+2.5m, +5.5m, +9.5m, +14m) clamped below ceiling & ocean surface
+      for (let ei = 0; ei < 4; ei++) {
+        const tryY = Math.min(desiredY + (ei === 0 ? 2.5 : ei === 1 ? 5.5 : ei === 2 ? 9.5 : 14.0), maxLiftY);
+        if (tryY <= desiredY + 0.25) break;
+        if (isSightlineClear(sx, tryY, sz, cx, carAimY, cz)) {
+          desiredY = tryY;
+          foundEscape = true;
+          break;
+        }
+      }
+      // 2. Try lateral escape sliding inward toward the clear road-verge corridor (and optional lift)
+      if (!foundEscape) {
+        const toRoadX = camState.tvRoadX - camState.tvX;
+        const toRoadZ = camState.tvRoadZ - camState.tvZ;
+        const toRoadLen = Math.hypot(toRoadX, toRoadZ);
+        if (toRoadLen > 1.5) {
+          for (let li = 0; li < 3 && !foundEscape; li++) {
+            const frac = li === 0 ? 0.35 : li === 1 ? 0.65 : 0.88;
+            const ex = camState.tvX + toRoadX * frac;
+            const ez = camState.tvZ + toRoadZ * frac;
+            let eMaxY = Infinity;
+            if (hasCeil) {
+              const ec = minCeilingAlong(camState.tvRoadX, camState.tvRoadZ, ex, ez);
+              if (ec != null) eMaxY = Math.min(eMaxY, ec - 1.4);
+              else if (isCave) eMaxY = Math.min(eMaxY, cy + 13.5);
+            }
+            if (isOcean && world.water != null) eMaxY = Math.min(eMaxY, world.water - 2.0);
+            const eFloor = Math.min(eMaxY, world.surface(ex, ez, sW).y + 1.35);
+            for (let yi = 0; yi < 3; yi++) {
+              const ey = clamp(desiredY + (yi === 0 ? 0 : yi === 1 ? 4.0 : 8.5), eFloor, eMaxY);
+              if (isSightlineClear(ex, ey, ez, cx, carAimY, cz)) {
+                camState.tvEscX = ex;
+                camState.tvEscZ = ez;
+                sx = ex; sz = ez;
+                desiredY = ey;
+                maxLiftY = eMaxY;
+                foundEscape = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+      if (foundEscape) {
+        camState.tvBlockedT = 0;
+        sightClear = true;
+      } else {
+        camState.tvBlockedT += cdt;
+        // 3. Clean broadcast cut to an unobstructed alternate station or ahead-of-car verge crane
+        if (cut || (camState.tvBlockedT > 0.08 && camState.tvCutCooldown <= 0)) {
+          let cutDone = false;
+          if (camState.tvAltValid && isSightlineClear(camState.tvAltX, camState.tvAltY, camState.tvAltZ, cx, carAimY, cz)) {
+            camState.tvX = camState.tvAltX; camState.tvBaseY = camState.tvAltY; camState.tvY = camState.tvAltY;
+            camState.tvZ = camState.tvAltZ; camState.tvMaxY = camState.tvAltMaxY;
+            camState.tvRoadX = camState.tvAltRoadX; camState.tvRoadZ = camState.tvAltRoadZ;
+            camState.tvEscX = camState.tvAltX; camState.tvEscZ = camState.tvAltZ;
+            camState.tvAltValid = false;
+            sx = camState.tvX; sz = camState.tvZ; desiredY = camState.tvBaseY;
+            cut = true; cutDone = true;
+          }
+          if (!cutDone) {
+            // Try next station along the track if it has a clear view of the car right now
+            const fwdIdx = (camState.tvStation + 1) % numStations;
+            const prevStation = camState.tvStation;
+            const prevX = camState.tvX, prevY = camState.tvBaseY, prevZ = camState.tvZ, prevMaxY = camState.tvMaxY;
+            const prevRX = camState.tvRoadX, prevRZ = camState.tvRoadZ, prevZC = camState.tvZoneCenter;
+            resolveTvStation(fwdIdx, numStations, zoneLen);
+            if (isSightlineClear(camState.tvX, camState.tvBaseY, camState.tvZ, cx, carAimY, cz)) {
+              sx = camState.tvX; sz = camState.tvZ; desiredY = camState.tvBaseY;
+              cut = true; cutDone = true;
+            } else {
+              // Restore and place an emergency clear high crane right on the road verge ahead of the car
+              camState.tvStation = prevStation; camState.tvZoneCenter = prevZC;
+              camState.tvX = prevX; camState.tvBaseY = prevY; camState.tvZ = prevZ; camState.tvMaxY = prevMaxY;
+              camState.tvRoadX = prevRX; camState.tvRoadZ = prevRZ;
+              const aSi = ((Math.round(curS + 34) % N) + N) % N;
+              const ax0 = trk.X[aSi], az0 = trk.Z[aSi], ah0 = trk.H[aSi];
+              const anx = -trk.TZ[aSi], anz = trk.TX[aSi];
+              for (let sPass = 0; sPass < 2 && !cutDone; sPass++) {
+                const sgn = sPass === 0 ? -camState.tvSide : camState.tvSide;
+                const ex = ax0 + anx * sgn * (world.hw + 2.2);
+                const ez = az0 + anz * sgn * (world.hw + 2.2);
+                let eMaxY = Infinity;
+                if (hasCeil) {
+                  const ec = minCeilingAlong(ax0, az0, ex, ez);
+                  if (ec != null) eMaxY = Math.min(eMaxY, ec - 1.4);
+                  else if (isCave) eMaxY = Math.min(eMaxY, ah0 + 13.5);
+                }
+                if (isOcean && world.water != null) eMaxY = Math.min(eMaxY, world.water - 2.0);
+                const eSurf = world.surface(ex, ez, sW).y;
+                const ey = clamp(Math.max(eSurf + 5.5, ah0 + 5.5), Math.min(eMaxY, eSurf + 1.4), eMaxY);
+                if (isSightlineClear(ex, ey, ez, cx, carAimY, cz)) {
+                  camState.tvX = ex; camState.tvBaseY = ey; camState.tvY = ey;
+                  camState.tvZ = ez; camState.tvMaxY = eMaxY;
+                  camState.tvRoadX = ax0; camState.tvRoadZ = az0;
+                  camState.tvEscX = ex; camState.tvEscZ = ez;
+                  sx = ex; sz = ez; desiredY = ey;
+                  cut = true; cutDone = true;
+                }
+              }
+            }
+          }
+          if (cutDone) {
+            camState.tvBlockedT = 0;
+            camState.tvCutCooldown = 0.65;
+          }
+        }
+      }
+    } else {
+      camState.tvBlockedT = 0;
+    }
+
+    if (cut) {
+      camState.tvX = sx;
+      camState.tvZ = sz;
+      camState.tvY = desiredY;
+    } else {
+      const kEsc = 1 - Math.exp(-cdt * 9.0);
+      camState.tvX = lerp(camState.tvX, sx, kEsc);
+      camState.tvZ = lerp(camState.tvZ, sz, kEsc);
+      camState.tvY = lerp(camState.tvY, desiredY, 1 - Math.exp(-cdt * 7.5));
+    }
+    camState.pos.set(camState.tvX, camState.tvY, camState.tvZ);
+
+    // Smooth broadcast pan slightly ahead of car velocity + dynamic telephoto auto-zoom (26°-34° far -> 46°-54° flyby)
+    const dist = Math.hypot(cx - camState.tvX, carAimY - camState.tvY, cz - camState.tvZ);
+    const leadT = clamp(dist / 95, 0.035, 0.13);
+    const vx = veh.vx != null ? veh.vx : Math.sin(yaw) * spd;
+    const vz = veh.vz != null ? veh.vz : Math.cos(yaw) * spd;
+    tmpV.set(cx + vx * leadT, cy + 0.72, cz + vz * leadT);
+    if (cut) camState.look.copy(tmpV);
+    else camState.look.lerp(tmpV, 1 - Math.exp(-cdt * 14.5));
+
+    camera.position.copy(camState.pos);
     camera.up.set(0, 1, 0);
     camera.lookAt(camState.look);
-    const targetFov = 50 + 8 * clamp(spdNorm, 0, 1);
-    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 3.0));
+    const farT = clamp((dist - 16) / 96, 0, 1);
+    const targetFov = lerp(52, 27, Math.pow(farT, 0.78));
+    if (cut) camState.fov = targetFov;
+    else camState.fov = lerp(camState.fov, targetFov, 1 - Math.exp(-cdt * 6.5));
   } else {
     // Onboard cameras: 2 = TV Pod (T-Cam), 3 = Cockpit / Visor, 4 = Nose
     const idx = clamp(cm - 2, 0, 2);
     const p = onboardPos(car)[idx];
     const isTcam = idx === 0, isCockpit = idx === 1, isNose = idx === 2;
-    // Lateral-G head lean into corners, brake dive, upshift punch, aero micro-vibe & kerb shudder
+    // Silky-smooth on flat asphalt; crisp physical suspension bump + G-force head lean, brake dive & shift recoil
     const sprungMat = getSprungNode(car).matrixWorld;
-    const aeroMicroX = Math.sin(camState.shakeT * 3.9 + 0.7) * spdNorm * spdNorm;
-    const aeroMicroY = Math.cos(camState.shakeT * 4.7) * spdNorm * spdNorm;
     const crestDip = clamp(gTilt.p, -0.20, 0.20);
-    const leanX = (isTcam ? 0.36 : isCockpit ? 1.15 : 0.12) * camState.headLean;
-    const posDiveY = camState.dive * (isTcam ? 0.028 : isCockpit ? 0.044 : 0.032);
+    const leanX = (isTcam ? 0.34 : isCockpit ? 1.18 : 0.10) * camState.headLean;
+    const posDiveY = camState.dive * (isTcam ? 0.026 : isCockpit ? 0.044 : 0.032);
     const posDiveZ = camState.dive * (isTcam ? 0.042 : isCockpit ? 0.068 : 0.036);
-    const shiftZ = camState.shiftKick * (isTcam ? 0.038 : isCockpit ? 0.032 : 0.024);
-    const kerbY = shY * (isCockpit ? (0.015 + kerbAmt * 0.011) : isNose ? (0.012 + kerbAmt * 0.013) : 0.008);
-    const kerbX = shX * (isCockpit ? (0.013 + kerbAmt * 0.008) : isNose ? (0.009 + kerbAmt * 0.008) : 0.007);
+    const shiftZ = camState.shiftKick * (isTcam ? 0.040 : isCockpit ? 0.034 : 0.026);
+    const bumpPosY = camState.bumpY * (isCockpit ? 0.65 : isNose ? 0.55 : 0.32);
     camera.position.set(
-      p[0] - leanX + kerbX + (isTcam ? aeroMicroX * 0.0025 : 0),
-      p[1] - posDiveY - (isNose ? crestDip * 0.16 : 0) + kerbY + (isTcam ? aeroMicroY * 0.0028 : 0),
+      p[0] - leanX,
+      p[1] - posDiveY - (isNose ? crestDip * 0.16 : 0) + bumpPosY,
       p[2] + posDiveZ - shiftZ,
     ).applyMatrix4(sprungMat);
     if (isNose) {
@@ -3682,11 +4947,14 @@ function raceCamera(dt) {
       if (camera.position.y < noseGround + 0.24) camera.position.y = noseGround + 0.24;
     }
 
-    // Look cleanly over front nose & steering front tyres down the apex
-    const apexLead = (isTcam ? 2.85 : isCockpit ? 4.2 : 0.95) * camState.apex;
-    const lookDrop = (isTcam ? -0.62 : isCockpit ? -0.22 : -0.06)
-      - camState.dive * (isTcam ? 0.30 : isCockpit ? 0.36 : 0.18)
-      + (isNose ? crestDip * 0.65 : 0);
+    // Look cleanly over front nose & steering front tyres down the apex (physical bump & shift pitch applied cleanly in local frame)
+    const apexLead = (isTcam ? 2.9 : isCockpit ? 4.35 : 0.95) * camState.apex;
+    const pitchRad = camState.bumpPitch * (isCockpit ? 0.58 : isNose ? 0.45 : 0.28)
+      + camState.shiftKick * (isTcam ? 0.0095 : isCockpit ? 0.0080 : 0.0065);
+    const lookDrop = (isTcam ? -0.62 : isCockpit ? -0.14 : -0.06)
+      - camState.dive * (isTcam ? 0.28 : isCockpit ? 0.36 : 0.18)
+      + (isNose ? crestDip * 0.68 : 0)
+      + pitchRad * 18;
     const lookXBase = isTcam ? p[0] * 0.32 : p[0];
     tmpV.set(
       lookXBase - apexLead,
@@ -3694,25 +4962,20 @@ function raceCamera(dt) {
       p[2] + 18,
     ).applyMatrix4(sprungMat);
 
-    const leanRoll = (isTcam ? 0.35 : isCockpit ? 1.25 : 0.22) * camState.rollLag;
+    // Horizon-stabilized subtle G-force roll tilt
+    const leanRoll = (isTcam ? 0.32 : isCockpit ? 1.15 : 0.20) * camState.rollLag;
     camUpTmp.set(Math.sin(leanRoll), Math.cos(leanRoll), 0).applyQuaternion(car.root.quaternion);
     camera.up.copy(camUpTmp);
     camera.lookAt(tmpV);
 
-    const vib = isCockpit ? (0.012 + kerbAmt * 0.0065) : isTcam ? 0.0075 : (0.0085 + kerbAmt * 0.0075);
-    const aeroRotY = isTcam ? aeroMicroY * 0.0036 : 0;
-    const aeroRotX = isTcam ? aeroMicroX * 0.0024 : 0;
-    camera.rotation.x += shY * vib + aeroRotY + camState.shiftKick * (isTcam ? 0.0115 : 0.0085);
-    camera.rotation.y += shX * vib * 0.72 + aeroRotX;
-
-    // TV Pod: 65° -> 78° | Cockpit: 68° -> 80° | Nose: 72° -> 86°
-    const baseFov = isTcam ? 65 : isCockpit ? 68 : 72;
+    // TV Pod: 72° -> 85° (wide zoomed-out broadcast T-Cam) | Cockpit: 67° -> 79° | Nose: 72° -> 86°
+    const baseFov = isTcam ? 72 : isCockpit ? 67 : 72;
     const spdSpan = isTcam ? 13 : isCockpit ? 12 : 14;
-    const targetFov = baseFov + spdSpan * Math.pow(clamp(spdNorm, 0, 1), 1.2) + fovKick * (isNose ? 0.85 : isCockpit ? 0.78 : 0.72);
+    const targetFov = baseFov + spdSpan * Math.pow(clamp(spdNorm, 0, 1), 1.18) + fovKick * (isNose ? 0.80 : isCockpit ? 0.72 : 0.65);
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.8));
     camState.init = false;
   }
-  camera.fov = camState.fov; camera.updateProjectionMatrix();
+  camera.fov = camState.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 let menuT = 0;
 const garageOrbit = { angle: 0.56, pitch: 0.21, drag: false, lastX: 0, lastY: 0, idle: 9 };
@@ -3754,16 +5017,16 @@ function menuCamera(dt) {
     camera.lookAt(p.x, p.y - 0.42, p.z);
     camera.fov = 39;
   } else {
-    // Classic Minecraft title panorama: car sits cleanly in lower viewport below enlarged logo & track selector
+    // Heroic Minecraft title panorama: live 3D car centered cleanly between top logo & bottom command deck
     const a = Math.atan2(sunDir.x * 0.6 + fx, sunDir.z * 0.6 + fz) + Math.sin(menuT * 0.07) * 0.65;
-    const r = 9.0, h = 2.15 + Math.sin(menuT * 0.18) * 0.2;
+    const r = 8.4, h = 2.05 + Math.sin(menuT * 0.18) * 0.18;
     const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
     const gy = world.surface(cx, cz, sW).y;
     let cy = Math.max(p.y + h, gy + 1.0);
     if (typeof world.ceiling === 'function') { const ceil = world.ceiling(cx, cz); if (ceil != null) cy = Math.min(cy, ceil - 1.0); }
     camera.position.set(cx, cy, cz);
-    camera.lookAt(p.x, p.y + 3.05, p.z);
-    camera.fov = 54;
+    camera.lookAt(p.x, p.y + 0.62, p.z);
+    camera.fov = 50;
   }
   camera.updateProjectionMatrix();
   // Keep showcase car lights & grounded biome lighting alive on the menu
@@ -3822,8 +5085,8 @@ function frame(now) {
   watchPerf(clampedRaw);
   if (settings.adaptiveFps && !window.__noPerf && screen !== 'loading' && !paused) {
     rtx.stepAdaptiveFPS(clampedRaw, qCfg);
-    // Safeguard: never let adaptive scaling drop canvas DPR into blurry driving pixelation (< 92% base)
-    const minPr = qCfg.baseDpr * 0.92;
+    // Safeguard: keep Retina DPR crisp (>= 85% base) while allowing smooth 60 FPS lock
+    const minPr = qCfg.baseDpr * 0.85;
     if (renderer.getPixelRatio() < minPr - 0.005) {
       renderer.setPixelRatio(minPr);
       rtx.resize(view.w, view.h, minPr);
@@ -3840,7 +5103,7 @@ function frame(now) {
   if (screen === 'race') {
     if (!paused) simulate(dt);
     raceCamera(dt);
-    if (!paused) updateHud(dt);
+    if (!paused) { flushAudio(dt); updateHud(dt); }
     world.update(camera.position.x, camera.position.z, perf.tileBudget, range, Q.detail, aheadPts(Math.abs(veh.u)));
     if (settings.particles) { debris.update(paused ? 0 : dt); if (!vfx) smoke.update(paused ? 0 : dt); }
   } else if (screen !== 'loading') {
@@ -3854,8 +5117,13 @@ function frame(now) {
   const focus = car.root.position;
   sky.position.copy(camera.position);
   const deepDark = isDeepDark(curBiome);
-  if (sunShafts) sunShafts.update(camera, sunDir, sunCol, t, !curBiome?.night && !deepDark);
-  cloudLayer.update(t, camera.position.x, camera.position.z);
+  const vaulted = deepDark || curBiome?.style === 'nether';
+  if (sunShafts) {
+    const showShafts = !curBiome?.night && !vaulted;
+    if (showShafts) sunShafts.update(camera, sunDir, sunCol, t, true);
+    else if (sunShafts.mesh) sunShafts.mesh.visible = false;
+  }
+  if (!vaulted && !curBiome?.underwater) cloudLayer.update(t, camera.position.x, camera.position.z);
   if (seaTop.visible) { seaTop.position.x = camera.position.x; seaTop.position.z = camera.position.z; seaTop.material.uniforms.t.value = t; fogU.uCausT.value = t; }
   // the reflection probe renders one cube face every third frame (it re-draws the world)
   if (probe && screen !== 'loading' && (++probeTick % 3) === 0) { tmpV.copy(focus); tmpV.y += 0.8; probe.update(renderer, scene, tmpV, hideForProbe); }
@@ -3902,5 +5170,5 @@ function frame(now) {
   });
   showScreen('title');
   requestAnimationFrame(frame);
-  window.__pp = { makeThumbs, get startLine() { return startLine; }, racingPhases, PHYS, ERAS, ensureCar, placeCarAt, get rl() { return { g: rlGeom, p: rlProfile }; }, dbg, pool, skipLights() { if (lights) lights.t = lights.out; }, get carY() { return carY; }, simulate, get lap() { return lap; }, get veh() { return veh; }, get world() { return world; }, get car() { return car; }, ghostSys, rtx, keys, startRace, sel, settings, camera, renderer, scene, showScreen, switchWorld, get screen() { return screen; } };
+  window.__pp = { makeThumbs, get startLine() { return startLine; }, racingPhases, PHYS, ERAS, ensureCar, placeCarAt, get rl() { return { g: rlGeom, p: rlProfile }; }, dbg, pool, skipLights() { if (lights) lights.t = lights.out; }, get carY() { return carY; }, simulate, get lap() { return lap; }, get veh() { return veh; }, get world() { return world; }, get car() { return car; }, ghostSys, autoDrive, autoRec, toggleAutoDrive, toggleRecordAutoPath, rtx, keys, startRace, sel, settings, camera, renderer, scene, showScreen, switchWorld, get screen() { return screen; } };
 })();
