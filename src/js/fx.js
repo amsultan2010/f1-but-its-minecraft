@@ -361,13 +361,15 @@ vec3 skyReflect(vec3 R, vec3 sd) {
     float glowWave = 0.5 + 0.5 * sin(R.x * 5.8 + uTime * 0.4) * cos(R.z * 5.8 - uTime * 0.3);
     c += mix(vec3(0.06, 0.40, 0.46), vec3(0.50, 0.26, 0.08), glowWave) * uWaterGlow * 0.54;
   } else if (uWaterAurora > 0.01 && y > 0.04) {
-    // Shimmering emerald-violet Northern Lights reflections across arctic waterways
-    vec2 ap = R.xz / (y + 0.28);
-    float w1 = sin(ap.x * 1.1 + uTime * 0.16 + sin(ap.y * 0.7 - uTime * 0.10) * 1.15) + ap.y * 0.52;
-    float rib = exp(-abs(w1) * 2.8) * smoothstep(0.05, 0.26, y) * (1.0 - smoothstep(0.50, 0.88, y));
-    float shim = 0.62 + 0.38 * sin(ap.x * 8.5 + ap.y * 3.8 + uTime * 0.65);
-    vec3 aCol = mix(vec3(0.10, 0.92, 0.62), vec3(0.46, 0.32, 0.96), smoothstep(0.16, 0.56, y));
-    c += aCol * rib * shim * uWaterAurora * 0.62;
+    // Shimmering 360-degree emerald-cyan-violet Northern Lights reflections across arctic waterways
+    float az = atan(R.z, R.x + 1e-5);
+    float y1 = 0.16 + 0.075 * sin(az * 2.0 + uTime * 0.18) + 0.042 * sin(az * 5.0 - uTime * 0.13 + 1.1);
+    float dy1 = y - y1;
+    float env1 = smoothstep(-0.035, 0.015, dy1) * exp(-max(dy1, 0.0) * 7.5);
+    float fold1 = 0.45 + 0.55 * sin(az * 18.0 + uTime * 0.85);
+    vec3 aCol = mix(vec3(0.04, 1.02, 0.50), vec3(0.58, 0.18, 1.02), clamp(dy1 * 5.0, 0.0, 1.0));
+    c *= mix(1.0, 0.55, smoothstep(0.06, 0.30, y) * uWaterAurora);
+    c += aCol * env1 * (0.45 + 0.55 * fold1) * uWaterAurora * 0.85;
   }
   return c;
 }
@@ -557,43 +559,60 @@ export const skyU = {
   uAurora: { value: 0 }, uShaftBoost: { value: 1.0 },
 };
 
-// Self-contained Aurora Borealis curtain & crisp polar twilight star snippet
+// Self-contained 360-degree panoramic Aurora Borealis curtain & crisp polar twilight star snippet
 // (works identically inside both fx.makeSky() and main.js's makeShaderSky() via upgradeSkyMaterial)
 const AURORA_SKY_GLSL = `
-        if (uAurora > 0.001 && y > 0.03) {
-          vec2 ap = d.xz / (y + 0.24);
-          // Primary sweeping emerald-cyan aurora curtain + intersecting secondary teal-violet band
-          float drift1 = sin(ap.y * 0.72 - time * 0.11) * 1.18 + cos(ap.x * 0.44 + time * 0.08) * 0.65;
-          float wave1 = sin(ap.x * 1.12 + time * 0.17 + drift1) + ap.y * 0.54;
-          float band1 = exp(-abs(wave1) * 2.65);
-          float drift2 = cos(ap.x * 0.68 + time * 0.13) * 1.05 - sin(ap.y * 0.52 - time * 0.09) * 0.72;
-          float wave2 = cos(ap.x * 0.84 - ap.y * 0.92 - time * 0.14 + drift2) + (ap.x - ap.y) * 0.22;
-          float band2 = exp(-abs(wave2) * 3.10);
-          // Shimmering vertical magnetic-field ray folds dancing along the curtains
-          float rays1 = 0.52 + 0.48 * sin(ap.x * 9.6 + ap.y * 4.2 + time * 0.68 + drift1 * 1.4);
-          float rays2 = 0.55 + 0.45 * cos(ap.x * 13.4 - ap.y * 6.8 - time * 0.54 + drift2 * 1.2);
-          float micro = 0.76 + 0.24 * sin((ap.x - ap.y) * 21.0 + time * 1.15);
-          // Smooth elevation window: rises softly above horizon alpenglow, sweeps across upper sky
-          float altMask = smoothstep(0.05, 0.22, y) * (1.0 - smoothstep(0.52, 0.90, y));
-          float sunAvoid = 1.0 - smoothstep(0.55, 0.95, mu) * 0.65;
-          float cur1 = band1 * (0.42 + 0.58 * rays1 * micro);
-          float cur2 = band2 * (0.38 + 0.62 * rays2 * micro);
-          // Luminous emerald-mint curtain base -> electric cyan-teal mid -> ethereal violet-magenta upper crown
-          float altGrad = smoothstep(0.12, 0.56, y);
-          vec3 colBase = vec3(0.08, 0.98, 0.60);
-          vec3 colMid  = vec3(0.12, 0.80, 1.02);
-          vec3 colTop  = vec3(0.62, 0.24, 0.98);
-          vec3 aCol1 = mix(mix(colBase, colMid, smoothstep(0.0, 0.55, altGrad)), colTop, smoothstep(0.45, 1.0, altGrad));
-          vec3 aCol2 = mix(vec3(0.16, 0.92, 0.78), vec3(0.76, 0.28, 0.96), smoothstep(0.15, 0.82, altGrad));
-          vec3 aurora = (aCol1 * cur1 * 1.15 + aCol2 * cur2 * 0.88) * altMask * sunAvoid * uAurora;
-          c += aurora * 0.95;
-          // Crisp polar twilight stars gleaming in the deep indigo zenith above the alpenglow
-          if (y > 0.20) {
-            vec2 sg = floor(d.xz / (y + 0.14) * 38.0);
-            float st = step(0.992, h21(sg));
-            float tw = 0.60 + 0.40 * sin(time * 2.8 + h21(sg + 11.3) * 6.283);
-            float starVis = smoothstep(0.20, 0.48, y) * (1.0 - smoothstep(0.35, 0.85, mu)) * uAurora;
-            c += vec3(0.86, 0.94, 1.0) * st * tw * starVis * 0.85;
+        if (uAurora > 0.001 && y > 0.0) {
+          float sunAvoid = 1.0 - smoothstep(0.72, 0.98, mu) * 0.55;
+          // Deepen upper/mid polar twilight backdrop while preserving a crisp rose-gold alpenglow horizon rim
+          float twilightDip = smoothstep(0.05, 0.30, y) * uAurora * (1.0 - smoothstep(0.65, 0.96, mu) * 0.65);
+          c *= mix(1.0, 0.42, twilightDip);
+          float alpenRim = exp(-abs(y - 0.025) * 19.0) * (0.45 + 0.55 * pow(mu, 2.0));
+          c += vec3(0.46, 0.22, 0.28) * alpenRim * uAurora * 0.55;
+          // Panoramic azimuth + elevation Aurora Borealis curtains visible across ALL driving headings (y = 0.08..0.46)
+          float az = atan(d.z, d.x + 1e-5);
+          float horMask = smoothstep(0.03, 0.095, y) * (1.0 - smoothstep(0.56, 0.88, y));
+          // Hero sweeping emerald -> cyan -> violet curtain with sharp luminous lower edge & tall vertical rays
+          float y1 = 0.155 + 0.068 * sin(az * 2.0 + time * 0.18)
+                   + 0.038 * sin(az * 5.0 - time * 0.13 + 1.1)
+                   + 0.018 * cos(az * 9.0 + time * 0.22);
+          float dy1 = y - y1;
+          float env1 = smoothstep(-0.030, 0.012, dy1) * exp(-max(dy1, 0.0) * 7.8);
+          float fold1 = 0.42 + 0.58 * sin(az * 18.0 + time * 0.85 + sin(az * 6.0 - time * 0.30) * 2.2);
+          float fine1 = 0.66 + 0.34 * sin(az * 42.0 - time * 1.35 + dy1 * 6.0);
+          float cur1 = env1 * (0.40 + 0.60 * fold1 * fine1);
+          float h1 = clamp(dy1 * 5.2, 0.0, 1.0);
+          vec3 col1 = mix(
+            mix(vec3(0.04, 1.08, 0.48), vec3(0.05, 0.76, 1.06), smoothstep(0.0, 0.52, h1)),
+            vec3(0.68, 0.14, 1.05),
+            smoothstep(0.42, 1.0, h1)
+          );
+          // Secondary higher intersecting cyan-magenta aurora ribbon arching across the upper sky
+          float y2 = 0.225 + 0.078 * cos(az * 3.0 - time * 0.15 + 0.7)
+                   + 0.034 * sin(az * 7.0 + time * 0.19);
+          float dy2 = y - y2;
+          float env2 = smoothstep(-0.026, 0.014, dy2) * exp(-max(dy2, 0.0) * 6.8);
+          float fold2 = 0.44 + 0.56 * cos(az * 24.0 - time * 0.72 + cos(az * 5.0 + time * 0.25) * 1.9);
+          float cur2 = env2 * (0.38 + 0.62 * fold2);
+          float h2 = clamp(dy2 * 4.8, 0.0, 1.0);
+          vec3 col2 = mix(vec3(0.08, 0.96, 0.76), vec3(0.78, 0.18, 1.04), smoothstep(0.12, 0.88, h2));
+          // Subtle lower horizon emerald shimmer veil for layered depth above the treeline
+          float y3 = 0.105 + 0.036 * sin(az * 4.0 + time * 0.11 + 2.3);
+          float dy3 = y - y3;
+          float env3 = smoothstep(-0.020, 0.010, dy3) * exp(-max(dy3, 0.0) * 11.0);
+          float fold3 = 0.50 + 0.50 * sin(az * 28.0 + time * 0.95);
+          float cur3 = env3 * fold3 * 0.62;
+          vec3 col3 = mix(vec3(0.05, 0.98, 0.54), vec3(0.10, 0.80, 0.98), clamp(dy3 * 6.5, 0.0, 1.0));
+          // Compose vivid ACES-friendly Northern Lights (saturates cleanly without white-out)
+          vec3 aurora = (col1 * cur1 * 1.08 + col2 * cur2 * 0.84 + col3 * cur3 * 0.72) * horMask * sunAvoid * uAurora;
+          c += aurora;
+          // Crisp polar twilight stars gleaming in the deep indigo upper sky
+          if (y > 0.14) {
+            vec2 sg = floor(d.xz / (y + 0.16) * 40.0);
+            float st = step(0.991, h21(sg));
+            float tw = 0.58 + 0.42 * sin(time * 2.8 + h21(sg + 11.3) * 6.283);
+            float starVis = smoothstep(0.14, 0.36, y) * (1.0 - smoothstep(0.45, 0.88, mu)) * uAurora;
+            c += vec3(0.84, 0.94, 1.0) * st * tw * starVis * 0.92;
           }
         }`;
 
