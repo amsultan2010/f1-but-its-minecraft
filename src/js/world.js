@@ -485,10 +485,12 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
         }
         #if NUM_DIR_LIGHTS > 0
         if (leafy) {
-          // light scattering through leaves when looking toward the sun
+          // light scattering through leaves when looking toward the sun (preserve rich sakura pink on cherry leaves — never white-out!)
           vec3 Ls = directionalLights[0].direction;
           float back = pow(max(dot(normalize(-vViewPosition), Ls), 0.0), 4.0);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.28 + back * 0.95) * 0.38;
+          bool isSakura = abs(L - ${A.cherry_leaves}.0) < 0.5 || abs(L - ${A.cherry_leaves_o}.0) < 0.5;
+          vec3 leafTint = isSakura ? vec3(0.36, 0.12, 0.22) : vec3(1.0);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * leafTint * directionalLights[0].color * (0.24 + back * 0.82) * 0.34;
         }
         #endif`);
   };
@@ -684,7 +686,7 @@ export class World {
     this.tiles = new Map();
     this.col = { h: 0, top: 0, smooth: 0, d: 0, s: 0, kind: 0, sideTop: 0, sub: 0, deep: 0, fluid: 0, raw: 0, band: 0 };
     this.pathTiles = biome.path.map((n) => A[n]);
-    this.treeGrid = { desert: 7, jungle: 4, taiga: 5, nether: 5, arctic: 5, shore: 6, plains: 6, darkforest: 4, cherry: 4, peaks: 6, ocean: 4, badlands: 7, meadow: 6, deepdark: 6 }[this.st] ?? 6;
+    this.treeGrid = { desert: 7, jungle: 4, taiga: 5, nether: 5, arctic: 5, shore: 6, plains: 6, darkforest: 4, cherry: 6, peaks: 6, ocean: 4, badlands: 7, meadow: 6, deepdark: 6 }[this.st] ?? 6;
     const t = this.track;
     this.start = { x: t.X[0], z: t.Z[0], tx: t.TX[0], tz: t.TZ[0] };
     this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone, deepdark: A.deepslate ?? A.basalt }[this.st] ?? A.stone;
@@ -2382,7 +2384,7 @@ export class World {
       case 'shore': dens = this.inland(x, z) < 10 ? 0 : 0.28 + 0.38 * smoothstep(-0.25, 0.3, fn); break;
       case 'plains': dens = 0.16 + 0.48 * smoothstep(0.05, 0.45, fn); break;
       case 'darkforest': dens = 0.80 + 0.18 * smoothstep(-0.45, 0.15, fn); break;
-      case 'cherry': dens = 0.58 + 0.38 * smoothstep(-0.35, 0.25, fn); break;
+      case 'cherry': dens = 0.36 + 0.42 * smoothstep(-0.22, 0.32, fn); break;
       case 'peaks': dens = 0.30 + 0.46 * smoothstep(-0.25, 0.25, fn); break;
       case 'ocean': dens = 0.72 + 0.26 * smoothstep(-0.22, 0.28, this.noise2.fbm(x / 90, z / 90, 3)); break;
       case 'badlands': dens = 0.34; break;
@@ -2485,6 +2487,16 @@ export class World {
 
   buildTree(t, put, putCross = null) {
     const A = this.A, { x, y, z } = t, r = t.r;
+    // Orthogonal 6-neighbor face-connected log/branch builder (ZERO floating diagonal cubes!)
+    const linkLog = (x0, y0, z0, x1, y1, z1, tile) => {
+      let cx = x0, cy = y0, cz = z0;
+      put(cx, cy, cz, tile);
+      while (cx !== x1 || cy !== y1 || cz !== z1) {
+        if (cx !== x1) { cx += Math.sign(x1 - cx); put(cx, cy, cz, tile); }
+        if (cz !== z1) { cz += Math.sign(z1 - cz); put(cx, cy, cz, tile); }
+        if (cy !== y1) { cy += Math.sign(y1 - cy); put(cx, cy, cz, tile); }
+      }
+    };
     const blob = (cx, cy, cz, rx, ry, tile, keep = 0.8) => {
       const R = Math.ceil(Math.max(rx, ry));
       for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
@@ -2507,7 +2519,7 @@ export class World {
         const br = [[1, 0], [-1, 0], [0, 1], [0, -1]];
         for (let k = 0; k < 4; k++) {
           const [bx, bz] = br[k], by = y + h - 4 + (k & 1);
-          for (let s = 1; s <= 3; s++) put(x + bx * s, by + (s >> 1), z + bz * s, A.tree);
+          linkLog(x, by, z, x + bx * 3, by + 1, z + bz * 3, A.tree);
           blob(x + bx * 3, by + 2, z + bz * 3, 2.6, 1.8, A.leaves, 0.7);
         }
         blob(x, y + h, z, 3.4, 2.6, A.leaves, 0.7);
@@ -2550,7 +2562,7 @@ export class World {
         for (let k = 0; k < 3; k++) {
           const ang = t.h2 * 6.28 + k * 2.1, by = y + Math.floor(h * (0.5 + 0.12 * k));
           const bx = Math.round(Math.cos(ang) * 4), bz = Math.round(Math.sin(ang) * 4);
-          for (let s = 1; s <= 4; s++) put(x + Math.round(bx * s / 4), by + (s >> 1), z + Math.round(bz * s / 4), A.jungletree);
+          linkLog(x, by, z, x + bx, by + 2, z + bz, A.jungletree);
           blob(x + bx, by + 3, z + bz, 3, 1.6, A.jungleleaves, 0.7);
         }
         break;
@@ -2623,9 +2635,9 @@ export class World {
         // Image 8: Tall, majestic, wide-capped spotted giant red mushroom rising proudly ABOVE the dark-oak canopy!
         const h = 11 + Math.floor(r * 7);
         const thick = r > 0.42;
-        for (let i = 0; i < h; i++) {
+        for (let i = 0; i <= h + 1; i++) {
           put(x, y + i, z, A.mush_stem);
-          if (thick && i < h - 1) { put(x + 1, y + i, z, A.mush_stem); put(x, y + i, z + 1, A.mush_stem); put(x + 1, y + i, z + 1, A.mush_stem); }
+          if (thick && i <= h) { put(x + 1, y + i, z, A.mush_stem); put(x, y + i, z + 1, A.mush_stem); put(x + 1, y + i, z + 1, A.mush_stem); }
         }
         const cx = thick ? x + 0.5 : x, cz = thick ? z + 0.5 : z;
         const capR = 4.2 + r * 2.1;
@@ -2649,9 +2661,9 @@ export class World {
         // Image 8: Tall broad-domed giant brown woodland mushroom towering gracefully above the dark-oak canopy!
         const h = 10 + Math.floor(r * 7);
         const thick = r > 0.48;
-        for (let i = 0; i < h; i++) {
+        for (let i = 0; i <= h + 1; i++) {
           put(x, y + i, z, A.mush_stem);
-          if (thick && i < h - 1) { put(x + 1, y + i, z, A.mush_stem); put(x, y + i, z + 1, A.mush_stem); put(x + 1, y + i, z + 1, A.mush_stem); }
+          if (thick && i <= h) { put(x + 1, y + i, z, A.mush_stem); put(x, y + i, z + 1, A.mush_stem); put(x + 1, y + i, z + 1, A.mush_stem); }
         }
         const cx = thick ? x + 0.5 : x, cz = thick ? z + 0.5 : z;
         const capR = 4.6 + r * 2.0;
@@ -2669,36 +2681,43 @@ export class World {
         break;
       }
       case 'cherry': case 'bigcherry': {
-        // Image 7: Sculptural bent-trunk Cherry Blossom trees with rich layered pink canopies & drooping blossom curtains!
+        // Authentic Minecraft 1.20 Cherry Blossom tree (Image 7): 100% face-connected bent trunk & boughs + crisp layered flat-cloud sakura canopies!
         const big = t.type === 'bigcherry';
         const h = (big ? 5 : 4) + Math.floor(r * 2);
-        const ang = t.h2 * 6.28;
-        const leanX = Math.round(Math.cos(ang)), leanZ = Math.round(Math.sin(ang));
-        // Iconic diagonal leaning Minecraft cherry trunk
-        let tx = x, tz = z;
-        for (let i = 0; i < h; i++) {
-          if (i >= 2 && (i & 1) === 0) { tx += leanX; tz += leanZ; }
-          put(tx, y + i, tz, A.cherry_log);
-        }
-        const brs = big ? [0, 2.05, 4.15] : [0, 2.6];
-        for (let bIdx = 0; bIdx < brs.length; bIdx++) {
-          const a = ang + brs[bIdx];
-          const ax = Math.round(Math.cos(a)), az = Math.round(Math.sin(a));
-          let bx = tx, bz = tz, by = y + h - 1;
-          const steps = big ? 4 : 3;
-          for (let k = 1; k <= steps; k++) {
-            bx += ax; bz += az;
-            if (k >= 2) by += 1;
-            put(bx, by, bz, A.cherry_log);
-          }
-          const rx = (big ? 4.4 : 3.7) + r * 0.8;
-          const ry = bIdx === 0 ? 2.4 : 2.0;
-          blob(bx, by + 2, bz, rx, ry, A.cherry_leaves, 0.82);
-          blob(bx, by + 3, bz, rx * 0.65, 1.3, A.cherry_leaves, 0.78);
-          for (let k = 0; k < (big ? 10 : 7); k++) {
-            const a2 = k * 0.72 + t.h2 * 5, hx = bx + Math.round(Math.cos(a2) * (rx - 0.8)), hz = bz + Math.round(Math.sin(a2) * (rx - 0.8));
-            const len = 1 + Math.floor(hash2(hx, hz, 12) * 3);
-            for (let i = 0; i < len; i++) put(hx, by - i, hz, A.cherry_leaves, true);
+        const dirIdx = Math.floor(t.h2 * 4) & 3;
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        const [lx, lz] = dirs[dirIdx];
+        // Sturdy vertical base + 100% orthogonal face-connected bent upper trunk
+        const bendY = y + 2;
+        for (let i = 0; i <= 2; i++) put(x, y + i, z, A.cherry_log);
+        const tx = x + lx, tz = z + lz;
+        linkLog(x, bendY, z, tx, y + h, tz, A.cherry_log);
+        // 2 (cherry) or 3 (bigcherry) crisp face-connected spreading boughs supporting flat-cloud sakura layers
+        const bDirs = big ? [dirs[dirIdx], dirs[(dirIdx + 1) & 3], dirs[(dirIdx + 3) & 3]] : [dirs[dirIdx], dirs[(dirIdx + 2) & 3]];
+        for (let bIdx = 0; bIdx < bDirs.length; bIdx++) {
+          const [ax, az] = bDirs[bIdx];
+          const reach = big ? (bIdx === 0 ? 3 : 2) : 2;
+          const bx = tx + ax * reach, bz = tz + az * reach;
+          const by = y + h + (bIdx === 0 ? 1 : 0);
+          linkLog(tx, y + h, tz, bx, by, bz, A.cherry_log);
+          // Crisp, flat-cloud layered Minecraft sakura canopy (ry = 1.4..1.6, zero messy blob wall!)
+          const rx = (big ? 3.2 : 2.7) + (bIdx === 0 ? 0.5 : 0) + r * 0.4;
+          const R = Math.ceil(rx);
+          for (let dy = 0; dy <= 2; dy++) {
+            const rad = dy === 2 ? rx * 0.62 : dy === 1 ? rx * 0.92 : rx;
+            const r2 = rad * rad;
+            for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+              const d2 = dx * dx + dz * dz;
+              if (d2 > r2) continue;
+              // Crisp rounded-square Minecraft leaf silhouette with organic corner trim
+              if (dy === 0 && d2 > (rad - 0.55) * (rad - 0.55) && hash2(bx + dx * 5, bz + dz * 7, 11) > 0.76) continue;
+              put(bx + dx, by + 1 + dy, bz + dz, A.cherry_leaves, true);
+              // Face-connected delicate drooping sakura blossom tips directly underneath canopy rim!
+              if (dy === 0 && d2 > (rad - 1.0) * (rad - 1.0) && hash2(bx + dx * 3, bz + dz * 9, 12) < 0.24) {
+                put(bx + dx, by, bz + dz, A.cherry_leaves, true);
+                if (hash2(bx + dx, bz + dz, 13) < 0.42) put(bx + dx, by - 1, bz + dz, A.cherry_leaves, true);
+              }
+            }
           }
         }
         break;
@@ -2714,32 +2733,40 @@ export class World {
         const c1 = cs[Math.floor(r * 5)], c2 = cs[Math.floor(t.h2 * 5)], c3 = cs[Math.floor(hash2(x, z, 15) * 5)];
         const style = Math.floor(hash2(x, z, 16) * 3);
         if (style === 0) {
-          // Tall multi-arm branching staghorn coral garden (Image 5!)
-          blob(x, y, z, 2.2 + r * 1.4, 1.6, c1, 0.86);
-          const branches = 5 + Math.floor(r * 4);
+          // Tall multi-arm 100% face-connected branching staghorn coral garden (Image 5!)
+          blob(x, y, z, 2.2 + r * 1.4, 1.6, c1, 0.88);
+          const branches = 5 + Math.floor(r * 3);
           for (let k = 0; k < branches; k++) {
             const a2 = k * (6.28 / branches) + t.h2 * 3, len = 4 + Math.floor(hash2(x + k, z, 13) * 6);
-            let px = x + Math.round(Math.cos(a2) * 1.8), pz = z + Math.round(Math.sin(a2) * 1.8);
+            const sx = x + Math.round(Math.cos(a2) * 1.5), sz = z + Math.round(Math.sin(a2) * 1.5);
             const col = k % 3 === 0 ? c1 : k % 3 === 1 ? c2 : c3;
-            for (let i = 0; i < len; i++) {
-              put(px, y + 1 + i, pz, col);
+            // Connect branch root cleanly to coral base
+            linkLog(x, y, z, sx, y + 1, sz, col);
+            let px = sx, pz = sz, py = y + 1;
+            const ox = Math.round(Math.cos(a2)), oz = Math.round(Math.sin(a2));
+            for (let i = 1; i < len; i++) {
+              py = y + 1 + i;
               if (i === Math.floor(len * 0.45) || i === len - 2) {
-                const ox = Math.round(Math.cos(a2)), oz = Math.round(Math.sin(a2));
-                px += ox; pz += oz;
-                put(px, y + 1 + i, pz, col);
-                // Side fork twig for authentic branching staghorn silhouette
-                if (i === Math.floor(len * 0.45)) put(px - oz, y + 2 + i, pz + ox, col);
+                const nx = px + ox, nz = pz + oz;
+                linkLog(px, py - 1, pz, nx, py, nz, col);
+                if (i === Math.floor(len * 0.45)) linkLog(nx, py, nz, nx - oz, py + 1, nz + ox, col);
+                px = nx; pz = nz;
+              } else {
+                put(px, py, pz, col);
               }
             }
             if (putCross && hash2(px, pz, 18) < 0.68) {
-              putCross(px, y + 1 + len, pz, (k & 1) ? A.p_coral_a : A.p_coral_b, r, 0.50, 0.98);
+              putCross(px, py + 1, pz, (k & 1) ? A.p_coral_a : A.p_coral_b, r, 0.50, 0.98);
             }
           }
         } else if (style === 1) {
           // Sculptural rounded multi-color coral mound studded with bright coral fans & sea pickles!
-          const rx = 2.6 + r * 1.3, ry = 2.0 + t.h2 * 1.2;
-          blob(x, y + 1, z, rx, ry, c1, 0.88);
-          blob(x + 1, y + 2, z - 1, rx * 0.68, ry * 0.72, c2, 0.84);
+          const rx = 2.5 + r * 1.1, ry = 1.9 + t.h2 * 1.0;
+          const R = Math.ceil(rx);
+          for (let dy = 0; dy <= Math.ceil(ry); dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+            const d = (dx * dx + dz * dz) / (rx * rx) + (dy * dy) / (ry * ry);
+            if (d <= 1.0) put(x + dx, y + dy, z + dz, dy >= Math.floor(ry) && dx >= 0 ? c2 : c1);
+          }
           if (putCross) {
             putCross(x, y + Math.ceil(ry) + 1, z, A.sea_pickle ?? A.p_coral_a, r, 0.46, 0.95);
             putCross(x + 2, y + 2, z + 1, A.p_coral_b, t.h2, 0.48, 0.95);
@@ -2893,42 +2920,62 @@ export class World {
       case 'deadbush': put(x, y, z, A.acacia); break;
       case 'palm': {
         const h = 6 + Math.floor(r * 4), lx = t.h2 < 0.5 ? 1 : -1;
-        let px = x;
-        for (let i = 0; i < h; i++) { if (i === Math.floor(h * 0.6)) px += lx; put(px, y + i, z, A.jungletree); }
+        const bend = Math.floor(h * 0.6);
+        linkLog(x, y, z, x, y + bend, z, A.jungletree);
+        const px = x + lx;
+        linkLog(x, y + bend, z, px, y + h - 1, z, A.jungletree);
         const ty = y + h;
         put(px, ty, z, A.leaves, true);
-        for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-          const len = ax && az ? 2 : 3;
-          for (let s2 = 1; s2 <= len; s2++) put(px + ax * s2, ty - (s2 === len ? 1 : 0), z + az * s2, A.leaves, true);
+        for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          for (let s2 = 1; s2 <= 3; s2++) {
+            const dy = s2 === 3 ? -1 : 0;
+            if (dy < 0) put(px + ax * (s2 - 1), ty, z + az * (s2 - 1), A.leaves, true);
+            put(px + ax * s2, ty + dy, z + az * s2, A.leaves, true);
+            if (dy < 0) put(px + ax * s2, ty, z + az * s2, A.leaves, true);
+          }
+        }
+        for (const [ax, az] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+          put(px + ax, ty, z + az, A.leaves, true);
+          put(px + ax * 2, ty, z + az, A.leaves, true);
+          put(px + ax * 2, ty - 1, z + az * 2, A.leaves, true);
+          put(px + ax * 2, ty, z + az * 2, A.leaves, true);
         }
         break;
       }
       case 'oasis_palm': {
-        // Image 4: Tall graceful slender-trunk desert oasis palm with lush spreading green umbrella crown!
+        // Tall graceful 100% face-connected desert oasis palm with lush spreading green umbrella crown!
         const h = 10 + Math.floor(r * 6);
         const lx = t.h2 < 0.35 ? 1 : t.h2 > 0.65 ? -1 : 0;
         const lz = r < 0.35 ? 1 : r > 0.65 ? -1 : 0;
-        let px = x, pz = z;
-        for (let i = 0; i < h; i++) {
-          if (i === Math.floor(h * 0.50)) px += lx;
-          if (i === Math.floor(h * 0.78)) pz += lz;
-          put(px, y + i, pz, A.jungletree);
-        }
+        const b1 = Math.floor(h * 0.48), b2 = Math.floor(h * 0.78);
+        linkLog(x, y, z, x, y + b1, z, A.jungletree);
+        linkLog(x, y + b1, z, x + lx, y + b2, z, A.jungletree);
+        const px = x + lx, pz = z + lz;
+        linkLog(x + lx, y + b2, z, px, y + h - 1, pz, A.jungletree);
         const ty = y + h;
-        // Lush layered emerald umbrella crown + gracefully drooping palm fronds
-        blob(px, ty, pz, 3.2, 1.5, A.jungleleaves, 0.80);
-        for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-          const len = ax && az ? 3 : 4;
-          for (let s2 = 1; s2 <= len; s2++) {
-            const drop = s2 >= len ? 2 : s2 >= len - 1 ? 1 : 0;
+        // Lush layered emerald umbrella crown + 100% face-connected gracefully drooping palm fronds
+        blob(px, ty, pz, 3.0, 1.4, A.jungleleaves, 0.85);
+        for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          for (let s2 = 1; s2 <= 4; s2++) {
+            const drop = s2 === 4 ? 2 : s2 === 3 ? 1 : 0;
+            if (drop > 0) put(px + ax * s2, ty - (drop - 1), pz + az * s2, A.leaves, true);
             put(px + ax * s2, ty - drop, pz + az * s2, A.leaves, true);
           }
+        }
+        for (const [ax, az] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+          put(px + ax * 2, ty, pz + az, A.leaves, true);
+          put(px + ax * 2, ty, pz + az * 2, A.leaves, true);
+          put(px + ax * 2, ty - 1, pz + az * 2, A.leaves, true);
+          put(px + ax * 3, ty - 1, pz + az * 2, A.leaves, true);
+          put(px + ax * 3, ty - 1, pz + az * 3, A.leaves, true);
+          put(px + ax * 3, ty - 2, pz + az * 3, A.leaves, true);
         }
         break;
       }
       case 'acacia': {
         const h = 5 + Math.floor(r * 2), dx = t.h2 < 0.5 ? 1 : -1;
-        for (let i = 0; i < h; i++) put(x + (i > 2 ? dx : 0), y + i, z, A.acacia);
+        linkLog(x, y, z, x, y + 2, z, A.acacia);
+        linkLog(x, y + 2, z, x + dx, y + h - 1, z, A.acacia);
         for (let ex = -3; ex <= 3; ex++) for (let ez = -3; ez <= 3; ez++) if (ex * ex + ez * ez <= 10) put(x + dx + ex, y + h, z + ez, A.acacia_leaves, true);
         for (let ex = -1; ex <= 1; ex++) for (let ez = -1; ez <= 1; ez++) put(x + dx + ex, y + h + 1, z + ez, A.acacia_leaves, true);
         break;
@@ -3111,16 +3158,16 @@ export class World {
         break;
       }
       case 'azalea': {
-        // Authentic Lush Caves flowering azalea tree (organic mossy trunk + flowering azalea canopy + sparse delicate glow-berry cross strands!)
+        // Authentic Lush Caves flowering azalea tree (100% face-connected mossy trunk + flowering azalea canopy + delicate glow-berry strands!)
         const azaT = A.azalea_leaves ?? A.leaves;
         const gbT = A.glow_berries ?? A.vine;
         const h = 4 + Math.floor(r * 3);
-        const leanX = t.h2 < 0.33 ? 1 : t.h2 < 0.66 ? -1 : 0;
-        for (let i = 0; i < h; i++) put(x + (i >= h - 1 ? leanX : 0), y + i, z, A.tree);
+        const leanX = t.h2 < 0.33 ? 1 : t.h2 > 0.66 ? -1 : 0;
+        linkLog(x, y, z, x, y + h - 2, z, A.tree);
         const cx = x + leanX;
-        blob(cx, y + h, z, 2.9, 1.7, azaT, 0.78);
-        blob(cx, y + h + 1, z, 2.0, 1.1, r < 0.65 ? azaT : A.moss, 0.72);
-        // Delicate crossed-quad glow-berry tendrils hanging from the canopy edge (NEVER bulky solid cubes!)
+        linkLog(x, y + h - 2, z, cx, y + h - 1, z, A.tree);
+        blob(cx, y + h, z, 2.9, 1.7, azaT, 0.80);
+        blob(cx, y + h + 1, z, 2.0, 1.1, r < 0.65 ? azaT : A.moss, 0.76);
         if (putCross) {
           for (let k = 0; k < 3; k++) {
             const ang = k * 2.1 + t.h2 * 6;
@@ -3186,8 +3233,8 @@ export class World {
       case 'sequoia': return { y0: 16 + r * 7, y1: 30 + r * 12, rad: 5.2, tile: A.pine_needles_o, trunk: A.tc_red, cone: true };
       case 'redmush': return { y0: 10 + r * 7, y1: 14 + r * 7, rad: 4.8 + r * 1.8, tile: A.mush_red, trunk: A.mush_stem };
       case 'brownmush': return { y0: 10 + r * 7, y1: 13 + r * 7, rad: 5.0 + r * 1.8, tile: A.mush_brown, trunk: A.mush_stem };
-      case 'cherry': return { y0: 4, y1: 10 + r * 2, rad: 4.4, tile: A.cherry_leaves_o, trunk: A.cherry_log };
-      case 'bigcherry': return { y0: 5, y1: 13 + r * 2, rad: 5.4, tile: A.cherry_leaves_o, trunk: A.cherry_log };
+      case 'cherry': return { y0: 4, y1: 8 + r * 2, rad: 3.6, tile: A.cherry_leaves_o, trunk: A.cherry_log };
+      case 'bigcherry': return { y0: 5, y1: 10 + r * 2, rad: 4.4, tile: A.cherry_leaves_o, trunk: A.cherry_log };
       case 'cbush': return { y0: 0, y1: 2.5, rad: 2, tile: A.cherry_leaves_o };
       case 'coral': {
         const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
