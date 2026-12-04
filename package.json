@@ -1,6 +1,27 @@
 {
   "name": "f1-but-its-minecraft",
+  "version": "1.0.0",
   "private": true,
+  "license": "MIT",
+  "description": "Browser-based voxel Formula 1 racing across 14 real-world circuits rebuilt as handcrafted Minecraft biomes, powered by Three.js, custom Pacejka vehicle physics, Web Audio synthesis, and BSL/RTX-style WebGL shaders.",
+  "homepage": "https://f1butitsminecraft.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/amsultan2010/f1-but-its-minecraft.git"
+  },
+  "keywords": [
+    "f1",
+    "formula-1",
+    "minecraft",
+    "voxel",
+    "racing",
+    "threejs",
+    "webgl",
+    "shaders",
+    "web-audio",
+    "browser-game",
+    "physics"
+  ],
   "type": "module",
   "scripts": {
     "build": "bash ./build.sh"
