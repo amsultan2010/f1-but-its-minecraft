@@ -3618,73 +3618,107 @@ function raceCamera(dt) {
     const targetFov = 54 + 13 * Math.pow(clamp(spdNorm, 0, 1), 1.15) + fovKick * 0.30;
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 3.5));
   } else if (cm === 6) {
-    // Heli: elevated sweeping broadcast chopper cam (~17.5-21.7m high, silky spring damping, strict ceiling & terrain clearance)
+    // Heli: dynamic multi-angle F1 broadcast helicopter (smooth flight phases, aerial banking, telephoto zoom, ZERO shake)
     const cx = root.position.x, cy = root.position.y, cz = root.position.z;
-    const aheadX = cx + Math.sin(yaw) * 18, aheadZ = cz + Math.cos(yaw) * 18;
+    const aheadX = cx + Math.sin(yaw) * 20, aheadZ = cz + Math.cos(yaw) * 20;
+    const trk = world.track, tN = trk.N;
+    const curS = ((lap.curS ?? trk.hint ?? 0) % tN + tN) % tN;
+    const sIdx = Math.floor(curS) % tN;
     const isCaveOrNether = isDeepDark(curBiome) || curBiome?.style === 'nether';
+    const isOcean = !!(curBiome?.underwater || curBiome?.style === 'ocean');
+    const inMonTun = curBiome?.style === 'shore' && typeof world.inTunnel === 'function' && (world.inTunnel(curS) || world.inTunnel((curS + 25) % tN));
     const carCeil = minCeilingAlong(cx, cz, cx, cz, aheadX, aheadZ);
-    const isEnclosed = isCaveOrNether || carCeil != null;
+    const isEnclosed = isCaveOrNether || inMonTun || carCeil != null;
 
     if (!camState.init) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
       camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
+      camState.heliAngle = 0.55; camState.heliAlt = 18.5; camState.heliRad = 24.0;
+      camState.heliBank = 0; camState.heliEnclosed = isEnclosed ? 1 : 0;
     }
-    const yawRate = isEnclosed ? 5.2 : 2.6;
+
+    // Smooth continuous flight progression driven by track distance + gentle elapsed time (zero lap-wrap jump)
+    camState.heliPhase += cdt * (0.085 + spd * 0.0046);
+    camState.heliEnclosed = lerp(camState.heliEnclosed, isEnclosed ? 1 : 0, 1 - Math.exp(-cdt * 3.8));
+    const yawRate = lerp(1.9, 5.2, camState.heliEnclosed);
     camState.yaw += angDiff(camState.yaw, yaw) * (1 - Math.exp(-cdt * yawRate));
 
-    // Scale trailing distance & off-axis sweep down cleanly whenever a roof/tunnel/bridge lowers headroom
-    const availH = carCeil != null ? Math.max(3.0, carCeil - 1.5 - cy) : (isDeepDark(curBiome) ? 11.0 : 24.0);
-    const ceilScale = clamp((availH - 2.0) / 14.0, 0.32, 1.0);
-    const baseHgt = Math.min(17.5 + clamp(spdNorm, 0, 1) * 4.2, availH);
-    const trailD = (16.5 + clamp(spdNorm, 0, 1) * 5.2) * lerp(0.45, 1.0, ceilScale);
-    const sideAmp = isCaveOrNether ? 2.2 * ceilScale : (carCeil != null ? 0 : 7.5);
-    const sideOff = Math.sin(raceTime * 0.22) * sideAmp * Math.max(0, Math.cos(look.yaw));
+    // Read upcoming track curvature so the chopper cuts across inside apexes & dives ahead into hairpins
+    const kNow = trk.K ? (trk.K[sIdx] || 0) : 0;
+    const kAhead = trk.K ? (trk.K[(sIdx + 45) % tN] || 0) : 0;
+    const kBlend = kNow * 0.42 + kAhead * 0.58;
+    const turnIntensity = clamp(Math.abs(kBlend) * 85, 0, 1);
 
-    const cyaw = camState.yaw + look.yaw;
-    const d = trailD * Math.cos(look.pitch);
-    let tx = cx - Math.sin(cyaw) * d + Math.cos(cyaw) * sideOff;
-    let tz = cz - Math.cos(cyaw) * d - Math.sin(cyaw) * sideOff;
-    // In caves/nether, keep camera inside the carved vault if the offset target steps outside ceiling bounds
-    if (isCaveOrNether && typeof world.ceiling === 'function' && world.ceiling(tx, tz) == null) {
-      tx = lerp(cx, tx, 0.45);
-      tz = lerp(cz, tz, 0.45);
-      if (world.ceiling(tx, tz) == null) {
-        tx = lerp(cx, tx, 0.45);
-        tz = lerp(cz, tz, 0.45);
+    const p = camState.heliPhase;
+    // Continuous aerial angle sweep across rear-3/4, broadside tracking, and leading front-3/4 reverse angles
+    let tgtAngle = Math.sin(p) * 1.92 + Math.sin(p * 0.43 + 1.15) * 0.56;
+    if (turnIntensity > 0.12) {
+      const insideSide = kBlend >= 0 ? 1 : -1;
+      // Cut across inside of S-curves or sweep ahead-inside looking back into hairpins
+      const apexView = insideSide * lerp(1.30, 2.28, 0.5 + 0.5 * Math.cos(p * 0.65));
+      tgtAngle = lerp(tgtAngle, apexView, turnIntensity * 0.68);
+    }
+    if (camState.heliEnclosed > 0.01) {
+      const safeAngle = inMonTun ? 0 : clamp(tgtAngle, -0.48, 0.48);
+      tgtAngle = lerp(tgtAngle, safeAngle, camState.heliEnclosed);
+    }
+
+    // Dynamic altitude (14m-24m) & horizontal radius (18m-32m) evolving smoothly with flight phase & speed
+    const tgtAlt = clamp(18.8 + Math.cos(p * 0.74) * 3.6 + clamp(spdNorm, 0, 1) * 1.8 - turnIntensity * 2.2, 14.0, 24.0);
+    const tgtRad = clamp(24.5 + Math.sin(p * 0.58 + 0.85) * 4.9 + clamp(spdNorm, 0, 1) * 2.6 - turnIntensity * 3.4, 18.0, 32.0);
+    camState.heliAngle = lerp(camState.heliAngle, tgtAngle, 1 - Math.exp(-cdt * 1.65));
+    camState.heliAlt = lerp(camState.heliAlt, tgtAlt, 1 - Math.exp(-cdt * 1.8));
+    camState.heliRad = lerp(camState.heliRad, tgtRad, 1 - Math.exp(-cdt * 1.8));
+
+    // Scale altitude & radius cleanly inside caves, Nether, Monaco tunnel, underwater Miami, and under arches
+    let availH = carCeil != null ? Math.max(2.6, carCeil - 1.6 - cy) : (isDeepDark(curBiome) ? 11.0 : 28.0);
+    if (isOcean && world.water != null) availH = Math.min(availH, Math.max(2.6, world.water - 2.2 - cy));
+    const ceilScale = clamp((availH - 2.2) / 14.0, 0.28, 1.0);
+    const desiredHgt = Math.min(camState.heliAlt, availH);
+    const effRad = camState.heliRad * lerp(inMonTun ? 0.34 : 0.44, 1.0, ceilScale);
+
+    const orbitYaw = camState.yaw + camState.heliAngle + look.yaw;
+    const horizD = effRad * Math.cos(look.pitch);
+    let tx = cx - Math.sin(orbitYaw) * horizD;
+    let tz = cz - Math.cos(orbitYaw) * horizD;
+
+    // Inside caves/Nether/Monaco tunnel, keep target strictly inside carved ceiling vault
+    if ((isCaveOrNether || inMonTun) && typeof world.ceiling === 'function') {
+      for (let step = 0; step < 3 && world.ceiling(tx, tz) == null; step++) {
+        tx = lerp(cx, tx, 0.55);
+        tz = lerp(cz, tz, 0.55);
       }
     }
 
-    let ty = cy + baseHgt + trailD * Math.sin(look.pitch);
+    let ty = cy + desiredHgt + effRad * Math.sin(look.pitch);
     const groundT = world.surface(tx, tz, sW).y;
     const groundMid = world.surface((tx + cx) * 0.5, (tz + cz) * 0.5, sW).y;
-    const minGroundY = Math.max(groundT, groundMid - 2.0) + 1.2;
     const sightCeil = minCeilingAlong(cx, cz, tx, tz, aheadX, aheadZ);
-    let maxCeilY = sightCeil != null ? sightCeil - 1.5 : (isDeepDark(curBiome) ? cy + 11.0 : Infinity);
-    if (curBiome?.style === 'ocean' && world.water != null) maxCeilY = Math.min(maxCeilY, world.water - 1.8);
+    let maxCeilY = sightCeil != null ? sightCeil - 1.6 : (isDeepDark(curBiome) ? cy + 11.0 : Infinity);
+    if (isOcean && world.water != null) maxCeilY = Math.min(maxCeilY, world.water - 2.2);
 
     const blockTop = world.obstacle(tx, tz, ty - 0.8);
-    if (blockTop != null && blockTop + 0.8 < maxCeilY) ty = Math.max(ty, blockTop + 0.8);
-    ty = Math.max(ty, minGroundY);
+    if (blockTop != null && blockTop + 1.0 < maxCeilY) ty = Math.max(ty, blockTop + 1.0);
+    const minTerrainY = Math.max(groundT, groundMid - 1.5) + 2.5;
+    ty = Math.max(ty, minTerrainY);
     if (ty > maxCeilY) ty = maxCeilY;
     if (ty < groundT + 1.2 && groundT + 1.2 <= maxCeilY) ty = groundT + 1.2;
 
-    const lookDist = (10.5 + clamp(spdNorm, 0, 1) * 7.5) * Math.max(0, Math.cos(look.yaw));
-    tmpV.set(
-      cx + Math.sin(yaw) * lookDist,
-      cy + 0.85,
-      cz + Math.cos(yaw) * lookDist,
-    );
+    // Velocity-based look-ahead keeps the car framed dynamically in motion
+    const leadScale = clamp(0.24, 0, 0.30) * Math.max(0.25, Math.cos(look.yaw));
+    const leadX = clamp((veh.vx || Math.sin(yaw) * spd) * leadScale, -16, 16);
+    const leadZ = clamp((veh.vz || Math.cos(yaw) * spd) * leadScale, -16, 16);
+    tmpV.set(cx + leadX, cy + 0.9, cz + leadZ);
 
-    if (camState.pos.lengthSq() === 0 || camState.pos.distanceToSquared(root.position) > 3600) {
+    if (camState.pos.lengthSq() === 0 || camState.pos.distanceToSquared(root.position) > 4900) {
       camState.pos.set(tx, ty, tz);
       camState.posVel.set(0, 0, 0);
       camState.look.copy(tmpV);
     } else {
-      // Unconditionally stable critically-damped spring for silky broadcast helicopter inertia
-      const omega = isEnclosed ? 7.5 : 4.2;
+      // Silky critically-damped helicopter flight inertia
+      const omega = lerp(2.85, 6.8, camState.heliEnclosed);
       const f = 1 + 2 * cdt * omega;
-      const oo = omega * omega;
-      const hoo = cdt * oo;
+      const hoo = cdt * omega * omega;
       const hhoo = cdt * hoo;
       const detInv = 1 / (f + hhoo);
       const nx = (f * camState.pos.x + cdt * camState.posVel.x + hhoo * tx) * detInv;
@@ -3695,27 +3729,41 @@ function raceCamera(dt) {
       camState.posVel.z = (camState.posVel.z + hoo * (tz - camState.pos.z)) * detInv;
       camState.pos.set(nx, ny, nz);
 
-      // Post-spring hard clearance clamp so Heli NEVER clips ceilings/tunnels/bridges or terrain mid-swoop
+      // Post-spring hard clearance guard so Heli NEVER clips rock, roofs, arches, water surface, or terrain mid-swoop
       const postGround = world.surface(camState.pos.x, camState.pos.z, sW).y;
       const postCeil = minCeilingAlong(cx, cz, camState.pos.x, camState.pos.z, aheadX, aheadZ);
-      let postMaxY = postCeil != null ? postCeil - 1.5 : (isDeepDark(curBiome) ? cy + 11.0 : Infinity);
-      if (curBiome?.style === 'ocean' && world.water != null) postMaxY = Math.min(postMaxY, world.water - 1.8);
+      let postMaxY = postCeil != null ? postCeil - 1.6 : (isDeepDark(curBiome) ? cy + 11.0 : Infinity);
+      if (isOcean && world.water != null) postMaxY = Math.min(postMaxY, world.water - 2.2);
       if (camState.pos.y > postMaxY) {
         camState.pos.y = postMaxY;
         if (camState.posVel.y > 0) camState.posVel.y = 0;
       }
-      if (camState.pos.y < postGround + 1.2) {
-        camState.pos.y = Math.min(postMaxY, postGround + 1.2);
+      const postMinY = Math.min(postMaxY, postGround + (postMaxY < postGround + 3.2 ? 1.2 : 2.5));
+      if (camState.pos.y < postMinY) {
+        camState.pos.y = postMinY;
         if (camState.posVel.y < 0) camState.posVel.y = 0;
       }
-      camState.look.lerp(tmpV, 1 - Math.exp(-cdt * 8.5));
+      camState.look.lerp(tmpV, 1 - Math.exp(-cdt * 7.8));
     }
-    const hover = isEnclosed ? 0 : Math.sin(raceTime * 1.35) * 0.08;
-    camera.position.set(camState.pos.x, camState.pos.y + hover, camState.pos.z);
-    camera.up.set(0, 1, 0);
+
+    // Subtle aerial roll bank into helicopter lateral flight motion (ZERO synthetic shake/hover wobble!)
+    const lx = camState.look.x - camState.pos.x, lz = camState.look.z - camState.pos.z;
+    const lLen = Math.hypot(lx, lz) || 1;
+    const camRightX = -lz / lLen, camRightZ = lx / lLen;
+    const latFlightVel = camState.posVel.x * camRightX + camState.posVel.z * camRightZ;
+    const bankTgt = clamp(latFlightVel * 0.0016, -0.042, 0.042) * (1 - camState.heliEnclosed * 0.7);
+    camState.heliBank = lerp(camState.heliBank, bankTgt, 1 - Math.exp(-cdt * 3.2));
+    const sb = Math.sin(camState.heliBank);
+    camUpTmp.set(camRightX * sb, Math.cos(camState.heliBank), camRightZ * sb);
+
+    camera.position.copy(camState.pos);
+    camera.up.copy(camUpTmp);
     camera.lookAt(camState.look);
-    const targetFov = 50 + 8 * clamp(spdNorm, 0, 1);
-    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 3.0));
+    // Subtle broadcast telephoto auto-zoom (38° far -> 52° close)
+    const camDist = camState.pos.distanceTo(root.position);
+    const distT = clamp((camDist - 17) / 23, 0, 1);
+    const targetFov = lerp(52, 38, distT);
+    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 3.2));
   } else {
     // Onboard cameras: 2 = TV Pod (T-Cam), 3 = Cockpit / Visor, 4 = Nose
     const idx = clamp(cm - 2, 0, 2);
