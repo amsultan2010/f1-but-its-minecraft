@@ -3651,88 +3651,25 @@ export class World {
   _setupBiomeArches() {
     const st = this.st, t = this.track, N = t.N, A = this.A;
     if (st === 'shore' || st === 'nether' || st === 'deepdark') return [];
-    // [uCenter, halfLen, kind, clearH, shade, proxyTile]
+    // Sparse, iconic, uniquely sculpted natural setpieces (0 on plains/desert/peaks/meadow/arctic/taiga; 1-2 asymmetric landmarks elsewhere)
+    // [uCenter, halfLen, kind, clearH, shade, proxyTile, skew, liftScale]
     const specs = {
-      plains: [
-        [0.14, 15.0, 'oak_canopy',         12, 0.80, A.leaves_o],
-        [0.29, 7.5,  'rock_arch',          13, 0.76, A.mossycobble],
-        [0.47, 17.0, 'oak_canopy',         12, 0.82, A.leaves_o],
-        [0.64, 8.0,  'rock_arch',          14, 0.78, A.stone],
-        [0.82, 14.5, 'oak_canopy',         12, 0.80, A.leaves_o],
-      ],
       darkforest: [
-        [0.12, 18.0, 'darkoak_tunnel',     12, 0.86, A.darkoak_leaves_o],
-        [0.27, 6.0,  'mushroom_arch',      13, 0.78, A.mush_red],
-        [0.43, 21.0, 'darkoak_tunnel',     12, 0.86, A.darkoak_leaves_o],
-        [0.59, 6.0,  'mushroom_arch',      13, 0.78, A.mush_brown],
-        [0.74, 19.0, 'darkoak_tunnel',     12, 0.86, A.darkoak_leaves_o],
-        [0.88, 6.0,  'mushroom_arch',      13, 0.78, A.mush_red],
-      ],
-      taiga: [
-        [0.13, 6.5,  'fallen_spruce_arch', 13, 0.72, A.pine],
-        [0.28, 11.5, 'rock_overhang',      13, 0.86, A.stone],
-        [0.46, 7.0,  'fallen_spruce_arch', 13, 0.74, A.pine],
-        [0.63, 11.0, 'rock_overhang',      13, 0.86, A.stone],
-        [0.81, 6.5,  'fallen_spruce_arch', 13, 0.72, A.pine],
+        [0.24, 21.0, 'darkoak_tunnel', 12, 0.86, A.darkoak_leaves_o, 0.14, 1.15],
+        [0.68, 7.0,  'mushroom_arch',  14, 0.78, A.mush_red,        -0.18, 1.25],
       ],
       cherry: [
-        [0.12, 15.0, 'sakura_tunnel',      12, 0.82, A.cherry_leaves_o],
-        [0.27, 8.0,  'rock_arch',          13, 0.78, A.mossycobble],
-        [0.44, 17.0, 'sakura_tunnel',      12, 0.84, A.cherry_leaves_o],
-        [0.62, 8.5,  'rock_arch',          13, 0.78, A.mossycobble],
-        [0.78, 16.0, 'sakura_tunnel',      12, 0.82, A.cherry_leaves_o],
-      ],
-      peaks: [
-        [0.14, 8.0,  'glacier_arch',       13, 0.80, A.packed_ice],
-        [0.31, 12.0, 'glacier_arch',       13, 0.84, A.blue_ice],
-        [0.50, 8.5,  'glacier_arch',       14, 0.78, A.packed_ice],
-        [0.68, 12.5, 'glacier_arch',       13, 0.84, A.blue_ice],
-        [0.85, 8.0,  'glacier_arch',       13, 0.80, A.packed_ice],
+        [0.42, 18.0, 'sakura_tunnel',  12, 0.84, A.cherry_leaves_o,  0.16, 1.10],
       ],
       badlands: [
-        [0.12, 10.5, 'canyon_arch',        14, 0.85, A.tc_red],
-        [0.28, 8.5,  'canyon_arch',        13, 0.82, A.tc_orange],
-        [0.44, 12.5, 'canyon_arch',        14, 0.86, A.tc_brown],
-        [0.61, 9.0,  'canyon_arch',        13, 0.84, A.tc_yellow],
-        [0.76, 11.5, 'canyon_arch',        14, 0.85, A.tc_red],
-        [0.89, 8.0,  'canyon_arch',        13, 0.82, A.tc_orange],
-      ],
-      desert: [
-        [0.13, 8.5,  'sandstone_arch',     14, 0.80, A.sandstone],
-        [0.28, 10.5, 'sandstone_arch',     14, 0.82, A.desert_sandstone],
-        [0.45, 9.0,  'sandstone_arch',     13, 0.80, A.sandstone],
-        [0.62, 11.0, 'sandstone_arch',     14, 0.82, A.desert_sandstone],
-        [0.78, 8.5,  'sandstone_arch',     14, 0.80, A.sandstone],
-        [0.90, 9.5,  'sandstone_arch',     13, 0.80, A.desert_sandstone],
-      ],
-      arctic: [
-        [0.14, 8.0,  'glacier_arch',       13, 0.78, A.blue_ice],
-        [0.32, 11.5, 'glacier_arch',       13, 0.82, A.packed_ice],
-        [0.51, 8.0,  'glacier_arch',       14, 0.78, A.blue_ice],
-        [0.70, 12.0, 'glacier_arch',       13, 0.82, A.packed_ice],
-        [0.86, 7.5,  'glacier_arch',       13, 0.78, A.blue_ice],
-      ],
-      meadow: [
-        [0.15, 8.5,  'rock_arch',          14, 0.80, A.mossycobble],
-        [0.32, 6.5,  'fallen_spruce_arch', 13, 0.72, A.tree],
-        [0.50, 9.5,  'rock_arch',          14, 0.80, A.stone],
-        [0.68, 6.5,  'fallen_spruce_arch', 13, 0.72, A.tree],
-        [0.85, 8.5,  'rock_arch',          14, 0.80, A.mossycobble],
+        [0.46, 13.5, 'canyon_arch',    15, 0.86, A.tc_red,          -0.22, 1.35],
       ],
       ocean: [
-        [0.12, 9.0,  'coral_arch',         12, 0.72, A.coral_pink],
-        [0.27, 8.0,  'sea_rock_arch',      12, 0.74, A.stone],
-        [0.44, 9.5,  'coral_arch',         12, 0.72, A.coral_blue],
-        [0.60, 8.5,  'sea_rock_arch',      12, 0.74, A.mossycobble],
-        [0.76, 9.0,  'coral_arch',         12, 0.72, A.coral_purple],
-        [0.89, 8.0,  'sea_rock_arch',      12, 0.74, A.stone],
+        [0.34, 11.5, 'coral_arch',     12, 0.72, A.coral_pink,       0.20, 1.15],
       ],
       jungle: [
-        [0.13, 14.5, 'jungle_canopy',      12, 0.84, A.jungleleaves_o],
-        [0.29, 8.5,  'karst_arch',         13, 0.84, A.mossycobble],
-        [0.47, 15.5, 'jungle_canopy',      12, 0.84, A.jungleleaves_o],
-        [0.65, 9.0,  'karst_arch',         13, 0.84, A.mossycobble],
-        [0.82, 14.0, 'jungle_canopy',      12, 0.84, A.jungleleaves_o],
+        [0.28, 16.0, 'jungle_canopy',  12, 0.84, A.jungleleaves_o,   0.12, 1.05],
+        [0.74, 14.0, 'jungle_canopy',  13, 0.84, A.jungleleaves_o,  -0.15, 1.20],
       ],
     }[st];
     if (!specs) return [];
@@ -3742,7 +3679,7 @@ export class World {
     const padR = pillarOut + 3.0;
     const out = [];
     for (let idx = 0; idx < specs.length; idx++) {
-      const [uC, halfLen, kind, baseClear, shade, proxyTile] = specs[idx];
+      const [uC, halfLen, kind, baseClear, shade, proxyTile, skew = 0, liftScale = 1] = specs[idx];
       const sMid = Math.round(uC * N) % N;
       // Keep well clear of start/finish gantry & grid boxes
       if (sMid < halfLen + 42 || sMid > N - halfLen - 62) continue;
@@ -3767,7 +3704,7 @@ export class World {
         clearH = Math.min(baseClear, Math.max(11, Math.floor(this.water - maxRoadH - 4.5)));
       }
       out.push({
-        idx, sMid, halfLen, kind, clearH, shade, proxyTile,
+        idx, sMid, halfLen, kind, clearH, shade, proxyTile, skew, liftScale,
         pillarIn, pillarOut, minX, maxX, minZ, maxZ,
         cx: t.X[sMid], cz: t.Z[sMid], cy: t.H[sMid],
         tx: t.TX[sMid], tz: t.TZ[sMid],
@@ -3817,15 +3754,17 @@ export class World {
         let ds = q.s - a.sMid;
         if (ds > N * 0.5) ds -= N;
         else if (ds < -N * 0.5) ds += N;
-        // Organic noise-modulated arch footprint so mouths are jagged & asymmetrical (never flat rectangles!)
-        const edgeWobble = 2.2 * n.n2(x / 6.5, z / 6.5) + 0.9 * n2.n2(x / 3.5, z / 3.5);
+        // Asymmetric natural diagonal skew + organic noise-modulated arch footprint (never rigid copy-paste blocks!)
+        const skewedDs = ds - (a.skew || 0) * q.lat;
+        const edgeWobble = 2.4 * n.n2(x / 6.5, z / 6.5) + 0.9 * n2.n2(x / 3.5, z / 3.5);
         const effHL = Math.max(2.5, hL + edgeWobble * 0.65);
-        const absDs = Math.abs(ds);
+        const absDs = Math.abs(skewedDs);
         if (absDs > effHL) continue;
 
         const h = Math.round(q.h);
         const uLat = clamp(q.d / pIn, 0, 1);
-        const archLift = Math.round((3.4 + 1.1 * n.n2(x / 9, z / 9)) * (1 - uLat * uLat));
+        const asymTilt = clamp(q.lat / pIn, -1, 1) * (a.skew || 0) * 6.5;
+        const archLift = Math.round(((3.8 * (a.liftScale || 1)) + 1.2 * n.n2(x / 9, z / 9)) * (1 - uLat * uLat) + asymTilt);
         const rr = hash2(x, z, 113 + ai * 7);
         const spanPut = (S >= 2 && hL > 9) ? cPut : put;
 
