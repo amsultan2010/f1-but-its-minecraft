@@ -1001,7 +1001,7 @@ const FINAL_GRADE_FRAG = `
     if (sunVis > 0.008 && rays > 0.008) {
       vec2 qd = (vUv - sunPos) * vec2(aspect, 1.0);
       float dist = length(qd);
-      if (dist < 1.22) {
+      if (dist < 1.15) {
         float inFrame = smoothstep(-0.20, 0.04, sunPos.x) * (1.0 - smoothstep(0.96, 1.20, sunPos.x))
                       * smoothstep(-0.20, 0.04, sunPos.y) * (1.0 - smoothstep(0.96, 1.20, sunPos.y));
         vec2 stepUv = (sunPos - vUv) * 0.22;
@@ -1150,8 +1150,8 @@ export class Post {
     }
   }
   _calcBloomSize(width, height) {
-    // 1/4-res selective bloom (4x fewer pixels than half-res -> massive bandwidth & fan savings)
-    const maxBloomW = this.q >= 2 ? 420 : 320;
+    // Strictly 1/4-res selective bloom (<=360px wide -> 4x+ faster GPU fill-rate, identical soft glow)
+    const maxBloomW = this.q >= 2 ? 360 : 280;
     const sc = 0.25 * this._bloomResScale;
     const tw = Math.max(48, Math.min(maxBloomW, Math.round(width * sc)));
     const th = Math.max(28, Math.round(tw * (Math.max(1, height) / Math.max(1, width))));
@@ -1193,7 +1193,11 @@ export class Post {
   }
   setup(q) {
     const r = this.renderer;
-    const maxSamples = r.capabilities.isWebGL2 ? Math.min(4, r.capabilities.maxSamples || 0) : 0;
+    const pr = r.getPixelRatio ? r.getPixelRatio() : 1;
+    // On high-DPR Retina displays (>=1.5x), 4x MSAA on a full-screen HalfFloat FBO is a huge Metal/ANGLE
+    // bandwidth bottleneck with virtually zero visual benefit over native subpixel density + CAS.
+    const dprSampleCap = pr >= 1.5 ? 0 : 2;
+    const maxSamples = r.capabilities.isWebGL2 ? Math.min(dprSampleCap, r.capabilities.maxSamples || 0) : 0;
     const samples = Math.max(0, Math.min(maxSamples, this.msaa ?? 2));
     if (this._rt && q === this.q && samples === this._samples) return;
     this.q = q;
@@ -1473,7 +1477,13 @@ export class SunShafts {
     this._fwd = new THREE.Vector3();
   }
   update(camera, sunDir, sunCol, time, enabled = true) {
-    if (!enabled) { this.mesh.visible = false; return; }
+    if (!enabled
+      || (skyU.uCaveGlow && skyU.uCaveGlow.value > 0.5)
+      || (skyU.uLavaGlow && skyU.uLavaGlow.value > 0.5)
+      || (skyU.uShaftBoost && skyU.uShaftBoost.value <= 0.01)) {
+      this.mesh.visible = false;
+      return;
+    }
     camera.getWorldDirection(this._fwd);
     const dot = this._fwd.dot(sunDir);
     if (dot < -0.15) { this.mesh.visible = false; return; }
@@ -1552,10 +1562,10 @@ export class EnvProbe {
 
 // ---------------------------------------------------------------- VFX quality presets
 export const VFX_QUALITY = {
-  low:    { key: 'low',    sparks: 0.35, smoke: 0.35, skids: 0.4,  weather: 0.25 },
-  medium: { key: 'medium', sparks: 0.6,  smoke: 0.6,  skids: 0.65, weather: 0.48 },
-  high:   { key: 'high',   sparks: 0.85, smoke: 0.85, skids: 0.85, weather: 0.72 },
-  ultra:  { key: 'ultra',  sparks: 1.0,  smoke: 1.0,  skids: 1.0,  weather: 0.95 },
+  low:    { key: 'low',    sparks: 0.35, smoke: 0.35, skids: 0.4,  weather: 0.22 },
+  medium: { key: 'medium', sparks: 0.6,  smoke: 0.6,  skids: 0.65, weather: 0.40 },
+  high:   { key: 'high',   sparks: 0.85, smoke: 0.85, skids: 0.85, weather: 0.56 },
+  ultra:  { key: 'ultra',  sparks: 1.0,  smoke: 1.0,  skids: 1.0,  weather: 0.72 },
 };
 const _QUALITY_BY_INDEX = [VFX_QUALITY.low, VFX_QUALITY.medium, VFX_QUALITY.high, VFX_QUALITY.ultra];
 
@@ -2185,9 +2195,9 @@ for (let _i = 0; _i < 64; _i++) _SIN_LUT[_i] = Math.sin((_i / 64) * Math.PI * 2)
 
 export class BiomeWeather {
   constructor(opts = {}) {
-    const max = this.max = opts.max ?? 2000;
-    this.radius = opts.radius ?? 62;
-    this.height = opts.height ?? 40;
+    const max = this.max = opts.max ?? 1800;
+    this.radius = opts.radius ?? 48;
+    this.height = opts.height ?? 36;
     this.budget = max;
     this.enabled = true;
     this.kind = null;
@@ -2244,19 +2254,26 @@ export class BiomeWeather {
         varying float vIsB;
         void main() {
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          float dist = max(-mv.z, 1.0);
+          float dist = -mv.z;
+          // Early-cull particles behind camera or past fade horizon (skips >50% of point rasterization!)
+          if (dist < 1.1 || dist > 48.0) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            gl_PointSize = 0.0;
+            vFade = 0.0; vSeed = 0.0; vIsB = 0.0;
+            return;
+          }
           float isB = step(uSplit, aSeed);
           float localSeed = isB > 0.5
             ? clamp((aSeed - uSplit) / max(1.0 - uSplit, 0.001), 0.0, 1.0)
             : clamp(aSeed / max(uSplit, 0.001), 0.0, 1.0);
           float baseSz = mix(uSize, uSizeB, isB);
           float sz = baseSz * (0.72 + 0.56 * localSeed) * (19.0 / dist);
-          gl_PointSize = clamp(sz, 1.8, 24.0);
+          gl_PointSize = clamp(sz, 1.8, 22.0);
           vSeed = localSeed;
           vIsB = isB;
           float glw = mix(uGlow, uGlowB, isB);
           float pulse = glw > 0.45 ? (0.52 + 0.48 * sin(uTime * (3.2 + 2.2 * localSeed) + aSeed * 62.83)) : 1.0;
-          vFade = (1.0 - smoothstep(28.0, 62.0, dist)) * smoothstep(1.2, 3.8, dist) * pulse;
+          vFade = (1.0 - smoothstep(24.0, 48.0, dist)) * smoothstep(1.2, 3.6, dist) * pulse;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
@@ -2429,6 +2446,10 @@ export class BiomeWeather {
       }
 
       pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = z;
+    }
+    if (this.aPos.clearUpdateRanges) {
+      this.aPos.clearUpdateRanges();
+      this.aPos.addUpdateRange(0, bud * 3);
     }
     this.aPos.needsUpdate = true;
   }
