@@ -3608,10 +3608,28 @@ const camUpTmp = new THREE.Vector3();
 const _losW = {};
 const _losTb = { rad: 3.0, y0: 0, y1: 14 };
 function getTreeLosBounds(t, out) {
+  if (t._losSkip) return false;
+  if (t._losRad != null) {
+    out.rad = t._losRad; out.y0 = t._losY0; out.y1 = t._losY1;
+    return true;
+  }
   const tp = t.type;
-  if (tp === 'wildlife_turtle' || tp === 'wildlife_dolphin' || tp === 'wildlife_fish' || tp === 'deadbush') return false;
+  if (tp === 'wildlife_turtle' || tp === 'wildlife_dolphin' || tp === 'wildlife_fish' || tp === 'deadbush') {
+    t._losSkip = true;
+    return false;
+  }
   if (t.rad != null && t.y1 != null) {
-    out.rad = t.rad; out.y0 = t.y0 ?? 0; out.y1 = t.y1;
+    t._losRad = t.rad; t._losY0 = t.y0 ?? 0; t._losY1 = t.y1;
+    out.rad = t._losRad; out.y0 = t._losY0; out.y1 = t._losY1;
+    return true;
+  }
+  if (typeof world.treeProxy === 'function') {
+    const pr = world.treeProxy(t);
+    if (!pr) { t._losSkip = true; return false; }
+    t._losRad = pr.rad ?? 3.0;
+    t._losY0 = pr.y0 ?? 0;
+    t._losY1 = pr.y1 ?? 14;
+    out.rad = t._losRad; out.y0 = t._losY0; out.y1 = t._losY1;
     return true;
   }
   const r = t.r || 0;
@@ -3621,14 +3639,15 @@ function getTreeLosBounds(t, out) {
     case 'birch': out.rad = 2.4; out.y0 = 0; out.y1 = 9.5 + r * 4; break;
     case 'spruce': out.rad = 3.2; out.y0 = 0; out.y1 = 11 + r * 9; break;
     case 'tallspruce': out.rad = 4.0; out.y0 = 0; out.y1 = 17 + r * 10; break;
+    case 'sequoia': out.rad = 5.2; out.y0 = 0; out.y1 = 30 + r * 12; break;
     case 'giant': out.rad = 5.6; out.y0 = 0; out.y1 = 24 + r * 10; break;
     case 'jungle': out.rad = 3.5; out.y0 = 0; out.y1 = 12 + r * 8; break;
     case 'bush': case 'cbush': out.rad = 2.3; out.y0 = 0; out.y1 = 3.0; break;
     case 'acacia': out.rad = 3.4; out.y0 = 0; out.y1 = 8.0; break;
     case 'cactus': out.rad = 1.2; out.y0 = 0; out.y1 = 3.5 + r * 4; break;
     case 'darkoak': out.rad = 5.2; out.y0 = 0; out.y1 = 10.5 + r * 4; break;
-    case 'redmush': out.rad = 3.2; out.y0 = 0; out.y1 = 7.5 + r * 4; break;
-    case 'brownmush': out.rad = 4.2; out.y0 = 0; out.y1 = 6.5 + r * 4; break;
+    case 'redmush': out.rad = 4.8 + r * 1.8; out.y0 = 0; out.y1 = 14 + r * 7; break;
+    case 'brownmush': out.rad = 5.0 + r * 1.8; out.y0 = 0; out.y1 = 13 + r * 7; break;
     case 'cherry': out.rad = 4.5; out.y0 = 0; out.y1 = 10.5 + r * 2; break;
     case 'bigcherry': out.rad = 5.5; out.y0 = 0; out.y1 = 13.5 + r * 2; break;
     case 'coral': out.rad = 2.6; out.y0 = 0; out.y1 = 5.0 + r * 5; break;
@@ -3636,6 +3655,7 @@ function getTreeLosBounds(t, out) {
     case 'magma_vent': out.rad = 1.6; out.y0 = 0; out.y1 = 2.5; break;
     case 'kelp_grove': out.rad = 2.2; out.y0 = 0; out.y1 = 15; break;
     case 'palm': out.rad = 2.8; out.y0 = 0; out.y1 = 8 + r * 4; break;
+    case 'oasis_palm': out.rad = 3.6; out.y0 = 0; out.y1 = 12 + r * 6; break;
     case 'spike': out.rad = 1.6; out.y0 = 0; out.y1 = 9 + r * r * 26; break;
     case 'pillar': out.rad = 1.4; out.y0 = 0; out.y1 = 5 + r * r * 22; break;
     case 'obsidian_spire': out.rad = 2.0; out.y0 = 0; out.y1 = 9 + r * r * 20; break;
@@ -3651,14 +3671,17 @@ function getTreeLosBounds(t, out) {
     case 'glow_cluster': out.rad = 1.5; out.y0 = 0; out.y1 = 2.5; break;
     default: out.rad = t.rad ?? 3.0; out.y0 = t.y0 ?? 0; out.y1 = t.y1 ?? 14; break;
   }
+  t._losRad = out.rad; t._losY0 = out.y0; t._losY1 = out.y1;
   return true;
 }
 function isPointInTree(rx, ry, rz) {
   const G = world.treeGrid;
   if (!G || typeof world.treeAtCell !== 'function') return false;
   const gcx = Math.floor(rx / G), gcz = Math.floor(rz / G);
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dz = -1; dz <= 1; dz++) {
+  // Scan +/-2 cells on dense grids (treeGrid <= 5) so wide giant mushroom & sequoia canopies are never missed
+  const cr = G <= 5 ? 2 : 1;
+  for (let dx = -cr; dx <= cr; dx++) {
+    for (let dz = -cr; dz <= cr; dz++) {
       const tr = world.treeAtCell(gcx + dx, gcz + dz);
       if (!tr || !getTreeLosBounds(tr, _losTb)) continue;
       if (ry < tr.y - 0.5 || ry > tr.y + _losTb.y1 + 1.2) continue;
@@ -3669,10 +3692,12 @@ function isPointInTree(rx, ry, rz) {
   }
   return false;
 }
-// Fast, zero-GC 7-sample ray sightline check across terrain, solid blocks/structures/arches, ceilings, and 3x3 tree trunks/canopies
+// Fast, zero-GC ray sightline check across terrain, solid blocks/structures/arches, ceilings, and tree trunks/canopies
 function isSightlineClear(ax, ay, az, bx, by, bz) {
   if (isPointInTree(ax, ay, az)) return false;
   const dx = bx - ax, dy = by - ay, dz = bz - az;
+  // Guard immediate foreground right in front of the camera lens
+  if (isPointInTree(ax + dx * 0.04, ay + dy * 0.04, az + dz * 0.04)) return false;
   const hasCeil = typeof world.ceiling === 'function';
   for (let k = 1; k <= 7; k++) {
     const u = k * 0.125;
@@ -3687,7 +3712,7 @@ function isSightlineClear(ax, ay, az, bx, by, bz) {
       const ceil = world.ceiling(rx, rz);
       if (ceil != null && ry > ceil - 0.35) return false;
     }
-    // 4. Tree trunks & canopies in 3x3 treeGrid neighborhood
+    // 4. Tree trunks & canopies
     if (isPointInTree(rx, ry, rz)) return false;
   }
   return true;
