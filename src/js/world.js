@@ -690,7 +690,7 @@ export class World {
     this.cliff = { desert: A.desert_stone, jungle: A.stone, taiga: A.stone, nether: A.netherrack, arctic: A.stone, shore: A.stone, plains: A.stone, darkforest: A.stone, cherry: A.stone, peaks: A.stone, ocean: A.stone, badlands: A.tc_orange, meadow: A.stone, deepdark: A.deepslate ?? A.basalt }[this.st] ?? A.stone;
     this.treeCache = new Map();
     this.decorCache = new Map();
-    this.structGrid = { desert: 125, jungle: 120, taiga: 130, nether: 112, arctic: 118, shore: 74, plains: 140, darkforest: 120, cherry: 112, peaks: 125, ocean: 84, badlands: 118, meadow: 135, deepdark: 108 }[this.st] ?? 130;
+    this.structGrid = { desert: 155, jungle: 145, taiga: 150, nether: 138, arctic: 152, shore: 155, plains: 165, darkforest: 142, cherry: 145, peaks: 155, ocean: 118, badlands: 148, meadow: 155, deepdark: 136 }[this.st] ?? 150;
     this.structCache = new Map();
     this._structVoxKeys = [];
     this._fixedStructs = null;
