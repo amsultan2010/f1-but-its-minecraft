@@ -6,20 +6,20 @@ export const vkey = (dx, dy, dz) => ((dy + 64) << 16) | ((dz + 128) << 8) | (dx 
 export const vdec = (k) => [(k & 255) - 128, (k >> 16) - 64, ((k >> 8) & 255) - 128];
 
 const SPAWN_CHANCE = {
-  desert: 0.88,
-  jungle: 0.90,
-  taiga: 0.88,
-  nether: 0.92,
-  arctic: 0.90,
-  shore: 0.88,
-  plains: 0.52,
-  darkforest: 0.88,
-  cherry: 0.90,
-  peaks: 0.88,
-  ocean: 0.92,
-  badlands: 0.90,
-  meadow: 0.88,
-  deepdark: 0.92,
+  shore: 0.22,
+  plains: 0.24,
+  peaks: 0.28,
+  arctic: 0.28,
+  desert: 0.30,
+  badlands: 0.30,
+  meadow: 0.32,
+  taiga: 0.32,
+  cherry: 0.32,
+  jungle: 0.34,
+  darkforest: 0.38,
+  nether: 0.40,
+  ocean: 0.42,
+  deepdark: 0.42,
 };
 
 const MAJOR_STRUCTS = new Set([
@@ -55,15 +55,31 @@ const ARCH_STRUCTS = new Set([
   'limestone_arch', 'cherry_arch', 'sea_arch', 'coastal_arch', 'lava_arch',
 ]);
 
+// Per-structure deterministic organic variation (zero copy-pasted stamps; shared by proxy & voxel builder)
+function structVar(st) {
+  const fx = hash2(st.x, st.z, 501) < 0.5 ? -1 : 1;
+  const fz = hash2(st.x, st.z, 502) < 0.5 ? -1 : 1;
+  const maxXZ = LARGE_STRUCTS.has(st.type) ? 1.15 : 1.08;
+  const scXZ = 0.78 + hash2(st.x, st.z, 503) * (maxXZ - 0.78);
+  const scY = 0.78 + hash2(st.x, st.z, 504) * 0.48;
+  const stretch = 0.86 + hash2(st.x, st.z, 505) * 0.28; // asymmetric X vs Z elongation
+  const phase = hash2(st.x, st.z, 506) * Math.PI * 2;
+  return { fx, fz, scXZ, scY, sx: scXZ * stretch, sz: scXZ / Math.sqrt(stretch), phase };
+}
+
 // Ultra-lean 2..5 box far-LOD silhouette proxy for S=4..16 tiles:
 // keeps monumental natural landmarks crisp & recognizable at 128-1000m range at ~1/80th voxel cost.
 export function emitStructureProxy(world, st, geo, ox, oz) {
   const A = world.A;
   const lx = st.x - ox, lz = st.z - oz, y = st.y;
+  const sv = structVar(st);
   const box = (x0, y0, z0, x1, y1, z1, tile, sh = 0.94) => {
-    const a0 = st.dir ? z0 : x0, a1 = st.dir ? z1 : x1;
-    const b0 = st.dir ? x0 : z0, b1 = st.dir ? x1 : z1;
-    geo.boxNoBottom(lx + Math.min(a0, a1), y + y0, lz + Math.min(b0, b1), lx + Math.max(a0, a1), y + y1, lz + Math.max(b0, b1), tile, sh, ox, oz);
+    const sx0 = x0 * sv.fx * sv.sx, sx1 = x1 * sv.fx * sv.sx;
+    const sz0 = z0 * sv.fz * sv.sz, sz1 = z1 * sv.fz * sv.sz;
+    const sy0 = y0 < 0 ? y0 : y0 * sv.scY, sy1 = y1 < 0 ? y1 : y1 * sv.scY;
+    const a0 = st.dir ? sz0 : sx0, a1 = st.dir ? sz1 : sx1;
+    const b0 = st.dir ? sx0 : sz0, b1 = st.dir ? sx1 : sz1;
+    geo.boxNoBottom(lx + Math.min(a0, a1), y + Math.min(sy0, sy1), lz + Math.min(b0, b1), lx + Math.max(a0, a1), y + Math.max(sy0, sy1), lz + Math.max(b0, b1), tile, sh, ox, oz);
   };
   switch (st.type) {
     case 'lavaspire': {
@@ -117,6 +133,12 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       return true;
     }
     case 'reef':
+      // Monaco inner-bay reefs stay strictly submerged below waterline (never poking above bay!)
+      if (world.st === 'shore') {
+        const maxReefY = Math.max(0.5, Math.floor(world.water) - y - 3);
+        box(-8.5, -1, -8.5, 8.5, Math.min(2.5, maxReefY), 8.5, A.coral_blue);
+        return true;
+      }
       box(-10.5, -1, -10.5, 10.5, 3.5, 10.5, A.coral_blue);
       box(-6.5, 3.5, -6.5, 4.5, 7.0, 5.5, A.coral_pink);
       box(2.0, 3.5, -7.0, 9.0, 7.5, 2.0, A.coral_yellow);
@@ -308,15 +330,14 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
         return true;
       }
       if (world.st === 'arctic') {
-        box(-7.0, -2, -6.0, 7.0, 3.5, 6.0, A.stone);
-        box(-5.5, 3.5, -4.5, 5.5, 5.5, 4.5, A.snow);
-        box(-4.5, 5.5, -2.5, 0.5, 12.5, 2.5, A.pine_needles_o);
+        box(-6.8, -4, -5.8, 6.8, 3.0, 5.8, A.stone);
+        box(-5.0, 3.0, -4.2, 5.0, 4.8, 4.2, A.snow);
         return true;
       }
-      const topT = world.st === 'taiga' || world.st === 'shore' ? A.pine_needles_o : (A.azalea_leaves ?? A.moss);
-      box(-5.5, -2, -5.5, 5.5, 4, 5.5, world.st === 'shore' ? A.sandstone : A.mossycobble);
-      box(-3.2, 4, -3.2, 3.2, 8, 3.2, A.stone);
-      box(-2.8, 7.5, -2.8, 2.8, 10.5, 2.8, topT);
+      const topT = world.st === 'meadow' ? (A.azalea_leaves ?? A.moss) : A.moss;
+      box(-5.8, -3, -5.2, 5.8, 3.2, 5.2, A.mossycobble);
+      box(-3.8, 3.2, -3.4, 3.8, 5.8, 3.4, A.stone);
+      box(-2.8, 5.8, -2.6, 2.8, 7.0, 2.6, topT);
       return true;
     }
     case 'giant_darkoak': {
@@ -441,7 +462,6 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-span - 2, -4, -2.5, -span + 2.5, H, 2.5, A.stone);
       box(span - 2.5, -4, -2.5, span + 2, H, 2.5, A.sandstone);
       box(-span, H - 3.2, -2.2, span, H + 1.2, 2.2, A.stone);
-      box(-4, H + 1.5, -3, 2, H + 6.5, 3, A.pine_needles_o);
       return true;
     }
   }
@@ -494,12 +514,14 @@ export function pickStructure(world, gx, gz) {
     }
     case 'shore':
       if (c.fluid === 1) {
-        // Keep Monaco's inner bay scenic & uncluttered (zero boats, zero buoys, zero lighthouse!)
+        // Keep Monaco's turquoise bay WIDE OPEN & clean: ZERO rock stacks or trees on water!
+        // Only rare strictly-submerged underwater reefs, plus a rare bare weathered limestone arch far outside the bay.
         const innerBay = x > -260 && x < 440 && z > 30 && z < 600;
-        if (innerBay) type = (c.h < world.water - 4 && r < 0.20) ? 'reef' : null;
-        else type = c.h < world.water - 3 ? (r < 0.42 ? 'sea_stack' : r < 0.72 ? 'coastal_arch' : r < 0.90 ? 'reef' : null) : null;
+        if (innerBay) type = (c.h < world.water - 8 && r < 0.14) ? 'reef' : null;
+        else type = (c.h < world.water - 8 && r < 0.14) ? 'reef' : (c.h < world.water - 4 && r >= 0.14 && r < 0.26) ? 'coastal_arch' : null;
       } else {
-        type = r < 0.30 ? 'coastal_arch' : r < 0.56 ? 'waterfall_cliff' : r < 0.80 ? 'rock_spire' : 'boulder_cairn';
+        // On Monaco land: ONLY rare natural cliff waterfalls — ZERO trees-on-rocks (no sea_stack, rock_spire, boulder_cairn)!
+        type = r < 0.55 ? 'waterfall_cliff' : null;
       }
       break;
     case 'ocean': {
@@ -546,9 +568,10 @@ export function pickStructure(world, gx, gz) {
       break;
     }
     case 'arctic':
-      // Montreal: sweeping snow-covered tundra hills, riverside spruce outcrops & broad glacier moraines (ZERO ice-spike columns!)
+      // Montreal: sweeping snow-covered tundra hills, riverside spruce outcrops & broad glacier moraines (ZERO water-spammed rocks or ice spikes!)
+      if (c.fluid) break;
       type = c.top === A.ice
-        ? (r < 0.46 ? 'iceberg' : r < 0.84 ? 'glacial_ridge' : 'boulder_cairn')
+        ? (r < 0.52 ? 'iceberg' : 'glacial_ridge')
         : (r < 0.34 ? 'frozen_pine_outcrop' : r < 0.58 ? 'alpine_massif' : r < 0.78 ? 'glacial_ridge' : r < 0.92 ? 'boulder_cairn' : 'rock_spire');
       break;
     case 'deepdark': {
@@ -575,8 +598,13 @@ export function pickStructure(world, gx, gz) {
 
 export function buildStructure(world, st) {
   const A = world.A, vox = new Map();
-  const put = (dx, dy, dz, t) => { if (dx < -127 || dx > 127 || dz < -127 || dz > 127 || dy < -63 || dy > 190) return; vox.set(vkey(dx, dy, dz), t); };
-  const del = (dx, dy, dz) => vox.delete(vkey(dx, dy, dz));
+  const sv = structVar(st);
+  const put = (dx, dy, dz, t) => {
+    const mx = dx * sv.fx, mz = dz * sv.fz;
+    if (mx < -127 || mx > 127 || mz < -127 || mz > 127 || dy < -63 || dy > 190) return;
+    vox.set(vkey(mx, dy, mz), t);
+  };
+  const del = (dx, dy, dz) => vox.delete(vkey(dx * sv.fx, dy, dz * sv.fz));
   const box = (x0, y0, z0, x1, y1, z1, t) => {
     const fn = typeof t === 'function';
     for (let y = y0; y <= y1; y++)
@@ -585,6 +613,7 @@ export function buildStructure(world, st) {
   };
   const h = (a, b, c) => hash2(st.x + a * 7 + c * 3, st.z + b * 13 + c * 5, 31);
   const rot = (x, z) => (st.dir ? [z, x] : [x, z]);
+  const Hsc = (v) => Math.max(4, Math.round(v * sv.scY));
 
   switch (st.type) {
     case 'boulder': {
@@ -629,20 +658,21 @@ export function buildStructure(world, st) {
       // Broad pyramidal alpine granite peak / snow-blanketed ridge crag (Image 14 & Image 12 — NEVER a skinny box column!)
       const snowTop = world.st === 'peaks' || world.st === 'arctic';
       const isTaiga = world.st === 'taiga', isMeadow = world.st === 'meadow';
-      const H = 12 + Math.floor(st.r * 5);
-      const baseRx = 10.2 + st.r * 1.4, baseRz = 8.8 + st.r * 1.2;
+      const H = Hsc(12 + Math.floor(st.r * 5));
+      const baseRx = (10.2 + st.r * 1.4) * sv.sx, baseRz = (8.8 + st.r * 1.2) * sv.sz;
       const tuffT = A.tuff ?? A.stone, deepT = A.deepslate ?? A.stone;
       const peaks = [
         [0, 0, baseRx, baseRz, H],
-        [5.2, -2.8, baseRx * 0.60, baseRz * 0.58, Math.floor(H * 0.64)],
+        [Math.round(5.2 * sv.sx), Math.round(-2.8 * sv.sz), baseRx * 0.60, baseRz * 0.58, Math.floor(H * 0.64)],
       ];
-      for (let a = -12; a <= 12; a++) for (let b = -11; b <= 11; b++) {
+      const limA = Math.min(14, Math.ceil(baseRx + 5.2 * sv.sx)), limB = Math.min(13, Math.ceil(baseRz + 3.5 * sv.sz));
+      for (let a = -limA; a <= limA; a++) for (let b = -limB; b <= limB; b++) {
         let topH = -99;
         for (const [cx, cz, rx, rz, ph] of peaks) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
           // Broad sweeping alpine ridge spurs (4-5 clean mountain facets)
-          const facet = 1 + 0.14 * Math.cos(ang * 4 + st.r * 6.28) + 0.07 * Math.sin(ang * 3 - st.r * 3.14);
+          const facet = 1 + 0.14 * Math.cos(ang * 4 + sv.phase) + 0.08 * Math.sin(ang * 3 - sv.phase * 0.7);
           const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
           if (dist > 1.0) continue;
           const hVal = Math.floor(ph * Math.pow(1 - dist, 0.85));
@@ -669,21 +699,21 @@ export function buildStructure(world, st) {
       break;
     }
     case 'alpine_massif': {
-      // Broad, monumental, deeply grounded snow-blanketed pyramidal alpine granite massif with pine-skirted foothills (Image 14 & Image 12!)
-      const H = 14 + Math.floor(st.r * 5);
+      // Broad, monumental, deeply grounded snow-blanketed pyramidal alpine granite massif (Image 14 & Image 12!)
+      const H = Hsc(14 + Math.floor(st.r * 5));
       const tuffT = A.tuff ?? A.stone, deepT = A.deepslate ?? A.stone;
       const isArctic = world.st === 'arctic';
       const peaks = [
-        [0, 0, 13.5, 11.2, H],
-        [7.2, -2.5, 8.2, 7.0, Math.floor(H * 0.68)],
-        [-6.8, 2.8, 7.5, 6.4, Math.floor(H * 0.58)],
+        [0, 0, 12.6 * sv.sx, 10.6 * sv.sz, H],
+        [Math.round(6.6 * sv.sx), Math.round(-2.4 * sv.sz), 7.6 * sv.sx, 6.5 * sv.sz, Math.floor(H * 0.68)],
+        [Math.round(-6.2 * sv.sx), Math.round(2.6 * sv.sz), 7.0 * sv.sx, 6.0 * sv.sz, Math.floor(H * 0.58)],
       ];
       for (let a = -15; a <= 15; a++) for (let b = -13; b <= 13; b++) {
         let topH = -99;
         for (const [cx, cz, rx, rz, ph] of peaks) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          const facet = 1 + 0.13 * Math.cos(ang * 4 + st.r * 6.28) + 0.07 * Math.sin(ang * 3 - st.r * 3.14);
+          const facet = 1 + 0.14 * Math.cos(ang * 4 + sv.phase) + 0.08 * Math.sin(ang * 3 - sv.phase * 0.6);
           const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
           if (dist > 1.0) continue;
           const hVal = Math.floor(ph * Math.pow(1 - dist, 0.84));
@@ -702,57 +732,40 @@ export function buildStructure(world, st) {
           put(px, y, pz, t);
         }
       }
-      // Sculpted snow-dusted dark-spruce pines rooted around the lower alpine granite foothills
-      const pineSpots = [[-9, -3, 2, 8], [8, 5, 2, 7], [-5, -8, 1, 7]];
-      for (const [pa, pb, baseY, sh] of pineSpots) {
-        const [tx, tz] = rot(pa, pb);
-        for (let y = baseY - 2; y <= baseY + sh - 1; y++) put(tx, y, tz, A.pine);
-        for (let y = baseY + 2; y <= baseY + sh; y++) {
-          const f = (y - (baseY + 2)) / Math.max(1, sh - 1);
-          const rad = Math.max(0, Math.round((1 - f) * 2.8) + (((baseY + sh - y) % 2 === 0) ? 0 : -1));
-          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
-            if (Math.abs(dx) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
-            if (dx === 0 && dz === 0 && y < baseY + sh) continue;
-            put(tx + dx, y, tz + dz, (y === baseY + sh || h(tx + dx, y, tz + dz) < 0.18) ? A.snow : A.pine_needles_o);
-          }
-        }
-        put(tx, baseY + sh + 1, tz, A.snow);
-      }
       break;
     }
     case 'frozen_pine_outcrop': {
-      // Deeply grounded snow-draped tundra/alpine boulder outcrop crowned with layered dark-spruce evergreens (Image 12 & Image 14!)
+      // Natural low snow-blanketed tundra grove: organic ground-level spruces flanking low snow-dusted granite boulders (ZERO trees glued on rock cubes!)
       const tuffT = A.tuff ?? A.stone;
-      const topMap = new Map();
-      for (let a = -8; a <= 8; a++) for (let b = -7; b <= 7; b++) {
-        const ang = Math.atan2(b, a);
-        const wave = 1 + 0.12 * Math.sin(ang * 3 + st.r * 6.28);
-        const dist = Math.hypot(a / (8.0 * wave), b / (6.8 * wave));
-        if (dist > 1.0) continue;
-        const topH = Math.floor(5.2 * Math.pow(1 - dist, 0.72));
-        const [px, pz] = rot(a, b);
-        topMap.set(a + ',' + b, topH);
-        for (let y = -7; y <= topH; y++) {
-          const v = h(a, y, b);
-          put(px, y, pz, y === topH ? A.snow : v < 0.45 ? A.stone : v < 0.78 ? tuffT : A.cobble);
-        }
-      }
-      // 3 staggered snow-dusted conical dark-spruce pines framing the rocky snow bank
-      const spruces = [[-2, -1, 10], [3, 1, 8], [-4, 3, 7]];
-      for (const [sa, sb, sh] of spruces) {
-        const baseY = topMap.get(sa + ',' + sb) ?? 3;
-        const [tx, tz] = rot(sa, sb);
-        for (let y = baseY - 1; y <= baseY + sh - 1; y++) put(tx, y, tz, A.pine);
-        for (let y = baseY + 2; y <= baseY + sh; y++) {
-          const f = (y - (baseY + 2)) / Math.max(1, sh - 1);
-          const rad = Math.max(0, Math.round((1 - f) * 3.0) + (((baseY + sh - y) % 2 === 0) ? 0 : -1));
-          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
-            if (Math.abs(dx) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
-            if (dx === 0 && dz === 0 && y < baseY + sh) continue;
-            put(tx + dx, y, tz + dz, (y === baseY + sh || h(tx + dx, y, tz + dz) < 0.20) ? A.snow : A.pine_needles_o);
+      // Low natural half-buried granite boulder cluster offset to one side
+      for (const [bx, bz, rx, rz, bh] of [[-3.5, -2.0, 3.6 * sv.sx, 3.0 * sv.sz, 3.2], [2.5, -3.2, 2.8 * sv.sx, 2.4 * sv.sz, 2.4]]) {
+        const lx = Math.ceil(rx + 1), lz = Math.ceil(rz + 1);
+        for (let da = -lx; da <= lx; da++) for (let db = -lz; db <= lz; db++) {
+          const dist = Math.hypot(da / rx, db / rz);
+          if (dist > 1.0) continue;
+          const topH = Math.floor(bh * Math.pow(1 - dist, 0.72));
+          const [px, pz] = rot(Math.round(bx + da), Math.round(bz + db));
+          for (let y = -6; y <= topH; y++) {
+            const v = h(da, y, db);
+            put(px, y, pz, y === topH ? A.snow : v < 0.5 ? A.stone : tuffT);
           }
         }
-        put(tx, baseY + sh + 1, tz, A.snow);
+      }
+      // 3 organic ground-rooted snow-dusted dark-spruce evergreens growing naturally BESIDE the boulders
+      const spruces = [[2, 2, Hsc(11)], [-4, 3, Hsc(9)], [5, -1, Hsc(8)]];
+      for (const [sa, sb, sh] of spruces) {
+        const [tx, tz] = rot(sa, sb);
+        for (let y = -4; y <= sh - 1; y++) put(tx, y, tz, A.pine);
+        for (let y = 2; y <= sh; y++) {
+          const f = (y - 2) / Math.max(1, sh - 1);
+          const rad = Math.max(0, Math.round((1 - f) * 3.1) + (((sh - y) % 2 === 0) ? 0 : -1));
+          for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+            if (Math.abs(dx) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
+            if (dx === 0 && dz === 0 && y < sh) continue;
+            put(tx + dx, y, tz + dz, (y === sh || h(tx + dx, y, tz + dz) < 0.22) ? A.snow : A.pine_needles_o);
+          }
+        }
+        put(tx, sh + 1, tz, A.snow);
       }
       break;
     }
@@ -965,33 +978,32 @@ export function buildStructure(world, st) {
           }
         }
       };
-      // Hero towering giant red spotted mushroom (17-22m tall, 7.5m wide dome cap soaring above the dark-oak canopy!)
-      const heroH = 17 + Math.floor(st.r * 5);
-      buildMushroom(0, 0, heroH, 7.4, 5, true, st.dir ? 1 : -1, 0);
-      // Flanking giant spotted red companion mushrooms (staggered heights for fairytale silhouette!)
-      buildMushroom(6, 4, Math.floor(heroH * 0.66), 4.6, 3, true, 1, 1);
-      buildMushroom(-5, 6, Math.floor(heroH * 0.52), 3.6, 3, true, -1, 1);
-      // Giant tiered broad brown umbrella mushroom balancing the cluster
-      buildMushroom(-6, -4, Math.floor(heroH * 0.60), 5.4, 3, false, -1, -1);
-      buildMushroom(5, -6, Math.floor(heroH * 0.42), 3.8, 2, false, 1, -1);
+      // Hero towering giant red spotted mushroom (varied organically by sv.scY / sv.scXZ!)
+      const heroH = Hsc(17 + Math.floor(st.r * 5));
+      const capS = Math.max(0.82, Math.min(1.12, sv.scXZ));
+      buildMushroom(0, 0, heroH, 7.2 * capS, 5, true, st.dir ? 1 : -1, 0);
+      buildMushroom(Math.round(6 * sv.sx), Math.round(4 * sv.sz), Math.floor(heroH * 0.66), 4.5 * capS, 3, true, 1, 1);
+      buildMushroom(Math.round(-5 * sv.sx), Math.round(6 * sv.sz), Math.floor(heroH * 0.52), 3.6 * capS, 3, true, -1, 1);
+      buildMushroom(Math.round(-6 * sv.sx), Math.round(-4 * sv.sz), Math.floor(heroH * 0.60), 5.2 * capS, 3, false, -1, -1);
+      buildMushroom(Math.round(5 * sv.sx), Math.round(-6 * sv.sz), Math.floor(heroH * 0.42), 3.7 * capS, 2, false, 1, -1);
       break;
     }
     case 'hoodoo': {
       // Sculpted horizontally-banded stepped terracotta canyon outcrop & twin flat-topped mesa fins (Image 3!)
-      const H = 16 + Math.floor(st.r * 6);
+      const H = Hsc(16 + Math.floor(st.r * 6));
       const bands = [A.tc_brown, A.tc_orange, A.tc_red, A.tc_yellow, A.tc_white, A.tc_orange, A.tc_red, A.tc_brown];
-      // Broad sloped terraced canyon talus pedestal
+      // Broad sloped terraced canyon talus pedestal with per-structure asymmetric proportions
       const peaks = [
-        [0, 0, 9.8, 8.2, H],
-        [6.0, -2.2, 6.2, 5.2, Math.floor(H * 0.72)],
-        [-5.8, 2.5, 5.6, 4.8, Math.floor(H * 0.62)],
+        [0, 0, 9.4 * sv.sx, 7.8 * sv.sz, H],
+        [Math.round(5.6 * sv.sx), Math.round(-2.2 * sv.sz), 5.8 * sv.sx, 5.0 * sv.sz, Math.floor(H * 0.72)],
+        [Math.round(-5.4 * sv.sx), Math.round(2.4 * sv.sz), 5.2 * sv.sx, 4.5 * sv.sz, Math.floor(H * 0.62)],
       ];
-      for (let a = -12; a <= 12; a++) for (let b = -10; b <= 10; b++) {
+      for (let a = -13; a <= 13; a++) for (let b = -11; b <= 11; b++) {
         let topH = -99;
         for (const [cx, cz, rx, rz, ph] of peaks) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          const contour = 1 + 0.11 * Math.sin(ang * 3 + st.r * 6.28) + 0.06 * Math.cos(ang * 5 - st.r * 3.14);
+          const contour = 1 + 0.12 * Math.sin(ang * 3 + sv.phase) + 0.06 * Math.cos(ang * 5 - sv.phase * 0.6);
           const dist = Math.hypot(dx / (rx * contour), dz / (rz * contour));
           if (dist > 1.0) continue;
           // Graceful concave-sloped lower talus stepping smoothly into a broad terraced mesa capstone
@@ -1098,9 +1110,13 @@ export function buildStructure(world, st) {
     case 'reef': {
       // Lush, intricate branching multi-color coral garden with staghorn coral trees & brain-coral mounds (exact Image 5!)
       const cs = [A.coral_blue, A.coral_pink, A.coral_purple, A.coral_yellow, A.coral_red ?? A.coral_pink];
+      const maxSubY = world.st === 'shore' ? Math.floor(world.water) - st.y - 3 : 99;
+      const putR = (rx, ry, rz, rt) => { if (ry <= maxSubY) put(rx, ry, rz, rt); };
       // Sculpted sandy/coral-stone terraced reef shelf with 5 rounded multi-color coral domes
       const mounds = [
-        [0, 0, 4.2, 0], [6, 3, 3.4, 1], [-6, 2, 3.5, 2], [2, -6, 3.2, 3], [-5, -5, 3.0, 4],
+        [0, 0, 4.2 * sv.scXZ, 0], [Math.round(6 * sv.sx), Math.round(3 * sv.sz), 3.4 * sv.scXZ, 1],
+        [Math.round(-6 * sv.sx), Math.round(2 * sv.sz), 3.5 * sv.scXZ, 2], [Math.round(2 * sv.sx), Math.round(-6 * sv.sz), 3.2 * sv.scXZ, 3],
+        [Math.round(-5 * sv.sx), Math.round(-5 * sv.sz), 3.0 * sv.scXZ, 4],
       ];
       for (let mi = 0; mi < mounds.length; mi++) {
         const [mx, mz, R, ci0] = mounds[mi];
@@ -1110,20 +1126,19 @@ export function buildStructure(world, st) {
         for (let y = -2; y <= Math.ceil(R); y++) for (let x = -lim; x <= lim; x++) for (let z = -lim; z <= lim; z++) {
           const d2 = x * x + z * z + (y * 1.45) ** 2;
           if (d2 > R * R + h(mx + x, mz + z, y) * 1.8) continue;
-          put(mx + x, y, mz + z, h(x, y, z + mi) < 0.24 ? ct2 : ct);
+          putR(mx + x, y, mz + z, h(x, y, z + mi) < 0.24 ? ct2 : ct);
         }
       }
       // 11 intricate branching staghorn coral trees forking gracefully upward & outward (exact Image 5 antlers!)
       const branchDirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
       for (let k = 0; k < 11; k++) {
-        const ang = (k / 11) * Math.PI * 2 + st.r * 4.2;
-        const dist = k < 3 ? 2.5 + k * 1.2 : 5.5 + h(k, 1, 19) * 5.0;
+        const ang = (k / 11) * Math.PI * 2 + sv.phase;
+        const dist = (k < 3 ? 2.5 + k * 1.2 : 5.5 + h(k, 1, 19) * 5.0) * sv.scXZ;
         const bx = Math.round(Math.cos(ang) * dist), bz = Math.round(Math.sin(ang) * dist);
         const ct = cs[(k + Math.floor(st.r * 5)) % 5];
         const ctAccent = cs[(k + 2 + Math.floor(st.r * 5)) % 5];
         const stemH = 2 + Math.floor(h(k, 2, 19) * 3);
-        for (let y = -1; y <= stemH; y++) put(bx, y, bz, ct);
-        // 3 graceful forked staghorn branches per coral tree (outward step -> vertical finger -> secondary fork)
+        for (let y = -1; y <= stemH; y++) putR(bx, y, bz, ct);
         const nArms = 3 + (k % 2);
         for (let a = 0; a < nArms; a++) {
           const [dx, dz] = branchDirs[(k * 3 + a * 2) % branchDirs.length];
@@ -1132,17 +1147,16 @@ export function buildStructure(world, st) {
           for (let s = 1; s <= armH; s++) {
             if (s === 1 || s === 3) { cx += dx; cz += dz; }
             cy += (s === 1 ? 0 : 1);
-            put(cx, cy, cz, (s === armH && h(k, a, 27) < 0.35) ? ctAccent : ct);
-            // Tiny secondary coral twig fork
+            putR(cx, cy, cz, (s === armH && h(k, a, 27) < 0.35) ? ctAccent : ct);
             if (s === 2 && armH >= 5) {
-              put(cx - dz, cy, cz + dx, ct);
-              put(cx - dz, cy + 1, cz + dx, ct);
+              putR(cx - dz, cy, cz + dx, ct);
+              putR(cx - dz, cy + 1, cz + dx, ct);
             }
           }
-          if (a === 0 && A.sea_pickle != null && h(k, a, 31) < 0.55) put(cx, cy + 1, cz, A.sea_pickle);
+          if (a === 0 && A.sea_pickle != null && h(k, a, 31) < 0.55) putR(cx, cy + 1, cz, A.sea_pickle);
         }
       }
-      if (A.bubbles != null) {
+      if (A.bubbles != null && world.st !== 'shore') {
         for (const [bx, bz] of [[0, 0], [5, -3], [-4, 4]]) {
           for (let y = 3; y <= 9; y++) put(bx, y, bz, A.bubbles);
         }
@@ -1151,18 +1165,18 @@ export function buildStructure(world, st) {
     }
     case 'iceberg': {
       // Broad, low-profile terraced snow-blanketed glacial shelf / tabular floe (Image 12 — ZERO skinny spikes!)
-      const H = 9 + Math.floor(st.r * 4);
+      const H = Hsc(9 + Math.floor(st.r * 4));
       const lobes = [
-        [0, 0, 12.2, 9.5, H],
-        [6.5, 2.2, 7.2, 6.0, Math.floor(H * 0.68)],
-        [-6.0, -2.0, 6.8, 5.5, Math.floor(H * 0.58)],
+        [0, 0, 11.4 * sv.sx, 9.0 * sv.sz, H],
+        [Math.round(6.0 * sv.sx), Math.round(2.0 * sv.sz), 6.8 * sv.sx, 5.6 * sv.sz, Math.floor(H * 0.68)],
+        [Math.round(-5.6 * sv.sx), Math.round(-2.0 * sv.sz), 6.2 * sv.sx, 5.2 * sv.sz, Math.floor(H * 0.58)],
       ];
       for (let a = -14; a <= 14; a++) for (let b = -11; b <= 11; b++) {
         let topH = -99;
         for (const [cx, cz, rx, rz, ph] of lobes) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          const facet = 1 + 0.12 * Math.cos(ang * 4 + st.r * 6.28);
+          const facet = 1 + 0.13 * Math.cos(ang * 4 + sv.phase);
           const dist = Math.hypot(dx / (rx * facet), dz / (rz * facet));
           if (dist > 1.0) continue;
           // Broad flat-topped stepped glacial plateau sloping gently to water/snow
@@ -1559,12 +1573,12 @@ export function buildStructure(world, st) {
     case 'glacial_ridge': {
       // Wide, sweeping, lower-profile terraced snow-and-blue-ice glacial moraine outcrop (Image 14 & Image 12 — ZERO vertical pins!)
       const isPeaks = world.st === 'peaks';
-      const L = 13 + Math.floor(st.r * 2);
-      const maxH = 10 + Math.floor(st.r * 5);
-      const maxW = 9.2;
+      const L = Math.min(15, Math.max(9, Math.round((12 + Math.floor(st.r * 2)) * sv.sx)));
+      const maxH = Hsc(10 + Math.floor(st.r * 5));
+      const maxW = Math.min(10.5, 8.6 * sv.sz);
       for (let a = -L; a <= L; a++) {
         const envA = Math.pow(Math.max(0, 1 - Math.abs(a) / (L + 1)), 0.78);
-        const ridgeH = Math.round(maxH * envA * (0.88 + 0.12 * Math.cos(a * 0.35 + st.r * 5)));
+        const ridgeH = Math.round(maxH * envA * (0.86 + 0.14 * Math.cos(a * 0.35 + sv.phase)));
         const halfW = Math.max(3, Math.round(maxW * (0.48 + 0.52 * envA)));
         for (let b = -halfW; b <= halfW; b++) {
           const envB = Math.max(0, 1 - Math.abs(b) / (halfW + 0.8));
@@ -1711,18 +1725,18 @@ export function buildStructure(world, st) {
     }
     case 'desert_butte': {
       // 100% pure golden Arabian/Saharan desert sandstone escarpment & towering sand-dune massif (ZERO red terracotta!)
-      const H = 19 + Math.floor(st.r * 7);
+      const H = Hsc(19 + Math.floor(st.r * 7));
       const peaks = [
-        [0, 0, 13.0, 10.2, H],
-        [7.5, 1.5, 7.2, 6.2, Math.floor(H * 0.66)],
-        [-7.2, -1.8, 6.8, 5.8, Math.floor(H * 0.58)],
+        [0, 0, 12.2 * sv.sx, 9.6 * sv.sz, H],
+        [Math.round(7.0 * sv.sx), Math.round(1.5 * sv.sz), 6.8 * sv.sx, 5.8 * sv.sz, Math.floor(H * 0.66)],
+        [Math.round(-6.8 * sv.sx), Math.round(-1.8 * sv.sz), 6.4 * sv.sx, 5.4 * sv.sz, Math.floor(H * 0.58)],
       ];
       for (let a = -15; a <= 15; a++) for (let b = -12; b <= 12; b++) {
         let topH = -99;
         for (const [cx, cz, rx, rz, ph] of peaks) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          const rib = 1 + 0.14 * Math.sin(ang * 4 + st.r * 6.28) + 0.08 * Math.cos(ang * 7 - st.r * 4.2);
+          const rib = 1 + 0.14 * Math.sin(ang * 4 + sv.phase) + 0.08 * Math.cos(ang * 7 - sv.phase * 0.6);
           const dist = Math.hypot(dx / (rx * rib), dz / (rz * rib));
           if (dist > 1.0) continue;
           const hVal = Math.floor(ph * Math.pow(1 - dist, 0.76));
@@ -1817,8 +1831,8 @@ export function buildStructure(world, st) {
         put(px, -1, pz, A.clay);
         put(px, 0, pz, d2 <= 9 ? (isPeaks && d2 > 5 ? A.ice : A.water) : (isPeaks ? A.snow : A.mossycobble));
       }
-      // Natural overhanging foliage, vines, or crest trees
-      if (isCherry || isJungle || isTaiga || isMeadow || isShore) {
+      // Natural overhanging foliage/vines (skip glued-on cliff pine on Monaco shore!)
+      if (isCherry || isJungle || isTaiga || isMeadow) {
         if (isCherry || isJungle) {
           for (const a of [-W + 1, W - 1]) {
             const [fx, fz] = rot(a, 1);
@@ -1827,8 +1841,8 @@ export function buildStructure(world, st) {
           }
         }
         const [tx, tz] = rot(-W + 2, -1);
-        const trunkT = isJungle ? A.jungletree : isCherry ? A.cherry_log : (isTaiga || isShore) ? A.pine : A.tree;
-        const leafT = isJungle ? A.jungleleaves_o : isCherry ? A.cherry_leaves_o : (isTaiga || isShore) ? A.pine_needles_o : A.leaves_o;
+        const trunkT = isJungle ? A.jungletree : isCherry ? A.cherry_log : isTaiga ? A.pine : A.tree;
+        const leafT = isJungle ? A.jungleleaves_o : isCherry ? A.cherry_leaves_o : isTaiga ? A.pine_needles_o : A.leaves_o;
         for (let y = H + 1; y <= H + 5; y++) put(tx, y, tz, trunkT);
         for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = 0; dy <= 2; dy++) {
           if (dx * dx + dz * dz + dy * dy > 5) continue;
@@ -2039,22 +2053,18 @@ export function buildStructure(world, st) {
       break;
     }
     case 'boulder_cairn': {
-      // Natural boulder outcrop tailored to biome: shore untouched, plains gentle low wildflower knoll, arctic snowy spruce outcrop!
-      const isTaiga = world.st === 'taiga', isShore = world.st === 'shore', isMeadow = world.st === 'meadow';
-      const isPlains = world.st === 'plains', isArctic = world.st === 'arctic';
+      // Pure natural organically varied boulder cluster (ZERO awkward trees glued on top of rocks!)
+      const isMeadow = world.st === 'meadow', isPlains = world.st === 'plains', isArctic = world.st === 'arctic';
       if (isPlains) {
-        // Gentle, low, sunlit wildflower & moss meadow boulder outcrop (keeps Silverstone open & expansive like Image 13!)
-        const blobs = [[0, 0, 0, 3.8], [3, -1, 0, 2.5], [-3, 1, 0, 2.4]];
+        const blobs = [[0, 0, 0, 3.8 * sv.scXZ], [Math.round(3 * sv.sx), -1, 0, 2.5 * sv.scXZ], [Math.round(-3 * sv.sx), 1, 0, 2.4 * sv.scXZ]];
         for (const [cx, cz, cy, R] of blobs) {
           const lim = Math.ceil(R + 1);
-          for (let y = -2; y <= Math.ceil(R * 0.75); y++) for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+          for (let y = -3; y <= Math.ceil(R * 0.72); y++) for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
             const d2 = dx * dx + dz * dz + (y * 1.55) ** 2;
             if (d2 > R * R + h(cx + dx, cz + dz, cy + y) * 2.2) continue;
             const v = h(cx + dx, cy + y, cz + dz);
-            const top = y >= Math.floor(R * 0.52);
-            const t = top ? (v < 0.55 ? A.grass : A.moss)
-              : v < 0.48 ? A.mossycobble : A.stone;
-            put(cx + dx, cy + y, cz + dz, t);
+            const top = y >= Math.floor(R * 0.50);
+            put(cx + dx, cy + y, cz + dz, top ? (v < 0.55 ? A.grass : A.moss) : v < 0.48 ? A.mossycobble : A.stone);
           }
         }
         for (const [fx, fz, fy] of [[0, 0, 3], [3, -1, 2], [-3, 1, 2]]) {
@@ -2063,65 +2073,38 @@ export function buildStructure(world, st) {
         break;
       }
       if (isArctic) {
-        // Snow-blanketed terraced tundra rock outcrop with twin dark-spruce evergreens (exact Image 12!)
+        // Broad snow-blanketed terraced tundra granite boulder outcrop (pure rock & snow — zero tree-on-rock!)
         for (let a = -7; a <= 7; a++) for (let b = -6; b <= 6; b++) {
-          const dist = Math.hypot(a / 7.2, b / 6.0);
+          const ang = Math.atan2(b, a);
+          const wave = 1 + 0.14 * Math.sin(ang * 3 + sv.phase);
+          const dist = Math.hypot(a / (6.8 * sv.sx * wave), b / (5.6 * sv.sz * wave));
           if (dist > 1.0) continue;
-          const topH = Math.floor(5.5 * Math.pow(1 - dist, 0.75));
+          const topH = Math.floor(4.8 * sv.scY * Math.pow(1 - dist, 0.78));
           const [px, pz] = rot(a, b);
-          for (let y = -3; y <= topH; y++) {
+          for (let y = -6; y <= topH; y++) {
             put(px, y, pz, y === topH ? A.snow : h(a, y, b) < 0.55 ? A.stone : A.cobble);
           }
-        }
-        // Sculpted layered snow-dusted dark-spruce trees perched on the tundra outcrop
-        for (const [ta, tb, baseY, sh] of [[-2, 0, 4, 9], [3, 1, 3, 7]]) {
-          const [tx, tz] = rot(ta, tb);
-          for (let y = baseY; y <= baseY + sh - 1; y++) put(tx, y, tz, A.pine);
-          for (let y = baseY + 2; y <= baseY + sh; y++) {
-            const f = (y - (baseY + 2)) / Math.max(1, sh - 1);
-            const rad = Math.max(0, Math.round((1 - f) * 3.0) + (((baseY + sh - y) % 2 === 0) ? 0 : -1));
-            for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
-              if (Math.abs(dx) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
-              if (dx === 0 && dz === 0 && y < baseY + sh) continue;
-              put(tx + dx, y, tz + dz, (y === baseY + sh || h(tx + dx, y, tz + dz) < 0.16) ? A.snow : A.pine_needles_o);
-            }
-          }
-          put(tx, baseY + sh + 1, tz, A.snow);
         }
         break;
       }
       const crownT = isMeadow ? (A.azalea_leaves ?? A.moss) : A.moss;
-      const blobs = [[0, 0, 0, 4.4], [-3, 1, 2, 3.0], [3, -2, 1, 3.2], [1, 2, 4, 2.5]];
+      const blobs = [
+        [0, 0, 0, 4.2 * sv.scXZ], [Math.round(-3 * sv.sx), 1, 1, 3.0 * sv.scXZ],
+        [Math.round(3 * sv.sx), Math.round(-2 * sv.sz), 1, 3.1 * sv.scXZ], [1, 2, 2, 2.4 * sv.scXZ],
+      ];
       for (const [cx, cz, cy, R] of blobs) {
         const lim = Math.ceil(R + 1);
-        for (let y = -3; y <= lim; y++) for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
-          const d2 = dx * dx + dz * dz + (y * 1.15) ** 2;
-          if (d2 > R * R + h(cx + dx, cz + dz, cy + y) * 3.2) continue;
+        for (let y = -4; y <= lim; y++) for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+          const d2 = dx * dx + dz * dz + (y * 1.25) ** 2;
+          if (d2 > R * R + h(cx + dx, cz + dz, cy + y) * 2.8) continue;
           const v = h(cx + dx, cy + y, cz + dz);
-          const top = y >= Math.floor(R * 0.72);
-          const t = top && v < 0.62 ? (isShore ? A.grass : crownT)
-            : isShore && (cy + y) % 3 === 0 ? A.sandstone
-            : v < 0.44 ? A.mossycobble
-            : v < 0.74 ? A.stone : A.cobble;
-          put(cx + dx, cy + y, cz + dz, t);
+          const top = y >= Math.floor(R * 0.68);
+          put(cx + dx, cy + y, cz + dz, top && v < 0.65 ? crownT : v < 0.44 ? A.mossycobble : v < 0.74 ? A.stone : A.cobble);
         }
       }
-      if (isTaiga || isShore) {
-        // Wind-sculpted spruce/cypress rooted in the boulder crevices
-        const [tx, tz] = rot(1, 2);
-        const topY = 7;
-        for (let y = topY - 2; y <= topY + 4; y++) put(tx, y, tz, A.pine);
-        for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
-          if (dx * dx + dz * dz > 5) continue;
-          put(tx + dx, topY + 3, tz + dz, A.pine_needles_o);
-          if (dx * dx + dz * dz <= 2) put(tx + dx, topY + 4, tz + dz, A.pine_needles_o);
-        }
-        put(tx, topY + 5, tz, A.pine_needles_o);
-      } else {
-        // Wildflower & moss crown tufts for meadow
-        for (const [fx, fz, fy] of [[1, 2, 7], [-2, 1, 5], [3, -1, 4]]) {
+      if (isMeadow) {
+        for (const [fx, fz, fy] of [[1, 2, 5], [-2, 1, 4], [3, -1, 4]]) {
           put(fx, fy, fz, A.azalea_leaves ?? A.moss);
-          if (h(fx, fz, 7) < 0.6) put(fx + 1, fy, fz, A.moss);
         }
       }
       break;
@@ -2231,9 +2214,9 @@ export function buildStructure(world, st) {
       break;
     }
     case 'giant_sequoia': {
-      // Monumental Giant Sequoia / Redwood cathedral titan (33-44m tall, 4-5-block-wide flared reddish-bark trunk, Image 11!)
+      // Monumental Giant Sequoia / Redwood cathedral titan (varied organically by sv.scY / sv.scXZ, Image 11!)
       const isMeadow = world.st === 'meadow';
-      const H = 33 + Math.floor(st.r * 11);
+      const H = Math.min(48, Hsc(33 + Math.floor(st.r * 10)));
       const azaT = A.azalea_leaves ?? A.moss;
       // Lush mossy redwood forest floor + sparkling mossy alpine spring streamlet in meadow
       for (let x = -10; x <= 10; x++) for (let z = -10; z <= 10; z++) {
@@ -2513,11 +2496,11 @@ export function buildStructure(world, st) {
     }
     case 'mesa_butte': {
       // Broad, sweeping, horizontally-banded sloped terracotta canyon mountain/butte (exact Image 3 geology!)
-      const H = 18 + Math.floor(st.r * 6);
+      const H = Hsc(18 + Math.floor(st.r * 6));
       const bands = [A.tc_brown, A.tc_orange, A.tc_red, A.tc_yellow, A.tc_white, A.tc_lgray, A.tc_orange, A.tc_red];
       const lobes = [
-        [0, 0, 13.5, 10.8, H],
-        [7.2, -2.5, 7.6, 6.4, Math.floor(H * 0.68)],
+        [0, 0, 12.6 * sv.sx, 10.2 * sv.sz, H],
+        [Math.round(6.8 * sv.sx), Math.round(-2.4 * sv.sz), 7.2 * sv.sx, 6.0 * sv.sz, Math.floor(H * 0.68)],
       ];
       for (let a = -15; a <= 15; a++) for (let b = -12; b <= 12; b++) {
         let topH = -99;
@@ -2525,7 +2508,7 @@ export function buildStructure(world, st) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
           // Smooth canyon erosion flutes (low-frequency sculptural ribs, never choppy noise!)
-          const flute = 1 + 0.10 * Math.sin(ang * 4 + st.r * 6.28) + 0.06 * Math.cos(ang * 6 - st.r * 3.14);
+          const flute = 1 + 0.11 * Math.sin(ang * 4 + sv.phase) + 0.06 * Math.cos(ang * 6 - sv.phase * 0.5);
           const dist = Math.hypot(dx / (rx * flute), dz / (rz * flute));
           if (dist > 1.0) continue;
           // Broad gracefully sloped stepped terracotta flanks rising to a crisp flat mesa crown
@@ -2740,12 +2723,12 @@ export function buildStructure(world, st) {
       // Dramatic multi-stepped Deep Dark sculk amphitheater gleaming with cyan sculk, pale sculk_catalyst blooms & hanging glowing tendrils (Refs 1-2!)
       const sculkT = A.sculk ?? A.deepslate, catT = A.sculk_catalyst ?? sculkT;
       const deepT = A.deepslate ?? A.basalt, tuffT = A.tuff ?? A.stone, glowTipT = A.blue_ice ?? catT;
-      const peakH = 12 + Math.floor(st.r * 5);
-      const R = 8.8;
+      const peakH = Hsc(12 + Math.floor(st.r * 5));
+      const R = 8.4 * sv.scXZ;
       const lobes = [
-        [0, 0, R, R * 0.85, peakH],
-        [4.5, -2.5, 5.6, 4.8, Math.max(6, peakH - 4)],
-        [-4.2, 2.2, 5.0, 4.4, Math.max(5, peakH - 5)],
+        [0, 0, R * (sv.sx / sv.scXZ), R * 0.85 * (sv.sz / sv.scXZ), peakH],
+        [Math.round(4.2 * sv.sx), Math.round(-2.4 * sv.sz), 5.2 * sv.sx, 4.5 * sv.sz, Math.max(6, peakH - 4)],
+        [Math.round(-4.0 * sv.sx), Math.round(2.2 * sv.sz), 4.8 * sv.sx, 4.2 * sv.sz, Math.max(5, peakH - 5)],
       ];
       const topMap = new Map();
       for (let a = -9; a <= 9; a++) for (let b = -9; b <= 9; b++) {
@@ -2753,7 +2736,7 @@ export function buildStructure(world, st) {
         for (const [cx, cz, rx, rz, mh] of lobes) {
           const dx = a - cx, dz = b - cz;
           const ang = Math.atan2(dz, dx);
-          const wave = 1 + 0.12 * Math.sin(ang * 2 + st.r * 6.28) + 0.08 * Math.cos(ang * 3 - st.r * 4.1);
+          const wave = 1 + 0.12 * Math.sin(ang * 2 + sv.phase) + 0.08 * Math.cos(ang * 3 - sv.phase * 0.6);
           const dist = Math.hypot(dx / (rx * wave), dz / (rz * wave));
           if (dist > 1.0) continue;
           // Bold multi-stepped terraced amphitheater shelves (2-block step tiers like Ref 1!)
@@ -2810,7 +2793,7 @@ export function buildStructure(world, st) {
       // Colossal 31-44m Deep Dark cathedral cavern column with fluted root buttresses, flared vault capital & hanging cyan tendrils (Ref 2!)
       const sculkT = A.sculk ?? A.deepslate, catT = A.sculk_catalyst ?? sculkT;
       const deepT = A.deepslate ?? A.basalt, tuffT = A.tuff ?? A.stone, glowTipT = A.blue_ice ?? catT;
-      const H = 31 + Math.floor(st.r * 13);
+      const H = Math.min(48, Hsc(31 + Math.floor(st.r * 12)));
       // Monumental floor-to-ceiling hourglass fluted column (deep root flare -> sculpted dark shaft -> soaring vault capital)
       for (let y = -10; y <= H; y++) {
         const fy = Math.max(0, y) / H;
@@ -2866,9 +2849,9 @@ export function buildStructure(world, st) {
       break;
     }
     case 'coastal_arch': {
-      // Iconic Monaco natural coastal limestone sea arch (soars above water in bay OR above coastal cliffs!)
+      // Rare bare weathered Mediterranean coastal limestone sea arch (ZERO trees glued on top!)
       const wl = Math.max(0, Math.floor(world.water) - st.y);
-      const span = 8 + Math.floor(st.r * 3), H = wl + 11 + Math.floor(st.r * 5);
+      const span = 8 + Math.floor(st.r * 3), H = wl + Hsc(11 + Math.floor(st.r * 4));
       for (let a = -span - 2; a <= span + 2; a++) {
         const norm = Math.min(1, Math.abs(a) / (span + 2.2));
         const archY = Math.round(H * Math.cos(norm * (Math.PI * 0.44)) + (h(a, 1, 8) - 0.5) * 1.4);
@@ -2880,21 +2863,13 @@ export function buildStructure(world, st) {
             if (Math.abs(b) === thick && h(a, y, b) < 0.36) continue;
             const [px, pz] = rot(a, b);
             const v = h(a, y, b + 6);
-            const t = y === archY ? (v < 0.52 ? A.grass : A.moss)
+            const t = y === archY ? (v < 0.48 ? A.sandstone : A.stone)
               : wl > 0 && y <= wl + 1 ? A.mossycobble
               : y % 4 === 0 ? A.sandstone
               : v < 0.26 ? A.cobble : A.stone;
             put(px, y, pz, t);
           }
         }
-      }
-      // Sculpted Mediterranean umbrella pine gripping the crest of the coastal limestone arch
-      const [tx, tz] = rot(-1, 0);
-      const topY = H;
-      for (let y = topY + 1; y <= topY + 5; y++) put(tx, y, tz, A.pine);
-      for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) for (let dy = 0; dy <= 1; dy++) {
-        if (dx * dx + dz * dz > (dy === 0 ? 9 : 4)) continue;
-        put(tx + dx, topY + 5 + dy, tz + dz, A.pine_needles_o);
       }
       break;
     }
