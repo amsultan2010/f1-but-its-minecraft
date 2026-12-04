@@ -5,21 +5,248 @@ import { hash2 } from './noise.js';
 export const vkey = (dx, dy, dz) => ((dy + 64) << 16) | ((dz + 128) << 8) | (dx + 128);
 export const vdec = (k) => [(k & 255) - 128, (k >> 16) - 64, ((k >> 8) & 255) - 128];
 
-const SPAWN_CHANCE = {
-  shore: 0.22,
-  plains: 0.24,
-  peaks: 0.28,
-  arctic: 0.28,
-  desert: 0.30,
-  badlands: 0.30,
-  meadow: 0.32,
-  taiga: 0.32,
-  cherry: 0.32,
-  jungle: 0.34,
-  darkforest: 0.38,
-  nether: 0.40,
-  ocean: 0.42,
-  deepdark: 0.42,
+// Hand-curated per-circuit hero setpieces: [u (0..1 lap pos), side (-1/+1), dist (m), type, scale, dir (0/1), rSeed]
+// Zero random grid roulette — every landmark is intentionally composed for its circuit's corners, straights & vistas.
+const CURATED_SETPIECES = {
+  // Monaco: wide-open turquoise harbor bay (ZERO trees-on-rocks, ZERO rock stacks in bay!)
+  // 5 bare inland cliffside waterfalls + 3 strictly-submerged outer-bay reefs well below waterline
+  coast: [
+    [0.08, -1, 56, 'waterfall_cliff', 1.05, 0, 0.32],
+    [0.24, -1, 52, 'waterfall_cliff', 0.96, 1, 0.58],
+    [0.42, -1, 60, 'waterfall_cliff', 1.10, 0, 0.74],
+    [0.64, -1, 54, 'waterfall_cliff', 0.92, 1, 0.41],
+    [0.84, -1, 58, 'waterfall_cliff', 1.04, 0, 0.65],
+    [0.16,  1, 92, 'reef',            0.95, 0, 0.25],
+    [0.52,  1, 98, 'reef',            1.02, 1, 0.61],
+    [0.76,  1, 94, 'reef',            0.90, 0, 0.83],
+  ],
+  // Jeddah: Deep Dark + Lush Caves mega-cavern landmarks (auto-matched to actual Deep Dark vs Lush chambers!)
+  jeddah: [
+    [0.03,  1, 44, 'sculk_abyss_pillar', 1.08, 0, 0.72],
+    [0.09, -1, 38, 'sculk_outcrop',      1.04, 1, 0.35],
+    [0.15,  1, 46, 'sculk_abyss_pillar', 1.12, 1, 0.84],
+    [0.21, -1, 42, 'sculk_outcrop',      0.96, 0, 0.48],
+    [0.28,  1, 46, 'lush_waterfall',     1.10, 0, 0.66],
+    [0.34, -1, 36, 'lush_grotto',        1.05, 1, 0.42],
+    [0.40,  1, 48, 'lush_waterfall',     1.02, 1, 0.78],
+    [0.46, -1, 38, 'lush_grotto',        0.95, 0, 0.29],
+    [0.53,  1, 46, 'sculk_abyss_pillar', 1.14, 0, 0.91],
+    [0.60, -1, 38, 'sculk_outcrop',      1.06, 1, 0.54],
+    [0.67,  1, 48, 'sculk_abyss_pillar', 1.02, 1, 0.63],
+    [0.73, -1, 44, 'lush_waterfall',     1.12, 0, 0.81],
+    [0.79,  1, 36, 'lush_grotto',        1.04, 1, 0.37],
+    [0.85, -1, 46, 'lush_waterfall',     0.98, 1, 0.59],
+    [0.91,  1, 44, 'sculk_abyss_pillar', 1.10, 0, 0.77],
+    [0.96, -1, 36, 'sculk_outcrop',      1.00, 1, 0.24],
+  ],
+  // Austin: sweeping horizontally-banded red-rock terracotta canyons, Utah arches & grounded fossils
+  badlands: [
+    [0.05,  1, 58, 'mesa_butte', 1.12, 0, 0.68],
+    [0.12, -1, 54, 'hoodoo',     1.02, 1, 0.44],
+    [0.19,  1, 56, 'mesa_arch',  1.06, 0, 0.71],
+    [0.26, -1, 64, 'mesa_butte', 1.15, 1, 0.85],
+    [0.33,  1, 48, 'fossil',     0.96, 0, 0.33],
+    [0.41, -1, 56, 'hoodoo',     1.08, 0, 0.59],
+    [0.48,  1, 62, 'mesa_butte', 1.04, 1, 0.42],
+    [0.56, -1, 58, 'mesa_arch',  1.10, 1, 0.77],
+    [0.63,  1, 54, 'hoodoo',     0.94, 0, 0.28],
+    [0.70, -1, 66, 'mesa_butte', 1.14, 0, 0.89],
+    [0.77,  1, 46, 'fossil',     1.02, 1, 0.52],
+    [0.84, -1, 56, 'hoodoo',     1.05, 1, 0.64],
+    [0.91,  1, 60, 'mesa_butte', 1.08, 0, 0.36],
+    [0.97, -1, 52, 'hoodoo',     0.98, 0, 0.73],
+  ],
+  // Silverstone: expansive, open, sunlit wildflower meadows framed by grand oaks & gentle knolls
+  plains: [
+    [0.06,  1, 52, 'ancient_oak',     1.12, 0, 0.62],
+    [0.15, -1, 48, 'boulder_cairn',   0.94, 1, 0.34],
+    [0.24,  1, 60, 'ancient_oak',     1.04, 1, 0.79],
+    [0.34, -1, 66, 'limestone_arch',  1.02, 0, 0.51],
+    [0.44,  1, 54, 'ancient_oak',     1.10, 0, 0.45],
+    [0.54, -1, 50, 'boulder_cairn',   0.90, 1, 0.67],
+    [0.64,  1, 58, 'ancient_oak',     1.06, 1, 0.28],
+    [0.73, -1, 64, 'waterfall_cliff', 1.00, 0, 0.73],
+    [0.82,  1, 52, 'ancient_oak',     1.14, 0, 0.88],
+    [0.90, -1, 48, 'boulder_cairn',   0.96, 0, 0.41],
+    [0.96,  1, 56, 'ancient_oak',     0.98, 1, 0.55],
+  ],
+  // Montreal: snowy tundra river valley, ground-rooted spruce groves & broad snow massifs (ZERO ice spikes!)
+  arctic: [
+    [0.05,  1, 52, 'frozen_pine_outcrop', 1.05, 0, 0.42],
+    [0.12, -1, 62, 'alpine_massif',       1.10, 1, 0.74],
+    [0.19,  1, 58, 'glacial_ridge',       1.04, 0, 0.58],
+    [0.26, -1, 48, 'boulder_cairn',       0.96, 1, 0.31],
+    [0.34,  1, 54, 'frozen_pine_outcrop', 1.12, 1, 0.66],
+    [0.42, -1, 64, 'alpine_massif',       1.06, 0, 0.83],
+    [0.49,  1, 56, 'glacial_ridge',       0.98, 1, 0.47],
+    [0.57, -1, 50, 'frozen_pine_outcrop', 1.02, 0, 0.71],
+    [0.64,  1, 60, 'iceberg',             1.08, 0, 0.39],
+    [0.72, -1, 64, 'alpine_massif',       1.12, 1, 0.62],
+    [0.79,  1, 52, 'boulder_cairn',       0.94, 0, 0.53],
+    [0.86, -1, 58, 'glacial_ridge',       1.06, 1, 0.88],
+    [0.92,  1, 50, 'frozen_pine_outcrop', 1.08, 0, 0.25],
+    [0.97, -1, 56, 'rock_spire',          1.00, 1, 0.69],
+  ],
+  // Suzuka: sculptural cherry blossom trees, tranquil blossom ponds & figure-8 valley waterfalls
+  suzuka: [
+    [0.05,  1, 50, 'ancient_cherry',  1.10, 0, 0.56],
+    [0.12, -1, 46, 'cherry_pond',     1.02, 1, 0.38],
+    [0.19,  1, 54, 'ancient_cherry',  1.04, 1, 0.72],
+    [0.27, -1, 62, 'waterfall_cliff', 1.08, 0, 0.64],
+    [0.34,  1, 50, 'ancient_cherry',  1.12, 0, 0.43],
+    [0.42, -1, 48, 'cherry_pond',     0.98, 0, 0.81],
+    [0.50,  1, 56, 'cherry_arch',     1.05, 1, 0.49],
+    [0.58, -1, 52, 'ancient_cherry',  1.06, 1, 0.67],
+    [0.66,  1, 62, 'waterfall_cliff', 1.10, 1, 0.75],
+    [0.73, -1, 50, 'ancient_cherry',  0.96, 0, 0.31],
+    [0.80,  1, 48, 'cherry_pond',     1.04, 1, 0.59],
+    [0.87, -1, 54, 'ancient_cherry',  1.12, 0, 0.86],
+    [0.93,  1, 50, 'ancient_cherry',  1.00, 1, 0.27],
+    [0.98, -1, 52, 'ancient_cherry',  1.05, 0, 0.61],
+  ],
+  // Las Vegas: multi-level crimson/warped fungal cliffs, volcanic lavafalls, lava arches & soul fossils
+  vegas: [
+    [0.04,  1, 56, 'lava_arch',          1.08, 0, 0.65],
+    [0.10, -1, 58, 'lavaspire',          1.12, 1, 0.78],
+    [0.18,  1, 52, 'nether_fungi_grove', 1.10, 0, 0.42],
+    [0.24, -1, 56, 'lavaspire',          1.04, 0, 0.59],
+    [0.31,  1, 54, 'nether_fungi_grove', 1.14, 1, 0.73],
+    [0.37, -1, 56, 'lava_arch',          1.05, 1, 0.47],
+    [0.44,  1, 52, 'nether_fungi_grove', 1.08, 0, 0.82],
+    [0.51, -1, 58, 'lavaspire',          1.06, 1, 0.35],
+    [0.58,  1, 54, 'nether_fungi_grove', 1.12, 1, 0.61],
+    [0.65, -1, 52, 'basalt_cluster',     1.06, 0, 0.49],
+    [0.71,  1, 56, 'lavaspire',          1.10, 0, 0.86],
+    [0.77, -1, 54, 'basalt_cluster',     1.02, 1, 0.33],
+    [0.83,  1, 52, 'soul_fossil',        1.08, 0, 0.71],
+    [0.88, -1, 54, 'obsidian_spire',     1.05, 1, 0.54],
+    [0.93,  1, 58, 'lava_arch',          1.10, 0, 0.68],
+    [0.98, -1, 54, 'nether_fungi_grove', 1.04, 1, 0.29],
+  ],
+  // Spa: sweeping taiga pine hillsides, colossal redwood valleys & alpine waterfalls
+  spa: [
+    [0.05,  1, 56, 'giant_sequoia',   1.12, 0, 0.74],
+    [0.12, -1, 50, 'giant_spruce',    1.04, 1, 0.45],
+    [0.19,  1, 60, 'waterfall_cliff', 1.08, 0, 0.62],
+    [0.26, -1, 58, 'giant_sequoia',   1.06, 1, 0.81],
+    [0.33,  1, 48, 'boulder_cairn',   0.96, 0, 0.36],
+    [0.40, -1, 52, 'giant_spruce',    1.10, 0, 0.58],
+    [0.47,  1, 60, 'giant_sequoia',   1.14, 1, 0.88],
+    [0.54, -1, 58, 'waterfall_cliff', 1.02, 1, 0.49],
+    [0.61,  1, 52, 'giant_spruce',    1.00, 0, 0.67],
+    [0.68, -1, 60, 'giant_sequoia',   1.08, 0, 0.53],
+    [0.75,  1, 56, 'rock_spire',      1.05, 1, 0.72],
+    [0.82, -1, 50, 'boulder_cairn',   0.94, 1, 0.29],
+    [0.88,  1, 58, 'giant_sequoia',   1.10, 0, 0.64],
+    [0.94, -1, 52, 'giant_spruce',    1.06, 1, 0.41],
+    [0.98,  1, 58, 'waterfall_cliff', 0.98, 0, 0.77],
+  ],
+  // Lusail: 100% pure golden Arabian/Saharan desert — golden sandstone escarpments, turquoise palm oases & fossils (ZERO red terracotta!)
+  desert: [
+    [0.05,  1, 62, 'desert_butte',   1.12, 0, 0.69],
+    [0.12, -1, 52, 'desert_oasis',   1.04, 1, 0.41],
+    [0.20,  1, 56, 'sandstone_arch', 1.06, 0, 0.73],
+    [0.27, -1, 64, 'desert_butte',   1.08, 1, 0.55],
+    [0.35,  1, 48, 'fossil',         0.98, 0, 0.34],
+    [0.42, -1, 54, 'desert_oasis',   1.10, 0, 0.82],
+    [0.50,  1, 66, 'desert_butte',   1.14, 1, 0.61],
+    [0.58, -1, 56, 'sandstone_arch', 1.02, 1, 0.48],
+    [0.65,  1, 52, 'desert_oasis',   1.06, 0, 0.76],
+    [0.73, -1, 62, 'desert_butte',   1.04, 0, 0.39],
+    [0.80,  1, 48, 'fossil',         1.00, 1, 0.63],
+    [0.87, -1, 54, 'desert_oasis',   1.08, 1, 0.28],
+    [0.93,  1, 64, 'desert_butte',   1.10, 0, 0.85],
+    [0.98, -1, 58, 'desert_butte',   0.96, 1, 0.52],
+  ],
+  // Monza: fairytale giant white-spotted mushroom glades towering above dark-oak titans
+  monza: [
+    [0.05,  1, 52, 'shroom_grove',  1.12, 0, 0.71],
+    [0.12, -1, 54, 'giant_darkoak', 1.08, 1, 0.46],
+    [0.19,  1, 50, 'shroom_grove',  1.04, 1, 0.58],
+    [0.26, -1, 56, 'mossy_arch',    1.02, 0, 0.64],
+    [0.33,  1, 54, 'giant_darkoak', 1.10, 0, 0.79],
+    [0.40, -1, 52, 'shroom_grove',  1.14, 1, 0.85],
+    [0.47,  1, 46, 'fallen_giant',  1.00, 0, 0.33],
+    [0.54, -1, 54, 'giant_darkoak', 1.06, 1, 0.52],
+    [0.61,  1, 52, 'shroom_grove',  1.08, 0, 0.68],
+    [0.68, -1, 56, 'mossy_arch',    1.04, 1, 0.41],
+    [0.75,  1, 54, 'giant_darkoak', 1.12, 0, 0.74],
+    [0.82, -1, 52, 'shroom_grove',  1.10, 1, 0.62],
+    [0.88,  1, 46, 'fallen_giant',  0.96, 1, 0.27],
+    [0.93, -1, 54, 'giant_darkoak', 1.05, 0, 0.83],
+    [0.98,  1, 52, 'shroom_grove',  1.02, 0, 0.49],
+  ],
+  // Miami: underwater branching multi-color coral gardens, reef arches & hydrothermal chimneys
+  miami: [
+    [0.04,  1, 52, 'reef',       1.10, 0, 0.64],
+    [0.10, -1, 54, 'coral_arch', 1.08, 1, 0.72],
+    [0.17,  1, 50, 'reef',       1.04, 1, 0.38],
+    [0.23, -1, 54, 'coral_arch', 1.12, 0, 0.81],
+    [0.30,  1, 56, 'sea_arch',   1.06, 0, 0.49],
+    [0.37, -1, 52, 'reef',       1.02, 1, 0.57],
+    [0.44,  1, 54, 'coral_arch', 1.05, 1, 0.69],
+    [0.50, -1, 56, 'kelp_spire', 1.08, 0, 0.43],
+    [0.57,  1, 52, 'reef',       1.12, 0, 0.76],
+    [0.63, -1, 56, 'kelp_spire', 1.04, 1, 0.61],
+    [0.70,  1, 54, 'sea_arch',   1.02, 1, 0.35],
+    [0.76, -1, 54, 'sea_stack',  1.06, 0, 0.84],
+    [0.82,  1, 56, 'kelp_spire', 1.00, 0, 0.52],
+    [0.88, -1, 52, 'reef',       1.08, 1, 0.67],
+    [0.93,  1, 54, 'coral_arch', 1.10, 0, 0.44],
+    [0.98, -1, 50, 'reef',       1.04, 1, 0.79],
+  ],
+  // Interlagos: emergent giant kapok titans, mossy karst peaks, waterfalls & bamboo springs
+  jungle: [
+    [0.05,  1, 54, 'giant_kapok',     1.10, 0, 0.66],
+    [0.13, -1, 56, 'waterfall_cliff', 1.06, 1, 0.48],
+    [0.20,  1, 54, 'karst_spire',     1.04, 0, 0.73],
+    [0.28, -1, 52, 'bamboo_grove',    1.02, 1, 0.39],
+    [0.35,  1, 56, 'giant_kapok',     1.12, 1, 0.82],
+    [0.43, -1, 54, 'mossy_arch',      1.05, 0, 0.54],
+    [0.50,  1, 58, 'waterfall_cliff', 1.08, 0, 0.69],
+    [0.58, -1, 54, 'karst_spire',     1.06, 1, 0.42],
+    [0.65,  1, 56, 'giant_kapok',     1.04, 0, 0.77],
+    [0.72, -1, 52, 'bamboo_grove',    1.00, 0, 0.61],
+    [0.80,  1, 54, 'mossy_arch',      1.08, 1, 0.35],
+    [0.86, -1, 56, 'waterfall_cliff', 1.02, 1, 0.84],
+    [0.92,  1, 54, 'karst_spire',     1.10, 0, 0.51],
+    [0.98, -1, 56, 'giant_kapok',     1.06, 1, 0.28],
+  ],
+  // Mexico City: broad snow-blanketed pyramidal alpine massifs, pine groves & glacial moraines (ZERO ice spikes!)
+  mexico: [
+    [0.05,  1, 64, 'alpine_massif',       1.12, 0, 0.72],
+    [0.12, -1, 52, 'frozen_pine_outcrop', 1.04, 1, 0.45],
+    [0.19,  1, 60, 'glacial_ridge',       1.08, 0, 0.63],
+    [0.27, -1, 66, 'alpine_massif',       1.14, 1, 0.84],
+    [0.34,  1, 58, 'rock_spire',          1.02, 0, 0.51],
+    [0.42, -1, 60, 'waterfall_cliff',     1.06, 1, 0.68],
+    [0.49,  1, 64, 'alpine_massif',       1.08, 1, 0.39],
+    [0.56, -1, 50, 'frozen_pine_outcrop', 1.06, 0, 0.76],
+    [0.64,  1, 60, 'glacial_ridge',       1.04, 1, 0.54],
+    [0.71, -1, 66, 'alpine_massif',       1.12, 0, 0.88],
+    [0.78,  1, 58, 'rock_spire',          1.04, 1, 0.33],
+    [0.85, -1, 60, 'waterfall_cliff',     1.02, 0, 0.61],
+    [0.92,  1, 64, 'alpine_massif',       1.10, 0, 0.79],
+    [0.98, -1, 52, 'frozen_pine_outcrop', 1.00, 1, 0.47],
+  ],
+  // Red Bull Ring: colossal Giant Sequoia redwood groves, alpine meadow waterfalls & wildflower knolls
+  forest: [
+    [0.05,  1, 56, 'giant_sequoia',   1.12, 0, 0.76],
+    [0.12, -1, 52, 'ancient_oak',     1.06, 1, 0.44],
+    [0.19,  1, 60, 'waterfall_cliff', 1.08, 0, 0.63],
+    [0.26, -1, 58, 'giant_sequoia',   1.14, 1, 0.85],
+    [0.33,  1, 48, 'boulder_cairn',   0.96, 0, 0.38],
+    [0.40, -1, 56, 'giant_sequoia',   1.04, 0, 0.57],
+    [0.47,  1, 54, 'ancient_oak',     1.08, 1, 0.71],
+    [0.54, -1, 60, 'waterfall_cliff', 1.04, 1, 0.49],
+    [0.61,  1, 58, 'giant_sequoia',   1.10, 0, 0.82],
+    [0.68, -1, 56, 'limestone_arch',  1.02, 0, 0.61],
+    [0.75,  1, 58, 'giant_sequoia',   1.08, 1, 0.34],
+    [0.82, -1, 48, 'boulder_cairn',   0.94, 1, 0.53],
+    [0.88,  1, 54, 'ancient_oak',     1.04, 0, 0.68],
+    [0.94, -1, 58, 'giant_sequoia',   1.12, 0, 0.91],
+    [0.98,  1, 60, 'waterfall_cliff', 1.00, 1, 0.42],
+  ],
 };
 
 const MAJOR_STRUCTS = new Set([
@@ -55,14 +282,15 @@ const ARCH_STRUCTS = new Set([
   'limestone_arch', 'cherry_arch', 'sea_arch', 'coastal_arch', 'lava_arch',
 ]);
 
-// Per-structure deterministic organic variation (zero copy-pasted stamps; shared by proxy & voxel builder)
+// Per-structure deterministic organic variation (uses curated scale when supplied; shared by proxy & voxel builder)
 function structVar(st) {
   const fx = hash2(st.x, st.z, 501) < 0.5 ? -1 : 1;
   const fz = hash2(st.x, st.z, 502) < 0.5 ? -1 : 1;
   const maxXZ = LARGE_STRUCTS.has(st.type) ? 1.15 : 1.08;
-  const scXZ = 0.78 + hash2(st.x, st.z, 503) * (maxXZ - 0.78);
-  const scY = 0.78 + hash2(st.x, st.z, 504) * 0.48;
-  const stretch = 0.86 + hash2(st.x, st.z, 505) * 0.28; // asymmetric X vs Z elongation
+  const baseSc = typeof st.scale === 'number' ? st.scale : (0.82 + hash2(st.x, st.z, 503) * 0.32);
+  const scXZ = Math.max(0.76, Math.min(maxXZ, baseSc));
+  const scY = Math.max(0.78, Math.min(1.26, baseSc * (0.90 + hash2(st.x, st.z, 504) * 0.22)));
+  const stretch = 0.88 + hash2(st.x, st.z, 505) * 0.24; // asymmetric X vs Z elongation
   const phase = hash2(st.x, st.z, 506) * Math.PI * 2;
   return { fx, fz, scXZ, scY, sx: scXZ * stretch, sz: scXZ / Math.sqrt(stretch), phase };
 }
@@ -468,132 +696,114 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
   return false;
 }
 
+const STYLE_TO_CIRCUIT = {
+  shore: 'coast', deepdark: 'jeddah', badlands: 'badlands', plains: 'plains',
+  arctic: 'arctic', cherry: 'suzuka', nether: 'vegas', taiga: 'spa',
+  desert: 'desert', darkforest: 'monza', ocean: 'miami', jungle: 'jungle',
+  peaks: 'mexico', meadow: 'forest',
+};
+
+// Lazily resolves & caches the hand-authored per-circuit curated setpiece map (keyed by structGrid cell "gx,gz").
+function getCuratedStructures(world) {
+  if (world._curatedMap) return world._curatedMap;
+  const map = new Map();
+  world._curatedMap = map;
+  const t = world.track;
+  if (!t || !t.N) return map;
+  const A = world.A, G = world.structGrid, N = t.N;
+  const cKey = (world.B && CURATED_SETPIECES[world.B.key]) ? world.B.key : STYLE_TO_CIRCUIT[world.st];
+  const specs = CURATED_SETPIECES[cKey];
+  if (!specs) return map;
+  const cr = t.cross;
+  const dOffsets = [0, 8, -6, 16, 26, -12, 36, 48];
+  const uOffsets = [0, 0.006, -0.006, 0.014, -0.014, 0.024, -0.024];
+
+  for (let si = 0; si < specs.length; si++) {
+    const [u0, side, dist0, origType, scale, dir, rSeed] = specs[si];
+    let placed = false;
+    for (let ui = 0; ui < uOffsets.length && !placed; ui++) {
+      const u = ((u0 + uOffsets[ui]) % 1 + 1) % 1;
+      const idx = Math.floor(u * N) % N;
+      const nx = -t.TZ[idx], nz = t.TX[idx];
+      for (let di = 0; di < dOffsets.length && !placed; di++) {
+        const dTry = dist0 + dOffsets[di];
+        if (dTry < 26) continue;
+        const x = Math.floor(t.X[idx] + nx * side * dTry);
+        const z = Math.floor(t.Z[idx] + nz * side * dTry);
+        const gx = Math.floor(x / G), gz = Math.floor(z / G);
+        const cellKey = gx + ',' + gz;
+        if (map.has(cellKey)) continue;
+        const c = world.column(x, z);
+        let type = origType;
+        // Align Jeddah curated landmarks strictly to Deep Dark vs Lush Caves chambers!
+        if (world.st === 'deepdark') {
+          const sub = typeof world.caveSubZone === 'function' ? world.caveSubZone(c.s) : '';
+          const cz = typeof world.caveZone === 'function' ? world.caveZone(c.s) : 'deepdark';
+          const isLush = cz === 'lush' || (typeof sub === 'string' && sub.includes('lush'));
+          const wantLush = type === 'lush_waterfall' || type === 'lush_grotto';
+          if (isLush !== wantLush) continue;
+        }
+        const minD = LARGE_STRUCTS.has(type) ? 38 : (world.st === 'deepdark' ? 26 : 28);
+        if (c.d < minD || c.smooth) continue;
+        if (cr && Math.abs(x - cr.x) < 82 && Math.abs(z - cr.z) < 82) {
+          if (t._nearWin(x + 0.5, z + 0.5, cr.iUp, t.qb).d < minD + 6) continue;
+        }
+        // Biome-specific fluid / shoreline / footing rules
+        if (world.st === 'shore') {
+          if (type === 'reef') {
+            if (c.fluid !== 1 || c.h >= world.water - 8) continue;
+          } else if (type === 'coastal_arch') {
+            const innerBay = x > -260 && x < 440 && z > 30 && z < 600;
+            if (innerBay || c.fluid !== 1 || c.h >= world.water - 4) continue;
+          } else {
+            if (c.fluid) continue;
+          }
+        } else if (world.st === 'ocean') {
+          // Underwater track: valid in water
+        } else if (world.st === 'nether') {
+          const lavaOk = type === 'lava_arch' || type === 'lavaspire' || type === 'obsidian_spire';
+          if (c.fluid && !lavaOk) continue;
+        } else if (world.st === 'arctic' && type === 'iceberg') {
+          if (c.fluid) continue;
+        } else {
+          if (c.fluid) continue;
+        }
+        // Footing & riverbank validation on sloped/river land biomes
+        if (world.st !== 'ocean' && !(world.st === 'shore' && (type === 'reef' || type === 'coastal_arch')) && !(world.st === 'nether' && c.fluid === 2)) {
+          let minH = c.h, maxH = c.h, wet = false;
+          for (const [ox, oz] of [[8, 0], [-8, 0], [0, 8], [0, -8]]) {
+            const nc = world.column(x + ox, z + oz);
+            if (nc.fluid && world.st === 'badlands') { wet = true; break; }
+            if (nc.h < minH) minH = nc.h;
+            if (nc.h > maxH) maxH = nc.h;
+          }
+          if (wet) continue;
+          const maxSlope = world.st === 'badlands' ? 9.5 : 15.0;
+          if ((maxH - minH) > maxSlope) continue;
+        }
+        // Arch endpoint track safety
+        if (ARCH_STRUCTS.has(type)) {
+          let archClear = true;
+          for (const e of [-15, 15]) {
+            const ex = dir ? x : x + e, ez = dir ? z + e : z;
+            if (t.near(ex, ez, false).d < 24) { archClear = false; break; }
+          }
+          if (!archClear) continue;
+        }
+        map.set(cellKey, { type, x, z, y: Math.floor(c.h), r: rSeed, dir, scale, key: cellKey });
+        placed = true;
+      }
+    }
+  }
+  return map;
+}
+
 export function pickStructure(world, gx, gz) {
   if (world._fixedStructs) {
     const fx = world._fixedStructs.get(gx + ',' + gz);
     if (fx && VALID_STRUCTS.has(fx.type)) return fx;
   }
-  const B = world.B, A = world.A, G = world.structGrid, seed = B.seed + 77;
-  if (hash2(gx, gz, seed) > (SPAWN_CHANCE[world.st] ?? 0.72)) return null;
-  const x = Math.floor(gx * G + G * 0.14 + hash2(gx, gz, seed + 1) * G * 0.72);
-  const z = Math.floor(gz * G + G * 0.14 + hash2(gx, gz, seed + 2) * G * 0.72);
-  const c = world.column(x, z);
-  const minD = world.st === 'deepdark' ? 23 : world.st === 'shore' ? 22 : 25;
-  if (c.d < minD || c.smooth) return null;
-  const cr = world.track.cross;
-  if (cr && Math.abs(x - cr.x) < 75 && Math.abs(z - cr.z) < 75) {
-    if (world.track._nearWin(x + 0.5, z + 0.5, cr.iUp, world.track.qb).d < minD + 4) return null;
-  }
-  const r = hash2(gx, gz, seed + 3), dir = hash2(gx, gz, seed + 4) < 0.5 ? 0 : 1;
-  let type = null;
-  switch (world.st) {
-    case 'desert':
-      if (c.band) type = r < 0.46 ? 'desert_butte' : r < 0.76 ? 'sandstone_arch' : 'fossil';
-      else type = r < 0.36 ? 'desert_oasis' : r < 0.68 ? 'desert_butte' : r < 0.88 ? 'sandstone_arch' : 'fossil';
-      break;
-    case 'jungle':
-      type = c.fluid ? null : r < 0.24 ? 'giant_kapok' : r < 0.44 ? 'waterfall_cliff' : r < 0.64 ? 'mossy_arch' : r < 0.82 ? 'bamboo_grove' : 'karst_spire';
-      break;
-    case 'taiga':
-      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.28 ? 'giant_sequoia' : r < 0.56 ? 'giant_spruce' : r < 0.72 ? 'waterfall_cliff' : r < 0.86 ? 'boulder_cairn' : 'rock_spire';
-      break;
-    case 'nether': {
-      const nz = typeof world.netherZone === 'function' ? world.netherZone(c.s) : 'crimson';
-      if (c.fluid === 2) {
-        type = r < 0.42 ? 'lava_arch' : r < 0.74 ? 'lavaspire' : 'obsidian_spire';
-      } else if (nz === 'soul') {
-        type = r < 0.56 ? 'soul_fossil' : r < 0.82 ? 'basalt_cluster' : 'obsidian_spire';
-      } else if (nz === 'basalt') {
-        type = r < 0.38 ? 'basalt_cluster' : r < 0.64 ? 'lavaspire' : r < 0.84 ? 'obsidian_spire' : 'lava_arch';
-      } else if (nz === 'crimson' || nz === 'warped') {
-        type = r < 0.40 ? 'nether_fungi_grove' : r < 0.64 ? 'lava_arch' : r < 0.84 ? 'lavaspire' : 'obsidian_spire';
-      } else {
-        type = r < 0.28 ? 'lava_arch' : r < 0.52 ? 'lavaspire' : r < 0.72 ? 'obsidian_spire' : r < 0.88 ? 'nether_fungi_grove' : 'basalt_cluster';
-      }
-      break;
-    }
-    case 'shore':
-      if (c.fluid === 1) {
-        // Keep Monaco's turquoise bay WIDE OPEN & clean: ZERO rock stacks or trees on water!
-        // Only rare strictly-submerged underwater reefs, plus a rare bare weathered limestone arch far outside the bay.
-        const innerBay = x > -260 && x < 440 && z > 30 && z < 600;
-        if (innerBay) type = (c.h < world.water - 8 && r < 0.14) ? 'reef' : null;
-        else type = (c.h < world.water - 8 && r < 0.14) ? 'reef' : (c.h < world.water - 4 && r >= 0.14 && r < 0.26) ? 'coastal_arch' : null;
-      } else {
-        // On Monaco land: ONLY rare natural cliff waterfalls — ZERO trees-on-rocks (no sea_stack, rock_spire, boulder_cairn)!
-        type = r < 0.55 ? 'waterfall_cliff' : null;
-      }
-      break;
-    case 'ocean': {
-      const oz = typeof world.oceanZone === 'function' ? world.oceanZone(c.s) : 'coral_reef';
-      if (oz === 'coral_reef') {
-        type = r < 0.38 ? 'coral_arch' : r < 0.74 ? 'reef' : r < 0.90 ? 'sea_arch' : 'kelp_spire';
-      } else if (oz === 'ruins' || oz === 'sea_arches') {
-        type = r < 0.42 ? 'sea_arch' : r < 0.72 ? 'coral_arch' : r < 0.88 ? 'reef' : 'sea_stack';
-      } else if (oz === 'kelp_shipwreck' || oz === 'kelp_forest') {
-        type = r < 0.46 ? 'kelp_spire' : r < 0.74 ? 'reef' : r < 0.90 ? 'sea_arch' : 'coral_arch';
-      } else {
-        type = r < 0.36 ? 'sea_stack' : r < 0.68 ? 'kelp_spire' : r < 0.88 ? 'sea_arch' : 'coral_arch';
-      }
-      break;
-    }
-    case 'darkforest':
-      type = c.fluid ? null : r < 0.30 ? 'giant_darkoak' : r < 0.72 ? 'shroom_grove' : r < 0.88 ? 'mossy_arch' : 'fallen_giant';
-      break;
-    case 'cherry':
-      type = c.fluid ? null : r < 0.34 ? 'ancient_cherry' : r < 0.58 ? 'cherry_arch' : r < 0.80 ? 'waterfall_cliff' : 'cherry_pond';
-      break;
-    case 'meadow':
-      type = c.fluid ? null : r < 0.36 ? 'giant_sequoia' : r < 0.56 ? 'waterfall_cliff' : r < 0.74 ? 'ancient_oak' : r < 0.90 ? 'boulder_cairn' : 'limestone_arch';
-      break;
-    case 'plains':
-      type = c.fluid ? null : r < 0.46 ? 'ancient_oak' : r < 0.80 ? 'boulder_cairn' : r < 0.90 ? 'limestone_arch' : 'waterfall_cliff';
-      break;
-    case 'peaks':
-      // Mexico City: broad snow-blanketed alpine massifs, pine-skirted granite crags & wide glacial moraines (ZERO skinny ice columns!)
-      type = c.fluid ? null : r < 0.34 ? 'alpine_massif' : r < 0.56 ? 'glacial_ridge' : r < 0.74 ? 'rock_spire' : r < 0.90 ? 'frozen_pine_outcrop' : 'waterfall_cliff';
-      break;
-    case 'badlands': {
-      if (c.fluid) break;
-      // Reject steep river banks & cliff drops so Austin structures sit cleanly grounded on solid canyon terraces
-      let minH = c.h, maxH = c.h, wetBank = false;
-      for (const [ox, oz] of [[8, 0], [-8, 0], [0, 8], [0, -8]]) {
-        const nc = world.column(x + ox, z + oz);
-        if (nc.fluid) { wetBank = true; break; }
-        if (nc.h < minH) minH = nc.h;
-        if (nc.h > maxH) maxH = nc.h;
-      }
-      if (wetBank || (maxH - minH) > 9.0) break;
-      type = r < 0.30 ? 'mesa_arch' : r < 0.58 ? 'hoodoo' : r < 0.84 ? 'mesa_butte' : 'fossil';
-      break;
-    }
-    case 'arctic':
-      // Montreal: sweeping snow-covered tundra hills, riverside spruce outcrops & broad glacier moraines (ZERO water-spammed rocks or ice spikes!)
-      if (c.fluid) break;
-      type = c.top === A.ice
-        ? (r < 0.52 ? 'iceberg' : 'glacial_ridge')
-        : (r < 0.34 ? 'frozen_pine_outcrop' : r < 0.58 ? 'alpine_massif' : r < 0.78 ? 'glacial_ridge' : r < 0.92 ? 'boulder_cairn' : 'rock_spire');
-      break;
-    case 'deepdark': {
-      // Jeddah is strictly Deep Dark + Lush Caves ONLY (zero dripstone, zero magma fissures, zero amethyst!)
-      const sub = typeof world.caveSubZone === 'function' ? world.caveSubZone(c.s) : '';
-      const cz = typeof world.caveZone === 'function' ? world.caveZone(c.s) : 'deepdark';
-      const isLush = cz === 'lush' || (typeof sub === 'string' && sub.includes('lush'));
-      if (isLush) type = (c.d >= 36 && r < 0.54) ? 'lush_waterfall' : 'lush_grotto';
-      else type = (c.d >= 36 && r < 0.48) ? 'sculk_abyss_pillar' : 'sculk_outcrop';
-      break;
-    }
-  }
-  if (!type) return null;
-  if (LARGE_STRUCTS.has(type) && c.d < 36) return null;
-  if (ARCH_STRUCTS.has(type)) {
-    for (const e of [-14, 14]) {
-      const ex = dir ? x : x + e, ez = dir ? z + e : z;
-      if (world.track.near(ex, ez, false).d < 22) return null;
-    }
-  }
-  const sy = Math.floor(c.h);
-  return { type, x, z, y: sy, r, dir, key: gx + ',' + gz };
+  return getCuratedStructures(world).get(gx + ',' + gz) ?? null;
 }
 
 export function buildStructure(world, st) {
