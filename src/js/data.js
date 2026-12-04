@@ -83,9 +83,9 @@ export const BIOMES = {
   jeddah: {
     name: 'Caves & Deep Dark', track: 'Jeddah-shaped', circuit: 'Jeddah', country: 'sa', seed: 211, icon: 'sculk', style: 'deepdark', cave: true, night: true,
     turns: 27, badge: 'DEEP DARK · LUSH CAVES', accent: '#22e5f5', thumbIdx: -1,
-    sunElev: 56, sunAz: 165, sunColor: 0xd8f4ff, sun: 2.95,
-    zenith: 0x040c16, horizon: 0x0f2a38, fogDensity: 0.00098, fogColor: 0x0a1e2c, clouds: 0, exposure: 1.48,
-    hemi: [0x6ad6ee, 0x786238, 2.18],
+    sunElev: 56, sunAz: 165, sunColor: 0x9ad8ee, sun: 0.68,
+    zenith: 0x010306, horizon: 0x04131c, fogDensity: 0.0021, fogColor: 0x05161f, clouds: 0, exposure: 1.02,
+    hemi: [0x143a4c, 0x0f0e14, 0.58],
     base: 64, water: 56, lava: 48, grass: 'sculk', width: 20,
     path: ['deepslate_bricks', 'deepslate', 'basalt_top', 'stone_brick'],
     offGrip: 0.68, offDrag: 0.42, particle: [0.12, 0.92, 0.98],

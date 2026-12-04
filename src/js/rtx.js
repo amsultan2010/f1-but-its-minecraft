@@ -10,28 +10,28 @@ const COOL_SKY_FILL = new THREE.Color(0x9ecbff);
 const BIOME_RTX = {
   deepdark: {
     mood: 'deepdark',
-    sunWarm: [1.14, 1.05, 0.96],
-    skyBounce: [0.68, 1.04, 1.28],
-    groundBounce: [0.14, 0.11, 0.045], // warm golden glow-berry & lush moss bounce vs abyssal sculk slate
-    hazeCol: 0x0a2230,
-    hazeAmt: 0.42,
-    emissive: 1.78,
-    specBoost: 1.18,
-    roadSheen: 0.46, // damp cavern asphalt catches cyan sculk & golden glow-berry radiance
-    sunMul: 1.16,
-    hemiMul: 1.02,
-    exposureMul: 1.04,
-    waterDeep: 0x042434,
-    waterMid: 0x0c7a88,
-    waterShallow: 0x20e4d0,
-    waterClarity: 0.90,
-    waterFoam: 0.32,
+    sunWarm: [0.96, 1.04, 1.10],
+    skyBounce: [0.58, 0.92, 1.12],
+    groundBounce: [0.025, 0.032, 0.036], // keep cavern rock genuinely dark & shadowy (zero washed-out gray lift)
+    hazeCol: 0x061b26,
+    hazeAmt: 0.56,
+    emissive: 2.35, // radiant electric-cyan sculk/catalysts & warm golden-amber glow-berries
+    specBoost: 1.24,
+    roadSheen: 0.56, // damp cavern asphalt gleams softly under headlights & bioluminescence
+    sunMul: 1.00,
+    hemiMul: 0.96,
+    exposureMul: 1.00,
+    waterDeep: 0x02121a,
+    waterMid: 0x063d48,
+    waterShallow: 0x108c84,
+    waterClarity: 0.88,
+    waterFoam: 0.24,
     waterCave: 1,
-    waterGlow: 1.22,
-    caveCaus: 0.96,
+    waterGlow: 0.68,
+    caveCaus: 0.86,
     rays: 0.0,
     flare: 0.0,
-    bloomMul: 1.48,
+    bloomMul: 1.85,
     shaftBoost: 0.0,
     aurora: 0.0,
     caveGlow: 1.0,
@@ -595,8 +595,8 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     if (!waterMat || !waterMat.uniforms || !curBiome) return;
     const u = waterMat.uniforms;
     const p = curProfile;
-    if (u.zen) u.zen.value.setHex(isDeepDark ? 0x050e16 : (curBiome.zenith ?? 0x246ad6));
-    if (u.hor) u.hor.value.setHex(isDeepDark ? 0x0b222c : (curBiome.horizon ?? 0xd0e4f6));
+    if (u.zen) u.zen.value.setHex(isDeepDark ? 0x010408 : (curBiome.zenith ?? 0x246ad6));
+    if (u.hor) u.hor.value.setHex(isDeepDark ? 0x04141e : (curBiome.horizon ?? 0xd0e4f6));
     if (u.sunDir) u.sunDir.value.copy(curSunDir);
     if (u.sunCol) u.sunCol.value.copy(curSunCol);
     if (u.deep) u.deep.value.setHex(p.waterDeep);
@@ -738,7 +738,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
 
     // Sync shared fogU & RTX voxel shader uniforms (precomputed on CPU per biome!)
     fogU.uFogSun.value.copy(curSunDir);
-    const fogSunMul = isDeepDark ? 0.36 : (curBiome.underwater ? 0.96 : (isNight ? 0.26 : 0.80));
+    const fogSunMul = isDeepDark ? 0.06 : (curBiome.underwater ? 0.96 : (isNight ? 0.26 : 0.80));
     fogU.uFogSunCol.value.copy(curSunCol).multiplyScalar(fogSunMul);
     fogU.uFogBase.value = curBiome.base ?? 64;
     fogU.uFogHazeCol.value.setHex(p.hazeCol);
