@@ -16,9 +16,9 @@ const CURATED_SETPIECES = {
     [0.42, -1, 60, 'waterfall_cliff', 1.10, 0, 0.74],
     [0.64, -1, 54, 'waterfall_cliff', 0.92, 1, 0.41],
     [0.84, -1, 58, 'waterfall_cliff', 1.04, 0, 0.65],
-    [0.16,  1, 92, 'reef',            0.95, 0, 0.25],
-    [0.52,  1, 98, 'reef',            1.02, 1, 0.61],
-    [0.76,  1, 94, 'reef',            0.90, 0, 0.83],
+    [0.20, -1, 118, 'reef',           0.95, 0, 0.25],
+    [0.35, -1, 148, 'reef',           1.02, 1, 0.61],
+    [0.50, -1, 152, 'reef',           0.90, 0, 0.83],
   ],
   // Jeddah: Deep Dark + Lush Caves mega-cavern landmarks (auto-matched to actual Deep Dark vs Lush chambers!)
   jeddah: [
@@ -751,7 +751,7 @@ function getCuratedStructures(world) {
         // Biome-specific fluid / shoreline / footing rules
         if (world.st === 'shore') {
           if (type === 'reef') {
-            if (c.fluid !== 1 || c.h >= world.water - 8) continue;
+            if (c.fluid !== 1 || c.h > world.water - 6) continue;
           } else if (type === 'coastal_arch') {
             const innerBay = x > -260 && x < 440 && z > 30 && z < 600;
             if (innerBay || c.fluid !== 1 || c.h >= world.water - 4) continue;
@@ -1172,11 +1172,11 @@ export function buildStructure(world, st) {
         }
         const cx = ox + Math.round(leanX * Math.sin(Math.PI * 0.65));
         const cz = oz + Math.round(leanZ * Math.sin(Math.PI * 0.65));
-        // Pale gill underside + warm natural shroomlight glow tucked around the stem apex
-        const gillR = Math.max(2, capR - 2);
+        // Pale gill underside + warm natural shroomlight glow tucked around the stem apex (100% face-connected!)
+        const gillR = Math.max(2, Math.floor(capR) - 2);
         for (let dx = -gillR; dx <= gillR; dx++) for (let dz = -gillR; dz <= gillR; dz++) {
           const d2 = dx * dx + dz * dz;
-          if (d2 < 2 || d2 > gillR * gillR) continue;
+          if (d2 < 1 || d2 > gillR * gillR) continue;
           const radial = Math.abs(dx) === 0 || Math.abs(dz) === 0 || Math.abs(Math.abs(dx) - Math.abs(dz)) <= 1;
           put(cx + dx, H, cz + dz, (d2 <= 9 && (Math.abs(dx) + Math.abs(dz)) % 3 === 0) ? A.shroomlight : (radial ? A.mush_stem : A.calcite ?? A.mush_stem));
         }
