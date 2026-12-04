@@ -12,7 +12,7 @@ const SPAWN_CHANCE = {
   nether: 0.92,
   arctic: 0.90,
   shore: 0.88,
-  plains: 0.86,
+  plains: 0.52,
   darkforest: 0.88,
   cherry: 0.90,
   peaks: 0.88,
@@ -475,7 +475,7 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.36 ? 'giant_sequoia' : r < 0.56 ? 'waterfall_cliff' : r < 0.74 ? 'ancient_oak' : r < 0.90 ? 'boulder_cairn' : 'limestone_arch';
       break;
     case 'plains':
-      type = c.fluid ? null : r < 0.28 ? 'ancient_oak' : r < 0.50 ? 'limestone_arch' : r < 0.70 ? 'waterfall_cliff' : r < 0.88 ? 'boulder_cairn' : 'fallen_giant';
+      type = c.fluid ? null : r < 0.46 ? 'ancient_oak' : r < 0.80 ? 'boulder_cairn' : r < 0.90 ? 'limestone_arch' : 'waterfall_cliff';
       break;
     case 'peaks':
       type = c.fluid ? null : r < 0.28 ? 'glacial_ridge' : r < 0.52 ? 'ice_spire_cluster' : r < 0.72 ? 'ice_arch' : r < 0.88 ? 'rock_spire' : 'waterfall_cliff';
@@ -714,30 +714,43 @@ export function buildStructure(world, st) {
       break;
     }
     case 'cherry_pond': {
-      // Natural mossy blossom spring pond with boulders, clear water & weeping cherry bough (zero lanterns!)
-      const R = 5;
+      // Sculpted mossy blossom spring pond with lily pads & overarching bent-trunk weeping cherry tree (Image 8!)
+      const R = 6;
       for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
-        const d2 = x * x + z * z;
-        if (d2 <= 11) { put(x, -2, z, A.stone); put(x, -1, z, A.clay); put(x, 0, z, A.water); }
-        else if (d2 <= 24) {
+        const ang = Math.atan2(z, x);
+        const wave = 1 + 0.12 * Math.sin(ang * 3 + st.r * 6.28);
+        const d = Math.hypot(x, z) / wave;
+        if (d <= 3.6) {
+          put(x, -2, z, A.stone); put(x, -1, z, A.clay); put(x, 0, z, A.water);
+          if (d <= 2.4 && h(x, z, 7) < 0.14 && A.waterlily != null) put(x, 1, z, A.waterlily);
+        } else if (d <= 5.8) {
           const v = h(x, z, 2);
           put(x, -1, z, A.stone);
-          put(x, 0, z, v < 0.42 ? A.mossycobble : v < 0.72 ? A.moss : A.stone);
-          if (v < 0.24) put(x, 1, z, v < 0.12 ? A.mossycobble : A.cherry_leaves_o);
+          put(x, 0, z, v < 0.48 ? A.moss : v < 0.74 ? A.grass : A.mossycobble);
+          if (v < 0.18 && d > 4.2) put(x, 1, z, v < 0.09 ? A.mossycobble : A.cherry_leaves_o);
         }
       }
-      // Natural leaning weeping cherry blossom tree draping pink petals over the spring
+      // Graceful diagonal leaning cherry blossom tree arching out over the spring (exact Image 8 silhouette!)
       const [tx, tz] = rot(-4, -3);
-      for (let y = 0; y <= 6; y++) {
-        const lean = y >= 4 ? 1 : 0;
-        put(tx + lean, y, tz + lean, A.cherry_log);
+      for (let y = 0; y <= 7; y++) {
+        const lean = y < 3 ? 0 : y < 5 ? 1 : 2;
+        const [lx, lz] = rot(-4 + lean, -3 + Math.floor(lean * 0.6));
+        put(lx, y, lz, A.cherry_log);
+        if (y <= 2) put(lx - 1, y, lz, A.cherry_log);
       }
-      for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) for (let dy = 0; dy <= 3; dy++) {
-        if (dx * dx + dz * dz + dy * dy * 1.4 > 10) continue;
-        put(tx + 1 + dx, 6 + dy, tz + 1 + dz, A.cherry_leaves_o);
+      const [cx, cz] = rot(-2, -2);
+      // Flat-bottomed layered stepped pink blossom cloud canopies
+      for (const [ox, oz, oy, rad] of [[0, 0, 7, 3.8], [3, 1, 6, 2.8], [-2, 2, 7, 2.6]]) {
+        const lim = Math.ceil(rad);
+        for (let dy = 0; dy <= 2; dy++) for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+          const rr = dy === 0 ? rad : dy === 1 ? rad * 0.85 : rad * 0.55;
+          if (dx * dx + dz * dz > rr * rr + 0.6) continue;
+          put(cx + ox + dx, oy + dy, cz + oz + dz, A.cherry_leaves_o);
+        }
       }
-      for (const [dx, dz] of [[2, 1], [1, 2], [-1, 2], [2, -1]]) {
-        for (let k = 1; k <= 3; k++) put(tx + 1 + dx, 6 - k, tz + 1 + dz, A.cherry_leaves);
+      for (const [dx, dz] of [[3, 1], [1, 3], [-1, 2], [2, -2], [4, 0]]) {
+        const len = 2 + Math.floor(h(dx, dz, 11) * 3);
+        for (let k = 1; k <= len; k++) put(cx + dx, 6 - k, cz + dz, k === len ? A.cherry_leaves : A.cherry_leaves_o);
       }
       break;
     }
@@ -1044,25 +1057,47 @@ export function buildStructure(world, st) {
       break;
     }
     case 'lavaspire': {
-      // Towering jagged volcanic basalt/netherrack spire with magma veins & twin pouring lavafalls
+      // Monumental broad-based stepped volcanic Nether crag with magma veins & sweeping twin lavafalls (Image 6!)
       const blkT = A.blackstone ?? A.basalt;
       const magT = A.magma ?? A.glowstone;
-      const H = 26 + Math.floor(st.r * 22);
-      for (let y = -3; y < H; y++) {
-        const w = Math.max(0, Math.round((1 - y / H) * 4.6));
-        for (let x = -w; x <= w; x++) for (let z = -w; z <= w; z++) {
-          if (x * x + z * z > w * w + 0.6) continue;
-          const v = h(x, z, y);
-          const t = y < 4 && v < 0.55 ? blkT : v < 0.08 ? A.glowstone : v < 0.20 ? magT : v < 0.34 ? A.basalt : A.netherrack;
-          put(x, y, z, t);
+      const H = 24 + Math.floor(st.r * 14);
+      const baseRx = 9.0, baseRz = 7.8;
+      // Broad stepped terraced volcanic blackstone/netherrack crag (NOT a skinny needle!)
+      for (let a = -10; a <= 10; a++) for (let b = -9; b <= 9; b++) {
+        const ang = Math.atan2(b, a);
+        const rib = 1 + 0.14 * Math.cos(ang * 4 + st.r * 6.28);
+        const dist = Math.hypot(a / (baseRx * rib), b / (baseRz * rib));
+        if (dist > 1.0) continue;
+        const topH = Math.floor(H * Math.pow(1 - dist, 0.86));
+        const [px, pz] = rot(a, b);
+        for (let y = -4; y <= topH; y++) {
+          const v = h(a, y, b);
+          const t = y < 5 && v < 0.62 ? blkT
+            : v < 0.08 ? A.glowstone
+            : v < 0.22 ? magT
+            : v < 0.42 ? A.basalt : A.netherrack;
+          put(px, y, pz, t);
         }
       }
+      // Glowing molten caldera lip + twin sweeping pouring lavafalls cascading down opposite flanks!
       for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) put(x, H, z, (x === 0 && z === 0) ? A.lava : A.glowstone);
-      const top = Math.floor(H * 0.78), side = Math.round((1 - top / H) * 4.6) + 1;
+      const top = Math.floor(H * 0.72), side = 5;
       for (const dirS of [1, -1]) {
-        const [fx, fz] = rot(0, dirS * side);
-        for (let y = top; y >= -1; y--) put(fx, y, fz, A.lava);
-        const [px, pz] = rot(0, dirS * (side + 1));
+        // Projecting volcanic spout overhang
+        for (let k = 1; k <= side; k++) {
+          const [sx, sz] = rot(0, dirS * k);
+          put(sx, top, sz, blkT);
+          put(sx, top + 1, sz, A.lava);
+        }
+        const [fx, fz] = rot(0, dirS * (side + 1));
+        for (let y = top + 1; y >= -1; y--) {
+          put(fx, y, fz, A.lava);
+          if (y < top - 4) {
+            const [fx2, fz2] = rot(1, dirS * (side + 1));
+            put(fx2, y, fz2, A.lava);
+          }
+        }
+        const [px, pz] = rot(0, dirS * (side + 2));
         for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) {
           const rim = Math.abs(x) === 2 || Math.abs(z) === 2;
           put(px + x, -1, pz + z, rim ? magT : A.lava);
@@ -1825,8 +1860,57 @@ export function buildStructure(world, st) {
       break;
     }
     case 'boulder_cairn': {
-      // Massive natural stacked boulder outcrop massif tailored to plains/meadow/taiga/shore
+      // Natural boulder outcrop tailored to biome: shore untouched, plains gentle low wildflower knoll, arctic snowy spruce outcrop!
       const isTaiga = world.st === 'taiga', isShore = world.st === 'shore', isMeadow = world.st === 'meadow';
+      const isPlains = world.st === 'plains', isArctic = world.st === 'arctic';
+      if (isPlains) {
+        // Gentle, low, sunlit wildflower & moss meadow boulder outcrop (keeps Silverstone open & expansive like Image 13!)
+        const blobs = [[0, 0, 0, 3.8], [3, -1, 0, 2.5], [-3, 1, 0, 2.4]];
+        for (const [cx, cz, cy, R] of blobs) {
+          const lim = Math.ceil(R + 1);
+          for (let y = -2; y <= Math.ceil(R * 0.75); y++) for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+            const d2 = dx * dx + dz * dz + (y * 1.55) ** 2;
+            if (d2 > R * R + h(cx + dx, cz + dz, cy + y) * 2.2) continue;
+            const v = h(cx + dx, cy + y, cz + dz);
+            const top = y >= Math.floor(R * 0.52);
+            const t = top ? (v < 0.55 ? A.grass : A.moss)
+              : v < 0.48 ? A.mossycobble : A.stone;
+            put(cx + dx, cy + y, cz + dz, t);
+          }
+        }
+        for (const [fx, fz, fy] of [[0, 0, 3], [3, -1, 2], [-3, 1, 2]]) {
+          put(fx, fy, fz, A.azalea_leaves ?? A.moss);
+        }
+        break;
+      }
+      if (isArctic) {
+        // Snow-blanketed terraced tundra rock outcrop with twin dark-spruce evergreens (exact Image 12!)
+        for (let a = -7; a <= 7; a++) for (let b = -6; b <= 6; b++) {
+          const dist = Math.hypot(a / 7.2, b / 6.0);
+          if (dist > 1.0) continue;
+          const topH = Math.floor(5.5 * Math.pow(1 - dist, 0.75));
+          const [px, pz] = rot(a, b);
+          for (let y = -3; y <= topH; y++) {
+            put(px, y, pz, y === topH ? A.snow : h(a, y, b) < 0.55 ? A.stone : A.cobble);
+          }
+        }
+        // Sculpted layered snow-dusted dark-spruce trees perched on the tundra outcrop
+        for (const [ta, tb, baseY, sh] of [[-2, 0, 4, 9], [3, 1, 3, 7]]) {
+          const [tx, tz] = rot(ta, tb);
+          for (let y = baseY; y <= baseY + sh - 1; y++) put(tx, y, tz, A.pine);
+          for (let y = baseY + 2; y <= baseY + sh; y++) {
+            const f = (y - (baseY + 2)) / Math.max(1, sh - 1);
+            const rad = Math.max(0, Math.round((1 - f) * 3.0) + (((baseY + sh - y) % 2 === 0) ? 0 : -1));
+            for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+              if (Math.abs(dx) + Math.abs(dz) > rad + (rad >= 2 ? 1 : 0)) continue;
+              if (dx === 0 && dz === 0 && y < baseY + sh) continue;
+              put(tx + dx, y, tz + dz, (y === baseY + sh || h(tx + dx, y, tz + dz) < 0.16) ? A.snow : A.pine_needles_o);
+            }
+          }
+          put(tx, baseY + sh + 1, tz, A.snow);
+        }
+        break;
+      }
       const crownT = isMeadow ? (A.azalea_leaves ?? A.moss) : A.moss;
       const blobs = [[0, 0, 0, 4.4], [-3, 1, 2, 3.0], [3, -2, 1, 3.2], [1, 2, 4, 2.5]];
       for (const [cx, cz, cy, R] of blobs) {
@@ -1855,7 +1939,7 @@ export function buildStructure(world, st) {
         }
         put(tx, topY + 5, tz, A.pine_needles_o);
       } else {
-        // Wildflower & moss crown tufts for plains & meadow
+        // Wildflower & moss crown tufts for meadow
         for (const [fx, fz, fy] of [[1, 2, 7], [-2, 1, 5], [3, -1, 4]]) {
           put(fx, fy, fz, A.azalea_leaves ?? A.moss);
           if (h(fx, fz, 7) < 0.6) put(fx + 1, fy, fz, A.moss);
@@ -2057,15 +2141,15 @@ export function buildStructure(world, st) {
       break;
     }
     case 'ancient_cherry': {
-      // Monumental sprawling ancient weeping cherry blossom tree with pink petal drapes & roots
+      // Sweeping sculptural bent-trunk ancient cherry blossom tree with layered flat-bottomed pink canopies (exact Image 8!)
       const H = 15 + Math.floor(st.r * 4);
-      // Mossy blossom mound & sprawling roots
+      // Mossy blossom mound carpeted in pink petals
       for (let x = -7; x <= 7; x++) for (let z = -7; z <= 7; z++) {
-        if (x * x + z * z > 44) continue;
+        if (x * x + z * z > 46) continue;
         put(x, -2, z, A.dirt); put(x, -1, z, A.stone);
-        if (x * x + z * z <= 34) {
+        if (x * x + z * z <= 36) {
           const v = h(x, z, 3);
-          put(x, 0, z, v < 0.52 ? A.moss : v < 0.78 ? A.grass : A.cherry_leaves_o);
+          put(x, 0, z, v < 0.45 ? A.grass : v < 0.74 ? A.moss : A.cherry_leaves_o);
         }
       }
       for (let r = 0; r < 5; r++) {
@@ -2076,44 +2160,48 @@ export function buildStructure(world, st) {
           for (let y = -1; y <= ry; y++) put(rx, y, rz, A.cherry_log);
         }
       }
-      // Gracefully leaning gnarled cherry trunk
+      // Iconic Minecraft bent diagonal cherry trunk curving gracefully upward
       const leanX = st.dir ? 1 : -1;
-      for (let y = 0; y <= Math.floor(H * 0.58); y++) {
-        const shift = Math.round((y / (H * 0.58)) * 2 * leanX);
+      const forkY = Math.floor(H * 0.56);
+      for (let y = 0; y <= forkY; y++) {
+        const shift = Math.round(Math.pow(y / Math.max(1, forkY), 1.2) * 3.0 * leanX);
         const rad = y < 3 ? 2 : 1;
         for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
-          if (Math.abs(dx) + Math.abs(dz) > rad + (y < 3 ? 0 : 1)) continue;
+          if (Math.abs(dx) + Math.abs(dz) > rad) continue;
           put(shift + dx, y, dz, A.cherry_log);
         }
       }
-      // 5 wide billowing asymmetric cherry blossom cloud canopies + long weeping petal drapes
+      // 5 sweeping diagonal branch arms supporting crisp, wide, flat-bottomed layered pink cloud canopies (Image 8!)
       const clouds = [
-        [leanX * 2 + 5, 2, H - 4, 4.8], [leanX * 2 - 5, 3, H - 3, 4.6],
-        [leanX * 2 + 1, -5, H - 5, 4.4], [leanX * 2 - 4, -4, H - 4, 4.2],
-        [leanX * 2, 0, H - 1, 5.2],
+        [leanX * 3 + 6, 2, H - 4, 5.2], [leanX * 3 - 5, 3, H - 3, 4.8],
+        [leanX * 3 + 2, -5, H - 5, 4.6], [leanX * 3 - 4, -4, H - 4, 4.4],
+        [leanX * 3 + leanX, 0, H - 1, 5.6],
       ];
-      const baseY = Math.floor(H * 0.50);
       for (let ci = 0; ci < clouds.length; ci++) {
         const [tx, tz, ty, cr] = clouds[ci];
         for (let s = 1; s <= 6; s++) {
-          const bx = Math.round(leanX + ((tx - leanX) * s) / 6), bz = Math.round((tz * s) / 6);
-          const by = Math.round(baseY + ((ty - baseY) * s) / 6);
+          const bx = Math.round(leanX * 3 + ((tx - leanX * 3) * s) / 6), bz = Math.round((tz * s) / 6);
+          const by = Math.round(forkY - 1 + ((ty - (forkY - 1)) * s) / 6);
           put(bx, by, bz, A.cherry_log);
         }
-        const R = Math.ceil(cr);
-        for (let dy = -2; dy <= 3; dy++) for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
-          const d2 = dx * dx + dz * dz + (dy * 1.55) ** 2;
-          if (d2 > cr * cr + h(tx + dx, ty + dy, tz + dz) * 3.0) continue;
-          put(tx + dx, ty + dy, tz + dz, A.cherry_leaves_o);
+        // Crisp layered flat-bottomed cherry cloud cushion (3 clean stepped layers)
+        for (let dy = 0; dy <= 3; dy++) {
+          const rr = dy === 0 ? cr * 0.96 : dy === 1 ? cr : dy === 2 ? cr * 0.78 : cr * 0.45;
+          const R = Math.ceil(rr);
+          for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
+            const d2 = dx * dx + dz * dz;
+            if (d2 > rr * rr + h(tx + dx, ty + dy, tz + dz) * 1.4) continue;
+            put(tx + dx, ty + dy, tz + dz, A.cherry_leaves_o);
+          }
         }
       }
-      // Cascading weeping pink cherry blossom curtains hanging beneath the boughs
-      for (let i = 0; i < 14; i++) {
-        const ang = (i / 14) * Math.PI * 2 + st.r * 4;
-        const dist = 4.5 + h(i, 1, 29) * 4.8;
-        const vx = Math.round(leanX * 2 + Math.cos(ang) * dist), vz = Math.round(Math.sin(ang) * dist);
+      // Cascading weeping pink blossom curtains draping beneath the wide cloud edges
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2 + st.r * 4;
+        const dist = 5.0 + h(i, 1, 29) * 5.0;
+        const vx = Math.round(leanX * 3 + Math.cos(ang) * dist), vz = Math.round(Math.sin(ang) * dist);
         const vlen = 3 + Math.floor(h(i, 2, 29) * 5);
-        for (let k = 0; k < vlen; k++) put(vx, H - 6 - k, vz, (k === vlen - 1) ? A.cherry_leaves : A.cherry_leaves_o);
+        for (let k = 0; k < vlen; k++) put(vx, H - 5 - k, vz, (k >= vlen - 2) ? A.cherry_leaves : A.cherry_leaves_o);
       }
       break;
     }
@@ -2412,52 +2500,61 @@ export function buildStructure(world, st) {
       break;
     }
     case 'nether_fungi_grove': {
-      // Colossal wild cluster of glowing crimson & warped giant fungi with shroomlights & weeping vines
+      // Towering multi-level crimson & warped fungal cliff grove with glowing shroomlights & weeping vines (exact Image 6!)
       const wvT = A.weeping_vines;
-      // Mixed crimson & warped nylium mound
-      for (let x = -8; x <= 8; x++) for (let z = -8; z <= 8; z++) {
-        const d2 = x * x + z * z;
-        if (d2 > 60) continue;
-        put(x, -2, z, A.netherrack); put(x, -1, z, A.netherrack);
-        put(x, 0, z, (x + z > 0) ? A.warped_nylium : A.crimson_nylium);
+      // 2-tier stepped terraced nylium & netherrack volcanic cliff mound
+      for (let x = -10; x <= 10; x++) for (let z = -10; z <= 10; z++) {
+        const d = Math.hypot(x / 10.0, z / 9.2);
+        if (d > 1.0) continue;
+        const shelfH = d < 0.48 ? 3 : d < 0.78 ? 1 : 0;
+        const isWarped = (x - z) > 1;
+        for (let y = -3; y <= shelfH; y++) {
+          put(x, y, z, y === shelfH ? (isWarped ? A.warped_nylium : A.crimson_nylium) : A.netherrack);
+        }
       }
-      const buildFungus = (ox, oz, fh, capR, warped) => {
+      const buildFungus = (ox, oz, baseY, fh, capR, warped) => {
         const stemT = warped ? A.warped_stem : A.crimson_stem;
         const wartT = warped ? A.warped_wart : A.wart;
-        const thick = fh >= 15;
-        for (let y = 0; y <= fh; y++) {
-          const rad = thick ? (y < 3 ? 2 : 1) : 0;
+        const thick = fh >= 14;
+        for (let y = baseY - 1; y <= baseY + fh; y++) {
+          const rad = thick ? (y < baseY + 3 ? 2 : 1) : 0;
           for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
             if (rad === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
             if (rad === 1 && Math.abs(dx) === 1 && Math.abs(dz) === 1) continue;
             put(ox + dx, y, oz + dz, stemT);
           }
         }
-        // Sculpted overhanging giant wart cap studded with glowing natural shroomlights
-        for (let dy = 0; dy <= 4; dy++) {
-          const rr = dy === 0 ? capR : dy === 1 ? capR : dy === 2 ? capR - 0.8 : dy === 3 ? capR - 1.8 : Math.max(1, capR - 3);
+        // Sculpted overhanging stepped giant wart dome studded with warm glowing shroomlights
+        const topY = baseY + fh;
+        for (let dy = -1; dy <= 4; dy++) {
+          const rr = dy === -1 ? capR : dy === 0 ? capR : dy === 1 ? capR * 0.94 : dy === 2 ? capR * 0.78 : dy === 3 ? capR * 0.52 : Math.max(1, capR * 0.25);
           const lim = Math.ceil(rr);
           for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
             const d2 = dx * dx + dz * dz;
-            if (d2 > rr * rr + 1.2) continue;
-            if (dy === 0 && d2 < (rr - 1.3) ** 2) continue;
-            const v = h(ox + dx, fh + dy, oz + dz);
-            const glow = dy <= 1 && v < 0.20;
-            put(ox + dx, fh + dy, oz + dz, glow ? A.shroomlight : wartT);
+            if (d2 > rr * rr + 1.0) continue;
+            if (dy <= 0 && d2 < (rr - 1.35) ** 2) continue;
+            const v = h(ox + dx, topY + dy, oz + dz);
+            const glow = dy >= 0 && dy <= 1 && v < 0.24;
+            put(ox + dx, topY + dy, oz + dz, glow ? A.shroomlight : wartT);
           }
         }
-        // Natural hanging weeping vines (crimson) or glowing shroomlight tendrils (warped)
+        // Cascading crimson weeping vines & warm underside shroomlight nodes
         if (!warped && wvT != null) {
-          for (const [vx, vz] of [[capR, 0], [-capR, 0], [0, capR], [0, -capR]]) {
-            const vlen = 3 + Math.floor(h(ox + vx, oz + vz, 11) * 5);
-            for (let k = 1; k <= vlen; k++) put(ox + vx, fh - k, oz + vz, wvT);
+          for (const [vx, vz] of [[capR, 0], [-capR, 0], [0, capR], [0, -capR], [capR - 1, capR - 1], [-capR + 1, -capR + 1]]) {
+            const vlen = 3 + Math.floor(h(ox + vx, oz + vz, 11) * 6);
+            for (let k = 1; k <= vlen; k++) put(ox + vx, topY - 1 - k, oz + vz, wvT);
           }
+        } else {
+          put(ox + 1, topY - 1, oz, A.shroomlight);
+          put(ox - 1, topY - 1, oz, A.shroomlight);
         }
       };
-      buildFungus(-1, -1, 16 + Math.floor(st.r * 4), 5, false);
-      buildFungus(5, 4, 12 + Math.floor(st.r * 3), 4, true);
-      buildFungus(-6, 4, 9 + Math.floor(st.r * 3), 3, true);
-      buildFungus(5, -5, 10 + Math.floor(st.r * 3), 3, false);
+      // Multi-level staggered Crimson & Warped towering fungal skyline (Image 6 contrast!)
+      buildFungus(-1, -1, 3, 17 + Math.floor(st.r * 4), 5.5, false);
+      buildFungus(5, 3, 1, 14 + Math.floor(st.r * 4), 4.5, true);
+      buildFungus(-6, 4, 1, 11 + Math.floor(st.r * 3), 3.6, false);
+      buildFungus(6, -4, 1, 12 + Math.floor(st.r * 3), 3.8, true);
+      buildFungus(-5, -6, 0, 9 + Math.floor(st.r * 3), 3.2, false);
       break;
     }
     case 'sculk_outcrop': {
