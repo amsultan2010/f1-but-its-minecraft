@@ -30,7 +30,7 @@ const MAJOR_STRUCTS = new Set([
   'shroom_grove', 'mossy_arch', 'bamboo_grove', 'cherry_pond',
   'coral_arch', 'reef', 'sea_arch', 'kelp_spire', 'rock_spire', 'sea_stack', 'coastal_arch',
   'ancient_oak', 'limestone_arch', 'boulder_cairn', 'giant_darkoak',
-  'giant_spruce', 'ancient_cherry', 'cherry_arch', 'giant_kapok', 'karst_spire',
+  'giant_spruce', 'giant_sequoia', 'ancient_cherry', 'cherry_arch', 'giant_kapok', 'karst_spire',
 ]);
 export function isMajorStructure(type) { return MAJOR_STRUCTS.has(type); }
 
@@ -46,7 +46,7 @@ const LARGE_STRUCTS = new Set([
   'coral_arch', 'reef', 'sea_arch', 'kelp_spire', 'coastal_arch',
   'soul_fossil', 'lavaspire', 'obsidian_spire', 'lava_arch', 'nether_fungi_grove',
   'shroom_grove', 'bamboo_grove',
-  'ancient_oak', 'limestone_arch', 'giant_darkoak', 'giant_spruce',
+  'ancient_oak', 'limestone_arch', 'giant_darkoak', 'giant_spruce', 'giant_sequoia',
   'ancient_cherry', 'cherry_arch', 'giant_kapok', 'karst_spire',
 ]);
 
@@ -223,12 +223,17 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
       box(-5.5, 1, -5.5, 5.5, 11, 5.5, A.calcite ?? A.tc_white);
       box(-4, 2, -4, 4, 10, 4, A.amethyst ?? A.coral_purple);
       return true;
-    case 'shroom_grove':
-      box(-1.8, -1, -1.8, 1.8, 11, 1.8, A.mush_stem);
-      box(-5.8, 11, -5.8, 5.8, 14.5, 5.8, A.mush_red);
-      box(-1.5, 10, -1.5, 1.5, 11, 1.5, A.shroomlight);
-      box(4, 6, 1, 9, 8.8, 6, A.mush_brown);
+    case 'shroom_grove': {
+      const H = 17 + Math.floor(st.r * 5);
+      box(-2.0, -1, -2.0, 2.0, H, 2.0, A.mush_stem);
+      box(-7.5, H, -7.5, 7.5, H + 2.4, 7.5, A.mush_red);
+      box(-5.2, H + 2.4, -5.2, 5.2, H + 4.4, 5.2, A.mush_red);
+      box(-2.8, H + 4.4, -2.8, 2.8, H + 5.6, 2.8, A.tc_white ?? A.calcite ?? A.mush_red);
+      box(4.5, -1, 2.5, 7.2, H * 0.65, 5.2, A.mush_stem);
+      box(1.5, H * 0.65, -0.5, 10.2, H * 0.65 + 3.2, 8.2, A.mush_red);
+      box(-10.0, H * 0.56, -7.5, -2.5, H * 0.56 + 2.6, 0.0, A.mush_brown);
       return true;
+    }
     case 'bamboo_grove':
       box(-5, -2, -5, 5, 3, 5, A.mossycobble);
       box(-6, 0, -5, -3.5, 17, -2.5, A.cactus);
@@ -281,11 +286,22 @@ export function emitStructureProxy(world, st, geo, ox, oz) {
     }
     case 'giant_spruce': {
       const H = 24 + Math.floor(st.r * 5);
-      box(-2.2, -2, -2.2, 2.2, H * 0.35, 2.2, A.pine);
-      box(-6.5, 5, -6.5, 6.5, H * 0.52, 6.5, A.pine_needles_o);
-      box(-4.5, H * 0.52, -4.5, 4.5, H * 0.80, 4.5, A.pine_needles_o);
-      box(-2.2, H * 0.80, -2.2, 2.2, H + 2, 2.2, A.pine_needles_o);
+      box(-2.4, -2, -2.4, 2.4, H * 0.32, 2.4, A.pine);
+      box(-7.0, 5, -7.0, 7.0, H * 0.48, 7.0, A.pine_needles_o);
+      box(-5.0, H * 0.48, -5.0, 5.0, H * 0.76, 5.0, A.pine_needles_o);
+      box(-2.8, H * 0.76, -2.8, 2.8, H + 1.5, 2.8, A.pine_needles_o);
       box(4.5, 3, 2, 10, H * 0.68, 7.5, A.pine_needles_o);
+      return true;
+    }
+    case 'giant_sequoia': {
+      const H = 33 + Math.floor(st.r * 11);
+      box(-4.2, -3, -4.2, 4.2, 7, 4.2, A.tc_red);
+      box(-2.8, 7, -2.8, 2.8, H * 0.62, 2.8, A.tc_brown);
+      box(-8.2, H * 0.54, -8.2, 8.2, H * 0.78, 8.2, A.pine_needles_o);
+      box(-6.0, H * 0.78, -6.0, 6.0, H * 0.94, 6.0, A.leaves_o);
+      box(-3.6, H * 0.94, -3.6, 3.6, H + 2.0, 3.6, A.pine_needles_o);
+      box(4.5, -2, 3.5, 9.5, H * 0.56, 8.5, A.tc_red);
+      box(3.0, H * 0.48, 2.0, 11.0, H * 0.76, 10.0, A.pine_needles_o);
       return true;
     }
     case 'ancient_cherry': {
@@ -409,7 +425,7 @@ export function pickStructure(world, gx, gz) {
       type = c.fluid ? null : r < 0.24 ? 'giant_kapok' : r < 0.44 ? 'waterfall_cliff' : r < 0.64 ? 'mossy_arch' : r < 0.82 ? 'bamboo_grove' : 'karst_spire';
       break;
     case 'taiga':
-      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.28 ? 'giant_spruce' : r < 0.50 ? 'rock_spire' : r < 0.70 ? 'waterfall_cliff' : r < 0.88 ? 'boulder_cairn' : 'fallen_giant';
+      type = c.fluid ? null : c.top === A.snow ? 'rock_spire' : r < 0.28 ? 'giant_sequoia' : r < 0.56 ? 'giant_spruce' : r < 0.72 ? 'waterfall_cliff' : r < 0.86 ? 'boulder_cairn' : 'rock_spire';
       break;
     case 'nether': {
       const nz = typeof world.netherZone === 'function' ? world.netherZone(c.s) : 'crimson';
@@ -450,13 +466,13 @@ export function pickStructure(world, gx, gz) {
       break;
     }
     case 'darkforest':
-      type = c.fluid ? null : r < 0.34 ? 'giant_darkoak' : r < 0.64 ? 'shroom_grove' : r < 0.86 ? 'mossy_arch' : 'fallen_giant';
+      type = c.fluid ? null : r < 0.30 ? 'giant_darkoak' : r < 0.72 ? 'shroom_grove' : r < 0.88 ? 'mossy_arch' : 'fallen_giant';
       break;
     case 'cherry':
       type = c.fluid ? null : r < 0.34 ? 'ancient_cherry' : r < 0.58 ? 'cherry_arch' : r < 0.80 ? 'waterfall_cliff' : 'cherry_pond';
       break;
     case 'meadow':
-      type = c.fluid ? null : r < 0.24 ? 'waterfall_cliff' : r < 0.46 ? 'limestone_arch' : r < 0.68 ? 'ancient_oak' : r < 0.86 ? 'rock_spire' : 'boulder_cairn';
+      type = c.fluid ? null : r < 0.36 ? 'giant_sequoia' : r < 0.56 ? 'waterfall_cliff' : r < 0.74 ? 'ancient_oak' : r < 0.90 ? 'boulder_cairn' : 'limestone_arch';
       break;
     case 'plains':
       type = c.fluid ? null : r < 0.28 ? 'ancient_oak' : r < 0.50 ? 'limestone_arch' : r < 0.70 ? 'waterfall_cliff' : r < 0.88 ? 'boulder_cairn' : 'fallen_giant';
@@ -702,61 +718,74 @@ export function buildStructure(world, st) {
       break;
     }
     case 'shroom_grove': {
-      // Towering 100% natural giant red & brown mushroom cathedral cluster (zero wool, zero chains, zero lanterns!)
-      const spotT = A.calcite ?? A.mush_stem;
-      // Mossy forest mound base
-      for (let x = -7; x <= 7; x++) for (let z = -7; z <= 7; z++) {
+      // Fairytale Giant Spotted Mushroom Clusters towering above the Monza dark-oak canopy (exact Image 9!)
+      const spotT = A.tc_white ?? A.calcite ?? A.mush_stem;
+      // Lush mossy dark-forest mound base
+      for (let x = -9; x <= 9; x++) for (let z = -9; z <= 9; z++) {
         const d2 = x * x + z * z;
-        if (d2 > 49) continue;
-        put(x, -2, z, A.cobble); put(x, -1, z, A.mossycobble);
-        if (d2 <= 36) put(x, 0, z, h(x, z, 2) < 0.68 ? A.moss : A.mossycobble);
+        if (d2 > 82) continue;
+        put(x, -2, z, A.dirt);
+        put(x, -1, z, A.mossycobble);
+        if (d2 <= 68) put(x, 0, z, h(x, z, 2) < 0.74 ? A.moss : A.mossycobble);
       }
-      // Towering central giant red mushroom (12-15m tall) with flared stem, bioluminescent shroomlight gills & calcite-spotted cap
-      const mainH = 12 + Math.floor(st.r * 3);
-      for (let y = -1; y <= mainH; y++) {
-        const sr = y <= 1 ? 2 : 1;
-        for (let dx = -sr; dx <= sr; dx++) for (let dz = -sr; dz <= sr; dz++) {
-          if (sr === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
-          put(dx, y, dz, A.mush_stem);
+      // Reusable fairytale giant mushroom sculptor: graceful flared pale stem + smooth dome-curved cap with crisp white spots!
+      const buildMushroom = (ox, oz, H, capR, capH, isRed, leanX = 0, leanZ = 0) => {
+        // Graceful pale stem with subtle root flare and gentle organic curve
+        for (let y = -2; y <= H; y++) {
+          const fy = Math.max(0, y) / Math.max(1, H);
+          const sx = ox + Math.round(leanX * Math.sin(fy * Math.PI * 0.65));
+          const sz = oz + Math.round(leanZ * Math.sin(fy * Math.PI * 0.65));
+          const sr = (y <= 1 && capR >= 6) ? 2.1 : (capR >= 6 ? 1.35 : capR >= 4 ? 1.05 : 0.75);
+          const lim = Math.ceil(sr);
+          for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+            if (dx * dx + dz * dz > sr * sr + 0.15) continue;
+            put(sx + dx, y, sz + dz, A.mush_stem);
+          }
         }
-      }
-      // Natural glowing shroomlight gill ring underneath the cap
-      for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
-        const d2 = dx * dx + dz * dz;
-        if (d2 >= 4 && d2 <= 16) {
-          put(dx, mainH, dz, ((Math.abs(dx) + Math.abs(dz)) % 3 === 0) ? A.shroomlight : A.mush_stem);
-        }
-      }
-      // Sculpted layered red mushroom dome cap with natural pale spots
-      for (let layer = 0; layer <= 3; layer++) {
-        const rad = layer === 0 ? 5 : layer === 1 ? 5 : layer === 2 ? 4 : 2;
-        for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+        const cx = ox + Math.round(leanX * Math.sin(Math.PI * 0.65));
+        const cz = oz + Math.round(leanZ * Math.sin(Math.PI * 0.65));
+        // Pale gill underside + warm natural shroomlight glow tucked around the stem apex
+        const gillR = Math.max(2, capR - 2);
+        for (let dx = -gillR; dx <= gillR; dx++) for (let dz = -gillR; dz <= gillR; dz++) {
           const d2 = dx * dx + dz * dz;
-          if (d2 > rad * rad + 2) continue;
-          if (layer === 0 && d2 < (rad - 1) * (rad - 1)) continue;
-          const spot = h(dx, layer, dz) < 0.14 && layer >= 1;
-          put(dx, mainH + layer, dz, spot ? spotT : A.mush_red);
+          if (d2 < 2 || d2 > gillR * gillR) continue;
+          const radial = Math.abs(dx) === 0 || Math.abs(dz) === 0 || Math.abs(Math.abs(dx) - Math.abs(dz)) <= 1;
+          put(cx + dx, H, cz + dz, (d2 <= 9 && (Math.abs(dx) + Math.abs(dz)) % 3 === 0) ? A.shroomlight : (radial ? A.mush_stem : A.calcite ?? A.mush_stem));
         }
-      }
-      // Natural draping moss vines under the cap rim
-      for (const [vx, vz] of [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]]) {
-        const len = 2 + Math.floor(h(vx, vz, 8) * 3);
-        for (let k = 1; k <= len; k++) put(vx, mainH - k, vz, A.vine);
-      }
-      // Flanking giant brown & red companion mushrooms
-      const spots = [[6, 3, 7, false], [-6, -2, 8, true], [2, -6, 6, false], [-3, 6, 5, true]];
-      for (let s = 0; s < spots.length; s++) {
-        const [ox, oz, sh, isRed] = spots[s];
-        const hh = sh + Math.floor(h(s, 1, 3) * 2);
-        for (let y = -1; y < hh; y++) put(ox, y, oz, A.mush_stem);
-        const rad = isRed ? 2 : 3;
-        for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
-          if (dx * dx + dz * dz > rad * rad + 1) continue;
-          put(ox + dx, hh, oz + dz, isRed ? (h(dx, s, dz) < 0.14 ? spotT : A.mush_red) : A.mush_brown);
-          if (isRed && (Math.abs(dx) === rad || Math.abs(dz) === rad)) put(ox + dx, hh - 1, oz + dz, A.mush_red);
+        // Smooth dome-curved cap shell (parabolic umbrella dome, crisp wide silhouette like Image 9!)
+        for (let dy = 0; dy <= capH; dy++) {
+          const t = dy / Math.max(1, capH);
+          // Smooth hemispherical-umbrella curve: full width at rim, gently rounding to crown
+          const rr = capR * Math.sqrt(Math.max(0, 1 - t * t * 0.92));
+          const innerR = dy === 0 ? Math.max(0, rr - 1.55) : Math.max(0, rr - 1.45);
+          const lim = Math.ceil(rr + 0.5);
+          for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+            const dist = Math.hypot(dx, dz);
+            if (dist > rr + 0.25) continue;
+            if (dy < capH && dist < innerR) continue;
+            let tile = isRed ? A.mush_red : A.mush_brown;
+            if (isRed) {
+              // Crisp intentional white polka-dot spots distributed evenly across the bright-red dome (exact Image 9!)
+              const ang = Math.atan2(dz, dx);
+              const spotRing1 = dy === 1 && Math.abs(dist - rr + 0.5) < 1.2 && (((Math.round(((ang + Math.PI) / (Math.PI * 2)) * 8) * 1.0 - ((ang + Math.PI) / (Math.PI * 2)) * 8) ** 2) < 0.035);
+              const spotRing2 = dy === Math.min(capH - 1, 2) && Math.abs(dist - rr + 0.5) < 1.2 && (((Math.round((((ang + Math.PI + 0.4) / (Math.PI * 2)) * 6)) - (((ang + Math.PI + 0.4) / (Math.PI * 2)) * 6)) ** 2) < 0.045);
+              const spotRing3 = dy === Math.max(2, capH - 1) && dist >= 1.5 && dist <= 3.2 && ((Math.abs(dx) === 2 && dz === 0) || (dx === 0 && Math.abs(dz) === 2));
+              const spotCrown = dy === capH && dx === 0 && dz === 0 && capR >= 5;
+              if (spotRing1 || spotRing2 || spotRing3 || spotCrown) tile = spotT;
+            }
+            put(cx + dx, H + dy, cz + dz, tile);
+          }
         }
-        put(ox, hh - 1, oz + (isRed ? 1 : -1), A.shroomlight);
-      }
+      };
+      // Hero towering giant red spotted mushroom (17-22m tall, 7.5m wide dome cap soaring above the dark-oak canopy!)
+      const heroH = 17 + Math.floor(st.r * 5);
+      buildMushroom(0, 0, heroH, 7.4, 5, true, st.dir ? 1 : -1, 0);
+      // Flanking giant spotted red companion mushrooms (staggered heights for fairytale silhouette!)
+      buildMushroom(6, 4, Math.floor(heroH * 0.66), 4.6, 3, true, 1, 1);
+      buildMushroom(-5, 6, Math.floor(heroH * 0.52), 3.6, 3, true, -1, 1);
+      // Giant tiered broad brown umbrella mushroom balancing the cluster
+      buildMushroom(-6, -4, Math.floor(heroH * 0.60), 5.4, 3, false, -1, -1);
+      buildMushroom(5, -6, Math.floor(heroH * 0.42), 3.8, 2, false, 1, -1);
       break;
     }
     case 'hoodoo': {
@@ -1862,6 +1891,95 @@ export function buildStructure(world, st) {
           if (dx * dx + dz * dz + y * y > bh * bh + 1) continue;
           put(bx + dx, y, bz + dz, y === bh ? A.moss : h(bx + dx, y, bz + dz) < 0.6 ? A.mossycobble : A.stone);
         }
+      }
+      break;
+    }
+    case 'giant_sequoia': {
+      // Monumental Giant Sequoia / Redwood cathedral titan (33-44m tall, 4-5-block-wide flared reddish-bark trunk, Image 11!)
+      const isMeadow = world.st === 'meadow';
+      const H = 33 + Math.floor(st.r * 11);
+      const azaT = A.azalea_leaves ?? A.moss;
+      // Lush mossy redwood forest floor + sparkling mossy alpine spring streamlet in meadow
+      for (let x = -10; x <= 10; x++) for (let z = -10; z <= 10; z++) {
+        const d2 = x * x + z * z;
+        if (d2 > 96) continue;
+        put(x, -3, z, A.dirt);
+        put(x, -2, z, A.stone);
+        put(x, -1, z, A.mossycobble);
+        if (isMeadow && x >= -8 && x <= 8 && Math.abs(z - (5 + Math.round(Math.sin(x * 0.35) * 1.4))) <= 1 && d2 <= 88) {
+          put(x, -1, z, A.clay);
+          put(x, 0, z, A.water);
+        } else if (d2 <= 82) {
+          const v = h(x, z, 5);
+          put(x, 0, z, v < 0.48 ? A.moss : v < 0.78 ? A.coniferous_litter ?? A.grass : A.grass);
+          if (isMeadow && d2 >= 36 && v < 0.12) put(x, 1, z, azaT);
+        }
+      }
+      const buildRedwood = (ox, oz, th, baseR, isHero) => {
+        // Sculpted flared reddish buttress roots & towering fluted redwood trunk
+        const crownStart = Math.floor(th * 0.54);
+        const barkTile = (dx, y, dz, ang) => {
+          // Vertical fluted redwood bark ridges (warm tc_red & tc_brown with deep darkoak furrows — exact Image 11!)
+          const flute = Math.sin(ang * 7 + ox * 0.4 + oz * 0.3);
+          const v = h(ox + dx, y >> 2, oz + dz);
+          if (y <= 2 && v < 0.20) return A.moss;
+          if (flute > 0.25) return v < 0.65 ? A.tc_red : A.tc_brown;
+          if (flute > -0.35) return v < 0.55 ? A.tc_brown : A.tc_red;
+          return v < 0.65 ? A.darkoak : A.pine;
+        };
+        for (let y = -4; y <= th - 2; y++) {
+          const fy = Math.max(0, y) / th;
+          // Broad flared buttress base (y < 9) -> monumental 4-5-block-wide column -> tapered upper leader
+          const flare = y < 9 ? Math.pow(1 - Math.max(0, y) / 9, 1.55) * (isHero ? 2.1 : 1.1) : 0;
+          const colR = baseR * (1 - fy * 0.58) + flare;
+          const lim = Math.ceil(colR + 1);
+          for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+            const ang = Math.atan2(dz, dx);
+            // 6 prominent root buttress ribs flaring outward at the base
+            const ribBoost = y < 10 ? (0.45 + 0.55 * Math.max(0, Math.cos(ang * 6 + st.r * 6.28))) * flare * 0.55 : 0;
+            const dist = Math.hypot(dx, dz);
+            if (dist > colR + ribBoost) continue;
+            put(ox + dx, y, oz + dz, barkTile(dx, y, dz, ang));
+          }
+        }
+        // Majestic high layered evergreen redwood canopy boughs (54%..100% height)
+        const maxCanopyR = isHero ? 8.0 : 5.2;
+        for (let y = crownStart; y <= th + 2; y++) {
+          const cf = (y - crownStart) / Math.max(1, th + 2 - crownStart);
+          // Distinct horizontal bough whorls with airy sunlit gaps between layers (like Image 11!)
+          const whorlIdx = (th - y) % 4;
+          const whorlScale = whorlIdx === 0 ? 1.0 : whorlIdx === 1 ? 0.84 : whorlIdx === 2 ? 0.58 : 0.34;
+          // Classic redwood rounded dome-spire crown profile
+          const env = Math.sin(Math.pow(cf, 0.72) * Math.PI * 0.92 + 0.18);
+          const rad = maxCanopyR * env * whorlScale;
+          const lim = Math.ceil(rad + 1);
+          for (let dx = -lim; dx <= lim; dx++) for (let dz = -lim; dz <= lim; dz++) {
+            const dist = Math.hypot(dx, dz);
+            if (dist < 1.1 && y < th - 1) continue;
+            const ang = Math.atan2(dz, dx);
+            const boughLobe = 0.82 + 0.26 * Math.cos(ang * 5 + (y >> 2) * 1.4 + st.r * 6);
+            if (dist > rad * boughLobe) continue;
+            const v = h(ox + dx, y, oz + dz);
+            // Visible woody redwood branches on underside of main boughs
+            if (whorlIdx === 1 && dist < rad * 0.55 && (Math.abs(dx) <= 1 || Math.abs(dz) <= 1)) {
+              put(ox + dx, y - 1, oz + dz, A.tc_brown);
+            }
+            const leafT = (dist > rad * boughLobe * 0.65 && v < 0.38) ? A.leaves_o : A.pine_needles_o;
+            put(ox + dx, y, oz + dz, leafT);
+          }
+        }
+        put(ox, th + 2, oz, A.pine_needles_o);
+        put(ox, th + 3, oz, A.leaves_o);
+      };
+      // Central colossal 4-5-block-wide Giant Sequoia titan + towering flanking redwood companion
+      buildRedwood(0, 0, H, 2.55, true);
+      const [c1x, c1z] = rot(7, -5);
+      buildRedwood(c1x, c1z, Math.floor(H * 0.74), 1.65, false);
+      // Mossy glacial boulder outcrop tucked beside the redwood roots
+      const [bx, bz] = rot(-6, -4);
+      for (let y = -2; y <= 3; y++) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+        if (dx * dx + dz * dz + y * y > 7) continue;
+        put(bx + dx, y, bz + dz, y >= 2 ? (isMeadow ? azaT : A.moss) : h(bx + dx, y, bz + dz) < 0.6 ? A.mossycobble : A.stone);
       }
       break;
     }
