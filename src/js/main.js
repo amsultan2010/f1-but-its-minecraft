@@ -45,7 +45,7 @@ const DIST_RANGES = [420, 620, 850, 1100];
 const DIST_LABELS = ['420m · Near', '620m · Normal', '850m · Far', '1100m · Ultra'];
 const RES_SCALES = [0.5, 0.75, 1.0, Math.min(DPR, 1.75)];
 const RES_LABELS = ['50%', '75%', '100%', 'Native'];
-const CAMS = ['Pro Chase', 'Low Action', 'TV Pod', 'Cockpit', 'Nose', 'Scenic Chase', 'Heli'];
+const CAMS = ['Pro Chase', 'Low Action', 'TV Pod', 'Cockpit', 'Nose', 'Scenic Chase', 'Heli', 'TV Broadcast'];
 const isChaseCam = (cm) => cm === 0 || cm === 1 || cm === 5;
 const isOnboardCam = (cm) => cm >= 2 && cm <= 4;
 const canOrbitCam = (cm) => isChaseCam(cm) || cm === 6;
@@ -3381,6 +3381,131 @@ function onboardPos(c) {
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 const camUpTmp = new THREE.Vector3();
+function resolveTvStation(idx, numStations, zoneLen) {
+  const trk = world.track, N = trk.N;
+  const zoneStart = idx * zoneLen;
+  const zoneCenter = (idx + 0.5) * zoneLen;
+  const h0 = (((idx * 2654435761) >>> 0) % 10000) / 10000;
+  const h1 = ((((idx + 7) * 2246822519) >>> 0) % 10000) / 10000;
+
+  // Scan 7 points across the zone to spot corners & elevation crests for broadcast-director placement
+  let maxAbsK = 0, peakK = 0, peakS = zoneStart + zoneLen * 0.62;
+  let maxH = -1e9, minH = 1e9, crestS = zoneCenter;
+  for (let k = 0; k < 7; k++) {
+    const ss = zoneStart + zoneLen * (0.20 + k * 0.11);
+    const si = ((Math.round(ss) % N) + N) % N;
+    const kv = trk.K ? (trk.K[si] || 0) : 0;
+    if (Math.abs(kv) > maxAbsK) { maxAbsK = Math.abs(kv); peakK = kv; peakS = ss; }
+    const hv = trk.H[si];
+    if (hv > maxH) { maxH = hv; crestS = ss; }
+    if (hv < minH) minH = hv;
+  }
+
+  let stationS, prefSide, desiredH, desiredOff;
+  if (maxAbsK > 0.0052) {
+    // Corner zone: elevated apex crane or sweeping low-apex telephoto strictly on the outside of the turn
+    stationS = peakS + 14;
+    prefSide = peakK >= 0 ? -1 : 1;
+    const style = idx % 3;
+    desiredH = style === 0 ? (4.4 + h1 * 1.4) : style === 1 ? (8.6 + h1 * 1.9) : (2.0 + h1 * 0.6);
+    desiredOff = style === 0 ? (10.5 + h0 * 3.0) : style === 1 ? (12.5 + h0 * 3.5) : (8.2 + h0 * 2.2);
+  } else if (maxH - minH > 3.2) {
+    // Elevation crest zone: dramatic opposite-side crane panning across the rise & drop
+    stationS = crestS + 10;
+    prefSide = (idx & 1) ? 1 : -1;
+    desiredH = 5.2 + h1 * 4.3;
+    desiredOff = 10.5 + h0 * 4.8;
+  } else {
+    // Fast straight / sweeper: low kerbside telephoto flyby or mid barrier-crane alternating track sides
+    stationS = zoneStart + zoneLen * (0.58 + h0 * 0.18);
+    prefSide = (idx & 1) ? 1 : -1;
+    const lowShot = (idx % 3) !== 1;
+    desiredH = lowShot ? (1.9 + h1 * 0.65) : (4.5 + h1 * 1.2);
+    desiredOff = lowShot ? (8.0 + h0 * 2.8) : (10.0 + h0 * 3.5);
+  }
+
+  const si = ((Math.round(stationS) % N) + N) % N;
+  const tx0 = trk.X[si], tz0 = trk.Z[si], th0 = trk.H[si];
+  // +lat unit normal is (-TZ, TX)
+  const nx = -trk.TZ[si], nz = trk.TX[si];
+  const isCave = isDeepDark(curBiome);
+  const isNether = curBiome?.style === 'nether';
+  const isOcean = !!(curBiome?.underwater || curBiome?.style === 'ocean');
+  const inMonTun = curBiome?.style === 'shore' && typeof world.inTunnel === 'function' && world.inTunnel(si);
+
+  // Pick the cleanest trackside side (outside the road, inside caves/tunnels, avoiding sheer cliff walls & obstacles)
+  let bestScore = -1e9;
+  let bestX = tx0 + nx * (world.hw + 8), bestZ = tz0 + nz * (world.hw + 8);
+  let bestBaseY = th0 + desiredH, bestMaxY = Infinity;
+
+  for (let pass = 0; pass < 2; pass++) {
+    const side = pass === 0 ? prefSide : -prefSide;
+    let off = inMonTun ? 1.35 : (isCave || isNether) ? (6.0 + h1 * 4.0) : desiredOff;
+    const h = inMonTun ? clamp(desiredH, 2.1, 3.8) : desiredH;
+    let px = tx0 + nx * side * (world.hw + off);
+    let pz = tz0 + nz * side * (world.hw + off);
+
+    if ((isCave || isNether) && typeof world.ceiling === 'function') {
+      for (let k = 0; k < 4; k++) {
+        const candOff = k === 0 ? off : k === 1 ? Math.min(off, 7.2) : k === 2 ? 5.0 : 2.6;
+        px = tx0 + nx * side * (world.hw + candOff);
+        pz = tz0 + nz * side * (world.hw + candOff);
+        off = candOff;
+        if (world.ceiling(px, pz) != null) break;
+      }
+    }
+
+    let surfY = world.surface(px, pz, sW).y;
+    if (!isOcean && world.water != null && surfY < world.water) surfY = world.water;
+    if (world.lava != null && surfY < world.lava) surfY = world.lava + 1.0;
+    let ceilY = minCeilingAlong(tx0, tz0, px, pz);
+    let maxY = ceilY != null ? ceilY - 1.5 : (isCave ? th0 + 13.5 : Infinity);
+    if (isOcean && world.water != null) maxY = Math.min(maxY, world.water - 2.0);
+
+    let baseY = Math.max(surfY + h, th0 + Math.min(h, 2.6));
+    let obs = world.obstacle(px, pz, baseY - 0.6);
+    if (obs != null && !inMonTun && !isCave && !isNether) {
+      // Nudge slightly closer to verge if a tree/boulder sits directly on the outer spot
+      const altOff = Math.max(6.2, off - 3.2);
+      const ax = tx0 + nx * side * (world.hw + altOff);
+      const az = tz0 + nz * side * (world.hw + altOff);
+      let aSurf = world.surface(ax, az, sW).y;
+      if (!isOcean && world.water != null && aSurf < world.water) aSurf = world.water;
+      if (world.lava != null && aSurf < world.lava) aSurf = world.lava + 1.0;
+      const aBase = Math.max(aSurf + h, th0 + Math.min(h, 2.6));
+      if (world.obstacle(ax, az, aBase - 0.6) == null) {
+        px = ax; pz = az; surfY = aSurf; baseY = aBase; obs = null;
+        ceilY = minCeilingAlong(tx0, tz0, px, pz);
+        maxY = ceilY != null ? ceilY - 1.5 : (isCave ? th0 + 13.5 : Infinity);
+        if (isOcean && world.water != null) maxY = Math.min(maxY, world.water - 2.0);
+      }
+    }
+    if (obs != null && obs + 0.9 < maxY) baseY = Math.max(baseY, obs + 0.9);
+    baseY = Math.min(baseY, maxY);
+    const floorY = Math.min(maxY, surfY + 1.25);
+    if (baseY < floorY) baseY = floorY;
+
+    let score = pass === 0 ? 4.0 : 0.0;
+    // Avoid standing on another track segment at tight hairpins / figure-8 crossings
+    if (!inMonTun && trk.near(px, pz, false).d < world.hw + 2.2) score -= 22.0;
+    if ((isCave || isNether) && typeof world.ceiling === 'function' && world.ceiling(px, pz) == null) score -= 25.0;
+    if (obs != null) score -= 8.0;
+    if (surfY - th0 > 16) score -= (surfY - th0) * 0.6;
+    if (maxY < surfY + 2.0) score -= 12.0;
+    if (score > bestScore) {
+      bestScore = score; bestX = px; bestZ = pz; bestBaseY = baseY; bestMaxY = maxY;
+    }
+  }
+
+  camState.tvStation = idx;
+  camState.tvWorld = worldKey;
+  camState.tvZoneCenter = zoneCenter;
+  camState.tvX = bestX;
+  camState.tvBaseY = bestBaseY;
+  camState.tvY = bestBaseY;
+  camState.tvZ = bestZ;
+  camState.tvMaxY = bestMaxY;
+}
 function raceCamera(dt) {
   const cdt = Math.min(dt, 0.05);
   const yaw = veh.yaw, spd = Math.abs(veh.u), cm = settings.cam, root = car.root;
@@ -3764,6 +3889,65 @@ function raceCamera(dt) {
     const distT = clamp((camDist - 17) / 23, 0, 1);
     const targetFov = lerp(52, 38, distT);
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 3.2));
+  } else if (cm === 7) {
+    // TV Broadcast: cheap deterministic trackside F1 TV camera stations with telephoto auto-zoom, sightline crest-lift & ZERO shake
+    const cx = root.position.x, cy = root.position.y, cz = root.position.z;
+    const trk = world.track, N = trk.N;
+    const q = trk.near(cx, cz);
+    const curS = ((q.s % N) + N) % N;
+    const numStations = Math.max(6, Math.round(N / 135));
+    const zoneLen = N / numStations;
+
+    // Clean station cut with 6% hysteresis past half-zone so cameras NEVER flicker back and forth
+    let cut = !camState.init || camState.tvStation < 0 || camState.tvWorld !== worldKey;
+    if (!cut) {
+      let dS = curS - camState.tvZoneCenter;
+      if (dS > N * 0.5) dS -= N;
+      else if (dS < -N * 0.5) dS += N;
+      if (Math.abs(dS) > zoneLen * 0.56) cut = true;
+    }
+    if (cut) {
+      const nextIdx = Math.floor(curS / zoneLen) % numStations;
+      resolveTvStation(nextIdx, numStations, zoneLen);
+      camState.init = true;
+    }
+
+    const sx = camState.tvX, sz = camState.tvZ;
+    const carAimY = cy + 0.85;
+    // Super-cheap 2-point midpoint terrain check (1/3 & 2/3 along ray): smoothly lift crane above blocking hill crests
+    const m1x = sx + (cx - sx) * 0.3333, m1z = sz + (cz - sz) * 0.3333;
+    const m2x = sx + (cx - sx) * 0.6667, m2z = sz + (cz - sz) * 0.6667;
+    const g1 = world.surface(m1x, m1z, sW).y + 1.2;
+    const g2 = world.surface(m2x, m2z, sW).y + 1.2;
+    const reqY1 = (3 * g1 - carAimY) * 0.5;
+    const reqY2 = 3 * g2 - 2 * carAimY;
+
+    let maxLiftY = camState.tvMaxY;
+    if (typeof world.ceiling === 'function') {
+      const c1 = world.ceiling(m1x, m1z);
+      if (c1 != null) maxLiftY = Math.min(maxLiftY, c1 - 1.5);
+    }
+    const desiredY = Math.min(Math.max(camState.tvBaseY, reqY1, reqY2), maxLiftY);
+    if (cut) camState.tvY = desiredY;
+    else camState.tvY = lerp(camState.tvY, desiredY, 1 - Math.exp(-cdt * 6.5));
+    camState.pos.set(sx, camState.tvY, sz);
+
+    // Smooth broadcast pan slightly ahead of car velocity + dynamic telephoto auto-zoom (26°-34° far -> 46°-54° flyby)
+    const dist = Math.hypot(cx - sx, carAimY - camState.tvY, cz - sz);
+    const leadT = clamp(dist / 95, 0.035, 0.13);
+    const vx = veh.vx != null ? veh.vx : Math.sin(yaw) * spd;
+    const vz = veh.vz != null ? veh.vz : Math.cos(yaw) * spd;
+    tmpV.set(cx + vx * leadT, cy + 0.72, cz + vz * leadT);
+    if (cut) camState.look.copy(tmpV);
+    else camState.look.lerp(tmpV, 1 - Math.exp(-cdt * 14.5));
+
+    camera.position.copy(camState.pos);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(camState.look);
+    const farT = clamp((dist - 16) / 96, 0, 1);
+    const targetFov = lerp(52, 27, Math.pow(farT, 0.78));
+    if (cut) camState.fov = targetFov;
+    else camState.fov = lerp(camState.fov, targetFov, 1 - Math.exp(-cdt * 6.5));
   } else {
     // Onboard cameras: 2 = TV Pod (T-Cam), 3 = Cockpit / Visor, 4 = Nose
     const idx = clamp(cm - 2, 0, 2);
