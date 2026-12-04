@@ -1311,6 +1311,10 @@ export class Post {
   resize(w, h) {
     if (!this._rt) return;
     const pr = this.renderer.getPixelRatio();
+    const dprCap = pr >= 1.5 ? 0 : 2;
+    const maxS = this.renderer.capabilities.isWebGL2 ? Math.min(dprCap, this.renderer.capabilities.maxSamples || 0) : 0;
+    const wantS = Math.max(0, Math.min(maxS, this.msaa ?? 2));
+    if (wantS !== this._samples) { this.setup(this.q); return; }
     const dw = Math.max(1, Math.round(w * pr));
     const dh = Math.max(1, Math.round(h * pr));
     if (this._rt.width !== dw || this._rt.height !== dh) {
