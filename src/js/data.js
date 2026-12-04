@@ -156,7 +156,7 @@ export const BIOMES = {
   },
   miami: {
     name: 'Ocean', track: 'Miami-shaped', circuit: 'Miami', seed: 167, icon: 'coral_blue', style: 'ocean',
-    turns: 19, badge: 'CORAL REEF · RUINS · KELP · MONUMENT', accent: '#06b6d4', thumbIdx: 9,
+    turns: 19, badge: 'CORAL REEF · KELP · THERMAL VENTS', accent: '#06b6d4', thumbIdx: 9,
     sunElev: 68, sunAz: 152, sunColor: 0xe2fcff, sun: 3.45,
     zenith: 0x0a6ea8, horizon: 0x28b6dc, fogDensity: 0.00195, fogColor: 0x1890c2, clouds: 0, exposure: 1.10,
     hemi: [0x9cf2ff, 0x4692a6, 1.92],
@@ -176,7 +176,7 @@ export const BIOMES = {
   },
   vegas: {
     name: 'Nether', track: 'Las Vegas-shaped', circuit: 'Las Vegas', seed: 53, icon: 'netherrack', style: 'nether',
-    turns: 17, badge: 'CRIMSON · WARPED · FORTRESS · BASALT', accent: '#ff5522', thumbIdx: 5,
+    turns: 17, badge: 'CRIMSON · WARPED · LAVA SEAS · BASALT', accent: '#ff5522', thumbIdx: 5,
     sunElev: 58, sunAz: 35, sunColor: 0xff9250, sun: 3.15, night: true,
     zenith: 0x1e0305, horizon: 0x9e2410, fogDensity: 0.00132, fogColor: 0x66140c, clouds: 0, exposure: 1.42,
     hemi: [0xffa472, 0x9c3616, 1.86],
@@ -186,7 +186,7 @@ export const BIOMES = {
   },
   desert: {
     name: 'Desert', track: 'Lusail-shaped', circuit: 'Lusail', seed: 11, icon: 'desert_sand',
-    turns: 16, badge: 'PYRAMIDS · OASIS DUNES', accent: '#fbbf24', thumbIdx: 7,
+    turns: 16, badge: 'SANDSTONE ARCHES · OASIS DUNES', accent: '#fbbf24', thumbIdx: 7,
     sunElev: 32, sunAz: 148, sunColor: 0xffdfa8, sun: 4.85,
     zenith: 0x1d60cc, horizon: 0xf4dbb0, fogDensity: 0.00056, fogColor: 0xefd8b0, clouds: 0.16, exposure: 1.01,
     hemi: [0xb4d4fa, 0xc49c62, 0.98],
@@ -196,7 +196,7 @@ export const BIOMES = {
   },
   jungle: {
     name: 'Jungle', track: 'Interlagos-shaped', circuit: 'Interlagos', seed: 23, icon: 'jungleleaves',
-    turns: 15, badge: 'RAINFOREST · TEMPLES', accent: '#22c55e', thumbIdx: 10,
+    turns: 15, badge: 'RAINFOREST · KARST FALLS', accent: '#22c55e', thumbIdx: 10,
     sunElev: 27, sunAz: 108, sunColor: 0xffe0a8, sun: 4.35,
     zenith: 0x2676d6, horizon: 0xc8e8cc, fogDensity: 0.00096, fogColor: 0xb4dac0, clouds: 0.48, exposure: 1.18,
     hemi: [0xaedcf4, 0x5c8c38, 1.26],
