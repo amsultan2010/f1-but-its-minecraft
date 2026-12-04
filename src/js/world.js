@@ -3663,7 +3663,7 @@ export class World {
     }
   }
 
-  // Curated signature track-spanning overhead biome arches, living canopy tunnels & viaduct gateways
+  // Curated signature track-spanning 100% natural biome rock arches, glacier bridges & living canopy tunnels
   // Pillars stay strictly outside hw + 6.4 (zero road/kerb obstruction) with >= 11m vertical road clearance!
   _setupBiomeArches() {
     const st = this.st, t = this.track, N = t.N, A = this.A;
@@ -3671,89 +3671,85 @@ export class World {
     // [uCenter, halfLen, kind, clearH, shade, proxyTile]
     const specs = {
       plains: [
-        [0.14, 6.0, 'aqueduct', 13, 0.78, A.stone_brick],
-        [0.29, 4.5, 'timber_portal', 13, 0.68, A.planks],
-        [0.47, 7.5, 'aqueduct', 14, 0.80, A.stone_brick],
-        [0.64, 4.5, 'timber_portal', 13, 0.68, A.planks],
-        [0.82, 6.5, 'aqueduct', 13, 0.78, A.stone_brick],
+        [0.14, 15.0, 'oak_canopy',         12, 0.80, A.leaves_o],
+        [0.29, 7.5,  'rock_arch',          13, 0.76, A.mossycobble],
+        [0.47, 17.0, 'oak_canopy',         12, 0.82, A.leaves_o],
+        [0.64, 8.0,  'rock_arch',          14, 0.78, A.stone],
+        [0.82, 14.5, 'oak_canopy',         12, 0.80, A.leaves_o],
       ],
       darkforest: [
-        [0.12, 18.0, 'darkoak_tunnel', 12, 0.86, A.darkoak_leaves_o],
-        [0.27, 5.0,  'mushroom_arch',  13, 0.78, A.mush_red],
-        [0.43, 21.0, 'darkoak_tunnel', 12, 0.86, A.darkoak_leaves_o],
-        [0.59, 5.0,  'mushroom_arch',  13, 0.78, A.mush_brown],
-        [0.74, 19.0, 'darkoak_tunnel', 12, 0.86, A.darkoak_leaves_o],
-        [0.88, 5.0,  'mushroom_arch',  13, 0.78, A.mush_red],
+        [0.12, 18.0, 'darkoak_tunnel',     12, 0.86, A.darkoak_leaves_o],
+        [0.27, 6.0,  'mushroom_arch',      13, 0.78, A.mush_red],
+        [0.43, 21.0, 'darkoak_tunnel',     12, 0.86, A.darkoak_leaves_o],
+        [0.59, 6.0,  'mushroom_arch',      13, 0.78, A.mush_brown],
+        [0.74, 19.0, 'darkoak_tunnel',     12, 0.86, A.darkoak_leaves_o],
+        [0.88, 6.0,  'mushroom_arch',      13, 0.78, A.mush_red],
       ],
       taiga: [
-        [0.13, 6.5,  'alpine_viaduct', 14, 0.80, A.stone_brick],
-        [0.28, 11.0, 'rock_overhang',  13, 0.86, A.stone],
-        [0.46, 7.0,  'alpine_viaduct', 14, 0.80, A.stone_brick],
-        [0.63, 10.5, 'rock_overhang',  13, 0.86, A.stone],
-        [0.81, 6.5,  'alpine_viaduct', 14, 0.80, A.stone_brick],
+        [0.13, 6.5,  'fallen_spruce_arch', 13, 0.72, A.pine],
+        [0.28, 11.5, 'rock_overhang',      13, 0.86, A.stone],
+        [0.46, 7.0,  'fallen_spruce_arch', 13, 0.74, A.pine],
+        [0.63, 11.0, 'rock_overhang',      13, 0.86, A.stone],
+        [0.81, 6.5,  'fallen_spruce_arch', 13, 0.72, A.pine],
       ],
       cherry: [
-        [0.09, 2.2,  'torii_gate',     12, 0.56, A.wool_red],
-        [0.115, 2.2, 'torii_gate',     12, 0.56, A.wool_red],
-        [0.14, 2.2,  'torii_gate',     12, 0.56, A.wool_red],
-        [0.27, 15.0, 'sakura_tunnel',  12, 0.82, A.cherry_leaves_o],
-        [0.52, 2.2,  'torii_gate',     12, 0.56, A.wool_red],
-        [0.545, 2.2, 'torii_gate',     12, 0.56, A.wool_red],
-        [0.57, 2.2,  'torii_gate',     12, 0.56, A.wool_red],
-        [0.73, 16.0, 'sakura_tunnel',  12, 0.82, A.cherry_leaves_o],
-        [0.88, 2.2,  'torii_gate',     12, 0.56, A.wool_red],
+        [0.12, 15.0, 'sakura_tunnel',      12, 0.82, A.cherry_leaves_o],
+        [0.27, 8.0,  'rock_arch',          13, 0.78, A.mossycobble],
+        [0.44, 17.0, 'sakura_tunnel',      12, 0.84, A.cherry_leaves_o],
+        [0.62, 8.5,  'rock_arch',          13, 0.78, A.mossycobble],
+        [0.78, 16.0, 'sakura_tunnel',      12, 0.82, A.cherry_leaves_o],
       ],
       peaks: [
-        [0.14, 7.5,  'glacier_arch',   13, 0.80, A.packed_ice],
-        [0.31, 11.5, 'glacier_arch',   13, 0.84, A.blue_ice],
-        [0.50, 7.0,  'glacier_arch',   14, 0.78, A.packed_ice],
-        [0.68, 12.0, 'glacier_arch',   13, 0.84, A.blue_ice],
-        [0.85, 7.0,  'glacier_arch',   13, 0.80, A.packed_ice],
+        [0.14, 8.0,  'glacier_arch',       13, 0.80, A.packed_ice],
+        [0.31, 12.0, 'glacier_arch',       13, 0.84, A.blue_ice],
+        [0.50, 8.5,  'glacier_arch',       14, 0.78, A.packed_ice],
+        [0.68, 12.5, 'glacier_arch',       13, 0.84, A.blue_ice],
+        [0.85, 8.0,  'glacier_arch',       13, 0.80, A.packed_ice],
       ],
       badlands: [
-        [0.12, 10.5, 'canyon_arch',    14, 0.85, A.tc_red],
-        [0.27, 4.5,  'trestle_gantry', 13, 0.64, A.planks],
-        [0.44, 12.0, 'canyon_arch',    14, 0.86, A.tc_orange],
-        [0.60, 4.5,  'trestle_gantry', 13, 0.64, A.planks],
-        [0.75, 11.0, 'canyon_arch',    14, 0.85, A.tc_red],
-        [0.88, 4.5,  'trestle_gantry', 13, 0.64, A.planks],
+        [0.12, 10.5, 'canyon_arch',        14, 0.85, A.tc_red],
+        [0.28, 8.5,  'canyon_arch',        13, 0.82, A.tc_orange],
+        [0.44, 12.5, 'canyon_arch',        14, 0.86, A.tc_brown],
+        [0.61, 9.0,  'canyon_arch',        13, 0.84, A.tc_yellow],
+        [0.76, 11.5, 'canyon_arch',        14, 0.85, A.tc_red],
+        [0.89, 8.0,  'canyon_arch',        13, 0.82, A.tc_orange],
       ],
       desert: [
-        [0.13, 5.0,  'temple_pylon',    14, 0.82, A.sandstone_block],
-        [0.28, 7.0,  'desert_aqueduct', 14, 0.78, A.desert_sandstone_block],
-        [0.45, 5.5,  'temple_pylon',    14, 0.82, A.sandstone_block],
-        [0.62, 7.0,  'desert_aqueduct', 14, 0.78, A.desert_sandstone_block],
-        [0.78, 5.0,  'temple_pylon',    14, 0.82, A.sandstone_block],
-        [0.90, 6.5,  'desert_aqueduct', 14, 0.78, A.desert_sandstone_block],
+        [0.13, 8.5,  'sandstone_arch',     14, 0.80, A.sandstone],
+        [0.28, 10.5, 'sandstone_arch',     14, 0.82, A.desert_sandstone],
+        [0.45, 9.0,  'sandstone_arch',     13, 0.80, A.sandstone],
+        [0.62, 11.0, 'sandstone_arch',     14, 0.82, A.desert_sandstone],
+        [0.78, 8.5,  'sandstone_arch',     14, 0.80, A.sandstone],
+        [0.90, 9.5,  'sandstone_arch',     13, 0.80, A.desert_sandstone],
       ],
       arctic: [
-        [0.14, 7.5,  'glacier_arch',   13, 0.78, A.blue_ice],
-        [0.32, 11.0, 'glacier_arch',   13, 0.82, A.packed_ice],
-        [0.51, 7.5,  'glacier_arch',   14, 0.78, A.blue_ice],
-        [0.70, 11.5, 'glacier_arch',   13, 0.82, A.packed_ice],
-        [0.86, 7.0,  'glacier_arch',   13, 0.78, A.blue_ice],
+        [0.14, 8.0,  'glacier_arch',       13, 0.78, A.blue_ice],
+        [0.32, 11.5, 'glacier_arch',       13, 0.82, A.packed_ice],
+        [0.51, 8.0,  'glacier_arch',       14, 0.78, A.blue_ice],
+        [0.70, 12.0, 'glacier_arch',       13, 0.82, A.packed_ice],
+        [0.86, 7.5,  'glacier_arch',       13, 0.78, A.blue_ice],
       ],
       meadow: [
-        [0.15, 6.5,  'aqueduct',       14, 0.80, A.stone_brick],
-        [0.32, 4.5,  'timber_portal',  13, 0.68, A.planks],
-        [0.50, 7.5,  'aqueduct',       14, 0.80, A.stone_brick],
-        [0.68, 4.5,  'timber_portal',  13, 0.68, A.planks],
-        [0.85, 6.5,  'aqueduct',       14, 0.80, A.stone_brick],
+        [0.15, 8.5,  'rock_arch',          14, 0.80, A.mossycobble],
+        [0.32, 6.5,  'fallen_spruce_arch', 13, 0.72, A.tree],
+        [0.50, 9.5,  'rock_arch',          14, 0.80, A.stone],
+        [0.68, 6.5,  'fallen_spruce_arch', 13, 0.72, A.tree],
+        [0.85, 8.5,  'rock_arch',          14, 0.80, A.mossycobble],
       ],
       ocean: [
-        [0.12, 8.5,  'coral_arch',      12, 0.72, A.coral_pink],
-        [0.27, 5.5,  'prismarine_span', 12, 0.74, A.prismarine_bricks],
-        [0.44, 9.0,  'coral_arch',      12, 0.72, A.coral_blue],
-        [0.60, 5.5,  'prismarine_span', 12, 0.74, A.prismarine_bricks],
-        [0.76, 8.5,  'coral_arch',      12, 0.72, A.coral_purple],
-        [0.89, 5.5,  'prismarine_span', 12, 0.74, A.prismarine_bricks],
+        [0.12, 9.0,  'coral_arch',         12, 0.72, A.coral_pink],
+        [0.27, 8.0,  'sea_rock_arch',      12, 0.74, A.stone],
+        [0.44, 9.5,  'coral_arch',         12, 0.72, A.coral_blue],
+        [0.60, 8.5,  'sea_rock_arch',      12, 0.74, A.mossycobble],
+        [0.76, 9.0,  'coral_arch',         12, 0.72, A.coral_purple],
+        [0.89, 8.0,  'sea_rock_arch',      12, 0.74, A.stone],
       ],
       jungle: [
-        [0.13, 14.0, 'jungle_canopy',  12, 0.84, A.jungleleaves_o],
-        [0.29, 5.5,  'temple_arch',    13, 0.82, A.mossycobble],
-        [0.47, 15.0, 'jungle_canopy',  12, 0.84, A.jungleleaves_o],
-        [0.65, 5.5,  'temple_arch',    13, 0.82, A.mossycobble],
-        [0.82, 13.5, 'jungle_canopy',  12, 0.84, A.jungleleaves_o],
+        [0.13, 14.5, 'jungle_canopy',      12, 0.84, A.jungleleaves_o],
+        [0.29, 8.5,  'karst_arch',         13, 0.84, A.mossycobble],
+        [0.47, 15.5, 'jungle_canopy',      12, 0.84, A.jungleleaves_o],
+        [0.65, 9.0,  'karst_arch',         13, 0.84, A.mossycobble],
+        [0.82, 14.0, 'jungle_canopy',      12, 0.84, A.jungleleaves_o],
       ],
     }[st];
     if (!specs) return [];
@@ -3813,7 +3809,7 @@ export class World {
     return null;
   }
 
-  // Build voxel overhead biome arches, living canopy tunnels & viaduct gateways for tiles overlapping this._arches
+  // Build 100% pure natural voxel overhead biome arches & living canopy tunnels for tiles overlapping this._arches
   buildBiomeArches(ox, oz, size, put, cPut, putCross, S) {
     const arr = this._arches;
     if (!arr || !arr.length) return;
@@ -3834,134 +3830,65 @@ export class World {
 
       for (let z = zStart; z <= zEnd; z++) for (let x = xStart; x <= xEnd; x++) {
         const q = t.near(x + 0.5, z + 0.5, false);
-        if (q.d > pOut + 1.4) continue;
+        if (q.d > pOut + 1.6) continue;
         let ds = q.s - a.sMid;
         if (ds > N * 0.5) ds -= N;
         else if (ds < -N * 0.5) ds += N;
+        // Organic noise-modulated arch footprint so mouths are jagged & asymmetrical (never flat rectangles!)
+        const edgeWobble = 2.2 * n.n2(x / 6.5, z / 6.5) + 0.9 * n2.n2(x / 3.5, z / 3.5);
+        const effHL = Math.max(2.5, hL + edgeWobble * 0.65);
         const absDs = Math.abs(ds);
-        if (absDs > hL) continue;
+        if (absDs > effHL) continue;
 
         const h = Math.round(q.h);
         const uLat = clamp(q.d / pIn, 0, 1);
-        const archLift = Math.round(3.2 * (1 - uLat * uLat));
-        const portalEdge = absDs > hL - 1.3;
+        const archLift = Math.round((3.4 + 1.1 * n.n2(x / 9, z / 9)) * (1 - uLat * uLat));
         const rr = hash2(x, z, 113 + ai * 7);
         const spanPut = (S >= 2 && hL > 9) ? cPut : put;
 
-        if (kind === 'aqueduct' || kind === 'desert_aqueduct' || kind === 'alpine_viaduct') {
-          const isDes = kind === 'desert_aqueduct';
-          const isAlp = kind === 'alpine_viaduct';
-          const mainT = isDes ? A.sandstone_block : A.stone_brick;
-          const trimT = isDes ? A.desert_stone_brick : isAlp ? A.mossycobble : A.stone_block;
-          const altT = isDes ? A.sandstone : A.mossycobble;
-          const deckY = h + cH;
-          if (q.d >= pIn && q.d <= pOut) {
-            // Solid masonry viaduct piers strictly outside hw + 6.4
-            const flared = q.d <= pIn + 1.4 || q.d >= pOut - 1.4;
-            for (let y = h - 5; y <= deckY + 4; y++) {
-              if (y > h + 2 && !flared && absDs < hL - 2.2 && y < deckY - 1) continue; // recessed weight-relief arch bay in tall piers
-              const bt = (y === deckY + 4 || y % 4 === 0) ? trimT : hash2(x, y * 3 + z, 121) < 0.24 ? altT : mainT;
-              put(x, y, z, bt);
-            }
-            if (portalEdge && Math.abs(q.d - (pIn + 1.0)) < 0.85) {
-              put(x, deckY + 5, z, isDes ? A.glowstone : A.lantern);
-            }
-          } else if (q.d < pIn) {
-            const by = deckY + archLift;
-            const topY = Math.min(capY, deckY + 5);
-            for (let y = by; y <= topY; y++) {
-              if (y === topY && !portalEdge) {
-                // Shimmering aqueduct water channel or alpine timber/grass walkway atop!
-                spanPut(x, y, z, isAlp ? A.pine_planks : A.water);
-              } else if (y === topY && portalEdge) {
-                spanPut(x, y, z, isAlp ? A.pine : trimT);
-              } else {
-                const bt = (y === by || portalEdge) ? trimT : hash2(x, y + z * 5, 123) < 0.22 ? altT : mainT;
-                spanPut(x, y, z, bt);
-              }
-            }
-            if (isAlp && portalEdge && ((Math.floor(q.lat) & 1) === 0)) {
-              spanPut(x, topY + 1, z, h > this.B.base + 55 ? A.snow : A.pine_needles, true);
-            }
-            // Hanging lanterns on iron chains at portal ribs (clearance >= h + cH - 1 >= 12m!)
-            if (putCross && S <= 2 && portalEdge && A.chain != null && A.lantern != null && Math.abs(Math.abs(q.lat) - (this.hw - 2.0)) < 0.8) {
-              putCross(x, by - 1, z, A.chain, 0.25, 0.40, 1.0);
-              putCross(x, by - 2, z, A.lantern, 0.25, 0.48, 1.05);
-            }
-          }
-        } else if (kind === 'timber_portal' || kind === 'trestle_gantry') {
-          const isTrestle = kind === 'trestle_gantry';
-          const postT = isTrestle ? A.darkoak : (st === 'meadow' ? A.aspen : A.tree);
-          const beamT = A.planks;
-          const footT = isTrestle ? A.tc_brown : A.mossycobble;
-          const deckY = h + cH;
-          if (q.d >= pIn && q.d <= pIn + 3.4) {
-            const isPost = absDs > hL - 1.6 || absDs < 1.1;
-            const inCorner = q.d <= pIn + 1.4 || q.d >= pIn + 2.2;
-            for (let y = h - 4; y <= deckY + 4; y++) {
-              if (y <= h + 1) { put(x, y, z, footT); continue; }
-              const crossBrace = (y === h + 5 || y === h + 10 || y === deckY + 1);
-              if ((isPost && inCorner) || crossBrace) put(x, y, z, y === deckY + 1 ? beamT : postT);
-            }
-          } else if (q.d < pIn) {
-            const by = deckY + Math.round(1.6 * (1 - uLat * uLat));
-            if (portalEdge || Math.abs(absDs - 0.6) < 0.9) {
-              spanPut(x, by, z, postT);
-              spanPut(x, by + 1, z, beamT);
-              spanPut(x, by + 2, z, postT);
-            } else {
-              spanPut(x, by + 1, z, beamT);
-            }
-            if (!isTrestle && rr < 0.55) {
-              spanPut(x, by + 3, z, st === 'meadow' && rr < 0.28 ? A.azalea_leaves : A.leaves, true);
-              if (putCross && S <= 2 && portalEdge && rr < 0.24) putCross(x, by - 1, z, A.vine, rr, 0.44, 1.2);
-            }
-            if (putCross && S <= 2 && portalEdge && A.chain != null && A.lantern != null && (Math.abs(Math.abs(q.lat) - (this.hw - 2.2)) < 0.8 || q.d < 0.9)) {
-              putCross(x, by - 1, z, A.chain, 0.25, 0.40, 1.0);
-              putCross(x, by - 2, z, A.lantern, 0.25, 0.48, 1.05);
-            }
-          }
-        } else if (kind === 'darkoak_tunnel' || kind === 'sakura_tunnel' || kind === 'jungle_canopy') {
+        if (kind === 'oak_canopy' || kind === 'darkoak_tunnel' || kind === 'sakura_tunnel' || kind === 'jungle_canopy') {
+          const isOak = kind === 'oak_canopy';
           const isSak = kind === 'sakura_tunnel';
           const isJun = kind === 'jungle_canopy';
-          const trunkT = isSak ? A.cherry_log : isJun ? A.jungletree : A.darkoak;
-          const leafT = isSak ? A.cherry_leaves : isJun ? A.jungleleaves : A.darkoak_leaves;
+          const trunkT = isOak ? A.tree : isSak ? A.cherry_log : isJun ? A.jungletree : A.darkoak;
+          const leafT = isOak ? A.leaves : isSak ? A.cherry_leaves : isJun ? A.jungleleaves : A.darkoak_leaves;
           const deckY = h + cH;
-          const ribSlot = ((ds % 10) + 10) % 10;
-          const isRib = ribSlot < 1.8 || portalEdge;
-          if (q.d >= pIn && q.d <= pIn + 3.8) {
-            // Living tree buttress trunks spaced every 10m along the tunnel flanks
-            if (isRib && q.d <= pIn + 2.6) {
-              for (let y = h - 4; y <= deckY + 1; y++) put(x, y, z, trunkT);
+          // Staggered asymmetrical ancient tree trunks on left vs right flanks (ZERO rigid symmetric ribs!)
+          const sidePhase = q.lat >= 0 ? 0 : 4.7;
+          const trunkNoise = n2.n2(x / 8.5 + sidePhase, z / 8.5 - sidePhase);
+          const trunkSlot = (((ds + sidePhase + trunkNoise * 2.6) % 11.5) + 11.5) % 11.5;
+          const isTrunk = trunkSlot < 2.1;
+          if (q.d >= pIn && q.d <= pIn + 4.2) {
+            if (isTrunk && q.d <= pIn + 2.8) {
+              // Gnarled roots flaring near ground, leaning slightly toward canopy above h+6
+              for (let y = h - 4; y <= deckY + 2; y++) {
+                put(x, y, z, (y <= h + 1 && isJun && rr < 0.35) ? A.mossycobble : trunkT);
+              }
             }
-            // Lush overhanging foliage shoulders above h + 7
-            const fBot = h + 8 + Math.round(n.n2(x / 6, z / 6) * 1.5);
-            for (let y = fBot; y <= deckY + 4; y++) {
+            // Billowing living foliage shoulders strictly above h + 7.5
+            const fBot = h + 8 + Math.round(n.n2(x / 5.5, z / 5.5) * 1.8);
+            const fTop = deckY + 4 + Math.round(n2.n2(x / 7, z / 7) * 2.0);
+            for (let y = fBot; y <= fTop; y++) {
               if (hash2(x + y, z * 3, 131) < 0.78) cPut(x, y, z, leafT, true);
             }
           } else if (q.d < pIn) {
-            const wave = Math.round(1.4 * n.n2(x / 7, z / 7));
-            const by = deckY + archLift + wave;
-            // Rib timber boughs + lush vaulted living leaf canopy
-            if (isRib && q.d > this.hw * 0.45) spanPut(x, by + 1, z, trunkT);
-            if (isJun && Math.abs(q.lat) < 2.4 && ((Math.floor(ds) & 1) === 0)) {
-              // Jungle rope-bridge plank catwalk woven through the high canopy!
-              spanPut(x, by + 1, z, A.jungle_planks);
-            }
-            const thick = isRib ? 3 : 2;
+            const wave = Math.round(1.6 * n.n2(x / 7, z / 7) + 0.8 * n2.n2(x / 3.8, z / 3.8));
+            const by = Math.max(h + 11, deckY + archLift + wave);
+            // Interlocking gnarly overhead tree boughs arching organically across the canopy
+            if (isTrunk && q.d > this.hw * 0.35 && rr < 0.72) spanPut(x, by + 1, z, trunkT);
+            const thick = 2 + (isTrunk ? 1 : 0) + (n.n2(x / 5, z / 5) > 0.25 ? 1 : 0);
             for (let dy = 0; dy < thick; dy++) {
-              const hole = !isRib && !portalEdge && n2.n2(x / 5.5, z / 5.5) > 0.56; // dappled sun gaps!
+              // Dappled natural sunlit canopy gaps!
+              const hole = !isTrunk && n2.n2(x / 5.2, z / 5.2) > (isOak ? 0.42 : 0.52);
               if (hole && dy === 0) continue;
-              const isGlow = dy === 0 && rr < (isSak ? 0.032 : 0.024) && q.d > 2.5;
-              (dy === 0 ? spanPut : cPut)(x, by + dy, z, isGlow ? A.shroomlight : leafT, !isGlow);
+              const tile = (isOak && rr < 0.14) ? A.aspen_leaves : leafT;
+              (dy === 0 ? spanPut : cPut)(x, by + dy, z, tile, true);
             }
-            // Draping vines / glow-berries / sakura blossoms / lanterns strictly >= h + 10.5m!
-            if (putCross && S <= 2 && by - 2 >= h + 10) {
-              if (portalEdge && A.chain != null && A.lantern != null && Math.abs(Math.abs(q.lat) - (this.hw - 2.0)) < 0.85) {
-                putCross(x, by - 1, z, A.chain, 0.25, 0.40, 1.0);
-                putCross(x, by - 2, z, A.lantern, 0.25, 0.48, 1.05);
-              } else if (rr < (isJun ? 0.14 : isSak ? 0.10 : 0.085)) {
-                const vTile = isSak ? A.cherry_leaves : (rr < 0.038 && A.glow_berries != null) ? A.glow_berries : A.vine;
+            // Pure natural hanging vines / glow-berries / weeping sakura petals (ZERO chains/lanterns, strictly >= h + 10.5m!)
+            if (putCross && S <= 2 && by - 2 >= h + 10.5) {
+              const drapeProb = isJun ? 0.17 : isSak ? 0.13 : isOak ? 0.06 : 0.10;
+              if (rr < drapeProb) {
+                const vTile = isSak ? A.cherry_leaves : (isJun && rr < 0.045 && A.glow_berries != null) ? A.glow_berries : A.vine;
                 const vLen = Math.min(3, Math.max(1, by - (h + 10)));
                 for (let k = 1; k <= vLen; k++) {
                   if (isSak) cPut(x, by - k, z, A.cherry_leaves, true);
@@ -3971,152 +3898,168 @@ export class World {
             }
           }
         } else if (kind === 'mushroom_arch') {
+          // Giant asymmetrical overhanging woodland mushrooms (natural stems & speckled caps only!)
           const capT = (ai & 1) === 0 ? A.mush_red : A.mush_brown;
           const deckY = h + cH;
-          if (q.d >= pIn && q.d <= pIn + 3.2 && absDs <= 2.4) {
+          const stemShift = q.lat >= 0 ? 0.8 : -0.8;
+          if (q.d >= pIn && q.d <= pIn + 3.4 && Math.abs(ds - stemShift) <= 2.4) {
             for (let y = h - 4; y <= deckY + 1; y++) put(x, y, z, A.mush_stem);
-          } else if (q.d <= pIn + 4.5) {
-            const by = deckY + archLift;
-            const dome = Math.round(2.5 * Math.max(0, 1 - (absDs / hL) ** 2));
+          } else if (q.d <= pIn + 4.8) {
+            const by = Math.max(h + 11, deckY + archLift + Math.round(0.8 * n.n2(x / 5, z / 5)));
+            const dome = Math.round(2.8 * Math.max(0, 1 - (absDs / effHL) ** 2));
             for (let y = by; y <= by + dome + 1; y++) {
-              const isGill = y === by && absDs < hL - 1.2 && q.d < pIn;
-              const tile = isGill ? (rr < 0.14 ? A.shroomlight : A.mush_stem) : capT;
+              const isGill = y === by && absDs < effHL - 1.3 && q.d < pIn;
+              const tile = isGill ? (rr < 0.12 ? A.shroomlight : A.mush_stem) : capT;
               spanPut(x, y, z, tile);
             }
           }
-        } else if (kind === 'torii_gate') {
-          const vermT = A.wool_red, capT = A.blackstone ?? A.darkoak, baseT = A.stone_brick;
-          const beamLow = h + cH;
-          const beamTop = h + cH + 3;
-          if (q.d >= pIn && q.d <= pIn + 2.4 && absDs <= 1.2) {
-            for (let y = h - 4; y <= beamTop; y++) {
-              put(x, y, z, y <= h + 1 ? baseT : vermT);
+        } else if (kind === 'fallen_spruce_arch') {
+          // Colossal moss-draped fallen ancient giant tree trunk resting across jagged granite/moss banks!
+          const barkT = st === 'meadow' ? A.tree : A.pine;
+          const leafT = st === 'meadow' ? A.azalea_leaves : A.pine_needles;
+          const deckY = h + cH;
+          // Diagonal organic log axis across the track
+          const logCenterDs = clamp(q.lat * 0.12, -2.5, 2.5) + 0.7 * n.n2(x / 6, z / 6);
+          const distLog = Math.abs(ds - logCenterDs);
+          if (q.d >= pIn && q.d <= pOut + 1.2) {
+            // Natural moss & granite root-mound earth banks supporting both ends of the fallen trunk
+            const bankH = deckY + 3 + Math.round(2.2 * n.n2(x / 5.5, z / 5.5));
+            for (let y = h - 5; y <= bankH; y++) {
+              const hv = hash2(x * 3 + y, z * 5 - y, 145);
+              let bt;
+              if (y >= deckY - 1 && distLog <= 2.6) bt = (y === bankH && hv < 0.55) ? A.moss : barkT;
+              else if (y === bankH) bt = hv < 0.55 ? A.moss : A.grass;
+              else bt = hv < 0.34 ? A.mossycobble : hv < 0.62 ? A.stone : hv < 0.84 ? A.dirt : A.cobble;
+              put(x, y, z, bt);
+            }
+            // Upturned gnarled roots on one bank
+            if (q.lat > 0 && q.d >= pIn + 1.5 && distLog < 3.4 && rr < 0.42) {
+              for (let k = 1; k <= 3; k++) put(x, bankH + k, z, k === 3 ? A.moss : barkT);
+            }
+          } else if (q.d < pIn && distLog <= 2.6) {
+            // Cylindrical mossy ancient log spanning cleanly overhead (strictly >= h + cH >= 12m!)
+            const sag = Math.round(1.6 * (1 - uLat * uLat));
+            const cy = deckY + sag + 1;
+            const logR = 2.35 + 0.35 * n2.n2(x / 5, z / 5);
+            for (let dy = -2; dy <= 3; dy++) {
+              const rad2 = (distLog * distLog) + (dy * dy);
+              if (rad2 > logR * logR) continue;
+              const y = cy + dy;
+              if (y < h + 11) continue;
+              const isTop = dy >= 1 && (distLog * distLog + (dy + 1) * (dy + 1) > logR * logR);
+              const bt = isTop ? (rr < 0.62 ? A.moss : rr < 0.85 ? A.coniferous_litter : barkT) : barkT;
+              (dy < 0 ? spanPut : cPut)(x, y, z, bt);
+            }
+            // Living moss, saplings & hanging woodland vines sprouting along the fallen log!
+            if (rr < 0.22) cPut(x, cy + 3, z, leafT, true);
+            if (putCross && S <= 2 && rr < 0.14 && cy - 3 >= h + 10.5) {
+              putCross(x, cy - 3, z, A.vine, rr, 0.40, 1.3);
             }
           }
-          // Twin vermilion Torii crossbeams with iconic upturned kasagi eaves extending outside the pillars!
-          if (q.d <= pIn + 5.2 && absDs <= 1.1) {
-            const eaveLift = q.d > pIn + 2.2 ? Math.round((q.d - pIn - 2.2) * 0.65) : 0;
-            // Lower nuki beam
-            if (q.d <= pIn + 3.6 && absDs <= 0.85) spanPut(x, beamLow, z, vermT);
-            // Center tablet strut (gakuzuka)
-            if (q.d <= 1.2 && absDs <= 0.85) {
-              spanPut(x, beamLow + 1, z, capT);
-              spanPut(x, beamLow + 2, z, A.shroomlight);
-            }
-            // Upper kasagi lintel + dark upturned ridge cap
-            spanPut(x, beamTop + eaveLift, z, vermT);
-            spanPut(x, beamTop + 1 + eaveLift, z, capT);
-            if (putCross && S <= 2 && q.d < 0.9 && absDs < 0.6 && A.lantern != null) {
-              putCross(x, beamLow - 1, z, A.lantern, 0.25, 0.52, 1.1);
-            }
-          }
-        } else if (kind === 'glacier_arch' || kind === 'rock_overhang' || kind === 'canyon_arch') {
+        } else if (
+          kind === 'glacier_arch' || kind === 'rock_overhang' || kind === 'canyon_arch'
+          || kind === 'rock_arch' || kind === 'sandstone_arch' || kind === 'karst_arch' || kind === 'sea_rock_arch'
+        ) {
           const isIce = kind === 'glacier_arch';
           const isCan = kind === 'canyon_arch';
-          const deckY = h + cH;
-          const edgeShape = 1 - Math.pow(absDs / hL, 2.2);
-          const nOff = Math.round(1.8 * n.n2(x / 8, z / 8) + 0.9 * n2.n2(x / 4, z / 4));
+          const isSand = kind === 'sandstone_arch';
+          const isKarst = kind === 'karst_arch';
+          const isSea = kind === 'sea_rock_arch';
+          const isRock = kind === 'rock_arch';
+          const deckY = Math.min(capY - 3, h + cH);
+          const edgeShape = Math.max(0, 1 - Math.pow(absDs / effHL, 2.0));
+          const nOff = Math.round(2.0 * n.n2(x / 7.5, z / 7.5) + 1.0 * n2.n2(x / 4, z / 4));
           const pickTile = (y) => {
             if (isCan) return TC_BANDS[((Math.floor(y / 2) % 8) + 8) % 8];
+            if (isSand) {
+              const strata = Math.sin(y * 0.42 + n.n2(x / 10, z / 10) * 1.8);
+              const hv = hash2(x * 3 + y, z * 5 - y, 142);
+              return strata > 0.35 ? A.desert_sandstone : strata < -0.45 ? A.desert_stone : hv < 0.72 ? A.sandstone : A.desert_sandstone;
+            }
             if (isIce) {
               if (st === 'peaks' && y < h + 6) return hash2(x, y + z, 141) < 0.45 ? A.deepslate : A.stone;
               const vein = n2.n2((x + y) / 7, (z - y) / 7);
-              if (vein > 0.64 && A.sea_lantern != null) return A.sea_lantern;
-              return vein > 0.15 ? A.blue_ice : A.packed_ice;
+              return vein > 0.12 ? A.blue_ice : A.packed_ice;
+            }
+            if (isSea) {
+              const hv = hash2(x * 3 + y, z * 5 - y, 144);
+              if (hv < 0.14) return CORALS[Math.floor(hash2(x, z + y, 145) * CORALS.length)];
+              return hv < 0.45 ? A.stone : hv < 0.72 ? A.deepslate : hv < 0.88 ? A.mossycobble : A.sandstone;
             }
             const hv = hash2(x * 3 + y, z * 5 - y, 143);
-            return hv < 0.26 ? A.mossycobble : hv < 0.55 ? A.cobble : A.stone;
+            if (isKarst) return hv < 0.42 ? A.mossycobble : hv < 0.62 ? A.moss : hv < 0.82 ? A.stone : A.cobble;
+            return hv < 0.34 ? A.mossycobble : hv < 0.60 ? A.cobble : A.stone;
           };
-          if (q.d >= pIn && q.d <= pOut + 1.0) {
-            const topY = deckY + 4 + Math.round(edgeShape * 3) + nOff;
+          const capTile = (hv) => {
+            if (isIce) return A.snow;
+            if (isCan) return A.red_sand;
+            if (isSand) return A.desert_sand;
+            if (isSea) return hv < 0.35 ? A.sand : A.moss;
+            if (isKarst) return hv < 0.55 ? A.moss : A.grass;
+            if (isRock) return st === 'cherry' ? (hv < 0.45 ? A.moss : A.grass) : (hv < 0.42 ? A.moss : A.grass);
+            return hv < 0.4 ? A.coniferous_litter : A.grass;
+          };
+          if (q.d >= pIn && q.d <= pOut + 1.2) {
+            const topY = Math.min(capY, deckY + 4 + Math.round(edgeShape * 3.5) + nOff);
             for (let y = h - 5; y <= topY; y++) {
-              const tBlock = (y === topY) ? (isIce ? A.snow : isCan ? A.red_sand : A.grass) : pickTile(y);
-              put(x, y, z, tBlock);
+              // Eroded natural cliff texture along outer arch abutments
+              if (y > h + 2 && y < deckY - 1 && edgeShape < 0.18 && hash2(x + y, z, 146) < 0.35) continue;
+              put(x, y, z, y === topY ? capTile(rr) : pickTile(y));
             }
-            if (!isCan && portalEdge && Math.abs(q.d - (pIn + 0.8)) < 0.85) {
-              put(x, h + 5, z, isIce ? A.sea_lantern : A.lantern);
-            }
-          } else if (q.d < pIn) {
-            const by = deckY + archLift + Math.max(0, Math.round(n.n2(x / 9, z / 9)));
-            const thick = 3 + Math.round(edgeShape * 3.5);
-            const topY = Math.min(capY, by + thick);
-            for (let y = by; y <= topY; y++) {
-              const tBlock = (y === topY) ? (isIce ? A.snow : isCan ? A.red_sand : (rr < 0.4 ? A.coniferous_litter : A.grass)) : pickTile(y);
-              (y === by ? spanPut : cPut)(x, y, z, tBlock);
-            }
-            if (isIce && rr < 0.08 && by - 1 >= h + 11) spanPut(x, by - 1, z, A.blue_ice);
-            if (!isIce && !isCan && rr < 0.25) cPut(x, topY + 1, z, A.pine_needles, true);
-          }
-        } else if (kind === 'temple_pylon' || kind === 'temple_arch') {
-          const isDes = kind === 'temple_pylon';
-          const mainT = isDes ? A.sandstone_block : A.stone_brick;
-          const altT = isDes ? A.desert_sandstone : A.mossycobble;
-          const trimT = isDes ? A.tc_orange : A.cobble;
-          const deckY = h + cH;
-          if (q.d >= pIn && q.d <= pOut) {
-            const pylonTop = deckY + (isDes ? 8 : 5);
-            for (let y = h - 5; y <= pylonTop; y++) {
-              // Battered Egyptian/Mayan stepped taper as the tower rises
-              const frac = clamp((y - h) / (pylonTop - h), 0, 1);
-              if (absDs > hL * (1 - frac * 0.34)) continue;
-              const isBand = (y === deckY + 2 || y === pylonTop - 1);
-              const bt = isBand ? trimT : hash2(x, y * 3 + z, 151) < 0.28 ? altT : mainT;
-              put(x, y, z, bt);
-            }
-            // Glowing brazier beacon crowning each temple pylon!
-            if (absDs < 1.3 && Math.abs(q.d - (pIn + 2.8)) < 1.2) {
-              put(x, pylonTop + 1, z, isDes ? A.glowstone : A.shroomlight);
-            }
-          } else if (q.d < pIn && absDs <= hL - 1.2) {
-            const by = deckY + Math.round(2.0 * (1 - uLat * uLat));
-            for (let y = by; y <= by + 3; y++) {
-              const bt = (y === by || y === by + 3) ? trimT : hash2(x + y, z, 153) < 0.28 ? altT : mainT;
-              spanPut(x, y, z, bt);
-            }
-            if (!isDes && putCross && S <= 2 && portalEdge && rr < 0.30) {
-              putCross(x, by - 1, z, A.vine, rr, 0.44, 1.5);
-            }
-            if (putCross && S <= 2 && portalEdge && A.chain != null && A.lantern != null && (Math.abs(Math.abs(q.lat) - (this.hw - 2.2)) < 0.85 || q.d < 0.9)) {
-              putCross(x, by - 1, z, A.chain, 0.25, 0.40, 1.0);
-              putCross(x, by - 2, z, A.lantern, 0.25, 0.48, 1.05);
-            }
-          }
-        } else if (kind === 'coral_arch' || kind === 'prismarine_span') {
-          const isCoral = kind === 'coral_arch';
-          const deckY = Math.min(capY - 3, h + cH);
-          const pbT = A.prismarine_bricks ?? A.prismarine;
-          const slT = A.sea_lantern ?? A.glowstone;
-          if (q.d >= pIn && q.d <= pOut) {
-            const topY = Math.min(capY, deckY + (isCoral ? 3 : 4));
-            for (let y = h - 5; y <= topY; y++) {
-              if (isCoral) {
-                const ci = Math.floor(hash2(Math.floor(x / 3), Math.floor((z + y) / 3), 161) * CORALS.length);
-                const bt = (y % 5 === 0 && rr < 0.16) ? slT : CORALS[ci];
-                put(x, y, z, bt);
-              } else {
-                const bt = (y === deckY + 2 || y === h + 4) && portalEdge ? slT : (y % 3 === 0 ? A.dark_prismarine : pbT);
-                put(x, y, z, bt);
-              }
-            }
-            // Rising hydrothermal bubble plumes flanking Atlantean prismarine piers!
-            if (!isCoral && putCross && S <= 2 && A.bubbles != null && absDs < 0.9 && Math.abs(q.d - (pIn + 0.6)) < 0.7) {
+            if (isSea && putCross && S <= 2 && A.bubbles != null && absDs < 1.1 && Math.abs(q.d - (pIn + 0.7)) < 0.75) {
               for (let y = h + 1; y < capY - 2; y += 3) putCross(x, y, z, A.bubbles, rr, 0.44, 1.8);
             }
           } else if (q.d < pIn) {
-            const by = Math.min(capY - 2, deckY + Math.round(2.4 * (1 - uLat * uLat)));
-            const topY = Math.min(capY, by + (isCoral ? 3 : 2));
+            const by = Math.min(capY - 2, Math.max(h + 11, deckY + archLift + Math.max(0, Math.round(n.n2(x / 8.5, z / 8.5)))));
+            const thick = 2 + Math.round(edgeShape * 4.0 + Math.max(0, n2.n2(x / 6, z / 6)));
+            const topY = Math.min(capY, by + thick);
             for (let y = by; y <= topY; y++) {
-              let bt;
-              if (isCoral) {
-                const ci = Math.floor(hash2(Math.floor(x / 3), Math.floor((z + y) / 3), 163) * CORALS.length);
-                bt = (y === by && rr < 0.12) ? slT : (rr < 0.20 ? A.prismarine : CORALS[ci]);
-              } else {
-                bt = (y === by && (portalEdge || q.d < 1.2)) ? slT : (portalEdge ? A.dark_prismarine : pbT);
-              }
-              spanPut(x, y, z, bt);
+              const tBlock = (y === topY) ? capTile(rr) : pickTile(y);
+              (y === by ? spanPut : cPut)(x, y, z, tBlock);
             }
-            if (isCoral && putCross && S <= 2 && A.sea_pickle != null && topY + 1 <= capY && rr < 0.14) {
-              putCross(x, topY + 1, z, A.sea_pickle, rr, 0.45, 0.95);
+            // Natural biome crown foliage / icicles / hanging vines (ZERO lanterns!)
+            if (isIce && rr < 0.10 && by - 1 >= h + 11) spanPut(x, by - 1, z, A.blue_ice);
+            else if (isKarst) {
+              if (rr < 0.35) cPut(x, topY + 1, z, A.jungleleaves, true);
+              if (putCross && S <= 2 && rr < 0.24 && by - 2 >= h + 10.5) {
+                const vLen = Math.min(3, Math.max(1, by - (h + 10)));
+                for (let k = 1; k <= vLen; k++) putCross(x, by - k, z, A.vine, hash2(x, z + k, 148), 0.42, 1.0);
+              }
+            } else if (isRock) {
+              if (st === 'cherry' && rr < 0.44) cPut(x, topY + 1, z, A.cherry_leaves, true);
+              else if (st !== 'cherry' && rr < 0.28) cPut(x, topY + 1, z, rr < 0.14 ? A.azalea_leaves : A.leaves, true);
+              if (putCross && S <= 2 && rr < 0.12 && by - 2 >= h + 10.5) putCross(x, by - 1, z, A.vine, rr, 0.40, 1.2);
+            } else if (kind === 'rock_overhang' && rr < 0.28) {
+              cPut(x, topY + 1, z, A.pine_needles, true);
+            } else if (isSea && putCross && S <= 2 && topY + 1 <= capY && rr < 0.16) {
+              putCross(x, topY + 1, z, rr < 0.08 && A.sea_pickle != null ? A.sea_pickle : A.p_kelp, rr, 0.44, 0.95);
+            }
+          }
+        } else if (kind === 'coral_arch') {
+          // Colossal natural living multi-color coral reef arch studded with sea pickles, coral fans & bubbles (ZERO prismarine bricks/sea_lanterns!)
+          const deckY = Math.min(capY - 3, h + cH);
+          const edgeShape = Math.max(0, 1 - Math.pow(absDs / effHL, 2.0));
+          const coralAt = (y) => {
+            const ci = Math.floor(hash2(Math.floor(x / 3), Math.floor((z + y) / 3), 161) * CORALS.length);
+            return hash2(x + y, z, 162) < 0.16 ? A.moss : CORALS[ci];
+          };
+          if (q.d >= pIn && q.d <= pOut + 1.0) {
+            const topY = Math.min(capY, deckY + 3 + Math.round(edgeShape * 2));
+            for (let y = h - 5; y <= topY; y++) {
+              put(x, y, z, coralAt(y));
+            }
+            if (putCross && S <= 2 && A.bubbles != null && absDs < 1.1 && Math.abs(q.d - (pIn + 0.8)) < 0.75) {
+              for (let y = h + 1; y < capY - 2; y += 3) putCross(x, y, z, A.bubbles, rr, 0.44, 1.8);
+            }
+          } else if (q.d < pIn) {
+            const by = Math.min(capY - 2, Math.max(h + 11, deckY + Math.round(2.6 * (1 - uLat * uLat) + 0.8 * n.n2(x / 6, z / 6))));
+            const topY = Math.min(capY, by + 2 + Math.round(edgeShape * 2));
+            for (let y = by; y <= topY; y++) {
+              spanPut(x, y, z, coralAt(y));
+            }
+            if (putCross && S <= 2 && topY + 1 <= capY && rr < 0.22) {
+              const pTile = (rr < 0.11 && A.sea_pickle != null) ? A.sea_pickle : (rr < 0.16 ? A.p_coral_a : A.p_coral_b);
+              putCross(x, topY + 1, z, pTile, rr, 0.45, 0.95);
             }
           }
         }
