@@ -1111,14 +1111,11 @@ function getTrackBest(k) {
   };
 }
 function biomeDisplayName(k, B) {
-  if (k === 'jeddah') {
-    if (B.name && /dripstone|lush/i.test(B.name)) return B.name;
-    return 'Dripstone · Deep Dark · Lush';
-  }
+  if (k === 'jeddah') return 'Deep Dark · Lush Caves';
   return B.name;
 }
 function biomeCardName(k, B) {
-  if (k === 'jeddah') return 'Caves · Deep Dark · Lush';
+  if (k === 'jeddah') return 'Deep Dark · Lush Caves';
   return B.name;
 }
 function biomeSurfaceTag(k, B) {
@@ -1193,59 +1190,38 @@ function nearestCoarse(ct, wx, wz) {
   return { d: Math.sqrt(bestD2), frac: bestF };
 }
 
-// Jeddah 7-zone cave-biome floor palette (matches deepdark / dripstone / lush / amethyst families, ZERO ceiling static)
+// Jeddah dual-biome cavern floor palette: strictly Deep Dark (abyssal sculk + cyan catalysts) & Lush Caves (moss + pools + golden glow-berries)
 function sampleJeddahCaveRGB(wx, wz, dTrack, frac, seed) {
   const n1 = mFbm(wx * 0.0055, wz * 0.0055, seed + 3);
   const n2 = mFbm(wx * 0.014, wz * 0.014, seed + 29);
   const n3 = mValNoise(wx * 0.032, wz * 0.032, seed + 71);
-  // Smooth zone progression matching Jeddah's 7 landmark cavern zones (wrapped seamlessly around start/finish)
-  const f = (frac + (n1 - 0.5) * 0.055 + 1) % 1;
-  let zone = 'deepdark';
-  if (f < 0.14 || f > 0.88) zone = 'deepdark';
-  else if (f < 0.30) zone = 'dripstone';
-  else if (f < 0.44) zone = 'lush';
-  else if (f < 0.55) zone = 'amethyst';
-  else if (f < 0.72) zone = 'lava_dripstone';
-  else zone = 'lush';
+  const f = (frac + (n1 - 0.5) * 0.045 + 1) % 1;
+  const isLush = (f >= 0.24 && f < 0.48) || (f >= 0.72 && f < 0.94);
 
-  const deepSlate = [16, 24, 36];
-  const slateWall = [26, 36, 52];
-  const sculkDark = [11, 50, 62];
-  const sculkGlow = [32, 206, 214];
-  const dripBase = [92, 62, 46];
-  const dripWarm = [132, 92, 66];
-  const lavaOrange = [235, 108, 28];
-  const mossDark = [38, 76, 34];
-  const mossBright = [76, 134, 48];
-  const caveWater = [24, 152, 168];
-  const ameDark = [78, 42, 128];
-  const ameBright = [178, 106, 242];
+  const deepSlate = [12, 18, 28];
+  const slateWall = [22, 32, 46];
+  const sculkDark = [8, 44, 56];
+  const sculkGlow = [32, 224, 232];
+  const mossDark = [30, 68, 28];
+  const mossBright = [74, 146, 46];
+  const caveWater = [24, 162, 178];
+  const glowGold = [246, 188, 64];
 
   let col;
-  if (zone === 'deepdark') {
+  let isFluid = false;
+  if (!isLush) {
     col = blendRgb(deepSlate, slateWall, clamp(n1 * 1.15, 0, 1));
-    if (n2 > 0.53) col = blendRgb(col, sculkDark, clamp((n2 - 0.53) * 3.2, 0, 0.9));
-    if (n2 > 0.66 && n3 > 0.56) col = blendRgb(col, sculkGlow, 0.72);
-  } else if (zone === 'dripstone' || zone === 'lava_dripstone') {
-    col = blendRgb(deepSlate, dripBase, 0.45 + 0.55 * n1);
-    if (n2 > 0.48) col = blendRgb(col, dripWarm, clamp((n2 - 0.48) * 2.2, 0, 0.85));
-    const lavaThresh = zone === 'lava_dripstone' ? 0.63 : 0.74;
-    if (n2 > lavaThresh && dTrack > 32) col = blendRgb(col, lavaOrange, clamp((n2 - lavaThresh) * 5.2, 0.25, 0.92));
-  } else if (zone === 'amethyst') {
-    col = blendRgb(deepSlate, ameDark, 0.35 + 0.55 * n1);
-    if (n2 > 0.52) col = blendRgb(col, ameBright, clamp((n2 - 0.52) * 3.0, 0, 0.88));
-    if (n3 > 0.74 && n2 > 0.45) col = blendRgb(col, [215, 185, 245], 0.45);
+    if (n2 > 0.48) col = blendRgb(col, sculkDark, clamp((n2 - 0.48) * 3.0, 0, 0.92));
+    if (n2 > 0.64 && n3 > 0.52) col = blendRgb(col, sculkGlow, 0.78);
   } else {
     col = blendRgb(mossDark, mossBright, clamp(n1 * 1.25, 0, 1));
-    if (n2 < 0.36 && dTrack > 26) col = blendRgb(col, caveWater, clamp((0.36 - n2) * 4.5, 0.2, 0.9));
-    else if (n2 > 0.73) col = blendRgb(col, ameBright, 0.65);
-    else if (n3 > 0.78) col = blendRgb(col, [238, 178, 62], 0.55); // glow-berries
+    if (n2 < 0.38 && dTrack > 24) { col = blendRgb(col, caveWater, clamp((0.38 - n2) * 4.8, 0.3, 0.94)); isFluid = true; }
+    else if (n3 > 0.72) col = blendRgb(col, glowGold, 0.68);
   }
-  // Subtle carved cavern canyon corridor shading so the gorge reads cleanly around the 27 turns
   const wallFade = clamp((dTrack - 18) / 140, 0, 1);
   const ridge = n1 * 0.7 + n2 * 0.3;
-  const shade = lerp(0.96, 0.66 + ridge * 0.44, wallFade);
-  return { r: clamp(col[0] * shade, 6, 250), g: clamp(col[1] * shade, 8, 250), b: clamp(col[2] * shade, 12, 250), h: ridge * 18 + wallFade * 16 };
+  const shade = lerp(0.96, 0.64 + ridge * 0.46, wallFade);
+  return { r: clamp(col[0] * shade, 6, 250), g: clamp(col[1] * shade, 8, 250), b: clamp(col[2] * shade, 12, 250), h: ridge * 20 + wallFade * 18, fluid: isFluid };
 }
 
 function sampleBiomeMapRGB(k, B, wx, wz, dTrack, frac, ct) {
@@ -2775,8 +2751,8 @@ function paintMap(world, W, full) {
   const useSampleMap = isCave || (hasMinimapSample && (isNether || isOcean || world.minimapSample(Math.floor(cx), Math.floor(cz)) != null));
 
   if (useSampleMap) {
-    // Clean floor-biome minimap for Jeddah caverns, Las Vegas Nether (zero roof static!), & Miami Ocean reefs
-    const step = W >= 300 ? 3 : W >= 200 ? 2 : 1;
+    // Crisp 2D hill-shaded floor-biome minimap for Jeddah caverns, Las Vegas Nether, & Miami Ocean reefs
+    const step = W >= 300 ? 2 : 1;
     const cols = Math.ceil(W / step);
     const prevC = new Float32Array(cols);
     const trackPts = [];
@@ -2788,6 +2764,7 @@ function paintMap(world, W, full) {
     for (let ry = -1; ry * step < W; ry++) {
       const py0 = ry * step;
       const wz = cz + (py0 + step * 0.5 - W / 2) / sc;
+      let prevH = 64, prevFl = false;
       for (let rx = 0; rx < cols; rx++) {
         const px0 = rx * step;
         const wx = cx + (px0 + step * 0.5 - W / 2) / sc;
@@ -2798,11 +2775,15 @@ function paintMap(world, W, full) {
         }
         const h = ms.h ?? 64;
         if (ry < 0) { prevC[rx] = h; continue; }
-        const dh = clamp(h - prevC[rx], -3, 3);
-        prevC[rx] = h;
-        const shade = ms.fluid
-          ? (0.90 + 0.06 * ((rx + ry) & 1))
-          : clamp(0.90 + dh * 0.065, 0.68, 1.14);
+        const dhY = clamp(h - prevC[rx], -4, 4);
+        const dhX = rx > 0 ? clamp(h - prevH, -4, 4) : 0;
+        prevC[rx] = h; prevH = h;
+        const fl = !!ms.fluid;
+        const edge = rx > 0 && fl !== prevFl;
+        prevFl = fl;
+        const shade = fl
+          ? (edge ? 1.12 : 0.90 + 0.06 * ((rx + ry) & 1))
+          : clamp(0.92 + (dhY * 0.65 + dhX * 0.45) * 0.068, 0.62, 1.18);
         const r = clamp(Math.round(ms.r * shade), 0, 255);
         const gg = clamp(Math.round(ms.g * shade), 0, 255);
         const bb = clamp(Math.round(ms.b * shade), 0, 255);
@@ -2821,16 +2802,18 @@ function paintMap(world, W, full) {
     const step = W >= 300 ? 2 : 1;
     const cols = Math.ceil(W / step);
     const prevS = new Float32Array(cols);
+    const prevFlRow = new Uint8Array(cols);
     for (let ry = -1; ry * step < W; ry++) {
       const py0 = ry * step;
       const wz = cz + (py0 + step * 0.5 - W / 2) / sc;
+      let prevH = 64, prevFl = 0;
       for (let rx = 0; rx < cols; rx++) {
         const px0 = rx * step;
         const wx = cx + (px0 + step * 0.5 - W / 2) / sc;
         const c0 = world.column(Math.floor(wx), Math.floor(wz));
         const col = { fluid: c0.fluid, h: c0.h, top: c0.top, kind: c0.kind, smooth: c0.smooth };
         const h = col.fluid === 1 ? world.water : col.fluid === 2 ? world.lava : col.h;
-        if (ry < 0) { prevS[rx] = h; continue; }
+        if (ry < 0) { prevS[rx] = h; prevFlRow[rx] = col.fluid; continue; }
         let tile = col.top;
         if (col.fluid === 1) tile = A.water; else if (col.fluid === 2) tile = A.lava;
         else if (!col.smooth) {
@@ -2839,12 +2822,29 @@ function paintMap(world, W, full) {
         }
         let rgb = tileRGB[tile] || [128, 128, 128];
         if (world.under) rgb = [rgb[0] * 0.55 + 18, rgb[1] * 0.55 + 60, rgb[2] * 0.55 + 85];
+        const shoreEdge = (rx > 0 && col.fluid !== prevFl) || col.fluid !== prevFlRow[rx];
         let shade;
-        if (col.fluid) shade = 0.86 + 0.06 * ((rx + ry) & 1);
-        else { const dh = h - prevS[rx]; shade = dh > 0.3 ? 1.0 : dh < -0.3 ? 0.71 : 0.86; if (dh < -3) shade = 0.6; }
-        if (col.kind === 1) shade = Math.max(shade, 0.95);
-        prevS[rx] = h;
-        const rr = rgb[0] * shade, gg = rgb[1] * shade, bb = rgb[2] * shade;
+        let rr, gg, bb;
+        if (col.fluid === 1) {
+          // Water depth tinting + crisp shoreline foam/highlight where rivers, lakes & seas meet land
+          const depth = clamp((world.water - col.h) / 14, 0, 1);
+          const wShade = shoreEdge ? 1.18 : (1.02 - depth * 0.28 + 0.04 * ((rx + ry) & 1));
+          rr = clamp(rgb[0] * wShade + (shoreEdge ? 26 : 0), 0, 255);
+          gg = clamp(rgb[1] * wShade + (shoreEdge ? 32 : (1 - depth) * 18), 0, 255);
+          bb = clamp(rgb[2] * wShade + (shoreEdge ? 28 : 12), 0, 255);
+        } else if (col.fluid === 2) {
+          shade = 0.94 + 0.08 * ((rx + ry) & 1);
+          rr = clamp(rgb[0] * shade, 0, 255); gg = clamp(rgb[1] * shade, 0, 255); bb = clamp(rgb[2] * shade, 0, 255);
+        } else {
+          // 2D NW directional hill-shading for rich mountain, canyon & dune relief
+          const dhY = clamp(h - prevS[rx], -5, 5);
+          const dhX = rx > 0 ? clamp(h - prevH, -5, 5) : 0;
+          const slope = dhY * 0.65 + dhX * 0.45;
+          shade = clamp(0.88 + slope * 0.072, 0.56, 1.18);
+          if (col.kind === 1) shade = Math.max(shade, 0.96);
+          rr = clamp(rgb[0] * shade, 0, 255); gg = clamp(rgb[1] * shade, 0, 255); bb = clamp(rgb[2] * shade, 0, 255);
+        }
+        prevS[rx] = h; prevH = h; prevFl = col.fluid; prevFlRow[rx] = col.fluid;
         for (let dy = 0; dy < step && py0 + dy < W; dy++) {
           for (let dx = 0; dx < step && px0 + dx < W; dx++) {
             const i = ((py0 + dy) * W + (px0 + dx)) * 4;
@@ -2969,19 +2969,20 @@ async function makeThumbs(size = 160) {
   }
   return out.toDataURL('image/png');
 }
-let mapDirty = true, mapLastKey = '';
+let mapDirty = true, mapLastKey = -1;
 function drawMap() {
   if (!mapBase || !mapXf || !veh) return;
   const pt = mapXf(veh.x, veh.z);
   const px = Math.round(pt[0]), py = Math.round(pt[1]);
-  const pyaw = Math.round(veh.yaw * 28);
+  const pyaw = Math.round(veh.yaw * 28) & 255;
   const ga = ghostSys.pose.active ? 1 : 0;
   let gx = 0, gy = 0, gyaw = 0;
   if (ga) {
     const gp = mapXf(ghostSys.pose.x, ghostSys.pose.z);
-    gx = Math.round(gp[0]); gy = Math.round(gp[1]); gyaw = Math.round(ghostSys.pose.yaw * 20);
+    gx = Math.round(gp[0]); gy = Math.round(gp[1]); gyaw = Math.round(ghostSys.pose.yaw * 20) & 255;
   }
-  const key = `${px},${py},${pyaw},${ga},${gx},${gy},${gyaw}`;
+  // Zero-allocation numeric dirty key (skips redraw whenever car & ghost stay on same pixel/heading)
+  const key = (px + py * 512 + pyaw * 262144) + ga * (67108864 + gx * 134217728 + gy * 68719476736 + gyaw * 1099511627776);
   if (!mapDirty && key === mapLastKey) return;
   mapDirty = false; mapLastKey = key;
   mapCtx.clearRect(0, 0, mapCv.width, mapCv.height);
@@ -3118,8 +3119,8 @@ function updateHud(dt) {
     const gMag10 = Math.round(gMag * 10);
     if (hudPrev.gMag10 !== gMag10) { hudPrev.gMag10 = gMag10; hudDom.gVal.textContent = (gMag10 / 10).toFixed(1) + 'G'; }
   }
-  // Throttle minimap canvas redraws to ~16.7 Hz (0.06s) instead of 60 Hz
-  if (mapAcc >= 0.06) { mapAcc = 0; drawMap(); }
+  // Throttle minimap chevron redraws to ~30 Hz (0.033s) with zero-GC numeric dirty check
+  if (mapAcc >= 0.033) { mapAcc = 0; drawMap(); }
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) hudDom.msg.classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) hudDom.toast.classList.remove('show'); }
   if (sectorPopT > 0) { sectorPopT -= dt; if (sectorPopT <= 0) hudDom.sectorPop?.classList.add('hidden'); }
@@ -3531,8 +3532,9 @@ function completeLap() {
       ghostSys.sampleRec(t, car.root.position.x, carY, car.root.position.z, veh.yaw, -gTilt.p, gTilt.r, true);
       ghostSys.saveRec(sel.biome, sel.era, t, lapSecs);
     }
-    toast('Advancement Made!', 'Purple Lap  ' + fmt(t), A.glowstone);
-    flash('NEW PB  ' + fmt(t), 2.2, '#d46eff');
+    audio.sectorChime?.('purple');
+    toast('Advancement Made!', 'New Personal Best  ' + fmt(t), A.glowstone);
+    flash('NEW PERSONAL BEST!  ' + fmt(t), 2.4, '#d46eff');
   } else flash((lap.valid ? 'Lap ' : 'Invalid lap ') + fmt(t), 2, lap.valid ? '#fff' : '#ff6b6b');
 }
 // invisible walls along the outer edge of the verge
