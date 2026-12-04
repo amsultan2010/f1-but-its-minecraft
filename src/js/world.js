@@ -1150,7 +1150,7 @@ export class World {
       nether:     { low: 0x3c0d08, mid: 0x701e10, top: 0xd84c18, amp: 290, mode: 'volcanic' },
       peaks:      { low: 0x3b5946, mid: 0x627892, top: 0xf6faff, amp: 460, mode: 'alpine' },
       badlands:   { low: 0x8f3a1e, mid: 0xc85d2e, top: 0xec9e5a, amp: 310, mode: 'canyon' },
-      desert:     { low: 0xb87a46, mid: 0xaa4b26, top: 0xd4723c, amp: 270, mode: 'desert_massif' },
+      desert:     { low: 0xc29e68, mid: 0xdcb87e, top: 0xf4dfb0, amp: 215, mode: 'golden_dune' },
       cherry:     { low: 0x567462, mid: 0xa488a8, top: 0xfcd8e8, amp: 310, mode: 'fuji' },
       shore:      { low: 0x467290, mid: 0x6f98a6, top: 0xc2d8e4, amp: 245, mode: 'coast' },
       ocean:      { low: 0x084660, mid: 0x126e8c, top: 0x2ca8c8, amp: 205, mode: 'reef' },
@@ -1163,7 +1163,7 @@ export class World {
     };
     const pal = PAL[st] || PAL.plains;
     const cLow = new THREE.Color(pal.low), cMid = new THREE.Color(pal.mid), cTop = new THREE.Color(pal.top);
-    const cShadow = new THREE.Color(pal.mode === 'volcanic' ? 0x380c08 : pal.mode === 'canyon' || pal.mode === 'desert_massif' ? 0x5e2824 : 0x2f4b78);
+    const cShadow = new THREE.Color(pal.mode === 'volcanic' ? 0x380c08 : pal.mode === 'canyon' ? 0x5e2824 : pal.mode === 'golden_dune' ? 0x8a6d45 : 0x2f4b78);
     const pos = [], col = [], idx = [];
     // 3 concentric far mountain ranges with high angular resolution & continuous sweeping pyramidal slopes (ZERO boxy block columns!)
     const rings = [
@@ -1192,10 +1192,10 @@ export class World {
           // Sweeping sloped terracotta canyon mountains with subtle broad plateau crests (Image 3)
           const rawC = 0.20 + 0.42 * broad + 0.46 * Math.pow(pyr, 1.25) + 0.12 * spur;
           h = Math.min(0.96, rawC);
-        } else if (pal.mode === 'desert_massif') {
-          // Dramatic isolated sculpted red-sandstone desert massifs rising out of low sweeping dunes (Image 4)
-          const massifGate = smoothstep(0.42, 0.76, broad * 0.65 + pyr * 0.55);
-          h = 0.10 + 0.16 * broad + 0.84 * massifGate * (0.55 + 0.45 * Math.pow(spur, 1.25));
+        } else if (pal.mode === 'golden_dune') {
+          // Pure Arabian/Saharan sweeping golden sand-dune ridges & wind-sculpted sandstone escarpments (ZERO red badlands!)
+          const escarp = smoothstep(0.45, 0.80, broad) * (0.48 + 0.52 * Math.pow(pyr, 1.3));
+          h = 0.14 + 0.30 * broad + 0.38 * Math.pow(pyr, 1.35) + 0.34 * escarp;
         } else if (pal.mode === 'fuji') {
           // Soft undulating sakura hills crowned by a sweeping iconic pyramidal volcanic peak (Image 7)
           const da = ((a - 1.1 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -1255,7 +1255,7 @@ export class World {
         tmp.copy(cMid).lerp(pal.mode === 'canyon' ? cTop : cMid, pal.mode === 'canyon' ? 0.32 : 0).lerp(cShadow, shadowMix).multiplyScalar(facetLight).lerp(sunC, sunRim * 0.10).lerp(fogC, fogMix * 0.64);
         col.push(tmp.r, tmp.g, tmp.b);
         // Band 3: upper snowfield / canyon rim shoulder
-        tmp.copy(highSnow ? cTop : pal.mode === 'canyon' ? cTop : pal.mode === 'desert_massif' ? cMid : cMid)
+        tmp.copy(highSnow ? cTop : pal.mode === 'canyon' || pal.mode === 'golden_dune' ? cTop : cMid)
           .lerp(snowPeak ? cTop : cMid, snowPeak ? 0.58 : 0.25)
           .lerp(cShadow, shadowMix * 0.85)
           .multiplyScalar(0.94 + 0.08 * facetLight)
@@ -1263,7 +1263,7 @@ export class World {
           .lerp(fogC, fogMix * 0.54);
         col.push(tmp.r, tmp.g, tmp.b);
         // Band 4: summit crest
-        tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'volcanic' || pal.mode === 'reef' || pal.mode === 'desert_massif' ? cTop : cMid)
+        tmp.copy(snowPeak || pal.mode === 'cavern' || pal.mode === 'volcanic' || pal.mode === 'reef' || pal.mode === 'golden_dune' ? cTop : cMid)
           .lerp(cShadow, shadowMix * 0.60)
           .multiplyScalar(0.96 + 0.08 * facetLight)
           .lerp(sunC, sunRim * 0.20)
@@ -1778,18 +1778,18 @@ export class World {
         break;
       }
       case 'desert': {
-        // Silky wind-carved pale dunes, flat ochre inter-dune basins, oasis springs & towering red-sandstone desert massifs (Image 4!)
-        const duneRidge = 13 * Math.pow(n.ridge(wx / 175, wz / 340, 2), 1.35) + 11 * n.fbm(wx / 520, wz / 520, 3);
-        const basinEnv = smoothstep(-0.12, -0.42, n.fbm(wx / 230 + 2.1, wz / 230 - 3.4, 2));
-        const dunes = duneRidge * (1 - 0.62 * basinEnv);
-        // Monumental broad pyramidal red-sandstone & terracotta desert mountain massifs rising boldly behind the pale dunes!
-        const mField = n2.fbm(wx / 560 + 2.4, wz / 560 - 1.8, 3);
-        const massifGate = smoothstep(0.12, 0.34, mField);
-        const massifShape = 54 + 98 * Math.pow(n.ridge(wx / 290, wz / 290, 4), 1.35) + 26 * Math.pow(n3.ridge(wx / 150, wz / 150, 2), 1.5);
-        const massif = massifGate * massifShape * smoothstep(52, 205, d);
-        h = b + dunes + massif + ew;
-        // Shimmering desert oasis springs nestled in low inter-dune basins near the circuit
-        const oasis = smoothstep(0.24, 0.42, n2.fbm(wx / 205 + 3.1, wz / 205 - 2.4, 2)) * nearSide * (1 - massifGate);
+        // Pure Arabian/Saharan golden desert: sweeping silky sand dunes, wind-sculpted golden sandstone escarpments & palm oases!
+        const duneRidge = 16 * Math.pow(n.ridge(wx / 185, wz / 360, 2), 1.35) + 13 * n.fbm(wx / 540, wz / 540, 3);
+        const basinEnv = smoothstep(-0.14, -0.44, n.fbm(wx / 240 + 2.1, wz / 240 - 3.4, 2));
+        const dunes = duneRidge * (1 - 0.58 * basinEnv);
+        // Grand wind-sculpted golden sandstone desert escarpments & towering sand-dune ridges (ZERO red terracotta!)
+        const mField = n2.fbm(wx / 580 + 2.4, wz / 580 - 1.8, 3);
+        const escarpGate = smoothstep(0.14, 0.36, mField);
+        const escarpShape = 34 + 54 * Math.pow(n.ridge(wx / 330, wz / 330, 3), 1.40) + 16 * Math.pow(n3.ridge(wx / 175, wz / 175, 2), 1.5);
+        const escarp = escarpGate * escarpShape * smoothstep(55, 215, d);
+        h = b + dunes + escarp + ew;
+        // Sparkling emerald-turquoise palm-ringed desert oases nestled in low inter-dune basins near the circuit
+        const oasis = smoothstep(0.22, 0.40, n2.fbm(wx / 205 + 3.1, wz / 205 - 2.4, 2)) * nearSide * (1 - escarpGate);
         h = lerp(h, this.water - 3.8, oasis);
         break;
       }
@@ -2082,28 +2082,28 @@ export class World {
     }
     switch (this.st) {
       case 'desert': {
-        // Image 4: Sweeping creamy-pale sand dunes, warm ochre dry-dirt inter-dune basins, lush oasis rims & sculpted red-sandstone massifs!
-        const basinN = this.noise2.fbm(x / 38 + 4.1, z / 38 - 2.7, 2);
-        const duneTone = this.noise3.n2(x / 52, z / 52);
+        // 100% pure golden Arabian/Saharan desert: silky creamy-gold dunes, wind-scoured sandstone flats, lush oases & golden sandstone escarpments (ZERO red terracotta!)
+        const basinN = this.noise2.fbm(x / 40 + 4.1, z / 40 - 2.7, 2);
+        const duneTone = this.noise3.n2(x / 56, z / 56);
         const r = hash2(x, z, 62);
-        if (H > b + 25) {
-          // Dramatic sculpted red-sandstone & terracotta desert mountains with subtle pale-sand crest dusting
-          const sandDust = H > b + 75 && duneTone > 0.32;
-          c.top = sandDust ? A.sand : (H % 5 === 0 ? A.tc_orange : H % 3 === 0 ? A.desert_stone : A.tc_red);
-          c.sideTop = A.tc_red; c.sub = A.tc_orange; c.deep = A.desert_stone; c.band = 1;
-        } else if (H < this.water + 2.2 && c.kind !== 2) {
-          // Lush green oasis spring rims
+        if (H > b + 24) {
+          // Wind-sculpted golden sandstone desert escarpments & towering drifting dune crests
+          const sandDrift = duneTone > 0.08 || H > b + 58;
+          c.top = sandDrift ? (duneTone > 0.36 ? A.sand : A.desert_sand) : (H % 4 === 0 ? A.sandstone : A.desert_sandstone);
+          c.sideTop = A.sandstone; c.sub = A.desert_sandstone; c.deep = A.desert_stone;
+        } else if (H < this.water + 2.4 && c.kind !== 2) {
+          // Lush emerald-rimmed palm desert oasis springs
           c.top = H < this.water + 0.6 ? A.sand : A.grass;
           c.sideTop = H < this.water + 0.6 ? A.sand : A.grass_side;
           c.sub = A.sand; c.deep = A.sandstone;
-        } else if (c.kind === 0 && H <= b + 9 && basinN < -0.14) {
-          // Warm ochre/terracotta/dry-dirt flat inter-dune basins peeking organically through the creamy sand (Image 4!)
-          c.top = basinN < -0.34 ? (r < 0.68 ? A.dry_dirt : A.tc_brown) : (r < 0.55 ? A.dry_dirt : A.desert_sandstone);
-          c.sideTop = A.desert_sandstone; c.sub = A.desert_sandstone; c.deep = A.desert_stone;
+        } else if (c.kind === 0 && H <= b + 8 && basinN < -0.20) {
+          // Sun-baked pale golden sandstone & wind-scoured sand flats between dunes
+          c.top = r < 0.55 ? A.sandstone : A.desert_sandstone;
+          c.sideTop = A.sandstone; c.sub = A.desert_sandstone; c.deep = A.desert_stone;
         } else {
-          // Silky creamy-white & pale-gold wind-swept dunes
-          c.top = (c.kind === 2 || duneTone > -0.15) ? A.sand : A.desert_sand;
-          c.sideTop = c.top; c.sub = A.sand; c.deep = A.sandstone;
+          // Silky wind-swept creamy-gold & pale sand dunes
+          c.top = (c.kind === 2 || duneTone > 0.10) ? A.sand : A.desert_sand;
+          c.sideTop = c.top; c.sub = A.desert_sand; c.deep = A.sandstone;
         }
         break;
       }
@@ -2374,12 +2374,12 @@ export class World {
       else if (nearBank) type = rr < 0.55 ? 'palm' : 'bush';
       else type = rr < 0.34 ? 'giant' : rr < 0.72 ? 'jungle' : rr < 0.92 ? 'bush' : 'oak';
     } else if (k === 'desert') {
-      // Image 4: Tall slender oasis palm groves in ochre inter-dune basins & oasis rims + bright green cactus clusters on pale dunes!
-      if (c.band) type = null;
-      else if (c.h < this.water + 5 || c.top === A.dry_dirt || c.top === A.tc_brown || c.top === A.grass) {
-        type = rr < 0.62 ? 'oasis_palm' : rr < 0.90 ? 'cactus' : 'deadbush';
+      // Pure golden desert: tall slender oasis palm groves in oases & sandstone basins + bright green cacti on sweeping dunes!
+      if (c.h > b + 28) type = null;
+      else if (c.h < this.water + 5.5 || c.top === A.grass || c.top === A.sandstone || c.top === A.desert_sandstone) {
+        type = rr < 0.64 ? 'oasis_palm' : rr < 0.90 ? 'cactus' : 'deadbush';
       } else {
-        type = rr < 0.72 ? 'cactus' : rr < 0.88 ? 'oasis_palm' : 'deadbush';
+        type = rr < 0.72 ? 'cactus' : rr < 0.86 ? 'oasis_palm' : 'deadbush';
       }
     }
     else if (k === 'arctic') type = c.top === A.ice ? (rr < 0.14 ? 'spike' : null) : c.top === A.stone || c.top === A.sand ? null : rr < 0.46 ? 'tallspruce' : rr < 0.88 ? 'spruce' : 'spike';
@@ -5303,10 +5303,10 @@ export class World {
       if (patch < -0.25 && r < 0.44) return [A.p_rose, A.p_tulip, A.p_viola, A.p_grass2][Math.floor(r * 1000) & 3];
       if (r < 0.40) return A.p_grass2;
     } else if (k === 'desert') {
-      if (top === A.grass && r < 0.42) return r < 0.24 ? A.p_grass2 : [A.p_dandelion, A.p_tulip][Math.floor(r * 1000) & 1];
-      if ((top === A.dry_dirt || top === A.tc_brown) && r < 0.16) return r < 0.09 ? A.p_dry_grass : r < 0.13 ? A.p_dry_shrub : A.p_grass;
-      if (r < 0.024) return A.p_dry_shrub;
-      if (r < 0.042) return A.p_dry_grass;
+      if (top === A.grass && r < 0.44) return r < 0.24 ? A.p_grass2 : [A.p_dandelion, A.p_tulip][Math.floor(r * 1000) & 1];
+      if ((top === A.sandstone || top === A.desert_sandstone) && r < 0.09) return r < 0.05 ? A.p_dry_grass : A.p_dry_shrub;
+      if (r < 0.022) return A.p_dry_shrub;
+      if (r < 0.038) return A.p_dry_grass;
     } else if (k === 'nether') {
       if ((top === A.crimson_nylium || top === A.warped_nylium) && r < 0.11) return A.p_mushroom;
       if (r < 0.016) return A.p_mushroom;
