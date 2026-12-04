@@ -3055,12 +3055,14 @@ export class World {
         if (r > 0.72) put(x, y + h - 2, z - 1, A.shroomlight);
         // Delicate hanging weeping vines draping from Crimson fungi caps (single tiled cross-quad per vine!)
         if (cr) {
-          const wvT = A.weeping_vines ?? A.wart;
-          for (let k = 0; k < 6; k++) {
-            const a = k * 1.05 + t.h2 * 6, vx = x + Math.round(Math.cos(a) * (R - 0.7)), vz = z + Math.round(Math.sin(a) * (R - 0.7));
-            const len = 2 + Math.floor(hash2(vx, vz, 8) * 5);
-            if (putCross && A.weeping_vines != null) putCross(vx, y + h - 3 - len, vz, wvT, hash2(vx, vz, 8), 0.42, len, true);
-            else for (let i = 1; i <= len; i++) put(vx, y + h - 3 - i, vz, A.wart, true);
+          if (putCross) {
+            const wvT = A.weeping_vines ?? A.wart;
+            for (let k = 0; k < 6; k++) {
+              const a = k * 1.05 + t.h2 * 6, vx = x + Math.round(Math.cos(a) * (R - 0.7)), vz = z + Math.round(Math.sin(a) * (R - 0.7));
+              const len = 2 + Math.floor(hash2(vx, vz, 8) * 5);
+              if (A.weeping_vines != null) putCross(vx, y + h - 3 - len, vz, wvT, hash2(vx, vz, 8), 0.42, len, true);
+              else for (let i = 1; i <= len; i++) put(vx, y + h - 3 - i, vz, A.wart, true);
+            }
           }
         }
         break;
@@ -3518,7 +3520,11 @@ export class World {
     const cPut = ceilPut || put;
 
     const step = S >= 2 ? 2 : 1;
-    for (let z = oz - 1; z <= oz + size; z += step) for (let x = ox - 1; x <= ox + size; x += step) {
+    const pad = step > 1 ? 2 : 1;
+    const putW = step > 1
+      ? (x, y, z, t, leaf) => { put(x, y, z, t, leaf); put(x + 1, y, z, t, leaf); put(x, y, z + 1, t, leaf); put(x + 1, y, z + 1, t, leaf); }
+      : put;
+    for (let z = oz - pad; z <= oz + size; z += step) for (let x = ox - pad; x <= ox + size; x += step) {
       const q = t.near(x + 0.5, z + 0.5, false);
       if (q.d > 106) continue;
       const prof = this.caveProfile(q.s, q.lat);
@@ -3558,9 +3564,9 @@ export class World {
 
       // 2. Iconic Deep Dark tendrils/pillars or Lush waterfalls/golden glow-berry curtains
       if (isLush) {
-        this._vaultLush(x, z, h, ceilY, u, q, prof, wallStart, rr, carpet, put, cPut, putCross, S);
+        this._vaultLush(x, z, h, ceilY, u, q, prof, wallStart, rr, carpet, putW, cPut, putCross, S);
       } else {
-        this._vaultDeepDark(x, z, h, ceilY, u, q, prof, wallStart, rr, carpet, put, cPut, putCross, S);
+        this._vaultDeepDark(x, z, h, ceilY, u, q, prof, wallStart, rr, carpet, putW, cPut, putCross, S);
       }
     }
   }
@@ -3575,8 +3581,8 @@ export class World {
     const tuffT = A.tuff ?? A.stone;
     const bulbT = A.blue_ice ?? catT;
 
-    // 1. Subtle creeping sculk ceiling relief (1-2 blocks thick on dark vault)
-    if (carpet > 0.24 && ceilY > h + 16) {
+    // 1. Subtle creeping sculk ceiling relief (1-2 blocks thick on dark vault; S=1 close detail)
+    if (S === 1 && carpet > 0.24 && ceilY > h + 16) {
       cPut(x, ceilY - 1, z, rr < 0.10 ? catT : sculkT);
     }
 
@@ -3586,8 +3592,10 @@ export class World {
       const TG = 8; // deterministic jittered cell spacing -> crisp vertical tendrils, zero noisy clutter!
       const tcx = Math.floor(x / TG), tcz = Math.floor(z / TG);
       if (hash2(tcx, tcz, 211) < (q.d > hw + 5 ? 0.56 : 0.30)) {
-        const tx = tcx * TG + 1 + Math.floor(hash2(tcx, tcz, 212) * (TG - 2));
-        const tz = tcz * TG + 1 + Math.floor(hash2(tcx, tcz, 213) * (TG - 2));
+        const rawTx = tcx * TG + 1 + Math.floor(hash2(tcx, tcz, 212) * (TG - 2));
+        const rawTz = tcz * TG + 1 + Math.floor(hash2(tcx, tcz, 213) * (TG - 2));
+        const tx = S >= 2 ? (rawTx & ~1) : rawTx;
+        const tz = S >= 2 ? (rawTz & ~1) : rawTz;
         const dx = x - tx, dz = z - tz;
         const isBigBulb = hash2(tcx, tcz, 214) > 0.62 && q.d > hw + 7;
         const overRoad = q.d < hw + 3.8;
@@ -3604,7 +3612,11 @@ export class World {
             }
             cPut(x, tipY, z, bulbT);
             cPut(x, tipY - 1, z, catT);
-          } else if (isBigBulb && dx >= 0 && dx <= 1 && dz >= 0 && dz <= 1) {
+            if (S >= 2 && isBigBulb) {
+              cPut(x + 1, tipY, z, bulbT); cPut(x, tipY, z + 1, bulbT); cPut(x + 1, tipY, z + 1, catT);
+              cPut(x + 1, tipY - 1, z, catT); cPut(x, tipY - 1, z + 1, catT); cPut(x + 1, tipY - 1, z + 1, catT);
+            }
+          } else if (S === 1 && isBigBulb && dx >= 0 && dx <= 1 && dz >= 0 && dz <= 1) {
             // Luminous 2x2 glowing cyan crystal/catalyst node suspended in the mega-abyss (Ref 2!)
             cPut(x, tipY, z, (dx === 1 && dz === 1) ? catT : bulbT);
             cPut(x, tipY - 1, z, catT);
@@ -3665,8 +3677,8 @@ export class World {
     const overRoad = q.d < hw + 2.8;
     const safeMinY = overRoad ? (prof.openness < 0.25 ? h + 12.8 : h + 15) : (h - 2);
 
-    // 1. Lush mossy overhangs & flowering azalea clusters clinging to the dark vaulted ceiling
-    if (carpet > 0.08 && ceilY > safeMinY + 3) {
+    // 1. Lush mossy overhangs & flowering azalea clusters clinging to the dark vaulted ceiling (S=1 close detail)
+    if (S === 1 && carpet > 0.08 && ceilY > safeMinY + 3) {
       cPut(x, ceilY - 1, z, rr < 0.34 ? azaT : A.moss, rr < 0.34);
       if (carpet > 0.32 && ceilY > safeMinY + 4) {
         cPut(x, ceilY - 2, z, rr < 0.48 ? azaT : A.moss, rr < 0.48);
