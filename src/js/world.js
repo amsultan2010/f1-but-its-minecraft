@@ -3218,6 +3218,11 @@ export class World {
         if ((Math.abs(q.d - (hw + 2.5)) < 0.85 || q.d < 1.0) && sMod < 1.2) {
           cPut(x, archBottom - 1, z, deepT);
           cPut(x, archBottom - 2, z, soulT);
+        } else if (putCross && S <= 2 && A.chain != null && Math.abs(Math.abs(q.lat) - (hw - 2.2)) < 0.85 && sMod < 1.2) {
+          // Suspended iron chains + glowing cyan soul-lanterns hanging cleanly above the road (>= 14m!)
+          putCross(x, archBottom - 1, z, A.chain, 0.25, 0.42, 1.0);
+          putCross(x, archBottom - 2, z, A.chain, 0.25, 0.42, 1.0);
+          cPut(x, archBottom - 3, z, soulT);
         }
       }
       // Massive ruined viaduct piers plunging down into side chasms on both sides!
@@ -3266,7 +3271,22 @@ export class World {
     const isVolc = sub === 'lava_dripstone';
     const safeMinY = q.d < hw + 3 ? h + 15 : h + 11;
 
-    // 1. Multi-tier tapered solid stalactites + razor-sharp pointed cross-quad tips
+    // 1. Natural vaulted dripstone cathedral ribs spanning overhead every 64m + backlit warm glow pockets
+    const ribSlot = ((q.s % 64) + 64) % 64;
+    if (ribSlot < 3.4 && q.d <= wallStart + 2) {
+      const archBottom = h + Math.max(17, Math.round(28 - 10 * u * u));
+      for (let y = archBottom; y < ceilY; y++) {
+        const isEdge = y === archBottom;
+        const tile = (isEdge && q.d < 1.4 && ribSlot < 1.3) ? (isVolc ? A.magma : A.shroomlight)
+          : (y % 4 === 0 ? tuffT : dripT);
+        cPut(x, y, z, tile);
+      }
+      if (putCross && pDown != null && S <= 2 && ribSlot < 1.3 && rr < 0.35 && archBottom > safeMinY + 2) {
+        putCross(x, archBottom - 2.0, z, pDown, rr, 0.50, 2.0);
+      }
+    }
+
+    // 1b. Multi-tier tapered solid stalactites + razor-sharp pointed cross-quad tips
     if (rr < 0.068 && q.d > 1.2) {
       const avail = Math.max(2, ceilY - safeMinY - 2);
       const maxLen = Math.min(16, avail);
@@ -3356,7 +3376,21 @@ export class World {
     const isFalls = sub === 'lush_waterfall';
     const safeMinY = q.d < hw + 3 ? h + 15 : h + 11;
 
-    // 1. Organic mossy stone overhang pockets & warm golden skylight shafts in the arched ceiling
+    // 1. Living moss & flowering azalea canopy rib arches spanning every 56m with luminous glow-berry curtains!
+    const ribSlot = ((q.s % 56) + 56) % 56;
+    if (ribSlot < 4.0 && q.d <= wallStart + 2) {
+      const archBottom = h + Math.max(16, Math.round(24 - 9 * u * u));
+      for (let y = archBottom; y <= Math.min(ceilY - 1, archBottom + 3); y++) {
+        const isGlow = y === archBottom && rr < 0.08 && q.d > 2.0;
+        cPut(x, y, z, isGlow ? A.shroomlight : (y === archBottom && rr < 0.45 ? azaT : A.moss), !isGlow);
+      }
+      if (putCross && S <= 2 && rr < 0.24 && archBottom > safeMinY + 1) {
+        const vlen = Math.min(4, Math.max(2, archBottom - safeMinY));
+        for (let k = 1; k <= vlen; k++) putCross(x, archBottom - k, z, gbT, hash2(x, z + k, 171), 0.42, 1.0);
+      }
+    }
+
+    // 1b. Organic mossy stone overhang pockets & warm golden skylight shafts in the arched ceiling
     const skySlot = ((q.s % 52) + 52) % 52;
     if (skySlot >= 20 && skySlot <= 27 && u < 0.36) {
       // Recessed warm daylight-style cave skylight fissure framed by moss & flowering azalea
@@ -3423,11 +3457,24 @@ export class World {
     const tuffT = A.tuff ?? A.stone;
     const deepT = A.deepslate ?? A.basalt;
 
-    // 1. Crisp white calcite mineral arch ribs curving overhead every 48m + glinting crystal clusters
+    // 1. Grand sparkling Amethyst & Calcite crystal vault rib arches spanning every 48m!
     const ribSlot = ((q.s % 48) + 48) % 48;
-    if (ribSlot < 2.2) {
-      cPut(x, ceilY - 1, z, calT);
-      if (ribSlot < 1.1 && rr < 0.45) cPut(x, ceilY - 2, z, rr < 0.16 ? ameT : calT);
+    if (ribSlot < 3.2) {
+      const archBottom = h + Math.max(16, Math.round(25 - 9 * u * u));
+      const isCore = ribSlot >= 0.8 && ribSlot <= 2.4;
+      for (let y = archBottom; y < ceilY; y++) {
+        const isInner = y <= archBottom + 1;
+        cPut(x, y, z, (isInner && isCore) ? ameT : (y <= archBottom + 2 ? calT : deepT));
+      }
+      if (putCross && clusT != null && S <= 2 && isCore && rr < 0.28 && archBottom > h + 15) {
+        putCross(x, archBottom - 1.4, z, clusT, rr, 0.50, 1.4);
+      }
+      // Faceted amethyst-and-calcite crystal buttress piers outside road shoulder
+      if (q.d >= this.hw + 9.2 && q.d <= this.hw + 12.6) {
+        for (let y = h - 4; y <= archBottom; y++) {
+          put(x, y, z, (isCore && y > h + 1) ? ameT : (y % 3 === 0 ? calT : deepT));
+        }
+      }
     } else if (patch > 0.46 && rr < 0.045 && putCross && clusT != null && S <= 2) {
       // Sparkling crystal shard pockets hanging from white calcite ceiling veins
       cPut(x, ceilY - 1, z, calT);
@@ -3536,7 +3583,7 @@ export class World {
           for (let y = botY; y <= ceilY - 1; y++) cPut(x, y, z, A.lava);
         }
       }
-      // 4. Monumental overhead Nether Fortress & Bastion Bridge Arches straddling the Strip in 'fortress' zone! (Screenshot #2)
+      // 4. Monumental overhead Nether Fortress, Fungal Canopy & Bastion Bridge Arches spanning the Strip!
       if (zone === 'fortress' && q.d <= hw + 22) {
         const bPeriod = 104;
         const bSlot = ((q.s % bPeriod) + bPeriod) % bPeriod;
@@ -3547,7 +3594,7 @@ export class World {
             // Massive blackstone & nether-brick fortress bridge piers outside the track shoulders
             for (let y = this.lava - 2; y <= deckY + 3; y++) {
               const trim = (y === deckY + 3) || (y % 5 === 0 && edge);
-              const bt = trim ? (hash2(x, y, z) < 0.28 ? gildT : blkT) : (hash2(x, y, z) < 0.48 ? blkT : A.nether_brick);
+              const bt = trim ? (hash2(x, y, z) < 0.34 ? gildT : blkT) : (hash2(x, y, z) < 0.48 ? blkT : A.nether_brick);
               put(x, y, z, bt);
             }
             // Flaming golden brazier / lantern on outer parapet pier top
@@ -3559,16 +3606,64 @@ export class World {
             const archLift = Math.round(2.5 * (1 - clamp(q.d / (hw + 12), 0, 1) ** 2));
             const by = deckY + archLift;
             cPut(x, by, z, edge ? blkT : A.nether_brick);
-            cPut(x, by + 1, z, edge ? (hash2(x, z, 94) < 0.22 ? gildT : blkT) : A.nether_brick);
+            cPut(x, by + 1, z, edge ? (hash2(x, z, 94) < 0.28 ? gildT : blkT) : A.nether_brick);
             if (edge) {
               cPut(x, by + 2, z, blkT);
               if (((Math.floor(q.lat) & 1) === 0)) cPut(x, by + 3, z, blkT); // fortress battlement merlons!
               // Hanging iron chains + glowing golden lanterns suspended cleanly above the track (13m+ clearance!)
-              if (putCross && S <= 2 && chT != null && lanT != null && Math.abs(Math.abs(q.lat) - (hw - 1.5)) < 0.8 && bSlot < 1.1) {
+              if (putCross && S <= 2 && chT != null && lanT != null && (Math.abs(Math.abs(q.lat) - (hw - 1.5)) < 0.8 || q.d < 0.9) && bSlot < 1.1) {
                 putCross(x, by - 1, z, chT, 0.25, 0.42, 1.0);
                 putCross(x, by - 2, z, chT, 0.25, 0.42, 1.0);
                 putCross(x, by - 3, z, lanT, 0.25, 0.50, 1.1);
               }
+            }
+          }
+        }
+      } else if ((zone === 'crimson' || zone === 'warped') && q.d <= hw + 18) {
+        // Bioluminescent Crimson & Warped Fungal Canopy Arches draping weeping vines & shroomlights overhead!
+        const fSlot = ((q.s % 88) + 88) % 88;
+        if (fSlot < 5.0) {
+          const isCr = zone === 'crimson';
+          const stemT = isCr ? A.crimson_stem : A.warped_stem;
+          const wartT = isCr ? A.wart : A.warped_wart;
+          const deckY = h + 16;
+          if (q.d >= hw + 6.5 && q.d <= hw + 11.5) {
+            for (let y = this.lava - 2; y <= deckY + 2; y++) put(x, y, z, y > deckY - 1 ? wartT : stemT);
+          } else if (q.d < hw + 14) {
+            const archLift = Math.round(2.8 * (1 - clamp(q.d / (hw + 11), 0, 1) ** 2));
+            const by = deckY + archLift;
+            cPut(x, by, z, (rr < 0.08 && q.d > 2) ? A.shroomlight : wartT);
+            cPut(x, by + 1, z, fSlot > 1.3 && fSlot < 3.7 ? stemT : wartT);
+            cPut(x, by + 2, z, wartT);
+            if (putCross && S <= 2 && rr < 0.16 && by - 3 >= h + 13) {
+              const vlen = 2 + Math.floor(hash2(x, z, 181) * 3);
+              for (let k = 1; k <= vlen; k++) putCross(x, by - k, z, wvT, hash2(x, z + k, 181), 0.44, 1.0);
+            }
+          }
+        }
+      } else if ((zone === 'basalt' || zone === 'soul') && q.d <= hw + 18) {
+        // Gilded Blackstone & Soul-Fire Bastion Arch Spans over Basalt Deltas & Soul Sand Valley!
+        const sSlot = ((q.s % 96) + 96) % 96;
+        if (sSlot < 4.8) {
+          const edge = sSlot < 1.1 || sSlot > 3.7;
+          const deckY = h + 16;
+          if (q.d >= hw + 6.5 && q.d <= hw + 11.5) {
+            for (let y = this.lava - 2; y <= deckY + 3; y++) {
+              put(x, y, z, (y % 4 === 0 && rr < 0.35) ? gildT : (y & 1 ? blkT : A.basalt));
+            }
+            if (sSlot >= 1.6 && sSlot <= 3.2 && Math.abs(q.d - (hw + 9.0)) < 1.1) {
+              put(x, deckY + 4, z, A.soul_soil ?? blkT);
+              if (putCross && A.soul_fire != null) putCross(x, deckY + 5, z, A.soul_fire, rr, 0.56, 1.8);
+            }
+          } else if (q.d < hw + 14) {
+            const archLift = Math.round(2.4 * (1 - clamp(q.d / (hw + 11), 0, 1) ** 2));
+            const by = deckY + archLift;
+            cPut(x, by, z, edge ? blkT : A.basalt);
+            cPut(x, by + 1, z, edge ? (rr < 0.25 ? gildT : blkT) : blkT);
+            if (putCross && S <= 2 && edge && chT != null && Math.abs(Math.abs(q.lat) - (hw - 1.8)) < 0.85 && sSlot < 1.1) {
+              putCross(x, by - 1, z, chT, 0.25, 0.42, 1.0);
+              putCross(x, by - 2, z, chT, 0.25, 0.42, 1.0);
+              cPut(x, by - 3, z, zone === 'soul' ? (A.soul_lantern ?? A.shroomlight) : (lanT ?? A.shroomlight));
             }
           }
         }
