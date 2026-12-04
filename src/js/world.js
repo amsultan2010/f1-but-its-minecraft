@@ -359,6 +359,8 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
   const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : []), ...(A.weeping_vines != null ? [A.weeping_vines] : []), ...(A.bubbles != null ? [A.bubbles] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
   const leafy = [...wave, A.leaves_o, A.jungleleaves_o, A.pine_needles_o, A.aspen_leaves_o, A.acacia_leaves_o, A.cherry_leaves_o, A.darkoak_leaves_o, ...plants];
+  const emisAlways = [A.glowstone, A.shroomlight, A.lava, A.magma, A.lantern, A.sea_lantern, A.sea_pickle, A.bubbles, A.sculk, A.sculk_catalyst, A.glow_berries, A.soul_lantern, A.soul_fire, A.amethyst, A.amethyst_cluster].filter((v) => v != null);
+  const emisDeep = [A.blue_ice, A.warped_wart, A.warped_nylium, A.prismarine, A.coral_blue, A.coral_yellow, A.coral_pink, A.coral_purple, A.moss].filter((v) => v != null);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tArr = { value: tex };
     sh.uniforms.tPbr = { value: pbr };
@@ -366,7 +368,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
     sh.uniforms.uBump = sharedUniforms.uBump;
     sh.uniforms.uDeepDark = sharedUniforms.uDeepDark;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float tl;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying vec3 vWN;\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nattribute float tl;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying vec3 vWN;\nvarying float vLeafy;\nvarying float vEmis;\nuniform float uTime, uDeepDark;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTUV = uv; vTL = tl; vWN = normal;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
@@ -380,16 +382,25 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
             transformed.x += w * sin(uTime * 1.7 + ph) + w * 0.4 * sin(uTime * 3.1 + ph * 2.0);
             transformed.z += w * cos(uTime * 1.3 + ph * 1.3);
           }
+          // Hoist per-tile leafy & emissive flags to vertex shader (eliminates 60+ per-pixel fragment branches!)
+          float lf = 0.0;
+          ${leafy.map((v) => `if (abs(L - ${v}.0) < 0.5) lf = 1.0;`).join('\n')}
+          if (abs(L - ${A.cherry_leaves}.0) < 0.5 || abs(L - ${A.cherry_leaves_o}.0) < 0.5) lf = 2.0;
+          vLeafy = lf;
+          float em = 0.0;
+          ${emisAlways.map((v) => `if (abs(L - ${v}.0) < 0.5) em = 1.0;`).join('\n')}
+          if (em < 0.5 && uDeepDark > 0.5) {
+            ${emisDeep.map((v) => `if (abs(L - ${v}.0) < 0.5) em = 1.0;`).join('\n')}
+          }
+          vEmis = em;
         }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr, tPbr;\nuniform float uBump, uTime, uDeepDark;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying vec3 vWN;')
+      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr, tPbr;\nuniform float uBump, uTime, uDeepDark;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying vec3 vWN;\nvarying float vLeafy;\nvarying float vEmis;')
       .replace('#include <map_fragment>', `
         float L = floor(vTL + 0.5);
         vec2 tdx = dFdx(vTUV), tdy = dFdy(vTUV);
         vec4 texel = textureGrad(tArr, vec3(fract(vTUV), L), tdx, tdy);
         vec4 pbrT = textureGrad(tPbr, vec3(fract(vTUV), L), tdx, tdy);
-        bool leafy = false;
-        ${leafy.map((v) => `if (abs(L - ${v}.0) < 0.5) leafy = true;`).join('\n')}
         diffuseColor *= texel;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pbrT.b;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -404,61 +415,62 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           normal = normalize((viewMatrix * vec4(pn, 0.0)).xyz);
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (vEmis > 0.5) {
         if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? vec3(1.65, 0.96, 0.32) * 1.55 : vec3(1.12, 0.92, 0.66) * 1.72);
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.4 : 3.2);
-        ${A.magma != null ? `if (abs(L - ${A.magma}.0) < 0.5) {
+        else if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.4 : 3.2);
+        ${A.magma != null ? `else if (abs(L - ${A.magma}.0) < 0.5) {
           float crack = smoothstep(0.28, 0.72, texel.r - texel.b * 0.65);
           float pulse = 0.86 + 0.18 * sin(uTime * 2.6 + vTUV.x * 4.0);
           totalEmissiveRadiance += texel.rgb * crack * vec3(2.4, 1.45, 0.55) * pulse;
         }` : ''}
-        ${A.lantern != null ? `if (abs(L - ${A.lantern}.0) < 0.5) {
+        ${A.lantern != null ? `else if (abs(L - ${A.lantern}.0) < 0.5) {
           float flame = smoothstep(0.30, 0.68, texel.r - texel.b * 0.45);
           totalEmissiveRadiance += texel.rgb * flame * vec3(2.4, 1.75, 0.65);
         }` : ''}
-        ${A.sea_lantern != null ? `if (abs(L - ${A.sea_lantern}.0) < 0.5) {
+        ${A.sea_lantern != null ? `else if (abs(L - ${A.sea_lantern}.0) < 0.5) {
           float core = smoothstep(0.58, 0.92, texel.g);
           totalEmissiveRadiance += texel.rgb * (0.85 + core * 1.35) * vec3(0.75, 1.35, 1.42);
         }` : ''}
-        ${A.sea_pickle != null ? `if (abs(L - ${A.sea_pickle}.0) < 0.5) {
+        ${A.sea_pickle != null ? `else if (abs(L - ${A.sea_pickle}.0) < 0.5) {
           float tip = smoothstep(0.52, 0.85, texel.g) * smoothstep(0.42, 0.80, texel.r);
           totalEmissiveRadiance += texel.rgb * tip * vec3(1.65, 1.95, 0.75);
         }` : ''}
-        ${A.bubbles != null ? `if (abs(L - ${A.bubbles}.0) < 0.5) {
+        ${A.bubbles != null ? `else if (abs(L - ${A.bubbles}.0) < 0.5) {
           totalEmissiveRadiance += texel.rgb * vec3(0.45, 0.82, 0.95) * 0.65;
         }` : ''}
-        ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5) {
+        ${A.sculk != null ? `else if (abs(L - ${A.sculk}.0) < 0.5) {
           float cyanSpeck = smoothstep(0.14, 0.46, texel.b - texel.r * 0.85);
           float spPulse = 0.86 + 0.18 * sin(uTime * 2.2 + vTUV.x * 3.0);
           totalEmissiveRadiance += texel.rgb * cyanSpeck * (uDeepDark > 0.5 ? vec3(0.08, 2.45, 3.05) : vec3(0.28, 1.35, 1.55)) * spPulse;
         }` : ''}
-        ${A.sculk_catalyst != null ? `if (abs(L - ${A.sculk_catalyst}.0) < 0.5) {
+        ${A.sculk_catalyst != null ? `else if (abs(L - ${A.sculk_catalyst}.0) < 0.5) {
           float cyanSpeck = smoothstep(0.14, 0.46, texel.b - texel.r * 0.85);
           float paleGlow = smoothstep(0.46, 0.82, min(texel.g, texel.b));
           float spPulse = 0.88 + 0.16 * sin(uTime * 2.0);
           totalEmissiveRadiance += texel.rgb * max(cyanSpeck, paleGlow * 0.85) * (uDeepDark > 0.5 ? vec3(0.32, 2.05, 2.45) : vec3(0.30, 1.40, 1.60)) * spPulse;
         }` : ''}
-        ${A.glow_berries != null ? `if (abs(L - ${A.glow_berries}.0) < 0.5) {
+        ${A.glow_berries != null ? `else if (abs(L - ${A.glow_berries}.0) < 0.5) {
           float berry = smoothstep(0.20, 0.52, texel.r - texel.b * 0.90) * smoothstep(0.44, 0.82, texel.r);
           float gPulse = 0.92 + 0.12 * sin(uTime * 1.9 + vTUV.y * 4.0);
           totalEmissiveRadiance += texel.rgb * berry * vec3(3.15, 1.48, 0.18) * gPulse + texel.rgb * (1.0 - berry) * vec3(0.03, 0.05, 0.01);
         }` : ''}
-        ${A.soul_lantern != null ? `if (abs(L - ${A.soul_lantern}.0) < 0.5) {
+        ${A.soul_lantern != null ? `else if (abs(L - ${A.soul_lantern}.0) < 0.5) {
           float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
           totalEmissiveRadiance += texel.rgb * flame * vec3(0.35, 1.65, 1.95);
         }` : ''}
-        ${A.soul_fire != null ? `if (abs(L - ${A.soul_fire}.0) < 0.5) {
+        ${A.soul_fire != null ? `else if (abs(L - ${A.soul_fire}.0) < 0.5) {
           float flick = 0.85 + 0.25 * sin(uTime * 7.5 + vTUV.y * 5.0);
           totalEmissiveRadiance += texel.rgb * vec3(0.45, 2.05, 2.35) * flick;
         }` : ''}
-        ${A.amethyst != null ? `if (abs(L - ${A.amethyst}.0) < 0.5) {
+        ${A.amethyst != null ? `else if (abs(L - ${A.amethyst}.0) < 0.5) {
           float glint = smoothstep(0.58, 0.88, max(texel.r, texel.b));
           totalEmissiveRadiance += texel.rgb * (0.38 + glint * 1.15) * vec3(0.95, 0.42, 1.35);
         }` : ''}
-        ${A.amethyst_cluster != null ? `if (abs(L - ${A.amethyst_cluster}.0) < 0.5) {
+        ${A.amethyst_cluster != null ? `else if (abs(L - ${A.amethyst_cluster}.0) < 0.5) {
           float glint = smoothstep(0.52, 0.88, max(texel.r, texel.b));
           totalEmissiveRadiance += texel.rgb * (0.75 + glint * 1.45) * vec3(1.15, 0.55, 1.55);
         }` : ''}
-        if (uDeepDark > 0.5) {
+        else if (uDeepDark > 0.5) {
           float pulse = 0.88 + 0.16 * sin(uTime * 2.0);
           vec3 tx = diffuseColor.rgb;
           if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.26, 2.05, 2.45) * pulse * 1.15;
@@ -469,6 +481,7 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           else if (abs(L - ${A.coral_pink}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.15, 0.28, 0.34) * 1.05;
           else if (abs(L - ${A.coral_purple}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.92, 0.44, 1.15) * 1.10;
           else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.05, 0.10, 0.03) * 0.16;
+        }
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // rough blocks hardly mirror the sky (no horizon occlusion otherwise -> blue sheen on gravel)
@@ -484,12 +497,11 @@ export function makePbrBlockMaterial(tex, pbr, A, opts = {}) {
           reflectedLight.indirectDiffuse *= vec3(1.08, 1.06, 1.04) * skyLift;
         }
         #if NUM_DIR_LIGHTS > 0
-        if (leafy) {
+        if (vLeafy > 0.5) {
           // light scattering through leaves when looking toward the sun (preserve rich sakura pink on cherry leaves — never white-out!)
           vec3 Ls = directionalLights[0].direction;
           float back = pow(max(dot(normalize(-vViewPosition), Ls), 0.0), 4.0);
-          bool isSakura = abs(L - ${A.cherry_leaves}.0) < 0.5 || abs(L - ${A.cherry_leaves_o}.0) < 0.5;
-          vec3 leafTint = isSakura ? vec3(0.36, 0.12, 0.22) : vec3(1.0);
+          vec3 leafTint = vLeafy > 1.5 ? vec3(0.36, 0.12, 0.22) : vec3(1.0);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * leafTint * directionalLights[0].color * (0.24 + back * 0.82) * 0.34;
         }
         #endif`);
@@ -502,12 +514,14 @@ export function makeBlockMaterial(tex, A, opts = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, alphaTest: opts.alphaTest ?? 0.5, side: opts.side || THREE.FrontSide });
   const wave = [A.leaves, A.jungleleaves, A.pine_needles, A.aspen_leaves, A.acacia_leaves, A.vine, A.cherry_leaves, A.darkoak_leaves, ...(A.glow_berries != null ? [A.glow_berries] : []), ...(A.azalea_leaves != null ? [A.azalea_leaves] : []), ...(A.weeping_vines != null ? [A.weeping_vines] : []), ...(A.bubbles != null ? [A.bubbles] : [])];
   const plants = Object.keys(A).filter((k) => k.startsWith('p_')).map((k) => A[k]);
+  const emisAlways = [A.glowstone, A.shroomlight, A.lava, A.magma, A.lantern, A.sea_lantern, A.sea_pickle, A.sculk, A.sculk_catalyst, A.glow_berries, A.soul_lantern, A.soul_fire, A.amethyst, A.amethyst_cluster].filter((v) => v != null);
+  const emisDeep = [A.blue_ice, A.warped_wart, A.warped_nylium, A.prismarine, A.coral_blue, A.coral_yellow, A.coral_pink, A.coral_purple, A.moss].filter((v) => v != null);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tArr = { value: tex };
     sh.uniforms.uTime = sharedUniforms.uTime;
     sh.uniforms.uDeepDark = sharedUniforms.uDeepDark;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float tl;\nvarying vec2 vTUV;\nvarying float vTL;\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nattribute float tl;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying float vEmis;\nuniform float uTime, uDeepDark;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTUV = uv; vTL = tl;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
@@ -521,62 +535,69 @@ export function makeBlockMaterial(tex, A, opts = {}) {
             transformed.x += w * sin(uTime * 1.7 + ph) + w * 0.4 * sin(uTime * 3.1 + ph * 2.0);
             transformed.z += w * cos(uTime * 1.3 + ph * 1.3);
           }
+          float em = 0.0;
+          ${emisAlways.map((v) => `if (abs(L - ${v}.0) < 0.5) em = 1.0;`).join('\n')}
+          if (em < 0.5 && uDeepDark > 0.5) {
+            ${emisDeep.map((v) => `if (abs(L - ${v}.0) < 0.5) em = 1.0;`).join('\n')}
+          }
+          vEmis = em;
         }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr;\nuniform float uTime, uDeepDark;\nvarying vec2 vTUV;\nvarying float vTL;')
+      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tArr;\nuniform float uTime, uDeepDark;\nvarying vec2 vTUV;\nvarying float vTL;\nvarying float vEmis;')
       .replace('#include <map_fragment>', `
         float L = floor(vTL + 0.5);
         vec4 texel = textureGrad(tArr, vec3(fract(vTUV), L), dFdx(vTUV), dFdy(vTUV));
         diffuseColor *= texel;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (vEmis > 0.5) {
         if (abs(L - ${A.glowstone}.0) < 0.5 || abs(L - ${A.shroomlight}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? vec3(1.55, 0.90, 0.30) * 1.45 : vec3(1.10, 0.90, 0.65) * 1.60);
-        if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.1 : 2.8);
-        ${A.magma != null ? `if (abs(L - ${A.magma}.0) < 0.5) {
+        else if (abs(L - ${A.lava}.0) < 0.5) totalEmissiveRadiance += texel.rgb * (uDeepDark > 0.5 ? 2.1 : 2.8);
+        ${A.magma != null ? `else if (abs(L - ${A.magma}.0) < 0.5) {
           float crack = smoothstep(0.28, 0.72, texel.r - texel.b * 0.65);
           totalEmissiveRadiance += texel.rgb * crack * vec3(2.2, 1.35, 0.50);
         }` : ''}
-        ${A.lantern != null ? `if (abs(L - ${A.lantern}.0) < 0.5) {
+        ${A.lantern != null ? `else if (abs(L - ${A.lantern}.0) < 0.5) {
           float flame = smoothstep(0.30, 0.68, texel.r - texel.b * 0.45);
           totalEmissiveRadiance += texel.rgb * flame * vec3(2.2, 1.65, 0.60);
         }` : ''}
-        ${A.sea_lantern != null ? `if (abs(L - ${A.sea_lantern}.0) < 0.5) {
+        ${A.sea_lantern != null ? `else if (abs(L - ${A.sea_lantern}.0) < 0.5) {
           float core = smoothstep(0.58, 0.92, texel.g);
           totalEmissiveRadiance += texel.rgb * (0.75 + core * 1.2) * vec3(0.72, 1.28, 1.35);
         }` : ''}
-        ${A.sea_pickle != null ? `if (abs(L - ${A.sea_pickle}.0) < 0.5) {
+        ${A.sea_pickle != null ? `else if (abs(L - ${A.sea_pickle}.0) < 0.5) {
           float tip = smoothstep(0.52, 0.85, texel.g) * smoothstep(0.42, 0.80, texel.r);
           totalEmissiveRadiance += texel.rgb * tip * vec3(1.5, 1.8, 0.7);
         }` : ''}
-        ${A.sculk != null ? `if (abs(L - ${A.sculk}.0) < 0.5) {
+        ${A.sculk != null ? `else if (abs(L - ${A.sculk}.0) < 0.5) {
           float cyanSpeck = smoothstep(0.14, 0.46, texel.b - texel.r * 0.85);
           totalEmissiveRadiance += texel.rgb * cyanSpeck * (uDeepDark > 0.5 ? vec3(0.08, 2.30, 2.85) : vec3(0.28, 1.25, 1.45)) * (0.86 + 0.18 * sin(uTime * 2.2));
         }` : ''}
-        ${A.sculk_catalyst != null ? `if (abs(L - ${A.sculk_catalyst}.0) < 0.5) {
+        ${A.sculk_catalyst != null ? `else if (abs(L - ${A.sculk_catalyst}.0) < 0.5) {
           float cyanSpeck = smoothstep(0.14, 0.46, texel.b - texel.r * 0.85);
           float paleGlow = smoothstep(0.46, 0.82, min(texel.g, texel.b));
           totalEmissiveRadiance += texel.rgb * max(cyanSpeck, paleGlow * 0.85) * (uDeepDark > 0.5 ? vec3(0.30, 1.90, 2.30) : vec3(0.28, 1.25, 1.45)) * (0.88 + 0.16 * sin(uTime * 2.0));
         }` : ''}
-        ${A.glow_berries != null ? `if (abs(L - ${A.glow_berries}.0) < 0.5) {
+        ${A.glow_berries != null ? `else if (abs(L - ${A.glow_berries}.0) < 0.5) {
           float berry = smoothstep(0.20, 0.52, texel.r - texel.b * 0.90) * smoothstep(0.44, 0.82, texel.r);
           totalEmissiveRadiance += texel.rgb * berry * vec3(2.90, 1.38, 0.18) + texel.rgb * (1.0 - berry) * vec3(0.03, 0.04, 0.01);
         }` : ''}
-        ${A.soul_lantern != null ? `if (abs(L - ${A.soul_lantern}.0) < 0.5) {
+        ${A.soul_lantern != null ? `else if (abs(L - ${A.soul_lantern}.0) < 0.5) {
           float flame = smoothstep(0.22, 0.58, texel.b - texel.r * 0.30);
           totalEmissiveRadiance += texel.rgb * flame * vec3(0.32, 1.50, 1.80);
         }` : ''}
-        ${A.soul_fire != null ? `if (abs(L - ${A.soul_fire}.0) < 0.5) {
+        ${A.soul_fire != null ? `else if (abs(L - ${A.soul_fire}.0) < 0.5) {
           float flick = 0.85 + 0.25 * sin(uTime * 7.5 + vTUV.y * 5.0);
           totalEmissiveRadiance += texel.rgb * vec3(0.40, 1.90, 2.20) * flick;
         }` : ''}
-        ${A.amethyst != null ? `if (abs(L - ${A.amethyst}.0) < 0.5) {
+        ${A.amethyst != null ? `else if (abs(L - ${A.amethyst}.0) < 0.5) {
           float glint = smoothstep(0.58, 0.88, max(texel.r, texel.b));
           totalEmissiveRadiance += texel.rgb * (0.36 + glint * 1.0) * vec3(0.92, 0.40, 1.30);
         }` : ''}
-        ${A.amethyst_cluster != null ? `if (abs(L - ${A.amethyst_cluster}.0) < 0.5) {
+        ${A.amethyst_cluster != null ? `else if (abs(L - ${A.amethyst_cluster}.0) < 0.5) {
           float glint = smoothstep(0.52, 0.88, max(texel.r, texel.b));
           totalEmissiveRadiance += texel.rgb * (0.68 + glint * 1.30) * vec3(1.10, 0.50, 1.45);
         }` : ''}
-        if (uDeepDark > 0.5) {
+        else if (uDeepDark > 0.5) {
           float pulse = 0.88 + 0.16 * sin(uTime * 2.0);
           vec3 tx = diffuseColor.rgb;
           if (abs(L - ${A.blue_ice}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.24, 1.90, 2.30) * pulse * 1.10;
@@ -587,6 +608,7 @@ export function makeBlockMaterial(tex, A, opts = {}) {
           else if (abs(L - ${A.coral_pink}.0) < 0.5) totalEmissiveRadiance += tx * vec3(1.1, 0.28, 0.34) * 0.95;
           else if (abs(L - ${A.coral_purple}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.88, 0.42, 1.1) * 1.0;
           else if (abs(L - ${A.moss}.0) < 0.5) totalEmissiveRadiance += tx * vec3(0.04, 0.09, 0.03) * 0.14;
+        }
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         if (uDeepDark > 0.5) {
@@ -594,7 +616,7 @@ export function makeBlockMaterial(tex, A, opts = {}) {
           reflectedLight.indirectDiffuse *= vec3(0.48, 0.55, 0.62);
         }`);
   };
-  m.customProgramCacheKey = () => 'block' + (opts.side || 0);
+  m.customProgramCacheKey = () => 'block' + (opts.side || 0) + (opts.alphaTest ?? 0.5);
   return m;
 }
 
@@ -704,8 +726,8 @@ export class World {
     this.want = null;
     this.pool = null;
     this._uploadQueue = [];
-    this.uploadBudgetMs = 1.4;
-    this.maxUploadsPerFrame = 3;
+    this.uploadBudgetMs = 1.6;
+    this.maxUploadsPerFrame = 4;
     this._preloadCb = null;
     this._prevCx = null;
     this._prevCz = null;
@@ -4780,12 +4802,13 @@ export class World {
     const meshes = [];
     const nearShadow = S <= 2;
     for (const p of parts) {
+      if (!p.a || !p.a.ix || !p.a.ix.length) continue;
       const m = new THREE.Mesh(GeoBuilder.toGeometry(p.a), this.mats[p.kind]);
       m.position.set(ox, 0, oz);
-      const canCast = nearShadow && !!p.cast;
+      const canCast = nearShadow && p.kind !== 'plant' && !!p.cast;
       m.userData.canCast = canCast;
       m.castShadow = canCast;
-      m.receiveShadow = nearShadow && p.kind !== 'lava' && p.kind !== 'water';
+      m.receiveShadow = nearShadow && p.kind !== 'lava' && p.kind !== 'water' && (p.kind !== 'plant' || S === 1);
       m.matrixAutoUpdate = false; m.updateMatrix();
       this.group.add(m); meshes.push(m);
     }
