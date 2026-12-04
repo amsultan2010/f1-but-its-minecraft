@@ -3016,7 +3016,8 @@ function simulate(dt) {
   }
   veh.events.length = 0;
 }
-const _audioOpts = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0.9, lp: 0.7, speed: 0, windMul: 0.6, slip: 0, onPath: true, offroad: false, kerb: 0, onKerb: false, inTunnel: false };
+const _audioOpts = { rpm: 0, load: 0, boost: 0, lim: 0, gwF: 0, gwA: 0, vol: 0.9, lp: 0.7, speed: 0, windMul: 0.6, slip: 0, onPath: true, offroad: false, kerb: 0, onKerb: false, inTunnel: false, camDist: 0, doppler: 1, pan: 0, tvMode: false };
+const _audioSpatial = { prevCarY: 0, init: false };
 function pushAudio(I) {
   if (!audio.ready) return;
   const spd = Math.abs(veh.u);
@@ -3041,6 +3042,60 @@ function pushAudio(I) {
   _audioOpts.kerb = veh.kerbIntensity || 0;
   _audioOpts.onKerb = !!veh.onKerb;
   _audioOpts.inTunnel = inTunnel;
+}
+function flushAudio(dt) {
+  if (!audio.ready || !car || !veh) return;
+  const cm = settings.cam;
+  // Full trackside acoustic fly-by in TV Broadcast (7), gentle 45% aerial blend in Heli (6)
+  const tvMode = cm === 7 ? 1 : (cm === 6 ? 0.45 : 0);
+  if (tvMode > 0) {
+    const px = car.root.position.x, py = car.root.position.y, pz = car.root.position.z;
+    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    const dx = cx - px, dy = cy - py, dz = cz - pz;
+    const camDist = Math.hypot(dx, dy, dz);
+    const invD = camDist > 1e-4 ? 1 / camDist : 0;
+    // Unit vector from car -> camera
+    const ux = dx * invD, uy = dy * invD, uz = dz * invD;
+    const vx = veh.vx != null ? veh.vx : Math.sin(veh.yaw) * veh.u;
+    const vz = veh.vz != null ? veh.vz : Math.cos(veh.yaw) * veh.u;
+    const invDt = dt > 1e-4 ? 1 / dt : 0;
+    const vy = _audioSpatial.init ? clamp((py - _audioSpatial.prevCarY) * invDt, -30, 30) : 0;
+    // Camera 3D velocity: stationary trackside mic in TV Broadcast, smoothed flight velocity in Heli
+    let camVx = 0, camVy = 0, camVz = 0;
+    if (cm === 6) {
+      camVx = camState.posVel.x; camVy = camState.posVel.y; camVz = camState.posVel.z;
+    }
+    // True radial closing velocity (positive approaching camera, negative receding)
+    const vRel = (vx - camVx) * ux + (vy - camVy) * uy + (vz - camVz) * uz;
+    const doppler = clamp(343 / clamp(343 - vRel * 1.18, 175, 540), 0.68, 1.38);
+
+    // Stereo pan from camera's right axis (camera.matrixWorld) dotted with unit vector from camera -> car (-u)
+    const e = camera.matrixWorld.elements;
+    let pan = e[0] * (-ux) + e[1] * (-uy) + e[2] * (-uz);
+    if (cm === 7) {
+      const fx = camState.tvRoadX - cx, fz = camState.tvRoadZ - cz;
+      const fLen = Math.hypot(fx, fz);
+      if (fLen > 0.5) {
+        // Trackside station's fixed horizontal right axis so the car sweeps ear-to-ear as it flies past
+        const rx0 = -fz / fLen, rz0 = fx / fLen;
+        const hLen = Math.hypot(-dx, -dz) || 1;
+        const stationPan = (rx0 * (-dx) + rz0 * (-dz)) / hLen;
+        pan = stationPan * 0.85 + pan * 0.15;
+      }
+    }
+    _audioOpts.camDist = camDist;
+    _audioOpts.doppler = doppler;
+    _audioOpts.pan = clamp(pan, -0.88, 0.88);
+    _audioOpts.tvMode = tvMode;
+    _audioSpatial.prevCarY = py;
+    _audioSpatial.init = true;
+  } else {
+    _audioOpts.camDist = 0;
+    _audioOpts.doppler = 1;
+    _audioOpts.pan = 0;
+    _audioOpts.tvMode = false;
+    _audioSpatial.init = false;
+  }
   audio.update(_audioOpts);
 }
 // points along the track ahead of the car: the next ~4 s of driving (160-360 m)
@@ -4295,7 +4350,7 @@ function raceCamera(dt) {
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.8));
     camState.init = false;
   }
-  camera.fov = camState.fov; camera.updateProjectionMatrix();
+  camera.fov = camState.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 let menuT = 0;
 const garageOrbit = { angle: 0.56, pitch: 0.21, drag: false, lastX: 0, lastY: 0, idle: 9 };
@@ -4423,7 +4478,7 @@ function frame(now) {
   if (screen === 'race') {
     if (!paused) simulate(dt);
     raceCamera(dt);
-    if (!paused) updateHud(dt);
+    if (!paused) { flushAudio(dt); updateHud(dt); }
     world.update(camera.position.x, camera.position.z, perf.tileBudget, range, Q.detail, aheadPts(Math.abs(veh.u)));
     if (settings.particles) { debris.update(paused ? 0 : dt); if (!vfx) smoke.update(paused ? 0 : dt); }
   } else if (screen !== 'loading') {
