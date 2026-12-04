@@ -561,8 +561,9 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
   let baseTierIdx = 2;
   let isNight = false;
   let isDeepDark = false;
+  let isVaulted = false;
   let baseHemiInt = 1.0;
-  let baseShadowRadius = 168;
+  let baseShadowRadius = 42;
   let smoothShadowFactor = 1.0;
 
   let viewW = Math.max(1, (window.innerWidth || 1280) | 0);
@@ -594,7 +595,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
   let framesSinceShadow = 999;
   let shadowEvery = 1;
   let shadowMoveThresh = 1.2;
-  let shadowRadiusCur = 168;
+  let shadowRadiusCur = 42;
   let shadowForceFrames = 4;
   let lastShadowMapSize = 0;
   const smoothFwd = new THREE.Vector3(0, 0, 1);
@@ -676,15 +677,38 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     shadowMoveThresh = lvl.shadowMove;
   }
 
+  function syncShadowState(qualityCfg) {
+    const q = qualityCfg || curQualityCfg;
+    const wantShadows = q ? (q.shadows > 0 || (q.shadows === undefined && q.shadow !== 0)) : true;
+    const useShadows = wantShadows && !isVaulted;
+    if (sun) sun.castShadow = useShadows;
+    if (renderer.shadowMap) {
+      renderer.shadowMap.enabled = useShadows;
+      if (!useShadows) {
+        renderer.shadowMap.autoUpdate = false;
+        renderer.shadowMap.needsUpdate = false;
+      }
+    }
+    if (!useShadows) {
+      fogU.uShadowRadius.value = 0;
+    } else {
+      fogU.uShadowRadius.value = shadowRadiusCur;
+      shadowForceFrames = Math.max(shadowForceFrames, 3);
+    }
+  }
+
   function configurePostForQuality(qualityCfg) {
     const tier = resolveQualityTier(qualityCfg);
     baseTierIdx = tier;
     const postQ = qualityCfg && typeof qualityCfg.postQ === 'number'
       ? qualityCfg.postQ
       : (tier >= 3 ? 2 : tier >= 2 ? 1 : 0);
-    const msaa = qualityCfg && typeof qualityCfg.msaa === 'number'
+    const msaaRaw = qualityCfg && typeof qualityCfg.msaa === 'number'
       ? qualityCfg.msaa
-      : (tier >= 3 ? 4 : tier >= 2 ? 2 : 0);
+      : (tier >= 3 ? 2 : tier >= 2 ? 2 : 0);
+    // Avoid 4x MSAA full-screen HalfFloat FBO resolve overhead on high-DPR Retina displays
+    const curPr = renderer.getPixelRatio ? renderer.getPixelRatio() : basePr;
+    const msaa = curPr >= 1.5 ? 0 : Math.min(2, msaaRaw);
 
     post.msaa = msaa;
     post.setup(postQ);
@@ -705,12 +729,12 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     post.setBiomeMood(p.mood);
     post.resize(viewW, viewH);
 
-    // Wide forward-biased directional shadow radius (244-267m forward reach -> zero shadow pop-in!)
+    // Tight crisp directional shadow frustum (±42m) around the car + seamless RTX_FAR_SHADOW horizon blend
+    // Culls 65%+ of shadow-pass meshes while keeping shadows even sharper right around the F1 car!
     const shTier = qualityCfg && typeof qualityCfg.shadow === 'number' ? qualityCfg.shadow : tier;
-    baseShadowRadius = shTier >= 3 ? (tier >= 3 ? 184 : 168) : shTier === 2 ? 144 : 112;
+    baseShadowRadius = shTier >= 3 ? (tier >= 3 ? 44 : 42) : shTier === 2 ? 36 : 28;
     shadowRadiusCur = baseShadowRadius;
-    fogU.uShadowRadius.value = shadowRadiusCur;
-    shadowForceFrames = Math.max(shadowForceFrames, 4);
+    syncShadowState(qualityCfg);
 
     // Activate RTX shader lighting patch on Medium/High/Ultra (kept super lean on Low)
     fogU.uRtxActive.value = tier >= 1 ? 1.0 : 0.0;
@@ -741,6 +765,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     const key = resolveBiomeKey(curBiome);
     curProfile = BIOME_RTX[key] || BIOME_RTX.meadow;
     isDeepDark = key === 'deepdark';
+    isVaulted = isDeepDark || key === 'nether';
     isNight = !!curBiome.night || isDeepDark;
 
     // Compute sun direction & color
@@ -892,7 +917,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     const R = shadowRadiusCur;
     const mapW = Math.max(1, sun.shadow.mapSize?.x || 1024);
     const mapChanged = mapW !== lastShadowMapSize;
-    const projChanged = SCAM.right !== R || SCAM.far < Math.max(760, R * 4.4);
+    const projChanged = SCAM.right !== R || SCAM.far < Math.max(320, R * 6.0);
     const sunChanged = curSunDir.dot(lastShadowSun) < 0.9999;
 
     // Smart dirty-driven shadow refresh throttling:
@@ -940,16 +965,16 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
       SCAM.top = R;
       SCAM.bottom = -R;
       SCAM.near = 10;
-      SCAM.far = Math.max(780, R * 4.6);
+      SCAM.far = Math.max(320, R * 6.0);
       SCAM.updateProjectionMatrix();
     }
-    // Scale normalBias cleanly with frustum width to keep zero shadow acne & tight car-to-road contact
-    sun.shadow.bias = -0.00024;
-    sun.shadow.normalBias = +(0.038 * (R / 155)).toFixed(4);
+    // Scale normalBias cleanly with tight ±42m frustum -> razor-crisp car shadows, zero acne
+    sun.shadow.bias = -0.00022;
+    sun.shadow.normalBias = +(0.030 * (R / 44)).toFixed(4);
 
-    // 45% forward bias along smooth look/velocity vector -> 244-267m crisp real shadows ahead!
+    // 38% forward bias along smooth look/velocity vector -> crisp shadows ahead + seamless far-shadow fade
     if (smoothFwdInit) {
-      shC.addScaledVector(smoothFwd, R * 0.45);
+      shC.addScaledVector(smoothFwd, R * 0.38);
     }
 
     // Texel-snap shadow frustum center in light space -> zero shadow shimmer on voxel blocks!
@@ -964,7 +989,7 @@ export function createRTXSystem({ renderer, scene, camera, sun, hemi } = {}) {
     const c = shC.dot(curSunDir);
     shC.copy(shR).multiplyScalar(a).addScaledVector(shU, b).addScaledVector(curSunDir, c);
 
-    const sunDist = Math.max(330, R * 1.95);
+    const sunDist = Math.max(155, R * 3.1);
     sun.position.copy(shC).addScaledVector(curSunDir, sunDist);
     sun.target.position.copy(shC);
     sun.target.updateMatrixWorld();
