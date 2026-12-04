@@ -1373,12 +1373,12 @@ export class World {
       }
     return out;
   }
-  // Las Vegas 5-Zone Authentic Minecraft Nether (~6.8 km lap):
-  //   1. fortress (26%: u >= 0.90 || u < 0.16) — Nether Fortress & Bastion Bridges over glowing lava seas
+  // Las Vegas 5-Zone Raw Volcanic Nether (~6.8 km lap):
+  //   1. fortress (26%: u >= 0.90 || u < 0.16) — Volcanic Blackstone & Obsidian Arches over glowing lava seas
   //   2. crimson  (22%: 0.16..0.38)            — Dense Crimson Forest, shroomlights, weeping vines & lava curtains
   //   3. warped   (24%: 0.38..0.62)            — Vivid Cyan Warped Forest contrasting with Crimson across glowing lava lake!
   //   4. basalt   (18%: 0.62..0.80)            — Basalt Deltas, jagged blackstone columns & magma-rimmed lava pools
-  //   5. soul     (10%: 0.80..0.90)            — Soul Sand Valley, bone fossils & flickering blue soul-fire braziers
+  //   5. soul     (10%: 0.80..0.90)            — Soul Sand Valley, bleached bone fossils & raw blue soul-fire vents
   netherZone(s) {
     if (this.st !== 'nether') return 'crimson';
     const N = this.track ? this.track.N : 6826;
@@ -1402,7 +1402,7 @@ export class World {
     const s = q.d < 1e8 ? q.s + warp : (x * 2 + z * 3);
     const u = (((s % N) + N) % N) / N;
     if (u >= 0.90 || u < 0.16) {
-      // Fortress & Bastion zone: dark blackstone/nether-brick stronghold fringed by Crimson cliffs
+      // Volcanic obsidian & blackstone ridge fringed by Crimson cliffs
       return this.noise2.n2(x / 70, z / 70) > 0.28 ? 'crimson' : 'fortress';
     }
     if (u < 0.38) return 'crimson';
@@ -1414,11 +1414,11 @@ export class World {
     if (u < 0.80) return 'basalt';
     return 'soul';
   }
-  // Miami 4-Zone Authentic Minecraft Ocean Biomes (~5.9 km lap beneath sunlit ocean surface at y=72):
+  // Miami 4-Zone Untouched Ocean Biomes (~5.9 km lap beneath sunlit ocean surface at y=72):
   //   1. coral_reef     (36%: u >= 0.88 || u < 0.24) — Warm Ocean sprawling multi-color branching coral reefs & turtles/fish
-  //   2. ruins          (24%: 0.24..0.48)            — Sunken sandstone/stone-brick ocean ruins, chests & reef arches
-  //   3. kelp_shipwreck (24%: 0.48..0.72)            — Lush towering kelp forests, sunken shipwrecks & dolphins
-  //   4. monument_deep  (16%: 0.72..0.88)            — Prismarine Ocean Monument, deep rock stacks & magma bubble vents
+  //   2. ruins          (24%: 0.24..0.48)            — Sunlit eroded limestone/sandstone shelves, sea stacks & coral arches
+  //   3. kelp_shipwreck (24%: 0.48..0.72)            — Lush towering kelp forests, coral shoals & dolphins
+  //   4. monument_deep  (16%: 0.72..0.88)            — Deep sapphire ocean trench, rock stacks & hydrothermal magma bubble vents
   oceanZone(s) {
     if (this.st !== 'ocean') return 'coral_reef';
     const N = this.track ? this.track.N : 5933;
@@ -1428,14 +1428,14 @@ export class World {
     if (u < 0.72) return 'kelp_shipwreck';
     return 'monument_deep';
   }
-  // Jeddah 7-Zone Grand Subterranean Circuit (~6.07 km lap):
-  //   1. ancient_city        (18%: u >= 0.90 || u < 0.08) — Warden Portal Arch + Ancient City Ruins + Sculk
-  //   2. dripstone_cathedral (20%: 0.08..0.28) — 48m Grand Dripstone Cathedral, Stalactites, Columns & Mineral Pools
-  //   3. lush_river          (14%: 0.28..0.42) — Moss Terraces, Turquoise Underground River, Delicate Glow-Berries & Azaleas
+  // Jeddah 7-Zone Wild Subterranean Circuit (~6.07 km lap):
+  //   1. ancient_city        (18%: u >= 0.90 || u < 0.08) — Untouched Deep Dark Sculk Caverns & Chasms
+  //   2. dripstone_cathedral (20%: 0.08..0.28) — Grand Dripstone Caverns, Stalactite Clusters & Mineral Pools
+  //   3. lush_river          (14%: 0.28..0.42) — Moss Terraces, Turquoise Underground River, Glow-Berries & Azaleas
   //   4. amethyst_geode      (14%: 0.42..0.56) — Dark Basalt & White Calcite Cavern with Cracked Amethyst Geodes
   //   5. lava_dripstone      (16%: 0.56..0.72) — Volcanic Dripstone Lava Gorge (Total Dripstone = 36% of lap!)
   //   6. lush_waterfall      ( 9%: 0.72..0.81) — Glow-Berry Waterfall Grotto (Total Lush = 23% of lap!)
-  //   7. ancient_viaducts    ( 9%: 0.81..0.90) — Deep Dark Ruined Viaducts & Chasms (Total Deep Dark = 27% of lap!)
+  //   7. ancient_viaducts    ( 9%: 0.81..0.90) — Wild Deep Dark Abyssal Gorges & Sculk Veins (Total Deep Dark = 27% of lap!)
   caveSubZone(s) {
     if (this.st !== 'deepdark') return 'ancient_city';
     const N = this.track ? this.track.N : 6069;
@@ -1551,7 +1551,7 @@ export class World {
           r = lerp(32, 98, 0.5 + 0.5 * n3); g = lerp(152, 206, 0.5 + 0.5 * n3); b = lerp(188, 214, 0.5 + 0.5 * n3);
         }
       } else if (oz === 'ruins') {
-        // Warm sunlit sandstone ruins & coral shoals
+        // Warm sunlit sandstone reef shelves & coral shoals
         if (n2 > 0.22) { r = 198; g = 182; b = 136; }
         else if (n2 < -0.18) { r = 216; g = 96; b = 166; }
         else { r = 38; g = 148; b = 184; }
@@ -1560,7 +1560,7 @@ export class World {
         const kelp = smoothstep(-0.1, 0.35, n2);
         r = lerp(24, 38, kelp); g = lerp(124, 168, kelp); b = lerp(168, 112, kelp);
       } else {
-        // Deep sapphire ocean trench + glowing teal prismarine monument highlights
+        // Deep sapphire ocean trench + glowing teal mineral seams
         if (n2 > 0.26) { r = 74; g = 212; b = 204; }
         else { r = lerp(14, 26, 0.5 + 0.5 * n3); g = lerp(66, 108, 0.5 + 0.5 * n3); b = lerp(126, 168, 0.5 + 0.5 * n3); }
       }
@@ -1790,7 +1790,7 @@ export class World {
         break;
       }
       case 'ocean': {
-        // Multi-biome sunlit sea floor: gently undulating coral-reef sand shoals, sandstone ruin terraces,
+        // Multi-biome sunlit sea floor: gently undulating coral-reef sand shoals, eroded sandstone terraces,
         // lush kelp valleys, and dramatic deep-ocean trenches & layered rock stacks!
         const rip = 1.1 * Math.pow(n.ridge(x / 14, z / 34, 2), 2);
         const reef = 11 * Math.pow(Math.max(0, n2.fbm(wx / 95, wz / 95, 3)), 1.4) * (0.25 + 0.75 * nearSide);
@@ -1840,7 +1840,7 @@ export class World {
       }
       case 'nether': {
         // Dramatic multi-biome Nether terrain: expansive glowing lava seas right beside the circuit,
-        // stepped Crimson & Warped nylium cliffs, Bastion ridges, and jagged Basalt Deltas!
+        // stepped Crimson & Warped nylium cliffs, volcanic blackstone ridges, and jagged Basalt Deltas!
         const hills = 24 * n.fbm(wx / 360, wz / 360, 4) + 12 * n.fbm(wx / 120, wz / 120, 3) + 4 * n.fbm(wx / 42, wz / 42, 2);
         const peaks = 62 * Math.pow(n.ridge(wx / 220, wz / 220, 4), 2.5) * smoothstep(55, 220, d);
         const reg = this.netherRegion(x, z);
@@ -4165,7 +4165,7 @@ export class World {
     }
   }
 
-  // Lean 3-box far-LOD arch silhouettes (S = 4 or S = 8) so distant viaducts, Torii gates & canyon arches never pop in!
+  // Lean 3-box far-LOD arch silhouettes (S = 4 or S = 8) so distant natural rock arches, glaciers & canopy tunnels never pop in!
   emitArchProxies(ox, oz, size, geo) {
     const arr = this._arches;
     if (!arr || !arr.length) return;
