@@ -1713,7 +1713,7 @@ function cycleCam() {
   settings.cam = (settings.cam + 1) % CAMS.length; store.set('cam', settings.cam); $('camName').textContent = CAMS[settings.cam] + ' · C';
   if (screen === 'race') flash(CAMS[settings.cam] + ' camera', 0.9, '#ffffff');
   look.yaw = look.pitch = 0;
-  camState.init = false;
+  resetCamState();
 }
 // mouse look (chase & heli cams): hold the right mouse button and move the mouse to swing the camera
 // around the car; let go and it drifts back behind the car
@@ -2438,7 +2438,7 @@ async function startRace() {
   $('sectorPop')?.classList.add('hidden');
   raceTime = 0; lap.start = 0;
   if (vfx) vfx.clear(); else skid.clear();
-  camState.init = false;
+  resetCamState();
   const Q = QUALITY[settings.q];
   const preloadRange = getRenderRange();
   world.preloadTrackTiles?.(null, { range: preloadRange, detail: Q.detail });
@@ -3330,12 +3330,22 @@ function collide(ox, oz, sy, cy, rx, rz) {
   }
 }
 
-// ---------------------------------------------------------------- camera (True F1 Sim: Pro Chase / Low Action / TV Pod / Cockpit / Nose / Scenic Chase / Heli)
+// ---------------------------------------------------------------- camera (Pro Chase / Low Action / TV Pod / Cockpit / Nose / Scenic Chase / Heli / TV Broadcast)
 const camState = {
   init: false, pos: new THREE.Vector3(), posVel: new THREE.Vector3(),
   yaw: 0, yawVel: 0, look: new THREE.Vector3(),
-  fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0, shake: 0, shakeT: 0,
+  fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0,
+  bumpY: 0, bumpVel: 0, bumpPitch: 0, bumpPitchVel: 0, kerbDist: 0, offDist: 0, prevBottom: 0,
+  heliPhase: 0, heliAngle: 0.42, heliAlt: 18, heliRad: 24, heliBank: 0, heliEnclosed: 0,
+  tvStation: -1, tvWorld: null, tvX: 0, tvY: 0, tvZ: 0, tvBaseY: 0, tvMaxY: Infinity, tvZoneCenter: 0,
 };
+function resetCamState() {
+  camState.init = false;
+  camState.bumpY = 0; camState.bumpVel = 0;
+  camState.bumpPitch = 0; camState.bumpPitchVel = 0;
+  camState.kerbDist = 0; camState.offDist = 0; camState.prevBottom = 0;
+  camState.tvStation = -1;
+}
 function minCeilingAlong(cx, cz, tx, tz, fx, fz) {
   if (typeof world.ceiling !== 'function') return null;
   let best = null;
@@ -3385,17 +3395,63 @@ function raceCamera(dt) {
   const steerTarget = clamp(-steerAng * 2.25 + latG * 0.052, -0.58, 0.58) * clamp(spd / 16, 0, 1);
   camState.apex = lerp(camState.apex, steerTarget, Math.min(1, cdt * 7.8));
 
-  // Tactile kerb rib rumble, off-track chatter, floor bottoming & high-speed aero buffeting
+  // Realistic damped spring-damper vertical bump impulse model (silky-smooth on flat asphalt — zero sine-wave jitter!)
   const kerbAmt = veh.kerbIntensity != null ? veh.kerbIntensity : ((sC.kerb || sF.kerb || (sC.path && sC.d != null && sC.d > world.hw - 1.4 && sC.d < world.hw + 1.4)) ? clamp(spd / 26, 0, 1) : 0);
   const offTrack = veh.offTrack != null ? veh.offTrack : (sC.path === false);
-  const targetShake = kerbAmt * 0.78
-    + (offTrack ? 0.96 : 0) * clamp(spd / 20, 0, 1)
-    + (veh.bottoming || 0) * 0.52
-    + spdNorm * spdNorm * 0.19;
-  camState.shake = lerp(camState.shake, targetShake, Math.min(1, cdt * 16));
-  camState.shakeT += cdt * (30 + spd * 0.68);
-  const shX = Math.sin(camState.shakeT * 1.73) * Math.cos(camState.shakeT * 0.67) * camState.shake;
-  const shY = (Math.sin(camState.shakeT * 2.35 + 1.1) * 0.7 + Math.sin(camState.shakeT * 4.9) * 0.3) * camState.shake;
+  const bottoming = veh.bottoming || 0;
+
+  if (kerbAmt > 0.05 && spd > 2) {
+    camState.kerbDist += spd * cdt;
+    // Distance-locked kerb rib impulse (~1.15m painted F1 kerb rib spacing)
+    if (camState.kerbDist >= 1.15) {
+      camState.kerbDist %= 1.15;
+      const kImp = clamp(kerbAmt, 0, 1) * clamp(spd / 32, 0.25, 1.15);
+      camState.bumpVel += 0.30 * kImp;
+      camState.bumpPitchVel += 0.11 * kImp;
+    }
+  } else {
+    camState.kerbDist = 0;
+  }
+
+  if (offTrack && spd > 2) {
+    camState.offDist += spd * cdt;
+    if (camState.offDist >= 1.55) {
+      camState.offDist %= 1.55;
+      const cell = Math.floor(veh.x * 1.7) * 73856093 ^ Math.floor(veh.z * 1.7) * 19349663;
+      const rnd = ((cell >>> 0) % 1000) / 1000;
+      const oImp = clamp(spd / 24, 0.2, 1.1) * (0.65 + rnd * 0.7);
+      camState.bumpVel += 0.44 * oImp;
+      camState.bumpPitchVel += 0.14 * oImp;
+    }
+  } else {
+    camState.offDist = 0;
+  }
+
+  const botRise = Math.max(0, bottoming - camState.prevBottom);
+  if (botRise > 0.04) {
+    camState.bumpVel -= botRise * 0.92;
+    camState.bumpPitchVel += botRise * 0.28;
+  } else if (bottoming > 0.4 && spd > 30) {
+    camState.bumpVel -= bottoming * 0.18 * cdt * 20;
+  }
+  camState.prevBottom = bottoming;
+
+  // Unconditionally stable implicit damped spring-damper (crisp vertical settle, zero sideways wobble)
+  const bOmega = 26, bZeta = 0.74;
+  const bf = 1 + 2 * cdt * bZeta * bOmega;
+  const bhoo = cdt * bOmega * bOmega;
+  const bDet = 1 / (bf + cdt * bhoo);
+  const oldBumpY = camState.bumpY;
+  camState.bumpY = clamp((bf * oldBumpY + cdt * camState.bumpVel) * bDet, -0.045, 0.045);
+  camState.bumpVel = (camState.bumpVel - bhoo * oldBumpY) * bDet;
+
+  const pOmega = 22, pZeta = 0.78;
+  const pf = 1 + 2 * cdt * pZeta * pOmega;
+  const phoo = cdt * pOmega * pOmega;
+  const pDet = 1 / (pf + cdt * phoo);
+  const oldBumpP = camState.bumpPitch;
+  camState.bumpPitch = clamp((pf * oldBumpP + cdt * camState.bumpPitchVel) * pDet, -0.026, 0.026);
+  camState.bumpPitchVel = (camState.bumpPitchVel - phoo * oldBumpP) * pDet;
 
   // Longitudinal acceleration, crisp brake dive, lateral roll/head lean & upshift kick
   const longAcc = clamp(longG * 9.81, -62, 38);
@@ -3408,7 +3464,7 @@ function raceCamera(dt) {
   const fovKick = clamp(camState.acc * 0.065, -2.6, 3.2) + camState.shiftKick * 1.7;
 
   if (cm === 0) {
-    // Pro Chase (index 0): kept 100% unchanged in math, framing, feel & FOV
+    // Pro Chase (index 0): locked-heading rock-solid chase with ZERO shake
     if (!camState.init) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
       camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
@@ -3443,7 +3499,7 @@ function raceCamera(dt) {
       camState.pos.z = tz;
       camState.pos.y = lerp(camState.pos.y, ty, Math.min(1, cdt * 22));
     }
-    camera.position.set(camState.pos.x + shX * 0.025, camState.pos.y + shY * 0.022, camState.pos.z);
+    camera.position.set(camState.pos.x, camState.pos.y, camState.pos.z);
     const la = 8.5 * Math.max(0, Math.cos(look.yaw));
     camState.look.set(
       root.position.x + Math.sin(yaw) * la,
@@ -3455,7 +3511,7 @@ function raceCamera(dt) {
     const targetFov = 58 + Math.min(14, spd * 0.13);
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 4));
   } else if (cm === 1) {
-    // Low Action: aggressive, super-low rear-wing/diffuser chase (~4.3m behind, ~1.18m high, FOV 63->78°)
+    // Low Action: dynamic low-slung rear-wing/diffuser chase with cornering weight-shift, crest compression & ultra-subtle bump impulse
     if (!camState.init) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
       camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
@@ -3464,11 +3520,12 @@ function raceCamera(dt) {
     camState.yawVel = 0;
 
     const crestDip = clamp(gTilt.p, -0.20, 0.20);
-    const d0 = 4.30 + spd * 0.0055 - camState.dive * 0.14 + camState.shiftKick * 0.08;
-    const hgt = 1.18 - crestDip * 0.45 - camState.dive * 0.045;
+    const d0 = 4.25 + spd * 0.0065 - camState.dive * 0.16 + camState.shiftKick * 0.09;
+    const hgt = 1.16 - crestDip * 0.48 - camState.dive * 0.045;
     const cyaw = yaw + look.yaw;
     const d = d0 * Math.cos(look.pitch);
-    const latSlide = -camState.headLean * 1.15 * Math.max(0, Math.cos(look.yaw));
+    // Lateral cornering weight-shift reveals the sidepod & loaded rear tyre in fast sweepers
+    const latSlide = -camState.headLean * 1.48 * Math.max(0, Math.cos(look.yaw));
     const tx = root.position.x - Math.sin(cyaw) * d + Math.cos(cyaw) * latSlide;
     const tz = root.position.z - Math.cos(cyaw) * d - Math.sin(cyaw) * latSlide;
     let ty = root.position.y + hgt + d0 * Math.sin(look.pitch);
@@ -3487,75 +3544,78 @@ function raceCamera(dt) {
     } else {
       camState.pos.x = tx;
       camState.pos.z = tz;
-      // Slightly softer vertical tracking so crests & dips give visceral rear suspension feel
-      camState.pos.y = lerp(camState.pos.y, ty, Math.min(1, cdt * 15));
+      camState.pos.y = lerp(camState.pos.y, ty, Math.min(1, cdt * 14));
     }
-    camera.position.set(camState.pos.x + shX * 0.032, camState.pos.y + shY * 0.028, camState.pos.z);
-    const la = 9.5 * Math.max(0, Math.cos(look.yaw));
+    camera.position.set(camState.pos.x, camState.pos.y + camState.bumpY * 0.22, camState.pos.z);
+    const la = 9.8 * Math.max(0, Math.cos(look.yaw));
     camState.look.set(
       root.position.x + Math.sin(yaw) * la,
-      root.position.y + 0.72 + crestDip * 1.35,
+      root.position.y + 0.72 + crestDip * 1.45,
       root.position.z + Math.cos(yaw) * la,
     );
-    const lowRoll = camState.rollLag * 0.35;
+    const lowRoll = camState.rollLag * 0.42;
     const sr = Math.sin(lowRoll);
     camUpTmp.set(Math.cos(cyaw) * sr, Math.cos(lowRoll), -Math.sin(cyaw) * sr);
     camera.up.copy(camUpTmp);
     camera.lookAt(camState.look);
-    const targetFov = 63 + 15 * Math.pow(clamp(spdNorm, 0, 1), 1.15) + fovKick * 0.75;
-    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.2));
+    const targetFov = 62 + 16 * Math.pow(clamp(spdNorm, 0, 1), 1.12) + fovKick * 0.72;
+    camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.4));
   } else if (cm === 5) {
-    // Scenic Chase: sweeping cinematic chase (~8.8m behind, ~3.0m high) with elastic corner yaw swing & elevation framing
+    // Scenic Chase: sweeping, ultra-smooth cinematic chase showcasing car profile + biome vistas (ZERO shake!)
     if (!camState.init) {
       camState.yaw = yaw; camState.yawVel = 0; camState.init = true;
       camState.pos.set(0, 0, 0); camState.posVel.set(0, 0, 0);
+      camState.look.set(root.position.x + Math.sin(yaw) * 14, root.position.y + 1.45, root.position.z + Math.cos(yaw) * 14);
     }
     const dyaw = angDiff(camState.yaw, yaw);
-    camState.yaw += dyaw * (1 - Math.exp(-cdt * 4.8));
-    // Clamp elastic corner swing to ~±0.16 rad so you admire the car's apex line + biome vistas without laggy disorientation
-    camState.yaw = yaw + clamp(angDiff(yaw, camState.yaw), -0.16, 0.16);
+    camState.yaw += dyaw * (1 - Math.exp(-cdt * 4.2));
+    // Silky elastic cornering swing (±0.22 rad) shows off car profile through sweepers
+    camState.yaw = yaw + clamp(angDiff(yaw, camState.yaw), -0.22, 0.22);
 
-    const aheadY = world.surface(root.position.x + Math.sin(yaw) * 26, root.position.z + Math.cos(yaw) * 26, sW).y;
-    const elevBias = clamp((aheadY - root.position.y) * 0.14, -0.65, 0.95);
-    const d0 = 8.8 + spd * 0.018 + Math.max(0, camState.acc) * 0.012;
-    const hgt = 3.0 + elevBias * 0.5 + clamp(spdNorm, 0, 1) * 0.22;
+    const aheadY = world.surface(root.position.x + Math.sin(yaw) * 28, root.position.z + Math.cos(yaw) * 28, sW).y;
+    const elevBias = clamp((aheadY - root.position.y) * 0.16, -0.75, 1.05);
+    const d0 = 8.9 + spd * 0.021 + Math.max(0, camState.acc) * 0.015;
+    const hgt = 3.05 + elevBias * 0.55 + clamp(spdNorm, 0, 1) * 0.28;
     const cyaw = camState.yaw + look.yaw;
     const d = d0 * Math.cos(look.pitch);
-    const tx = root.position.x - Math.sin(cyaw) * d;
-    const tz = root.position.z - Math.cos(cyaw) * d;
+    const scenicLat = -camState.headLean * 3.8 * Math.max(0, Math.cos(look.yaw));
+    const tx = root.position.x - Math.sin(cyaw) * d + Math.cos(cyaw) * scenicLat;
+    const tz = root.position.z - Math.cos(cyaw) * d - Math.sin(cyaw) * scenicLat;
     let ty = root.position.y + hgt + d0 * Math.sin(look.pitch);
     const ground = world.surface(tx, tz, sW).y;
     const blockTop = world.obstacle(tx, tz, ty - 0.6);
-    ty = Math.max(ty, ground + 1.1, blockTop != null ? blockTop + 0.7 : -1e9);
+    ty = Math.max(ty, ground + 1.15, blockTop != null ? blockTop + 0.7 : -1e9);
     const minCeil = minCeilingAlong(root.position.x, root.position.z, tx, tz);
-    if (minCeil != null) ty = Math.min(ty, minCeil - 1.3);
+    if (minCeil != null) ty = Math.min(ty, minCeil - 1.35);
     else if (isDeepDark(curBiome)) ty = Math.min(ty, root.position.y + 5.5);
-    if (curBiome?.style === 'ocean' && world.water != null) ty = Math.min(ty, world.water - 1.6);
+    if ((curBiome?.underwater || curBiome?.style === 'ocean') && world.water != null) ty = Math.min(ty, world.water - 1.8);
 
+    const la = 15.0 * Math.max(0, Math.cos(look.yaw));
+    tmpV.set(
+      root.position.x + Math.sin(yaw) * la,
+      root.position.y + 1.48 + elevBias * 0.60,
+      root.position.z + Math.cos(yaw) * la,
+    );
     if (camState.pos.lengthSq() === 0 || camState.pos.distanceToSquared(root.position) > 625) {
       camState.pos.set(tx, ty, tz);
+      camState.look.copy(tmpV);
     } else {
-      const kXZ = 1 - Math.exp(-cdt * 11.5);
-      const kY = 1 - Math.exp(-cdt * 8.5);
+      const kXZ = 1 - Math.exp(-cdt * 10.5);
+      const kY = 1 - Math.exp(-cdt * 7.8);
       camState.pos.x = lerp(camState.pos.x, tx, kXZ);
       camState.pos.z = lerp(camState.pos.z, tz, kXZ);
       camState.pos.y = lerp(camState.pos.y, ty, kY);
       const postGround = world.surface(camState.pos.x, camState.pos.z, sW).y;
-      if (camState.pos.y < postGround + 1.1) camState.pos.y = postGround + 1.1;
+      if (camState.pos.y < postGround + 1.15) camState.pos.y = postGround + 1.15;
       const postCeil = minCeilingAlong(root.position.x, root.position.z, camState.pos.x, camState.pos.z);
-      if (postCeil != null && camState.pos.y > postCeil - 1.3) camState.pos.y = postCeil - 1.3;
-      if (curBiome?.style === 'ocean' && world.water != null && camState.pos.y > world.water - 1.6) camState.pos.y = world.water - 1.6;
+      if (postCeil != null && camState.pos.y > postCeil - 1.35) camState.pos.y = postCeil - 1.35;
+      if ((curBiome?.underwater || curBiome?.style === 'ocean') && world.water != null && camState.pos.y > world.water - 1.8) camState.pos.y = world.water - 1.8;
+      camState.look.lerp(tmpV, 1 - Math.exp(-cdt * 12.5));
     }
-    camera.position.set(camState.pos.x + shX * 0.012, camState.pos.y + shY * 0.010, camState.pos.z);
-    const la = 14.5 * Math.max(0, Math.cos(look.yaw));
-    camState.look.set(
-      root.position.x + Math.sin(yaw) * la,
-      root.position.y + 1.45 + elevBias * 0.55,
-      root.position.z + Math.cos(yaw) * la,
-    );
+    camera.position.set(camState.pos.x, camState.pos.y, camState.pos.z);
     camera.up.set(0, 1, 0);
     camera.lookAt(camState.look);
-    const targetFov = 55 + 12 * Math.pow(clamp(spdNorm, 0, 1), 1.15) + fovKick * 0.35;
+    const targetFov = 54 + 13 * Math.pow(clamp(spdNorm, 0, 1), 1.15) + fovKick * 0.30;
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 3.5));
   } else if (cm === 6) {
     // Heli: elevated sweeping broadcast chopper cam (~17.5-21.7m high, silky spring damping, strict ceiling & terrain clearance)
@@ -3661,20 +3721,17 @@ function raceCamera(dt) {
     const idx = clamp(cm - 2, 0, 2);
     const p = onboardPos(car)[idx];
     const isTcam = idx === 0, isCockpit = idx === 1, isNose = idx === 2;
-    // Lateral-G head lean into corners, brake dive, upshift punch, aero micro-vibe & kerb shudder
+    // Silky-smooth on flat asphalt; crisp physical suspension bump + G-force head lean, brake dive & shift recoil
     const sprungMat = getSprungNode(car).matrixWorld;
-    const aeroMicroX = Math.sin(camState.shakeT * 3.9 + 0.7) * spdNorm * spdNorm;
-    const aeroMicroY = Math.cos(camState.shakeT * 4.7) * spdNorm * spdNorm;
     const crestDip = clamp(gTilt.p, -0.20, 0.20);
-    const leanX = (isTcam ? 0.36 : isCockpit ? 1.15 : 0.12) * camState.headLean;
-    const posDiveY = camState.dive * (isTcam ? 0.028 : isCockpit ? 0.044 : 0.032);
+    const leanX = (isTcam ? 0.34 : isCockpit ? 1.18 : 0.10) * camState.headLean;
+    const posDiveY = camState.dive * (isTcam ? 0.026 : isCockpit ? 0.044 : 0.032);
     const posDiveZ = camState.dive * (isTcam ? 0.042 : isCockpit ? 0.068 : 0.036);
-    const shiftZ = camState.shiftKick * (isTcam ? 0.038 : isCockpit ? 0.032 : 0.024);
-    const kerbY = shY * (isCockpit ? (0.015 + kerbAmt * 0.011) : isNose ? (0.012 + kerbAmt * 0.013) : 0.008);
-    const kerbX = shX * (isCockpit ? (0.013 + kerbAmt * 0.008) : isNose ? (0.009 + kerbAmt * 0.008) : 0.007);
+    const shiftZ = camState.shiftKick * (isTcam ? 0.040 : isCockpit ? 0.034 : 0.026);
+    const bumpPosY = camState.bumpY * (isCockpit ? 0.65 : isNose ? 0.55 : 0.32);
     camera.position.set(
-      p[0] - leanX + kerbX + (isTcam ? aeroMicroX * 0.0025 : 0),
-      p[1] - posDiveY - (isNose ? crestDip * 0.16 : 0) + kerbY + (isTcam ? aeroMicroY * 0.0028 : 0),
+      p[0] - leanX,
+      p[1] - posDiveY - (isNose ? crestDip * 0.16 : 0) + bumpPosY,
       p[2] + posDiveZ - shiftZ,
     ).applyMatrix4(sprungMat);
     if (isNose) {
@@ -3682,11 +3739,14 @@ function raceCamera(dt) {
       if (camera.position.y < noseGround + 0.24) camera.position.y = noseGround + 0.24;
     }
 
-    // Look cleanly over front nose & steering front tyres down the apex
-    const apexLead = (isTcam ? 2.85 : isCockpit ? 4.2 : 0.95) * camState.apex;
+    // Look cleanly over front nose & steering front tyres down the apex (physical bump & shift pitch applied cleanly in local frame)
+    const apexLead = (isTcam ? 2.9 : isCockpit ? 4.35 : 0.95) * camState.apex;
+    const pitchRad = camState.bumpPitch * (isCockpit ? 0.58 : isNose ? 0.45 : 0.28)
+      + camState.shiftKick * (isTcam ? 0.0095 : isCockpit ? 0.0080 : 0.0065);
     const lookDrop = (isTcam ? -0.62 : isCockpit ? -0.22 : -0.06)
-      - camState.dive * (isTcam ? 0.30 : isCockpit ? 0.36 : 0.18)
-      + (isNose ? crestDip * 0.65 : 0);
+      - camState.dive * (isTcam ? 0.28 : isCockpit ? 0.36 : 0.18)
+      + (isNose ? crestDip * 0.68 : 0)
+      + pitchRad * 18;
     const lookXBase = isTcam ? p[0] * 0.32 : p[0];
     tmpV.set(
       lookXBase - apexLead,
@@ -3694,21 +3754,16 @@ function raceCamera(dt) {
       p[2] + 18,
     ).applyMatrix4(sprungMat);
 
-    const leanRoll = (isTcam ? 0.35 : isCockpit ? 1.25 : 0.22) * camState.rollLag;
+    // Horizon-stabilized subtle G-force roll tilt
+    const leanRoll = (isTcam ? 0.32 : isCockpit ? 1.15 : 0.20) * camState.rollLag;
     camUpTmp.set(Math.sin(leanRoll), Math.cos(leanRoll), 0).applyQuaternion(car.root.quaternion);
     camera.up.copy(camUpTmp);
     camera.lookAt(tmpV);
 
-    const vib = isCockpit ? (0.012 + kerbAmt * 0.0065) : isTcam ? 0.0075 : (0.0085 + kerbAmt * 0.0075);
-    const aeroRotY = isTcam ? aeroMicroY * 0.0036 : 0;
-    const aeroRotX = isTcam ? aeroMicroX * 0.0024 : 0;
-    camera.rotation.x += shY * vib + aeroRotY + camState.shiftKick * (isTcam ? 0.0115 : 0.0085);
-    camera.rotation.y += shX * vib * 0.72 + aeroRotX;
-
-    // TV Pod: 65° -> 78° | Cockpit: 68° -> 80° | Nose: 72° -> 86°
-    const baseFov = isTcam ? 65 : isCockpit ? 68 : 72;
+    // TV Pod: 64° -> 77° | Cockpit: 67° -> 79° | Nose: 72° -> 86°
+    const baseFov = isTcam ? 64 : isCockpit ? 67 : 72;
     const spdSpan = isTcam ? 13 : isCockpit ? 12 : 14;
-    const targetFov = baseFov + spdSpan * Math.pow(clamp(spdNorm, 0, 1), 1.2) + fovKick * (isNose ? 0.85 : isCockpit ? 0.78 : 0.72);
+    const targetFov = baseFov + spdSpan * Math.pow(clamp(spdNorm, 0, 1), 1.18) + fovKick * (isNose ? 0.80 : isCockpit ? 0.72 : 0.65);
     camState.fov = lerp(camState.fov, targetFov, Math.min(1, cdt * 5.8));
     camState.init = false;
   }
