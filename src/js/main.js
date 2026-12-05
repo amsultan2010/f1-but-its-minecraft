@@ -3979,7 +3979,7 @@ const camState = {
   heliPhase: 0, heliAngle: 0.42, heliAlt: 18.5, heliRad: 24.0, heliBank: 0, heliEnclosed: 0,
   heliRelX: 0, heliRelY: 18.5, heliRelZ: -24.0, heliLookRelX: 0, heliLookRelY: 0.9, heliLookRelZ: 0, heliAvailH: 26,
   tvStation: -1, tvWorld: null, tvX: 0, tvY: 0, tvZ: 0, tvBaseY: 0, tvMaxY: Infinity, tvZoneCenter: 0,
-  tvRoadX: 0, tvRoadZ: 0, tvSide: 1, tvEscX: 0, tvEscZ: 0, tvBlockedT: 0, tvCutCooldown: 0,
+  tvRoadX: 0, tvRoadZ: 0, tvSide: 1, tvEscX: 0, tvEscZ: 0, tvBlockedT: 0, tvCutCooldown: 0, tvHoldT: 0,
   tvAltValid: false, tvAltX: 0, tvAltY: 0, tvAltZ: 0, tvAltMaxY: Infinity, tvAltRoadX: 0, tvAltRoadZ: 0,
 };
 function resetCamState() {
@@ -3990,6 +3990,7 @@ function resetCamState() {
   camState.tvStation = -1;
   camState.tvBlockedT = 0;
   camState.tvCutCooldown = 0;
+  camState.tvHoldT = 0;
   camState.tvAltValid = false;
 }
 function minCeilingAlong(cx, cz, tx, tz, fx, fz) {
@@ -4754,21 +4755,24 @@ function raceCamera(dt) {
     const trk = world.track, N = trk.N;
     const q = trk.near(cx, cz);
     const curS = ((q.s % N) + N) % N;
-    const numStations = Math.max(6, Math.round(N / 135));
+    const numStations = Math.max(4, Math.round(N / 290));
     const zoneLen = N / numStations;
 
-    // Clean station cut with 6% hysteresis past half-zone so cameras NEVER flicker back and forth
+    // Cinematic ~290m station zones with minimum hold time & hysteresis so cameras hold smoothly without rapid cutting
     if (camState.tvCutCooldown > 0) camState.tvCutCooldown -= cdt;
+    camState.tvHoldT += cdt;
     let cut = !camState.init || camState.tvStation < 0 || camState.tvWorld !== worldKey;
     if (!cut) {
       let dS = curS - camState.tvZoneCenter;
       if (dS > N * 0.5) dS -= N;
       else if (dS < -N * 0.5) dS += N;
-      if (Math.abs(dS) > zoneLen * 0.56) cut = true;
+      const absD = Math.abs(dS);
+      if (absD > zoneLen * 0.78 || (absD > zoneLen * 0.58 && camState.tvHoldT >= 2.2)) cut = true;
     }
     if (cut) {
       const nextIdx = Math.floor(curS / zoneLen) % numStations;
       resolveTvStation(nextIdx, numStations, zoneLen);
+      camState.tvHoldT = 0;
       camState.init = true;
     }
 
@@ -4852,7 +4856,7 @@ function raceCamera(dt) {
       } else {
         camState.tvBlockedT += cdt;
         // 3. Clean broadcast cut to an unobstructed alternate station or ahead-of-car verge crane
-        if (cut || (camState.tvBlockedT > 0.08 && camState.tvCutCooldown <= 0)) {
+        if (cut || (camState.tvBlockedT > 0.24 && camState.tvCutCooldown <= 0)) {
           let cutDone = false;
           if (camState.tvAltValid && isSightlineClear(camState.tvAltX, camState.tvAltY, camState.tvAltZ, cx, carAimY, cz)) {
             camState.tvX = camState.tvAltX; camState.tvBaseY = camState.tvAltY; camState.tvY = camState.tvAltY;
@@ -4907,7 +4911,8 @@ function raceCamera(dt) {
           }
           if (cutDone) {
             camState.tvBlockedT = 0;
-            camState.tvCutCooldown = 0.65;
+            camState.tvCutCooldown = 2.0;
+            camState.tvHoldT = 0;
           }
         }
       }
@@ -4939,8 +4944,8 @@ function raceCamera(dt) {
     camera.position.copy(camState.pos);
     camera.up.set(0, 1, 0);
     camera.lookAt(camState.look);
-    const farT = clamp((dist - 16) / 96, 0, 1);
-    const targetFov = lerp(52, 27, Math.pow(farT, 0.78));
+    const farT = clamp((dist - 16) / 145, 0, 1);
+    const targetFov = lerp(52, 23, Math.pow(farT, 0.72));
     if (cut) camState.fov = targetFov;
     else camState.fov = lerp(camState.fov, targetFov, 1 - Math.exp(-cdt * 6.5));
   } else {
