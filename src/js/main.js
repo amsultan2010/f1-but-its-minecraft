@@ -3166,9 +3166,23 @@ const AUTO_STRIDE = 12; // [t, x, y, z, yaw, speed, steer, thr, brk, gear, rpm, 
 const autoRec = { armed: false, recording: false, startT: 0, lastT: -1, buf: [], startS: 0, passedHalf: false, trackKey: '' };
 const autoDrive = {
   on: false, recData: null, recDur: 0, recN: 0, trackKey: '',
-  playT: 0, aiS: 0, aiSpeed: 0, prevGear: 1, inputGrace: 0,
+  playT: 0, aiS: 0, aiSpeed: 0, prevGear: 1, inputGrace: 0, waitRelease: false,
 };
 const _autoInput = { thr: 0, brk: 0, steer: 0, drs: false };
+function hasRawManualInput() {
+  const k = (code, ch) => keys.has(code) || keys.has('K:' + ch);
+  if (k('KeyW', 'w') || k('ArrowUp', 'arrowup') || touch.t) return true;
+  if (k('KeyS', 's') || k('ArrowDown', 'arrowdown') || keys.has('Space') || touch.b) return true;
+  if (k('KeyD', 'd') || k('ArrowRight', 'arrowright') || k('KeyA', 'a') || k('ArrowLeft', 'arrowleft')) return true;
+  if (touch.sOn && Math.abs(touch.s) > 0.18) return true;
+  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const gp of gps) {
+    if (!gp) continue;
+    if (Math.abs(gp.axes[0] || 0) > 0.18 || (gp.buttons[7]?.value || 0) > 0.15 || (gp.buttons[6]?.value || 0) > 0.15) return true;
+    break;
+  }
+  return false;
+}
 
 function loadAutoDrivePath(trackKey) {
   autoDrive.trackKey = trackKey;
@@ -3257,7 +3271,10 @@ function toggleAutoDrive(forceState) {
     autoRec.armed = false; autoRec.recording = false; autoRec.buf.length = 0;
     ensureRacingLine();
     autoDrive.on = true;
-    autoDrive.inputGrace = 0.40;
+    autoDrive.inputGrace = 0.35;
+    autoDrive.waitRelease = hasRawManualInput();
+    inp.thr = 0; inp.brk = 0; inp.steer = 0;
+    if (lights && !lights.done) { lights.done = true; $('lights')?.classList.add('hidden'); }
     autoDrive.prevGear = Math.max(1, veh.gear || 1);
     if (autoDrive.recData && autoDrive.recN >= 10) {
       // Pick the recorded sample closest to the car's current position for a seamless handover
@@ -3392,7 +3409,6 @@ function stepAutoDrive(dt) {
     veh.ay = dt > 1e-4 ? clamp(angDiff(prevYaw, veh.yaw) / dt * veh.u, -55, 55) : 0;
     veh.longG = veh.ax / 9.81; veh.latG = veh.ay / 9.81;
     _autoInput.thr = thr; _autoInput.brk = brk; _autoInput.steer = steer; _autoInput.drs = aero > 0.5;
-    inp.thr = thr; inp.brk = brk; inp.steer = steer;
     return _autoInput;
   }
   // Fallback: smooth AI Racing-Line Auto-Drive following calibrated rlGeom / rlProfile
@@ -3440,7 +3456,6 @@ function stepAutoDrive(dt) {
   veh.ay = dt > 1e-4 ? clamp(angDiff(prevYaw, veh.yaw) / dt * veh.u, -55, 55) : 0;
   veh.longG = veh.ax / 9.81; veh.latG = veh.ay / 9.81;
   _autoInput.thr = thr; _autoInput.brk = brk; _autoInput.steer = steer; _autoInput.drs = aero > 0.5;
-  inp.thr = thr; inp.brk = brk; inp.steer = steer;
   return _autoInput;
 }
 
@@ -3453,13 +3468,15 @@ const dbg = { air: 0, maxVyErr: 0 };
 function simulate(dt) {
   let I = readInput(dt);
   if (autoDrive.on) {
-    if (autoDrive.inputGrace > 0) autoDrive.inputGrace -= dt;
-    const manualInput = autoDrive.inputGrace <= 0 && (I.thr > 0.15 || I.brk > 0.15 || Math.abs(I.steer) > 0.2);
-    if (manualInput) {
+    const rawManual = hasRawManualInput();
+    if (autoDrive.waitRelease) {
+      if (!rawManual) autoDrive.waitRelease = false;
+    } else if (autoDrive.inputGrace > 0) {
+      autoDrive.inputGrace -= dt;
+    } else if (rawManual) {
       toggleAutoDrive(false);
-    } else {
-      I = stepAutoDrive(dt);
     }
+    if (autoDrive.on) I = stepAutoDrive(dt);
   }
   if (!autoDrive.on) {
     if (lights && !lights.done) {
@@ -3960,9 +3977,9 @@ const camState = {
   fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0,
   bumpY: 0, bumpVel: 0, bumpPitch: 0, bumpPitchVel: 0, kerbDist: 0, offDist: 0, prevBottom: 0,
   heliPhase: 0, heliAngle: 0.42, heliAlt: 18.5, heliRad: 24.0, heliBank: 0, heliEnclosed: 0,
-  heliRelX: 0, heliRelY: 18.5, heliRelZ: -24.0, heliLookRelX: 0, heliLookRelY: 0.9, heliLookRelZ: 0, heliAvailH: 26,
+  heliRelX: 0, heliRelY: 18.5, heliRelZ: -24.0, heliLookRelX: 0, heliLookRelY: 0.9, heliLookRelZ: 0, heliAvailH: 26, heliEffRad: 24.0,
   tvStation: -1, tvWorld: null, tvX: 0, tvY: 0, tvZ: 0, tvBaseY: 0, tvMaxY: Infinity, tvZoneCenter: 0,
-  tvRoadX: 0, tvRoadZ: 0, tvSide: 1, tvEscX: 0, tvEscZ: 0, tvBlockedT: 0, tvCutCooldown: 0,
+  tvRoadX: 0, tvRoadZ: 0, tvSide: 1, tvEscX: 0, tvEscZ: 0, tvBlockedT: 0, tvCutCooldown: 0, tvHoldT: 0,
   tvAltValid: false, tvAltX: 0, tvAltY: 0, tvAltZ: 0, tvAltMaxY: Infinity, tvAltRoadX: 0, tvAltRoadZ: 0,
 };
 function resetCamState() {
@@ -3973,6 +3990,7 @@ function resetCamState() {
   camState.tvStation = -1;
   camState.tvBlockedT = 0;
   camState.tvCutCooldown = 0;
+  camState.tvHoldT = 0;
   camState.tvAltValid = false;
 }
 function minCeilingAlong(cx, cz, tx, tz, fx, fz) {
@@ -4587,8 +4605,10 @@ function raceCamera(dt) {
     camState.heliEnclosed = lerp(camState.heliEnclosed, isTightEnclosed ? 1 : 0, 1 - Math.exp(-cdt * 3.5));
     const availRate = rawAvailH < camState.heliAvailH ? 9.5 : 2.6;
     camState.heliAvailH = lerp(camState.heliAvailH, rawAvailH, 1 - Math.exp(-cdt * availRate));
-    const yawRate = lerp(2.1, 5.4, camState.heliEnclosed);
+    const yawRate = lerp(4.8, 7.2, camState.heliEnclosed);
     camState.yaw += angDiff(camState.yaw, yaw) * (1 - Math.exp(-cdt * yawRate));
+    // Clamp heading lag tightly so even 180° hairpins keep the helicopter strictly behind the car
+    camState.yaw = yaw + clamp(angDiff(yaw, camState.yaw), -0.18, 0.18);
 
     // Continuous curvature bias (smooth through 0 — zero chicane sign-flip snap!)
     const kNow = trk.K ? (trk.K[sIdx] || 0) : 0;
@@ -4598,28 +4618,29 @@ function raceCamera(dt) {
     const turnMag = Math.abs(kSmooth);
 
     const p = camState.heliPhase;
-    // Continuous aerial angle sweep across rear-3/4, broadside tracking, and leading front-3/4 angles
-    let tgtAngle = Math.sin(p) * 1.72 + Math.sin(p * 0.43 + 1.15) * 0.48 + kSmooth * 0.52;
-    if (isCaveOrNether) tgtAngle = clamp(tgtAngle, -1.25, 1.25);
+    // Always stay strictly behind the car while sweeping smoothly across rear-left, center, and rear-right angles
+    let tgtAngle = clamp(Math.sin(p) * 0.78 + Math.sin(p * 0.43 + 1.15) * 0.22 + kSmooth * 0.24, -0.95, 0.95);
+    if (isCaveOrNether) tgtAngle = clamp(tgtAngle, -0.75, 0.75);
     if (camState.heliEnclosed > 0.01) {
-      const safeAngle = inMonTun ? 0 : clamp(tgtAngle, -0.45, 0.45);
+      const safeAngle = inMonTun ? 0 : clamp(tgtAngle, -0.40, 0.40);
       tgtAngle = lerp(tgtAngle, safeAngle, camState.heliEnclosed);
     }
 
     // Dynamic altitude (13.5m-23.5m) & horizontal radius (17.5m-30m) evolving smoothly with flight phase & speed
     const tgtAlt = clamp(18.5 + Math.cos(p * 0.74) * 3.4 + clamp(spdNorm, 0, 1) * 1.6 - turnMag * 2.0, 13.5, 23.5);
     const tgtRad = clamp(24.0 + Math.sin(p * 0.58 + 0.85) * 4.6 + clamp(spdNorm, 0, 1) * 2.2 - turnMag * 3.0, 17.5, 30.0);
-    camState.heliAngle = lerp(camState.heliAngle, tgtAngle, 1 - Math.exp(-cdt * 1.7));
+    camState.heliAngle = clamp(lerp(camState.heliAngle, tgtAngle, 1 - Math.exp(-cdt * 1.7)), -0.95, 0.95);
     camState.heliAlt = lerp(camState.heliAlt, tgtAlt, 1 - Math.exp(-cdt * 1.8));
     camState.heliRad = lerp(camState.heliRad, tgtRad, 1 - Math.exp(-cdt * 1.8));
 
     // Scale altitude & radius cleanly inside tight squeezes, mega-caverns, Nether, Monaco tunnel, and underwater Miami
     const ceilScale = clamp((camState.heliAvailH - 2.2) / 14.0, 0.28, 1.0);
     const desiredHgt = Math.min(camState.heliAlt, camState.heliAvailH);
-    const effRad = camState.heliRad * lerp(inMonTun ? 0.34 : 0.44, 1.0, ceilScale);
+    const tgtEffRad = camState.heliRad * lerp(inMonTun ? 0.34 : 0.44, 1.0, ceilScale);
+    camState.heliEffRad = wasInit ? lerp(camState.heliEffRad, tgtEffRad, 1 - Math.exp(-cdt * 4.5)) : tgtEffRad;
 
     const orbitYaw = camState.yaw + camState.heliAngle + look.yaw;
-    const horizD = effRad * Math.cos(look.pitch);
+    const horizD = camState.heliEffRad * Math.cos(look.pitch);
     let desRelX = -Math.sin(orbitYaw) * horizD;
     let desRelZ = -Math.cos(orbitYaw) * horizD;
 
@@ -4634,7 +4655,7 @@ function raceCamera(dt) {
     }
 
     const tx = cx + desRelX, tz = cz + desRelZ;
-    let ty = cy + desiredHgt + effRad * Math.sin(look.pitch);
+    let ty = cy + desiredHgt + camState.heliEffRad * Math.sin(look.pitch);
     const groundT = world.surface(tx, tz, sW).y;
     const groundMid = world.surface((tx + cx) * 0.5, (tz + cz) * 0.5, sW).y;
     const sightCeil = minCeilingAlong(cx, cz, tx, tz, aheadX, aheadZ);
@@ -4662,13 +4683,12 @@ function raceCamera(dt) {
       camState.heliRelX = desRelX; camState.heliRelY = desRelY; camState.heliRelZ = desRelZ;
       camState.heliLookRelX = desLookX; camState.heliLookRelY = desLookY; camState.heliLookRelZ = desLookZ;
     } else {
-      // Unconditionally stable exponential decay on RELATIVE offset — impossible to lag behind or rubberband!
-      const kXZ = 1 - Math.exp(-cdt * lerp(3.4, 6.2, camState.heliEnclosed));
+      // Polar-smoothed (yaw, heliAngle, heliEffRad) guarantees Heli ALWAYS stays behind the car even through 180° hairpins!
       const kY = 1 - Math.exp(-cdt * lerp(4.2, 7.6, camState.heliEnclosed));
       const kL = 1 - Math.exp(-cdt * 8.2);
-      camState.heliRelX = lerp(camState.heliRelX, desRelX, kXZ);
+      camState.heliRelX = desRelX;
       camState.heliRelY = lerp(camState.heliRelY, desRelY, kY);
-      camState.heliRelZ = lerp(camState.heliRelZ, desRelZ, kXZ);
+      camState.heliRelZ = desRelZ;
       camState.heliLookRelX = lerp(camState.heliLookRelX, desLookX, kL);
       camState.heliLookRelY = lerp(camState.heliLookRelY, desLookY, kL);
       camState.heliLookRelZ = lerp(camState.heliLookRelZ, desLookZ, kL);
@@ -4735,21 +4755,24 @@ function raceCamera(dt) {
     const trk = world.track, N = trk.N;
     const q = trk.near(cx, cz);
     const curS = ((q.s % N) + N) % N;
-    const numStations = Math.max(6, Math.round(N / 135));
+    const numStations = Math.max(4, Math.round(N / 400));
     const zoneLen = N / numStations;
 
-    // Clean station cut with 6% hysteresis past half-zone so cameras NEVER flicker back and forth
+    // Cinematic ~400m station zones with 3.2s minimum hold & hysteresis so cameras pan smoothly without rapid cutting
     if (camState.tvCutCooldown > 0) camState.tvCutCooldown -= cdt;
+    camState.tvHoldT += cdt;
     let cut = !camState.init || camState.tvStation < 0 || camState.tvWorld !== worldKey;
     if (!cut) {
       let dS = curS - camState.tvZoneCenter;
       if (dS > N * 0.5) dS -= N;
       else if (dS < -N * 0.5) dS += N;
-      if (Math.abs(dS) > zoneLen * 0.56) cut = true;
+      const absD = Math.abs(dS);
+      if (absD > zoneLen * 0.85 || (absD > zoneLen * 0.58 && camState.tvHoldT >= 3.2)) cut = true;
     }
     if (cut) {
       const nextIdx = Math.floor(curS / zoneLen) % numStations;
       resolveTvStation(nextIdx, numStations, zoneLen);
+      camState.tvHoldT = 0;
       camState.init = true;
     }
 
@@ -4833,7 +4856,7 @@ function raceCamera(dt) {
       } else {
         camState.tvBlockedT += cdt;
         // 3. Clean broadcast cut to an unobstructed alternate station or ahead-of-car verge crane
-        if (cut || (camState.tvBlockedT > 0.08 && camState.tvCutCooldown <= 0)) {
+        if (cut || (camState.tvBlockedT > 0.24 && camState.tvCutCooldown <= 0)) {
           let cutDone = false;
           if (camState.tvAltValid && isSightlineClear(camState.tvAltX, camState.tvAltY, camState.tvAltZ, cx, carAimY, cz)) {
             camState.tvX = camState.tvAltX; camState.tvBaseY = camState.tvAltY; camState.tvY = camState.tvAltY;
@@ -4888,7 +4911,8 @@ function raceCamera(dt) {
           }
           if (cutDone) {
             camState.tvBlockedT = 0;
-            camState.tvCutCooldown = 0.65;
+            camState.tvCutCooldown = 3.0;
+            camState.tvHoldT = 0;
           }
         }
       }
@@ -4920,8 +4944,8 @@ function raceCamera(dt) {
     camera.position.copy(camState.pos);
     camera.up.set(0, 1, 0);
     camera.lookAt(camState.look);
-    const farT = clamp((dist - 16) / 96, 0, 1);
-    const targetFov = lerp(52, 27, Math.pow(farT, 0.78));
+    const farT = clamp((dist - 16) / 185, 0, 1);
+    const targetFov = lerp(52, 21, Math.pow(farT, 0.72));
     if (cut) camState.fov = targetFov;
     else camState.fov = lerp(camState.fov, targetFov, 1 - Math.exp(-cdt * 6.5));
   } else {
