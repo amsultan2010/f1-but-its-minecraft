@@ -3166,9 +3166,23 @@ const AUTO_STRIDE = 12; // [t, x, y, z, yaw, speed, steer, thr, brk, gear, rpm, 
 const autoRec = { armed: false, recording: false, startT: 0, lastT: -1, buf: [], startS: 0, passedHalf: false, trackKey: '' };
 const autoDrive = {
   on: false, recData: null, recDur: 0, recN: 0, trackKey: '',
-  playT: 0, aiS: 0, aiSpeed: 0, prevGear: 1, inputGrace: 0,
+  playT: 0, aiS: 0, aiSpeed: 0, prevGear: 1, inputGrace: 0, waitRelease: false,
 };
 const _autoInput = { thr: 0, brk: 0, steer: 0, drs: false };
+function hasRawManualInput() {
+  const k = (code, ch) => keys.has(code) || keys.has('K:' + ch);
+  if (k('KeyW', 'w') || k('ArrowUp', 'arrowup') || touch.t) return true;
+  if (k('KeyS', 's') || k('ArrowDown', 'arrowdown') || keys.has('Space') || touch.b) return true;
+  if (k('KeyD', 'd') || k('ArrowRight', 'arrowright') || k('KeyA', 'a') || k('ArrowLeft', 'arrowleft')) return true;
+  if (touch.sOn && Math.abs(touch.s) > 0.18) return true;
+  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const gp of gps) {
+    if (!gp) continue;
+    if (Math.abs(gp.axes[0] || 0) > 0.18 || (gp.buttons[7]?.value || 0) > 0.15 || (gp.buttons[6]?.value || 0) > 0.15) return true;
+    break;
+  }
+  return false;
+}
 
 function loadAutoDrivePath(trackKey) {
   autoDrive.trackKey = trackKey;
@@ -3257,7 +3271,10 @@ function toggleAutoDrive(forceState) {
     autoRec.armed = false; autoRec.recording = false; autoRec.buf.length = 0;
     ensureRacingLine();
     autoDrive.on = true;
-    autoDrive.inputGrace = 0.40;
+    autoDrive.inputGrace = 0.35;
+    autoDrive.waitRelease = hasRawManualInput();
+    inp.thr = 0; inp.brk = 0; inp.steer = 0;
+    if (lights && !lights.done) { lights.done = true; $('lights')?.classList.add('hidden'); }
     autoDrive.prevGear = Math.max(1, veh.gear || 1);
     if (autoDrive.recData && autoDrive.recN >= 10) {
       // Pick the recorded sample closest to the car's current position for a seamless handover
@@ -3392,7 +3409,6 @@ function stepAutoDrive(dt) {
     veh.ay = dt > 1e-4 ? clamp(angDiff(prevYaw, veh.yaw) / dt * veh.u, -55, 55) : 0;
     veh.longG = veh.ax / 9.81; veh.latG = veh.ay / 9.81;
     _autoInput.thr = thr; _autoInput.brk = brk; _autoInput.steer = steer; _autoInput.drs = aero > 0.5;
-    inp.thr = thr; inp.brk = brk; inp.steer = steer;
     return _autoInput;
   }
   // Fallback: smooth AI Racing-Line Auto-Drive following calibrated rlGeom / rlProfile
@@ -3440,7 +3456,6 @@ function stepAutoDrive(dt) {
   veh.ay = dt > 1e-4 ? clamp(angDiff(prevYaw, veh.yaw) / dt * veh.u, -55, 55) : 0;
   veh.longG = veh.ax / 9.81; veh.latG = veh.ay / 9.81;
   _autoInput.thr = thr; _autoInput.brk = brk; _autoInput.steer = steer; _autoInput.drs = aero > 0.5;
-  inp.thr = thr; inp.brk = brk; inp.steer = steer;
   return _autoInput;
 }
 
@@ -3453,13 +3468,15 @@ const dbg = { air: 0, maxVyErr: 0 };
 function simulate(dt) {
   let I = readInput(dt);
   if (autoDrive.on) {
-    if (autoDrive.inputGrace > 0) autoDrive.inputGrace -= dt;
-    const manualInput = autoDrive.inputGrace <= 0 && (I.thr > 0.15 || I.brk > 0.15 || Math.abs(I.steer) > 0.2);
-    if (manualInput) {
+    const rawManual = hasRawManualInput();
+    if (autoDrive.waitRelease) {
+      if (!rawManual) autoDrive.waitRelease = false;
+    } else if (autoDrive.inputGrace > 0) {
+      autoDrive.inputGrace -= dt;
+    } else if (rawManual) {
       toggleAutoDrive(false);
-    } else {
-      I = stepAutoDrive(dt);
     }
+    if (autoDrive.on) I = stepAutoDrive(dt);
   }
   if (!autoDrive.on) {
     if (lights && !lights.done) {
