@@ -3977,7 +3977,7 @@ const camState = {
   fov: 60, acc: 0, apex: 0, dive: 0, shiftKick: 0, rollLag: 0, headLean: 0,
   bumpY: 0, bumpVel: 0, bumpPitch: 0, bumpPitchVel: 0, kerbDist: 0, offDist: 0, prevBottom: 0,
   heliPhase: 0, heliAngle: 0.42, heliAlt: 18.5, heliRad: 24.0, heliBank: 0, heliEnclosed: 0,
-  heliRelX: 0, heliRelY: 18.5, heliRelZ: -24.0, heliLookRelX: 0, heliLookRelY: 0.9, heliLookRelZ: 0, heliAvailH: 26,
+  heliRelX: 0, heliRelY: 18.5, heliRelZ: -24.0, heliLookRelX: 0, heliLookRelY: 0.9, heliLookRelZ: 0, heliAvailH: 26, heliEffRad: 24.0,
   tvStation: -1, tvWorld: null, tvX: 0, tvY: 0, tvZ: 0, tvBaseY: 0, tvMaxY: Infinity, tvZoneCenter: 0,
   tvRoadX: 0, tvRoadZ: 0, tvSide: 1, tvEscX: 0, tvEscZ: 0, tvBlockedT: 0, tvCutCooldown: 0, tvHoldT: 0,
   tvAltValid: false, tvAltX: 0, tvAltY: 0, tvAltZ: 0, tvAltMaxY: Infinity, tvAltRoadX: 0, tvAltRoadZ: 0,
@@ -4605,10 +4605,10 @@ function raceCamera(dt) {
     camState.heliEnclosed = lerp(camState.heliEnclosed, isTightEnclosed ? 1 : 0, 1 - Math.exp(-cdt * 3.5));
     const availRate = rawAvailH < camState.heliAvailH ? 9.5 : 2.6;
     camState.heliAvailH = lerp(camState.heliAvailH, rawAvailH, 1 - Math.exp(-cdt * availRate));
-    const yawRate = lerp(3.4, 5.8, camState.heliEnclosed);
+    const yawRate = lerp(4.8, 7.2, camState.heliEnclosed);
     camState.yaw += angDiff(camState.yaw, yaw) * (1 - Math.exp(-cdt * yawRate));
-    // Clamp heading lag so tight hairpins never let the helicopter swing ahead of the car
-    camState.yaw = yaw + clamp(angDiff(yaw, camState.yaw), -0.32, 0.32);
+    // Clamp heading lag tightly so even 180° hairpins keep the helicopter strictly behind the car
+    camState.yaw = yaw + clamp(angDiff(yaw, camState.yaw), -0.18, 0.18);
 
     // Continuous curvature bias (smooth through 0 — zero chicane sign-flip snap!)
     const kNow = trk.K ? (trk.K[sIdx] || 0) : 0;
@@ -4619,8 +4619,8 @@ function raceCamera(dt) {
 
     const p = camState.heliPhase;
     // Always stay strictly behind the car while sweeping smoothly across rear-left, center, and rear-right angles
-    let tgtAngle = clamp(Math.sin(p) * 0.78 + Math.sin(p * 0.43 + 1.15) * 0.22 + kSmooth * 0.28, -0.98, 0.98);
-    if (isCaveOrNether) tgtAngle = clamp(tgtAngle, -0.78, 0.78);
+    let tgtAngle = clamp(Math.sin(p) * 0.78 + Math.sin(p * 0.43 + 1.15) * 0.22 + kSmooth * 0.24, -0.95, 0.95);
+    if (isCaveOrNether) tgtAngle = clamp(tgtAngle, -0.75, 0.75);
     if (camState.heliEnclosed > 0.01) {
       const safeAngle = inMonTun ? 0 : clamp(tgtAngle, -0.40, 0.40);
       tgtAngle = lerp(tgtAngle, safeAngle, camState.heliEnclosed);
@@ -4629,17 +4629,18 @@ function raceCamera(dt) {
     // Dynamic altitude (13.5m-23.5m) & horizontal radius (17.5m-30m) evolving smoothly with flight phase & speed
     const tgtAlt = clamp(18.5 + Math.cos(p * 0.74) * 3.4 + clamp(spdNorm, 0, 1) * 1.6 - turnMag * 2.0, 13.5, 23.5);
     const tgtRad = clamp(24.0 + Math.sin(p * 0.58 + 0.85) * 4.6 + clamp(spdNorm, 0, 1) * 2.2 - turnMag * 3.0, 17.5, 30.0);
-    camState.heliAngle = clamp(lerp(camState.heliAngle, tgtAngle, 1 - Math.exp(-cdt * 1.7)), -0.98, 0.98);
+    camState.heliAngle = clamp(lerp(camState.heliAngle, tgtAngle, 1 - Math.exp(-cdt * 1.7)), -0.95, 0.95);
     camState.heliAlt = lerp(camState.heliAlt, tgtAlt, 1 - Math.exp(-cdt * 1.8));
     camState.heliRad = lerp(camState.heliRad, tgtRad, 1 - Math.exp(-cdt * 1.8));
 
     // Scale altitude & radius cleanly inside tight squeezes, mega-caverns, Nether, Monaco tunnel, and underwater Miami
     const ceilScale = clamp((camState.heliAvailH - 2.2) / 14.0, 0.28, 1.0);
     const desiredHgt = Math.min(camState.heliAlt, camState.heliAvailH);
-    const effRad = camState.heliRad * lerp(inMonTun ? 0.34 : 0.44, 1.0, ceilScale);
+    const tgtEffRad = camState.heliRad * lerp(inMonTun ? 0.34 : 0.44, 1.0, ceilScale);
+    camState.heliEffRad = wasInit ? lerp(camState.heliEffRad, tgtEffRad, 1 - Math.exp(-cdt * 4.5)) : tgtEffRad;
 
     const orbitYaw = camState.yaw + camState.heliAngle + look.yaw;
-    const horizD = effRad * Math.cos(look.pitch);
+    const horizD = camState.heliEffRad * Math.cos(look.pitch);
     let desRelX = -Math.sin(orbitYaw) * horizD;
     let desRelZ = -Math.cos(orbitYaw) * horizD;
 
@@ -4654,7 +4655,7 @@ function raceCamera(dt) {
     }
 
     const tx = cx + desRelX, tz = cz + desRelZ;
-    let ty = cy + desiredHgt + effRad * Math.sin(look.pitch);
+    let ty = cy + desiredHgt + camState.heliEffRad * Math.sin(look.pitch);
     const groundT = world.surface(tx, tz, sW).y;
     const groundMid = world.surface((tx + cx) * 0.5, (tz + cz) * 0.5, sW).y;
     const sightCeil = minCeilingAlong(cx, cz, tx, tz, aheadX, aheadZ);
@@ -4682,13 +4683,12 @@ function raceCamera(dt) {
       camState.heliRelX = desRelX; camState.heliRelY = desRelY; camState.heliRelZ = desRelZ;
       camState.heliLookRelX = desLookX; camState.heliLookRelY = desLookY; camState.heliLookRelZ = desLookZ;
     } else {
-      // Unconditionally stable exponential decay on RELATIVE offset — impossible to lag behind or rubberband!
-      const kXZ = 1 - Math.exp(-cdt * lerp(3.4, 6.2, camState.heliEnclosed));
+      // Polar-smoothed (yaw, heliAngle, heliEffRad) guarantees Heli ALWAYS stays behind the car even through 180° hairpins!
       const kY = 1 - Math.exp(-cdt * lerp(4.2, 7.6, camState.heliEnclosed));
       const kL = 1 - Math.exp(-cdt * 8.2);
-      camState.heliRelX = lerp(camState.heliRelX, desRelX, kXZ);
+      camState.heliRelX = desRelX;
       camState.heliRelY = lerp(camState.heliRelY, desRelY, kY);
-      camState.heliRelZ = lerp(camState.heliRelZ, desRelZ, kXZ);
+      camState.heliRelZ = desRelZ;
       camState.heliLookRelX = lerp(camState.heliLookRelX, desLookX, kL);
       camState.heliLookRelY = lerp(camState.heliLookRelY, desLookY, kL);
       camState.heliLookRelZ = lerp(camState.heliLookRelZ, desLookZ, kL);
@@ -4755,10 +4755,10 @@ function raceCamera(dt) {
     const trk = world.track, N = trk.N;
     const q = trk.near(cx, cz);
     const curS = ((q.s % N) + N) % N;
-    const numStations = Math.max(4, Math.round(N / 290));
+    const numStations = Math.max(4, Math.round(N / 400));
     const zoneLen = N / numStations;
 
-    // Cinematic ~290m station zones with minimum hold time & hysteresis so cameras hold smoothly without rapid cutting
+    // Cinematic ~400m station zones with 3.2s minimum hold & hysteresis so cameras pan smoothly without rapid cutting
     if (camState.tvCutCooldown > 0) camState.tvCutCooldown -= cdt;
     camState.tvHoldT += cdt;
     let cut = !camState.init || camState.tvStation < 0 || camState.tvWorld !== worldKey;
@@ -4767,7 +4767,7 @@ function raceCamera(dt) {
       if (dS > N * 0.5) dS -= N;
       else if (dS < -N * 0.5) dS += N;
       const absD = Math.abs(dS);
-      if (absD > zoneLen * 0.78 || (absD > zoneLen * 0.58 && camState.tvHoldT >= 2.2)) cut = true;
+      if (absD > zoneLen * 0.85 || (absD > zoneLen * 0.58 && camState.tvHoldT >= 3.2)) cut = true;
     }
     if (cut) {
       const nextIdx = Math.floor(curS / zoneLen) % numStations;
@@ -4911,7 +4911,7 @@ function raceCamera(dt) {
           }
           if (cutDone) {
             camState.tvBlockedT = 0;
-            camState.tvCutCooldown = 2.0;
+            camState.tvCutCooldown = 3.0;
             camState.tvHoldT = 0;
           }
         }
@@ -4944,8 +4944,8 @@ function raceCamera(dt) {
     camera.position.copy(camState.pos);
     camera.up.set(0, 1, 0);
     camera.lookAt(camState.look);
-    const farT = clamp((dist - 16) / 145, 0, 1);
-    const targetFov = lerp(52, 23, Math.pow(farT, 0.72));
+    const farT = clamp((dist - 16) / 185, 0, 1);
+    const targetFov = lerp(52, 21, Math.pow(farT, 0.72));
     if (cut) camState.fov = targetFov;
     else camState.fov = lerp(camState.fov, targetFov, 1 - Math.exp(-cdt * 6.5));
   } else {
