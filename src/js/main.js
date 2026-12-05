@@ -4604,8 +4604,10 @@ function raceCamera(dt) {
     camState.heliEnclosed = lerp(camState.heliEnclosed, isTightEnclosed ? 1 : 0, 1 - Math.exp(-cdt * 3.5));
     const availRate = rawAvailH < camState.heliAvailH ? 9.5 : 2.6;
     camState.heliAvailH = lerp(camState.heliAvailH, rawAvailH, 1 - Math.exp(-cdt * availRate));
-    const yawRate = lerp(2.1, 5.4, camState.heliEnclosed);
+    const yawRate = lerp(3.4, 5.8, camState.heliEnclosed);
     camState.yaw += angDiff(camState.yaw, yaw) * (1 - Math.exp(-cdt * yawRate));
+    // Clamp heading lag so tight hairpins never let the helicopter swing ahead of the car
+    camState.yaw = yaw + clamp(angDiff(yaw, camState.yaw), -0.32, 0.32);
 
     // Continuous curvature bias (smooth through 0 — zero chicane sign-flip snap!)
     const kNow = trk.K ? (trk.K[sIdx] || 0) : 0;
@@ -4615,18 +4617,18 @@ function raceCamera(dt) {
     const turnMag = Math.abs(kSmooth);
 
     const p = camState.heliPhase;
-    // Continuous aerial angle sweep across rear-3/4, broadside tracking, and leading front-3/4 angles
-    let tgtAngle = Math.sin(p) * 1.72 + Math.sin(p * 0.43 + 1.15) * 0.48 + kSmooth * 0.52;
-    if (isCaveOrNether) tgtAngle = clamp(tgtAngle, -1.25, 1.25);
+    // Always stay strictly behind the car while sweeping smoothly across rear-left, center, and rear-right angles
+    let tgtAngle = clamp(Math.sin(p) * 0.78 + Math.sin(p * 0.43 + 1.15) * 0.22 + kSmooth * 0.28, -0.98, 0.98);
+    if (isCaveOrNether) tgtAngle = clamp(tgtAngle, -0.78, 0.78);
     if (camState.heliEnclosed > 0.01) {
-      const safeAngle = inMonTun ? 0 : clamp(tgtAngle, -0.45, 0.45);
+      const safeAngle = inMonTun ? 0 : clamp(tgtAngle, -0.40, 0.40);
       tgtAngle = lerp(tgtAngle, safeAngle, camState.heliEnclosed);
     }
 
     // Dynamic altitude (13.5m-23.5m) & horizontal radius (17.5m-30m) evolving smoothly with flight phase & speed
     const tgtAlt = clamp(18.5 + Math.cos(p * 0.74) * 3.4 + clamp(spdNorm, 0, 1) * 1.6 - turnMag * 2.0, 13.5, 23.5);
     const tgtRad = clamp(24.0 + Math.sin(p * 0.58 + 0.85) * 4.6 + clamp(spdNorm, 0, 1) * 2.2 - turnMag * 3.0, 17.5, 30.0);
-    camState.heliAngle = lerp(camState.heliAngle, tgtAngle, 1 - Math.exp(-cdt * 1.7));
+    camState.heliAngle = clamp(lerp(camState.heliAngle, tgtAngle, 1 - Math.exp(-cdt * 1.7)), -0.98, 0.98);
     camState.heliAlt = lerp(camState.heliAlt, tgtAlt, 1 - Math.exp(-cdt * 1.8));
     camState.heliRad = lerp(camState.heliRad, tgtRad, 1 - Math.exp(-cdt * 1.8));
 
